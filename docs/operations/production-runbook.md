@@ -131,9 +131,14 @@ it is not created.
 3. **The vendor accounts exist** ([Vendor accounts](#vendor-accounts)) and
    PRIV-H records each processor before its key is set.
 4. **The candidate is chosen** ([Releasing a candidate](#releasing-a-candidate), step 1).
-5. **The operator machine** has flyctl, Docker (every build is
-   `--local-only`, ISSUE-542), Bun 1.4.2, `jq`, the `resend` CLI if mail is
-   rotated from the CLI, and a clean checkout of the repository.
+5. **The operator machine** has flyctl, Docker (every image builds on this
+   machine, never on Fly's builder, ISSUE-542), Bun 1.4.2, `jq`, the `resend`
+   CLI if mail is rotated from the CLI, and a checkout of the repository with
+   `bun install --frozen-lockfile` run in it. The repository scripts this
+   runbook calls (`scripts/staging-security-probe.ts`,
+   `scripts/admin-deploy-target.ts`) run from that installed checkout; images
+   are built from a separate `git archive` of the candidate, which has no
+   `node_modules`.
 
 ### Substitution table for the production configs
 
@@ -367,11 +372,18 @@ names (the ProdPack prompt must be answered explicitly without a TTY):
 ```sh
 fly redis create --org "$ORG" --region "$REGION" --name "$APP-redis" \
   --disable-eviction --plan "<plan>" --enable-prodpack=<true|false> [--no-replicas | --replica-regions <regions>]
-fly redis status "$APP-redis"     # shows the private redis:// URL; do not copy it anywhere
+# The status table's "Private URL" carries the password: capture it, never display it.
+status_file=$(mktemp)
+fly redis status "$APP-redis" > "$status_file"
+REDIS_URL_VALUE=$(grep -Eo 'rediss?://[^[:space:]]+' "$status_file")
+rm -f "$status_file"
+for app in "$APP" "$APP-realtime"; do
+  printf 'REDIS_URL=%s\n' "$REDIS_URL_VALUE" | fly secrets import --stage -a "$app"
+done
+unset REDIS_URL_VALUE
 ```
 
-Stage `REDIS_URL` on web and realtime from that output, through
-`fly secrets import --stage`. Eviction stays disabled: Redis holds namespaced
+Eviction stays disabled: Redis holds namespaced
 keys with expiry, and an evicted rate-limit or nonce key is a security bug.
 Verify: both apps list `REDIS_URL` (staged).
 
@@ -451,10 +463,11 @@ log shows the applied webhook event.
 
 ### 9. Stripe live (BILL-H)
 
-Until BILL-H is recorded, skip this step: with no Stripe setting the app
-boots with billing disabled. Add the values later with `fly secrets import`
-(without `--stage`, which rolls the web machines). Only after BILL-H records the live account, tax registration, counsel-reviewed
-Terms and refund policy, and the minors ruling. The webhook ingress is
+Run this step only after BILL-H records the live account, tax registration,
+counsel-reviewed Terms and refund policy, and the minors ruling. Until then,
+skip it: with no Stripe setting the app boots with billing disabled. Add the
+values later with `fly secrets import` without `--stage`, which rolls the web
+machines. The webhook ingress is
 `POST /api/webhooks/stripe` ([billing webhooks](billing-webhooks.md)); with
 all Stripe settings absent it answers 404 and the invite gate carries on.
 
@@ -503,7 +516,9 @@ In one shell, as staging's step 5, with no value on a command line:
 OPS="$(gen_hex)"
 printf 'BETTER_AUTH_SECRET=%s\nRECIPIENT_HASH_SECRET=%s\nOPS_PROBE_TOKEN=%s\n' "$(gen_hex)" "$(gen_hex)" "$OPS" \
   | fly secrets import --stage -a "$APP"
-# Hand OPS_PROBE_TOKEN to the production prober from this same variable (ISSUE-1550); never to a GitHub repository secret an agent's workflow can read.
+# Before unset: pipe "$OPS" into the production prober's secret store, the way
+# ISSUE-1550 records (never a GitHub repository secret an agent's workflow can read).
+# <prober hand-off, from ISSUE-1550>
 unset OPS
 ```
 
@@ -549,30 +564,41 @@ workflow order, with the production configs:
 ```sh
 cd "$BUILD_DIR"
 v=(--build-arg APP_VERSION="${CANDIDATE:0:7}" --build-arg GIT_COMMIT="$CANDIDATE")
+# 0. The web image (the Dockerfile's default target), built once for the migrator
+#    and web. The Sentry upload token is an environment-sourced BuildKit secret, so
+#    its value never reaches a command line; with no token, drop the --secret flag.
+fly auth docker
+MIGRATE_IMAGE="registry.fly.io/$APP-migrate:$CANDIDATE"; WEB_IMAGE="registry.fly.io/$APP:$CANDIDATE"
+docker build --platform linux/amd64 -f apps/web/Dockerfile "${v[@]}" \
+  --secret id=SENTRY_AUTH_TOKEN,env=SENTRY_AUTH_TOKEN -t "$MIGRATE_IMAGE" -t "$WEB_IMAGE" .
+docker push "$MIGRATE_IMAGE"; docker push "$WEB_IMAGE"
 # 1. Migrate (release command only, no machines). A failure stops here.
-fly deploy -c <production fly.migrate> --local-only --update-only \
-  --build-secret SENTRY_AUTH_TOKEN="$SENTRY_AUTH_TOKEN" "${v[@]}"
-# 2. LiveKit nodes.
-fly deploy -c <production fly.livekit> --local-only --env LIVEKIT_SOURCE_COMMIT="$CANDIDATE"
-fly deploy -c <production fly.livekit-b> --local-only --env LIVEKIT_SOURCE_COMMIT="$CANDIDATE"
-# 3. Realtime, web, the capture worker.
-fly deploy -c <production fly.realtime> --local-only "${v[@]}"
-fly deploy -c <production fly.toml> --local-only \
-  --build-secret SENTRY_AUTH_TOKEN="$SENTRY_AUTH_TOKEN" "${v[@]}"
-fly deploy -c <production fly.media-worker> --local-only "${v[@]}"
-# 4. Log store, then shipper (never an address).
-fly deploy -c <production fly.clickhouse> --local-only --no-public-ips --env CLICKHOUSE_SOURCE_COMMIT="$CANDIDATE"
-fly deploy -c <production fly.log-shipper> --local-only --no-public-ips "${v[@]}"
+fly deploy -c <production fly.migrate> --image "$MIGRATE_IMAGE" --update-only
+# 2. LiveKit nodes: always one machine per node app.
+fly deploy -c <production fly.livekit> --local-only --ha=false --env LIVEKIT_SOURCE_COMMIT="$CANDIDATE"
+fly deploy -c <production fly.livekit-b> --local-only --ha=false --env LIVEKIT_SOURCE_COMMIT="$CANDIDATE"
+# 3. Realtime, web, the capture worker: machine counts from ISSUE-1548.
+fly deploy -c <production fly.realtime> --local-only <--ha per ISSUE-1548> "${v[@]}"
+fly deploy -c <production fly.toml> --image "$WEB_IMAGE" <--ha per ISSUE-1548>
+fly deploy -c <production fly.media-worker> --local-only <--ha per ISSUE-1548> "${v[@]}"
+# 4. Log store (one node on one volume), then shipper; never an address.
+fly deploy -c <production fly.clickhouse> --local-only --ha=false --no-public-ips --env CLICKHOUSE_SOURCE_COMMIT="$CANDIDATE"
+fly deploy -c <production fly.log-shipper> --local-only --ha=false --no-public-ips "${v[@]}"
 # 5. Admin migrator; the admin machine itself is bootstrapped in step 15.
 fly deploy -c <production fly.admin-migrate> --local-only --update-only "${v[@]}"
 ```
 
-The `--ha` flag and machine counts follow ISSUE-1548: staging passes
-`--ha=false` because it runs one machine of each; production passes whatever
-the answer records, and at least two web machines if ISSUE-1548 confirms
-rolling web deploys. `SENTRY_AUTH_TOKEN` empty is allowed: the build uploads
-nothing. `scripts/verify-image-build.ts`'s rule that every deploy is
-`--local-only` holds here too.
+Without `--ha=false`, a first `fly deploy` creates two machines
+([deploy-staging §6](deploy-staging.md#6-first-deploy)). That is never right
+for a LiveKit node, whose app's dedicated IPv4 is advertised by every machine
+in it, or for the log store, a single node on its one volume: both always
+pass `--ha=false`. More LiveKit capacity is another node app
+(`scripts/livekit-node-config.ts`, [deploy-staging §11](deploy-staging.md#11-live-rounds-livekit-realtime-and-the-capture-worker-issue-528)),
+never a second machine. ISSUE-1548 sets the machine counts of web, realtime
+and the media worker only, and at least two web machines if it confirms
+rolling web deploys. Every image is built on the operator machine: the
+`--local-only` deploys and the `docker build` above, which is the same
+Dockerfile target the staging workflow builds for its migrator and web steps.
 
 Expected failures that mean a configuration step was skipped, never a reason
 to weaken anything: "Production refuses a DATABASE_URL role that …" (web or
@@ -733,8 +759,12 @@ Production never deploys from a merge. A human promotes one exact candidate.
    ([deploy-staging §11](deploy-staging.md#11-live-rounds-livekit-realtime-and-the-capture-worker-issue-528)):
    over `fly ssh console -a "$APP-db"`, count
    `select count(*) from rounds where status in ('opening', 'active');`. If it
-   is not zero, wait. If it cannot wait, say so on the Incidents channel
-   first, naming the Rounds, because their calls will end.
+   is not zero, wait. Count again immediately before each step that restarts
+   a LiveKit node or a single-machine service. If it cannot wait, say so on
+   the Incidents channel first, naming the Rounds, because their calls will
+   end. Nothing yet stops a Round from starting between the last count and
+   the restart, so that short window is accepted, and stated, until an
+   admission pause exists (ISSUE-1558).
 3. **Build from the exact source**, never a working tree:
 
    ```sh
@@ -754,8 +784,8 @@ Production never deploys from a merge. A human promotes one exact candidate.
    `infra/livekit` or their configs, or `infra/clickhouse` or its config,
    changed since the SHA they run (`LIVEKIT_SOURCE_COMMIT` and
    `CLICKHOUSE_SOURCE_COMMIT` on their machines, the rule `deploy-staging.yml`
-   applies), because a LiveKit redeploy ends every live call. Admin deploys use
-   the single-target preflight.
+   applies), always with `--ha=false`, because a LiveKit redeploy ends every
+   live call. Admin deploys use the single-target preflight.
 5. **Verify** as [step 14](#14-verify), then post the promoted SHA on the
    Delivery channel (the SHA only, nothing else from production).
 
@@ -769,7 +799,7 @@ flyctl has no rollback subcommand; redeploy the previous image
 
 ```sh
 fly releases -a <app> --image          # the prior release's image
-fly deploy -c <production config> --image <prior-image-ref>
+fly deploy -c <production config> --image <prior-image-ref>   # plus --ha=false for a LiveKit node or the log store
 ```
 
 Roll back every app the promotion changed, not only web: a web-only rollback
@@ -814,7 +844,10 @@ For a production restore:
    own URL (`readMigrationConfig` in `packages/db/scripts/migrate.ts`), so a
    migrator left on the old database would migrate it while the next release
    runs against the unmigrated restored copy. Verify with
-   `fly secrets list` on each app (digests change), then as step 14.
+   `fly secrets list` on each app (digests change), then as step 14. From
+   here on the restored database is the **active database**: every later
+   `current_database()` guard and `psql -d` target names it, never
+   `daisy_debate_production`.
 5. If the admin database was lost too, restore it the same way on its own
    cluster and repoint both `ADMIN_MIGRATION_DATABASE_URL` (admin-migrate) and
    `ADMIN_DATABASE_URL` (admin).
@@ -824,9 +857,21 @@ Every restore is a production data action under the owner's sign-off.
 ## Secret rotation
 
 Every rotation follows the [secret-rotation rehearsal](secret-rotation-rehearsal.md)
-with `-a` naming the production app and `daisy_debate_production` in every
-`current_database()` guard. Rotation is always forward: Fly cannot return a
-value, and there is nothing to roll back to.
+with `-a` naming the production app, and the **active database** in every
+`current_database()` guard and `psql -d` target. That is
+`daisy_debate_production` until a restore moves production. Read it from the
+web app rather than assume it, printing only the name, never the URL:
+
+```sh
+fly ssh console -a "$APP" -C "bun -e 'console.log(new URL(process.env.DATABASE_URL).pathname.slice(1))'"
+```
+
+A rotation imports without `--stage`, which rolls that app's machines at
+once. A value two or more apps share (the LiveKit pair, `MEDIA_WORKER_SECRET`,
+`CLICKHOUSE_*_PASSWORD`) is staged on each app in one session, then applied
+app by app with `fly secrets deploy -a <app>`; staging alone changes nothing
+that runs. Rotation is always forward: Fly cannot return a value, and there
+is nothing to roll back to.
 
 | Secret                                        | Procedure                                                                                                                                                                                                                                                     |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -837,7 +882,7 @@ value, and there is nothing to roll back to.
 | `OPS_PROBE_TOKEN`                             | [One value to both destinations](secret-rotation-rehearsal.md#ops_probe_token): the web app and the production prober (ISSUE-1550)                                                                                                                            |
 | Database role passwords                       | `ALTER ROLE … PASSWORD` over SSH with a generated value, then re-import the URL on its one app; `daisy_migrator` only on the migrator                                                                                                                         |
 | `OPERATOR_API_KEYS` / admin key               | Add the new `kid` on web, switch the admin app's `OPERATOR_API_KEY_ID`/`OPERATOR_API_KEY`, then remove the old `kid`; emergency is removing the `kid` ([client identity, operator listener](deploy-staging.md#client-identity-on-fly-verify-on-every-deploy)) |
-| `LIVEKIT_*`, `MEDIA_WORKER_SECRET`            | Generate once, import to every app that holds it in one session (step 6); a LiveKit secret change restarts the node and ends its calls, so hold for live Rounds                                                                                               |
+| `LIVEKIT_*`, `MEDIA_WORKER_SECRET`            | Generate once, stage on every app that holds it in one session (step 6), then `fly secrets deploy -a` each; applying a LiveKit secret restarts the node and ends its calls, so hold for live Rounds first                                                     |
 | `CLICKHOUSE_*_PASSWORD`, `NATS_TOKEN`         | [Log pipeline operations](log-pipeline.md#operations); the org token before its 90 days, after confirming `fly apps list -o daisy-debate-production` lists only production apps                                                                               |
 | `STRIPE_*`                                    | Roll the restricted key in Stripe, import the new key, verify a delivery, then expire the old key; roll the webhook secret in Stripe and import it                                                                                                            |
 | `OPENROUTER_API_KEY`, Sentry and PostHog keys | Create the replacement at the vendor, import it to every app holding it, verify, then revoke the old one                                                                                                                                                      |
