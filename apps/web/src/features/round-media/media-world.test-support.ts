@@ -1,3 +1,4 @@
+import { addMs } from '@daisy/clock';
 import { isRoundOver, type RoundStatus } from '@daisy/protocol/round';
 import {
   type MediaPhase,
@@ -179,9 +180,7 @@ export function createMediaWorld(
             ? null
             : options.countdownLeftMs === undefined
               ? now
-              : new Date(
-                  Date.parse(now) - rules.countdownMs + options.countdownLeftMs,
-                ).toISOString(),
+              : addMs(now, options.countdownLeftMs - rules.countdownMs),
         completedAt: null,
         outcome: null,
         rules,
