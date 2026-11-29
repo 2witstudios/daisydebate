@@ -19,10 +19,10 @@
 0 frames TR_0 x31
 10..70 frames TR_0 x7 every 10ms
 100 peer barge-in peer
-100 abandon answer 1
 100 clear TR_0 queued=280
 120 end id1 cut 100ms ""
 1100 peer end-of-turn peer
+1100 abandon answer 1
 1100 heard peer@1000
 1100 generate peer-turn peer@1000
 1100 settle answer 2

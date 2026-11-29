@@ -30,7 +30,7 @@ test('actual generation caller refuses opponent speech without dispatch or trans
       // Time that never moves: generation refuses before any wait.
       waits: virtualClock(),
       stallMs: 1000,
-      maxTokens: 1000,
+      maxTokens: { speech: 1000, cross_ex: 1000 },
       reasoning: 'none',
     });
     await assertRejects({
@@ -42,6 +42,7 @@ test('actual generation caller refuses opponent speech without dispatch or trans
           claim.token,
           AbortSignal.timeout(5000),
           { kind: 'opening' },
+          { segmentType: 'speech', heard: true },
         ),
       code: 'CONFLICT',
     });

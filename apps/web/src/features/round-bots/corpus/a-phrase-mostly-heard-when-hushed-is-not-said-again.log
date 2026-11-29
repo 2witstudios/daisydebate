@@ -1,0 +1,37 @@
+0 generate opening
+0 settle answer 1
+0 tts "First one."
+0 tts "Second one."
+0 settle tts "First one."
+0 settle tts "Second one."
+0 verify
+0 verify
+0 token
+0 join TR_0
+0 begin id1 1000ms in=0 at=2027-01-15T08:00:00.000Z room
+0 begin id3 1000ms in=1000 at=2027-01-15T08:00:01.000Z room
+0 reveal id1 room at=2027-01-15T08:00:00.000Z
+0 frames TR_0 x31
+10..240 frames TR_0 x24 every 10ms
+250 floor room
+250..490 frames TR_0 x25 every 10ms
+500 floor room
+500..840 frames TR_0 x35 every 10ms
+850 peer barge-in peer
+850 clear TR_0 queued=310
+850 frames TR_0 x1
+1000 end id1 cut 850ms "First"
+1050 peer end-of-turn peer
+1050 begin id3 1000ms in=0 at=2027-01-15T08:00:01.050Z room
+1050 reveal id3 room at=2027-01-15T08:00:01.050Z
+1050 frames TR_0 x31
+1060..1290 frames TR_0 x24 every 10ms
+1300 floor room
+1300..1540 frames TR_0 x25 every 10ms
+1550 floor room
+1550..1730 frames TR_0 x19 every 10ms
+1740 close answer 1
+1740 abandon answer 1
+1740 frames TR_0 x1
+2050 end id3 whole
+4050 close TR_0

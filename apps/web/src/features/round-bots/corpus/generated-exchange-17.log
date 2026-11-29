@@ -1,0 +1,80 @@
+0 peer barge-in peer
+0 peer end-of-turn peer
+0 heard peer@1000 -> unheard
+0 generate peer-turn peer@1000
+0 peer end-of-turn peer
+0 generate -> stopped
+0 heard peer@2000
+0 generate peer-turn peer@2000
+458 settle answer 2
+458 tts "One."
+458 settle tts "One."
+458 verify
+458 verify
+458 token
+458 join TR_0
+458 begin id1 940ms in=0 at=2027-01-15T08:00:00.458Z room
+458 reveal id1 room at=2027-01-15T08:00:00.458Z
+458 frames TR_0 x31
+468..698 frames TR_0 x24 every 10ms
+708 floor room
+708..928 frames TR_0 x23 every 10ms
+932 peer end-of-turn peer
+932 abandon answer 2
+932 heard peer@3000
+932 generate peer-turn peer@3000
+932 settle answer 3
+932 tts "One."
+932 settle tts "One."
+932 peer barge-in peer
+932 peer end-of-turn peer
+932 abandon answer 3
+932 heard peer@4000
+932 generate peer-turn peer@4000
+932 settle answer 4
+932 tts "One."
+932 settle tts "One."
+932 peer barge-in peer
+932 peer end-of-turn peer
+932 abandon answer 4
+932 heard peer@5000
+932 generate peer-turn peer@5000
+932 settle answer 5
+932 tts "One."
+932 settle tts "One."
+932 peer speech-start peer
+932 peer end-of-turn peer
+932 peer end-of-turn peer
+932 abandon answer 5
+932 heard peer@7000
+932 generate peer-turn peer@7000
+932 settle answer 6
+932 tts "One."
+932 settle tts "One."
+932 clear TR_0 queued=306
+932 end id1 cut 470ms ""
+932 verify
+932 begin id4 940ms in=0 at=2027-01-15T08:00:00.932Z room
+932 clear TR_0 queued=310
+932 verify
+932 begin id6 940ms in=0 at=2027-01-15T08:00:00.932Z room
+932 clear TR_0 queued=310
+932 verify
+932 begin id8 940ms in=0 at=2027-01-15T08:00:00.932Z room
+932 clear TR_0 queued=310
+932 begin id8 940ms in=0 at=2027-01-15T08:00:00.932Z room
+932 clear TR_0 queued=310
+932 verify
+932 begin id10 940ms in=0 at=2027-01-15T08:00:00.932Z room
+932 reveal id10 room at=2027-01-15T08:00:00.932Z
+932 frames TR_0 x155
+942..1172 frames TR_0 x24 every 10ms
+1182 floor room
+1182..1422 frames TR_0 x25 every 10ms
+1432 floor room
+1432..1552 frames TR_0 x13 every 10ms
+1562 close answer 6
+1562 abandon answer 6
+1562 frames TR_0 x1
+1872 end id10 whole
+6932 close TR_0

@@ -1,11 +1,17 @@
 import { instantMs } from '@daisy/clock';
-import { roundDebaterMessages, roundSpeakerMessages } from '@daisy/ai-voice';
+import {
+  roundDebaterMessages,
+  roundSpeakerMessages,
+  type CrossExTurn,
+} from '@daisy/ai-voice';
 import type {
   createBotPublicationOperations,
   BotPublicationScope,
 } from '@daisy/db/bot-publication';
 import { createAppError } from '@daisy/errors';
+import { assertNever } from '@daisy/protocol/assert-never';
 import { leadSeatOf, seatsOfKind } from '@daisy/protocol/format-seating';
+import { botDifficulties } from '@daisy/protocol/room-read';
 import { sameSeat, seatLabel, sideOfSeat } from '@daisy/protocol/seats';
 import { segmentDueAtMs } from '@daisy/protocol/segment-end';
 import type { Owed } from './duty';
@@ -23,16 +29,32 @@ const dueAtOf = (segment: Segment) =>
     durationMs: segment.durationMs,
     returnedMs: segment.returnedMs,
   });
+/** What a cross-examination turn is for, from what it answers. */
+const crossExTurnOf = (to: Owed): CrossExTurn => {
+  switch (to.kind) {
+    case 'opening':
+      return 'open';
+    case 'peer-turn':
+      return 'reply';
+    case 'unanswered':
+      return to.again ? 'move-on' : 'press';
+    default:
+      return assertNever(to);
+  }
+};
+
 /**
  * The prompt for one turn of a claim: the seat, its persona, the segment and
- * the time left in it, and the transcript as spoken so far. Refuses a claim
- * with nothing left to say it in.
+ * the time left in it, and the transcript as spoken so far. `heard` is
+ * whether the peer's latest words reached that transcript before the turn
+ * was written. Refuses a claim with nothing left to say it in.
  */
 export function debaterPrompt(
   context: Context,
   scope: BotPublicationScope,
   nowMs: number,
   to: Owed,
+  heard: boolean,
 ) {
   const { round, seat } = context;
   const segment = round.segments.find((row) => row.id === scope.segmentId);
@@ -55,7 +77,7 @@ export function debaterPrompt(
   };
   switch (seat.seat.kind) {
     case 'side':
-      return sidePrompt(context, turn, to);
+      return sidePrompt(context, turn, to, heard);
     case 'speaker':
       return speakerPrompt(context, turn);
     case 'judge':
@@ -78,7 +100,7 @@ const remainingMs = (turn: Turn) => {
 };
 
 /** A side's debater, in a speech or a cross-examination a side leads. */
-function sidePrompt(context: Context, turn: Turn, to: Owed) {
+function sidePrompt(context: Context, turn: Turn, to: Owed, heard: boolean) {
   const { round, seat, profile } = context;
   const { segment, rule } = turn;
   const lead = leadSeatOf(rule.speak);
@@ -91,14 +113,17 @@ function sidePrompt(context: Context, turn: Turn, to: Owed) {
     side: seat.seat.side,
     slot: seat.seat.slot,
     persona: `${profile.name}. ${profile.persona} Debate difficulty: ${profile.difficulty}.`,
+    difficulty:
+      botDifficulties.find((level) => level === profile.difficulty) ?? null,
     segment: {
       name: rule.key,
       label: rule.label,
-      type: segment.type,
       side: ruleSide,
       durationMs,
+      ...(segment.type === 'cross_ex'
+        ? { type: 'cross_ex', turn: crossExTurnOf(to), heard }
+        : { type: 'speech' }),
     },
-    unanswered: to.kind === 'unanswered',
     transcript: context.utterances.flatMap((line) => {
       const speaker = round.participants.find(
         (row) => row.id === line.roundParticipantId,

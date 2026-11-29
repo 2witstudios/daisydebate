@@ -25,45 +25,48 @@
 0 frames TR_0 x12
 50 tts "Three."
 50 settle tts "One."
+50 begin id4 120ms in=0 at=2027-01-15T08:00:00.050Z room
 90 tts "Three." -> Error
-150 begin id4 120ms in=0 at=2027-01-15T08:00:00.150Z room
-230 abandon answer 2
-230 begin -> CONFLICT/bot-room-changed
-430 heard peer@2000
-430 generate peer-turn peer@2000
-430 settle answer 3
-470 settle answer 3 -> CONFLICT/platform-incident
-870 settle answer 3
-870 tts "One."
-870 tts "Two."
-870 tts "Three."
-870 settle tts "One."
-870 settle tts "Two."
-870 settle tts "Three."
-870 tts "Four."
-870 settle tts "Four."
-870 verify
-870 close TR_0
-870 verify
-870 token
-870 join TR_1
-870 begin id12 120ms in=0 at=2027-01-15T08:00:00.870Z room
-870 begin id14 260ms in=120 at=2027-01-15T08:00:00.990Z room
-870 reveal id12 room at=2027-01-15T08:00:00.870Z
-870 begin id16 80ms in=380 at=2027-01-15T08:00:01.250Z room
-870 frames TR_1 x31
-880..940 frames TR_1 x7 every 10ms
-990 tts "Five."
-990 settle tts "Five."
-990 end id12 whole
-990 reveal id14 room at=2027-01-15T08:00:00.990Z
-990 begin id19 400ms in=340 at=2027-01-15T08:00:01.330Z room
-990 frames TR_1 x5
-1000..1020 frames TR_1 x3 every 10ms
+130 abandon answer 2
+130 begin -> CONFLICT/bot-room-changed
+330 heard peer@2000
+330 generate peer-turn peer@2000
+330 settle answer 3
+370 settle answer 3 -> CONFLICT/platform-incident
+770 settle answer 3
+770 tts "One."
+770 tts "Two."
+770 tts "Three."
+770 settle tts "One."
+770 settle tts "Two."
+770 settle tts "Three."
+770 tts "Four."
+770 settle tts "Four."
+770 verify
+770 close TR_0
+770 verify
+770 token
+770 join TR_1
+770 begin id12 120ms in=0 at=2027-01-15T08:00:00.770Z room
+770 begin id14 260ms in=120 at=2027-01-15T08:00:00.890Z room
+770 reveal id12 room at=2027-01-15T08:00:00.770Z
+770 begin id16 80ms in=380 at=2027-01-15T08:00:01.150Z room
+770 frames TR_1 x31
+780..840 frames TR_1 x7 every 10ms
+890 tts "Five."
+890 settle tts "Five."
+890 end id12 whole
+890 reveal id14 room at=2027-01-15T08:00:00.890Z
+890 begin id19 400ms in=340 at=2027-01-15T08:00:01.230Z room
+890 frames TR_1 x5
+900..920 frames TR_1 x3 every 10ms
+1150 end id14 whole
+1150 reveal id16 room at=2027-01-15T08:00:01.150Z
+1150 reveal -> CONFLICT/platform-incident
+1150 clear TR_1 queued=80
+1150 end id16 cut 0ms ""
 1198 peer barge-in peer
-1198 abandon answer 3
-1198 clear TR_1 queued=132
-1250 end id14 cut 208ms ""
-1330 end -> CONFLICT
+1230 end -> CONFLICT
 2310 peer speech-start peer
+13442 abandon answer 3
 13442 close TR_1

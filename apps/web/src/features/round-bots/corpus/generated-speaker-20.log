@@ -1,3 +1,19 @@
 254 peer barge-in peer
 2469 peer end-of-turn peer
+2469 heard peer@1000
+2469 generate peer-turn peer@1000
+2469 settle answer 1
+2469 tts "One."
+2469 settle tts "One."
+2469 verify
+2469 verify
+2469 token
+2469 join TR_0
+2469 begin id1 120ms in=0 at=2027-01-15T08:00:02.469Z room
+2469 reveal id1 room at=2027-01-15T08:00:02.469Z
+2469 frames TR_0 x12
 2533 peer barge-in peer
+2533 clear TR_0 queued=56
+2819 end id1 cut 64ms ""
+12533 abandon answer 1
+12533 close TR_0

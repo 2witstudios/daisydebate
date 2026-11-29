@@ -11,45 +11,91 @@
 0 failed synthesize Error
 0 peer end-of-turn peer
 0 abandon answer 1
-0 peer barge-in peer
-0 peer end-of-turn peer
-0 heard peer@3000
-0 generate peer-turn peer@3000
+0 heard peer@2000
+0 generate peer-turn peer@2000
 0 settle answer 2
 0 tts "One."
 0 tts "Two."
 0 tts "Three."
 0 settle tts "One."
 0 settle tts "Three."
+0 peer barge-in peer
 0 peer end-of-turn peer
 0 abandon answer 2
-0 heard peer@4000
-0 generate peer-turn peer@4000
+0 heard peer@3000
+0 generate peer-turn peer@3000
 0 settle answer 3
+0 peer end-of-turn peer
 0 peer barge-in peer
 0 peer end-of-turn peer
 0 verify
 0 verify
+0 verify
+0 token
+0 join TR_0
+0 begin id7 120ms in=0 at=2027-01-15T08:00:00.000Z room
+0 clear TR_0 queued=120
+0 frames TR_0 x12
 40 tts "Two." -> CONFLICT/bot-room-changed
 80 tts "Two." -> CONFLICT/platform-incident
 150 tts "One."
 150 tts "Two."
 150 tts "Three."
 150 abandon answer 3
+150 heard peer@5000
+150 generate peer-turn peer@5000
+150 settle answer 4
 150 verify
-5000 heard peer@5000
-5000 generate peer-turn peer@5000
-5000 settle answer 4
-5150 tts "One."
-5150 tts "Two."
-5150 tts "Three."
-5150 settle tts "One."
-5150 settle tts "Two."
-5150 settle tts "Three."
-5150 verify
-5190 settle tts "Two." -> CONFLICT/platform-incident
-5190 abandon answer 4
-5190 verify
-5190 token
-5190 join TR_0
+300 tts "One."
+300 tts "Two."
+300 tts "Three."
+300 settle tts "One."
+300 settle tts "Two."
+300 settle tts "Three."
+300 tts "Four."
+300 settle tts "Four."
+300 verify
+300 begin id20 120ms in=0 at=2027-01-15T08:00:00.300Z room
+300 reveal id20 room at=2027-01-15T08:00:00.300Z
+300 frames TR_0 x12
+340 settle tts "Two." -> CONFLICT/platform-incident
+340 settle tts "Two."
+340 begin id22 260ms in=80 at=2027-01-15T08:00:00.420Z room
+340 begin id24 80ms in=340 at=2027-01-15T08:00:00.680Z room
+340 begin -> Error
+340 frames TR_0 x23
+350..370 frames TR_0 x3 every 10ms
+420 end id20 whole
+420 reveal id22 room at=2027-01-15T08:00:00.420Z
+440 begin id24 80ms in=340 at=2027-01-15T08:00:00.680Z room
+770 tts "Five."
+770 begin id26 400ms in=80 at=2027-01-15T08:00:00.850Z room
+770 end id22 whole
+770 reveal id24 room at=2027-01-15T08:00:00.770Z
+770 frames TR_0 x31
+780..840 frames TR_0 x7 every 10ms
+850 end id24 whole
+850 reveal id26 room at=2027-01-15T08:00:00.850Z
+850..920 frames TR_0 x8 every 10ms
+930 end -> CONFLICT/bot-room-changed
+930..940 frames TR_0 x2 every 10ms
+1070 settle tts "Five."
+1070 begin id28 120ms in=180 at=2027-01-15T08:00:01.250Z room
+1150 frames TR_0 x12
+1250 failed generate Error
+1250 close answer 4
+1250 abandon answer 4
+1250 end id26 whole
+1250 reveal id28 room at=2027-01-15T08:00:01.250Z
+1370 end id28 whole
+9250 generate unanswered
+9250 settle answer 5
+9400 tts "One."
+9400 tts "Two."
+9400 tts "Three."
+9400 settle tts "One."
+9400 settle tts "Two."
+9400 settle tts "Three."
+9400 abandon answer 5
+9400 verify
 10000 close TR_0

@@ -125,6 +125,7 @@ for (const mode of ['valid', 'provider-error'] as const)
           failures++;
         },
         hearingObserved: () => undefined,
+        speakingObserved: () => undefined,
       });
       const receipts = createBotControl({
         claim,

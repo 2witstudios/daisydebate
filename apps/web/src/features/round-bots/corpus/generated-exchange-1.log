@@ -1,0 +1,64 @@
+0 peer end-of-turn peer
+0 heard peer@1000
+0 generate peer-turn peer@1000
+0 settle answer 1
+0 close answer 1
+0 abandon answer 1
+0 peer barge-in peer
+0 peer speech-start peer
+0 verify
+1844 peer speech-start peer
+1844 peer end-of-turn peer
+1844 heard peer@2000
+1844 generate peer-turn peer@2000
+1844 settle answer 2
+1844 tts "One."
+1844 tts "Two."
+1844 settle tts "One."
+1844 settle tts "Two."
+1844 peer barge-in peer
+1844 peer end-of-turn peer
+1844 abandon answer 2
+1844 heard peer@3000
+1844 generate peer-turn peer@3000
+1844 settle answer 3
+1844 tts "One."
+1844 tts "Two."
+1844 settle tts "One."
+1844 settle tts "Two."
+1844 verify
+1844 verify
+1844 token
+1844 join TR_0
+1844 begin id1 1010ms in=0 at=2027-01-15T08:00:01.844Z room
+1844 begin id3 710ms in=1010 at=2027-01-15T08:00:02.854Z room
+1844 clear TR_0 queued=310
+1844 verify
+1844 begin id6 1010ms in=0 at=2027-01-15T08:00:01.844Z room
+1844 begin id8 710ms in=1010 at=2027-01-15T08:00:02.854Z room
+1844 reveal id6 room at=2027-01-15T08:00:01.844Z
+1844 frames TR_0 x62
+1854..2084 frames TR_0 x24 every 10ms
+2094 floor room
+2094..2334 frames TR_0 x25 every 10ms
+2344 floor room
+2344..2784 frames TR_0 x45 every 10ms
+2794 floor room
+2794..2844 frames TR_0 x6 every 10ms
+2854 end id6 whole
+2854 reveal id8 room at=2027-01-15T08:00:02.854Z
+2854..3034 frames TR_0 x19 every 10ms
+3044 floor room
+3044..3244 frames TR_0 x21 every 10ms
+3254 close answer 3
+3254 abandon answer 3
+3254 frames TR_0 x1
+3564 end id8 whole
+3892 peer end-of-turn peer
+3892 heard peer@4000
+3892 generate peer-turn peer@4000
+3892 settle answer 4
+3892 close answer 4
+3892 abandon answer 4
+3892 verify
+9892 close TR_0

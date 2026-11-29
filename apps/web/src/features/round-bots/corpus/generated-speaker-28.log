@@ -54,8 +54,8 @@
 2027 reveal id12 room at=2027-01-15T08:00:02.027Z
 2027 frames TR_0 x5
 2029 peer barge-in peer
-2029 abandon answer 4
 2029 peer barge-in peer
 2029 clear TR_0 queued=308
 2287 end id12 cut 2ms ""
+12029 abandon answer 4
 12029 close TR_0

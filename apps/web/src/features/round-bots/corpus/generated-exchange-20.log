@@ -1,0 +1,57 @@
+0 peer end-of-turn peer
+0 heard peer@1000
+0 generate peer-turn peer@1000
+0 settle answer 1
+0 tts "One."
+0 settle tts "One."
+0 peer speech-start peer
+0 verify
+0 verify
+0 token
+0 join TR_0
+0 begin id1 960ms in=0 at=2027-01-15T08:00:00.000Z room
+0 clear TR_0 queued=310
+0 frames TR_0 x31
+255 tts "Two."
+255 settle tts "Two."
+510 tts "Three."
+510 settle tts "Three."
+1620 peer end-of-turn peer
+1620 abandon answer 1
+1620 heard peer@2000
+1620 generate peer-turn peer@2000
+1620 settle answer 2
+1620 close answer 2
+1620 abandon answer 2
+1620 peer end-of-turn peer
+1620 heard peer@3000
+1620 generate peer-turn peer@3000
+1620 settle answer 3
+1620 close answer 3
+1620 abandon answer 3
+1620 peer end-of-turn peer
+1620 heard peer@4000
+1620 generate peer-turn peer@4000
+1620 settle answer 4
+1620 close answer 4
+1620 abandon answer 4
+1620 peer barge-in peer
+1620 peer speech-start peer
+1620 peer end-of-turn peer
+1620 heard peer@5000
+1620 generate peer-turn peer@5000
+1620 settle answer 5
+1620 close answer 5
+1620 abandon answer 5
+1620 peer end-of-turn peer
+1620 heard peer@6000
+1620 generate peer-turn peer@6000
+1620 settle answer 6
+1620 close answer 6
+1620 abandon answer 6
+1620 verify
+1620 verify
+1620 verify
+1620 verify
+1620 verify
+7620 close TR_0

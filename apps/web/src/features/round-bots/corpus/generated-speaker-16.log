@@ -13,7 +13,15 @@
 0 join TR_0
 0 begin id1 120ms in=0 at=2027-01-15T08:00:00.000Z room
 350 abandon answer 1
+350 heard peer@3000
+350 generate peer-turn peer@3000
+350 settle answer 2
+350 tts "One."
+350 settle tts "One."
+350 verify
+350 begin id4 120ms in=0 at=2027-01-15T08:00:00.350Z room
 519 peer speech-start peer
 519 peer barge-in peer
 519 peer barge-in peer
+10519 abandon answer 2
 10519 close TR_0

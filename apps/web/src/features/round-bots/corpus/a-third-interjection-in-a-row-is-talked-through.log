@@ -1,0 +1,55 @@
+0 generate opening
+0 settle answer 1
+0 tts "One long sentence said."
+0 settle tts "One long sentence said."
+0 verify
+0 verify
+0 token
+0 join TR_0
+0 begin id1 2000ms in=0 at=2027-01-15T08:00:00.000Z room
+0 reveal id1 room at=2027-01-15T08:00:00.000Z
+0 frames TR_0 x31
+10..240 frames TR_0 x24 every 10ms
+250 floor room
+250..290 frames TR_0 x5 every 10ms
+300 peer barge-in peer
+300 clear TR_0 queued=310
+300 end id1 cut 300ms ""
+300 frames TR_0 x1
+500 peer end-of-turn peer
+500 begin id4 2000ms in=0 at=2027-01-15T08:00:00.500Z room
+500 reveal id4 room at=2027-01-15T08:00:00.500Z
+500 frames TR_0 x31
+510..740 frames TR_0 x24 every 10ms
+750 floor room
+750..790 frames TR_0 x5 every 10ms
+800 peer barge-in peer
+800 clear TR_0 queued=310
+800 end id4 cut 300ms ""
+800 frames TR_0 x1
+1000 peer end-of-turn peer
+1000 begin id5 2000ms in=0 at=2027-01-15T08:00:01.000Z room
+1000 reveal id5 room at=2027-01-15T08:00:01.000Z
+1000 frames TR_0 x31
+1010..1240 frames TR_0 x24 every 10ms
+1250 floor room
+1250..1290 frames TR_0 x5 every 10ms
+1300 peer barge-in peer
+1300..1490 frames TR_0 x20 every 10ms
+1500 floor room
+1500..1590 frames TR_0 x10 every 10ms
+1600 peer end-of-turn peer
+1600..1740 frames TR_0 x15 every 10ms
+1750 floor room
+1750..1990 frames TR_0 x25 every 10ms
+2000 floor room
+2000..2240 frames TR_0 x25 every 10ms
+2250 floor room
+2250..2490 frames TR_0 x25 every 10ms
+2500 floor room
+2500..2680 frames TR_0 x19 every 10ms
+2690 close answer 1
+2690 abandon answer 1
+2690 frames TR_0 x1
+3000 end id5 whole
+4600 close TR_0

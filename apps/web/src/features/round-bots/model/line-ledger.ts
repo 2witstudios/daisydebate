@@ -58,12 +58,21 @@ export const lineRevealed = (state: LineLedger, phraseId: string) =>
   lineAt(state, phraseId)?.revealed ?? false;
 export const lineCutAt = (state: LineLedger, phraseId: string) =>
   lineAt(state, phraseId)?.handoff?.cutAtMs ?? null;
-export const lineTailCut = (state: LineLedger, phraseId: string) => {
+/**
+ * The share of a phrase's audio that had played when a clear cut its queued
+ * tail, for the phrase last reported played whole; null when its tail was
+ * not cut, or it is not that phrase.
+ */
+export const lineTailCut = (
+  state: LineLedger,
+  phraseId: string,
+): number | null => {
   const handed = state.lines
     .filter((line) => line.handoff?.receipt === 'reported')
     .sort((a, b) => (a.handoff?.order ?? 0) - (b.handoff?.order ?? 0))
     .at(-1);
-  return handed?.phraseId === phraseId && handed.handoff?.cutAtMs !== null;
+  const handoff = handed?.phraseId === phraseId ? handed.handoff : null;
+  return handoff && handoff.cutAtMs !== null ? playedFraction(handoff) : null;
 };
 export function playedFraction(input: {
   readonly sentSamples: number;

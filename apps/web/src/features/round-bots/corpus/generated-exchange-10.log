@@ -1,0 +1,61 @@
+0 peer end-of-turn peer
+0 heard peer@1000
+0 generate peer-turn peer@1000
+596 settle answer 1
+596 tts "One."
+596 settle tts "One."
+596 verify
+596 verify
+596 token
+596 join TR_0
+596 begin id1 580ms in=0 at=2027-01-15T08:00:00.596Z room
+596 reveal id1 room at=2027-01-15T08:00:00.596Z
+596 frames TR_0 x31
+606..826 frames TR_0 x23 every 10ms
+834 peer end-of-turn peer
+834 abandon answer 1
+834 heard peer@2000
+834 generate peer-turn peer@2000
+834 settle answer 2
+834 tts "One."
+834 settle tts "One."
+834 clear TR_0 queued=302
+834 end id1 cut 230ms ""
+834 verify
+834 begin id4 580ms in=0 at=2027-01-15T08:00:00.834Z room
+834 reveal id4 room at=2027-01-15T08:00:00.834Z
+834 frames TR_0 x31
+844..1074 frames TR_0 x24 every 10ms
+1084 floor room
+1084..1094 frames TR_0 x2 every 10ms
+1104 close answer 2
+1104 abandon answer 2
+1104 frames TR_0 x1
+1414 end id4 whole
+1765 peer end-of-turn peer
+1765 heard peer@3000
+1765 generate peer-turn peer@3000
+1765 settle answer 3
+1765 close answer 3
+1765 abandon answer 3
+1765 verify
+4908 peer end-of-turn peer
+4908 heard peer@4000
+4908 generate peer-turn peer@4000
+4908 settle answer 4
+4908 close answer 4
+4908 abandon answer 4
+4908 peer barge-in peer
+4908 peer end-of-turn peer
+4908 heard peer@5000 brief -> unheard
+4908 peer barge-in peer
+4908 peer barge-in peer
+4908 peer end-of-turn peer
+4908 heard peer@6000
+4908 generate peer-turn peer@6000
+4908 settle answer 5
+4908 close answer 5
+4908 abandon answer 5
+4908 verify
+4908 verify
+10908 close TR_0

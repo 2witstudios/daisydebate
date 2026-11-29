@@ -1,6 +1,7 @@
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { seededAsyncDraws, type Draw } from '@daisy/seeded-random/testing';
 import {
+  generatedExchange,
   generatedPublisher,
   generatedSpeaker,
 } from './bot-corpus-cases.test-support';
@@ -345,6 +346,84 @@ function lastTurnAnswered(facts: Facts): string[] {
       ];
 }
 
+/** After a peer talks over it, the bot hands over no audio until that peer's turn ends. */
+function quietWhileTalkedOver(facts: Facts): string[] {
+  const since = new Map<string, number>();
+  const problems = new Set<string>();
+  for (const fact of facts) {
+    if (fact.kind === 'peer')
+      if (fact.event === 'end-of-turn') since.delete(fact.peer);
+      else if (!since.has(fact.peer)) since.set(fact.peer, fact.at);
+    if (fact.kind !== 'frame') continue;
+    for (const [peer, at] of since)
+      if (fact.at > at)
+        problems.add(`audio handed over at ${fact.at}: ${peer} spoke at ${at}`);
+  }
+  return [...problems];
+}
+
+/** How much of a phrase must be heard for it to count as said (the bot's own bound). */
+const HEARD_ENOUGH = 0.75;
+
+/**
+ * A respondent whose peer only interjects: one real question, then up to two
+ * sounds shorter than a turn taken from the bot (under 700 ms) that hold no
+ * words, at any moment of the answer or after it. Each phrase runs long
+ * enough that its queued tail is under a quarter of it.
+ */
+function interjections(draw: Draw): CorpusScript {
+  const phrases = PLACES.slice(0, 1 + draw(4)).map((text) => ({
+    text,
+    ms: (140 + draw(100)) * 10,
+  }));
+  const totalMs = phrases.reduce((sum, { ms }) => sum + ms, 0);
+  const steps: SpeakerStep[] = [{ peer: 'end-of-turn' }];
+  for (let sound = 0; sound < draw(3); sound++)
+    steps.push(
+      { advance: draw(totalMs) },
+      { peer: draw(2) === 0 ? 'barge-in' : 'speech-start' },
+      { advance: 100 + draw(400) },
+      { peer: 'end-of-turn', spokeForMs: 150 + draw(540), wordless: true },
+    );
+  steps.push({ advance: totalMs * 3 + 2000 });
+  return {
+    kind: 'speaker',
+    name: 'interjections',
+    segment: 'cross_ex',
+    opensExchange: false,
+    answers: [{ phrases }],
+    steps,
+  };
+}
+
+/** The one question is bought one answer, and every phrase of it is heard. */
+const heardThroughInterjections =
+  (script: CorpusScript) =>
+  (facts: Facts): string[] => {
+    const to = 'peer@1000';
+    const bought = of(facts, 'generate').filter((f) => f.ok && f.to === to);
+    const said = of(facts, 'delivered').filter((f) => f.to === to);
+    const problems =
+      bought.length === 1 && said.length === 1
+        ? []
+        : [`${to} was bought ${bought.length} and said ${said.length} times`];
+    const phrases =
+      script.kind === 'speaker' ? (script.answers?.[0]?.phrases ?? []) : [];
+    for (const { text } of phrases) {
+      const heard = of(facts, 'publish')
+        .filter((line) => line.text === text)
+        .some((line) =>
+          of(facts, 'end').some(
+            (end) =>
+              end.phraseId === line.phraseId &&
+              (end.whole || end.playedMs >= HEARD_ENOUGH * line.durationMs),
+          ),
+        );
+      if (!heard) problems.push(`"${text}" was never heard`);
+    }
+    return problems;
+  };
+
 /** With nothing failing, each peer turn is bought one answer at most. */
 function boughtOncePerTurn(facts: Facts): string[] {
   const bought = of(facts, 'generate')
@@ -434,7 +513,49 @@ describe('the bot’s generated walks (R4.3)', () => {
     });
   });
 
-  test('the asking seat presses a question once, by itself', async () => {
+  test('exchange walks', async () => {
+    assert({
+      given: `generated cross-examinations with brief sounds, wordless sounds, talk-overs and passes, over seeds ${SEEDS.join(', ')}`,
+      should:
+        'buy each phrase once, say lines in order, start nothing over a peer mid-turn, be silent once over and leave no wait',
+      actual: await holds(
+        walk(
+          (draw) => generatedExchange('walk', draw),
+          [
+            boughtOnce,
+            saidInOrder,
+            silentAfterOver,
+            ...publisherProperties,
+            quietOverPeers,
+          ],
+        ),
+      ),
+      expected: [],
+    });
+  });
+
+  test('an interjection never costs the answer it interrupted', async () => {
+    assert({
+      given: `a respondent's answer interrupted by up to two brief, wordless sounds at any moment, over seeds ${SEEDS.join(', ')}`,
+      should:
+        'go quiet at once for each, buy the answer once, say it once and let every phrase of it be heard',
+      actual: await holds(async (draw) => {
+        const script = interjections(draw);
+        const { facts, sleepers } = await traceCorpus(script);
+        return [
+          ...speakerProperties.flatMap((property) => property(facts)),
+          ...quietOverPeers(facts),
+          ...quietWhileTalkedOver(facts),
+          ...boughtOncePerTurn(facts),
+          ...heardThroughInterjections(script)(facts),
+          ...(sleepers === 0 ? [] : [`${sleepers} waits outlived the claim`]),
+        ];
+      }),
+      expected: [],
+    });
+  });
+
+  test('the asking seat presses a question, then moves on, by itself', async () => {
     const { facts } = await traceCorpus({
       kind: 'speaker',
       name: 'pressed',
@@ -442,14 +563,17 @@ describe('the bot’s generated walks (R4.3)', () => {
       answers: [
         { phrases: [{ text: 'Why?', ms: 200 }] },
         { phrases: [{ text: 'Well?', ms: 200 }] },
+        { phrases: [{ text: 'Then this?', ms: 200 }] },
       ],
       steps: [{ wake: true }, { advance: 60_000 }],
     });
     assert({
-      given: 'an asking seat whose question meets silence and no pulse',
-      should: 'press it exactly once when the silence timer runs out',
+      given:
+        'an asking seat whose question meets a minute of silence and no pulse',
+      should:
+        'press it once when the silence timer runs out, ask another once when that meets silence too, and then only wait',
       actual: of(facts, 'generate').map((fact) => `${fact.to}@${fact.at}`),
-      expected: ['opening@0', 'unanswered@8000'],
+      expected: ['opening@0', 'unanswered@8000', 'unanswered-again@16000'],
     });
   });
 });

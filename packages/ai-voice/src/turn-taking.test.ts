@@ -129,6 +129,63 @@ describe('createTurnTaking', () => {
   });
 });
 
+describe('a brief sound', () => {
+  /** `ms` of steady sound from `from`, then quiet. */
+  const burst = (from: number, ms: number) => (at: number) =>
+    at >= from && at < from + ms ? 0.08 : 0.002;
+  test('ends its turn after the shorter pause', () => {
+    assert({
+      given: '300 ms of sound, a cough or one word, then quiet',
+      should:
+        'end the turn 500 ms into the quiet, not 900, naming when the sound stopped',
+      actual: run(
+        createTurnTaking(turnTakingSettings),
+        0,
+        3000,
+        burst(1000, 300),
+      ),
+      expected: ['speech-start@1150', 'end-of-turn@1880 spoke-until 1290'],
+    });
+    assert({
+      given: '700 ms of speech, then quiet',
+      should: 'be a turn like any other and wait out the full pause',
+      actual: run(
+        createTurnTaking(turnTakingSettings),
+        0,
+        3000,
+        burst(1000, 700),
+      ),
+      expected: ['speech-start@1150', 'end-of-turn@2680 spoke-until 1690'],
+    });
+  });
+  test('over the bot is a barge-in that ends as soon', () => {
+    assert({
+      given:
+        '300 ms of sound over the bot, whose own voice may still come back for 400 ms after it stops',
+      should:
+        'report the barge-in, then the end of that brief turn 500 ms into the quiet',
+      actual: (() => {
+        const machine = createTurnTaking(turnTakingSettings);
+        return [
+          ...run(machine, 0, 1600, burst(1000, 300), true),
+          ...run(machine, 1600, 3000, burst(1000, 300)),
+        ];
+      })(),
+      expected: ['barge-in@1200', 'end-of-turn@1880 spoke-until 1290'],
+    });
+  });
+  test('followed by more speech before the shorter pause is one turn', () => {
+    assert({
+      given: 'a first word, a 400 ms breath, then a full question',
+      should: 'keep one turn and end it after the full pause',
+      actual: run(createTurnTaking(turnTakingSettings), 0, 5000, (at) =>
+        burst(1000, 300)(at) > 0.01 ? 0.08 : burst(1700, 1500)(at),
+      ),
+      expected: ['speech-start@1150', 'end-of-turn@4180 spoke-until 3190'],
+    });
+  });
+});
+
 test('sound under the barge-in level while the bot plays does not move when the peer last spoke', () => {
   const machine = createTurnTaking(turnTakingSettings);
   run(machine, 0, 1000, steady(0.08));

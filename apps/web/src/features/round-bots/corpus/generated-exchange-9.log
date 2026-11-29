@@ -1,0 +1,67 @@
+597 peer end-of-turn peer
+597 heard peer@1000 brief -> unheard
+597 peer barge-in peer
+1985 peer speech-start peer
+3760 peer end-of-turn peer
+3760 heard peer@2000 -> unheard
+3760 generate peer-turn peer@2000
+3760 settle answer 1
+3760 tts "One."
+3760 tts "Two."
+3760 tts "Three."
+3760 settle tts "One."
+3760 settle tts "Two."
+3760 settle tts "Three."
+3760 peer end-of-turn peer
+3760 abandon answer 1
+3760 heard peer@3000
+3760 generate peer-turn peer@3000
+3760 settle answer 2
+3760 tts "One."
+3760 tts "Two."
+3760 tts "Three."
+3760 settle tts "One."
+3760 settle tts "Two."
+3760 settle tts "Three."
+3760 verify
+3760 verify
+3760 token
+3760 join TR_0
+3760 begin id1 970ms in=0 at=2027-01-15T08:00:03.760Z room
+3760 begin id3 650ms in=970 at=2027-01-15T08:00:04.730Z room
+3760 clear TR_0 queued=310
+3760 verify
+3760 begin id8 970ms in=0 at=2027-01-15T08:00:03.760Z room
+3760 begin id10 650ms in=970 at=2027-01-15T08:00:04.730Z room
+3760 reveal id8 room at=2027-01-15T08:00:03.760Z
+3760 frames TR_0 x62
+3770..4000 frames TR_0 x24 every 10ms
+4010 floor room
+4010..4250 frames TR_0 x25 every 10ms
+4260 floor room
+4260..4410 frames TR_0 x16 every 10ms
+4420 begin id12 1070ms in=960 at=2027-01-15T08:00:05.380Z room
+4420..4660 frames TR_0 x25 every 10ms
+4670 floor room
+4670..4720 frames TR_0 x6 every 10ms
+4730 end id8 whole
+4730 reveal id10 room at=2027-01-15T08:00:04.730Z
+4730..4910 frames TR_0 x19 every 10ms
+4920 floor room
+4920..5310 frames TR_0 x40 every 10ms
+5320 floor room
+5320..5370 frames TR_0 x6 every 10ms
+5380 end id10 whole
+5380 reveal id12 room at=2027-01-15T08:00:05.380Z
+5380..5560 frames TR_0 x19 every 10ms
+5570 floor room
+5570..5810 frames TR_0 x25 every 10ms
+5820 floor room
+5820..6060 frames TR_0 x25 every 10ms
+6070 floor room
+6070..6130 frames TR_0 x7 every 10ms
+6140 close answer 2
+6140 abandon answer 2
+6140 frames TR_0 x1
+6450 end id12 whole
+9760 close TR_0

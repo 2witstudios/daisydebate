@@ -34,6 +34,8 @@ export type Answer = {
   readonly gapMs?: number;
   readonly fail?: Fault;
   readonly cut?: boolean;
+  /** The answer is a pass: no phrase, and no failure. */
+  readonly pass?: true;
   readonly settle?: readonly Reply[];
 };
 type Store = {
@@ -61,6 +63,10 @@ export type SpeakerStep =
       readonly who?: string;
       /** The hearing reports the last turn's end again, as a replay. */
       readonly replay?: true;
+      /** How long the ended turn's speech lasted; a turn's worth when absent. */
+      readonly spokeForMs?: number;
+      /** The ended turn left no words in the transcript: it was only a sound. */
+      readonly wordless?: true;
     }
   | { readonly stop: true };
 export type PublisherStep =
@@ -188,10 +194,13 @@ export async function traceCorpus(script: CorpusScript): Promise<{
   readonly facts: readonly Fact[];
   /** Waits still armed once the claim ended and every timer ran out. */
   readonly sleepers: number;
+  /** The speaker's own timing trace, as `operation:milliseconds@instant`. */
+  readonly traces: readonly string[];
 }> {
   const clock: Clock = Object.assign(virtualClock(), { stubbed: 0 });
   const lines: Line[] = [];
   const facts: Fact[] = [];
+  const traces: string[] = [];
   const note: Note = (body) => facts.push({ ...body, at: clock.nowMs() });
   let playing: string | null = null;
   const log = (text: string) => {
@@ -378,11 +387,14 @@ export async function traceCorpus(script: CorpusScript): Promise<{
           note,
           reply,
           () => `id${++ids}`,
+          (operation, durationMs) =>
+            traces.push(`${operation}:${durationMs}@${clock.nowMs()}`),
         );
   return {
     log: logText(lines),
     facts,
     sleepers: left,
+    traces,
   };
 }
 
@@ -554,7 +566,7 @@ async function runPublisher(
         `query audible=${claim.audible()} ${[...seen]
           .map(
             (id) =>
-              `${id}:${claim.lineClosed(id) ? 'closed' : 'open'}${claim.tailCut(id) ? '/tail-cut' : ''}`,
+              `${id}:${claim.lineClosed(id) ? 'closed' : 'open'}${claim.tailCut(id) === null ? '' : '/tail-cut'}`,
           )
           .join(' ')}`,
       );
@@ -574,9 +586,12 @@ async function runSpeaker(
   note: Note,
   reply: (key: string, replies: readonly Reply[] | undefined) => Promise<void>,
   nextId: () => string,
+  observed: (operation: string, durationMs: number) => void,
 ) {
   let bought = 0;
   let spokeUntilMs = 0;
+  /** The ended turns, by the instant their peer last spoke, that held no words. */
+  const wordless = new Set<number>();
   const speaker = createBotSpeaker({
     claim: {
       scope: scopeOf(),
@@ -588,9 +603,13 @@ async function runSpeaker(
       const answer = script.answers?.[bought] ?? script.answers?.at(-1);
       bought += 1;
       const turn =
-        to.kind === 'peer-turn' ? `${to.peer}@${to.spokeUntilMs}` : to.kind;
+        to.kind === 'peer-turn'
+          ? `${to.peer}@${to.spokeUntilMs}`
+          : to.kind === 'unanswered' && to.again
+            ? 'unanswered-again'
+            : to.kind;
       log(
-        `generate ${to.kind}${to.kind === 'peer-turn' ? ` ${to.peer}@${to.spokeUntilMs}` : ''}`,
+        `generate ${to.kind}${to.kind === 'peer-turn' ? ` ${to.peer}@${to.spokeUntilMs}` : ''}${to.kind === 'unanswered' && to.again ? ' again' : ''}`,
       );
       if (answer?.delayMs)
         await stubWait(clock, clock.sleep(answer.delayMs, signal));
@@ -618,7 +637,7 @@ async function runSpeaker(
       })();
       await producer.source.at(0);
       return {
-        value: { phrases: producer.source },
+        value: { phrases: producer.source, pass: answer?.pass ?? false },
         settle: async () => {
           log(`settle answer ${call}`);
           await reply(`settle:${call}`, answer?.settle).catch((error) => {
@@ -635,8 +654,13 @@ async function runSpeaker(
         },
       };
     },
-    heard: async (peer, until) => {
-      log(`heard ${peer}@${until}`);
+    heard: async ({ peer, spokeUntilMs: until, brief }) => {
+      const words = wordless.has(until) ? 'unheard' : 'heard';
+      // A turn's worth of speech logs as it always did.
+      log(
+        `heard ${peer}@${until}${brief ? ' brief' : ''}${words === 'unheard' ? ' -> unheard' : ''}`,
+      );
+      return words;
     },
     waits: clock,
     synthesize: async (_scope, _token, phraseId, text, signal) => {
@@ -673,6 +697,7 @@ async function runSpeaker(
     failed: (error, stage) => {
       log(`failed ${stage} ${describeError(error)}`);
     },
+    observed,
   });
   for (const step of script.steps) {
     if ('wake' in step) speaker.wake();
@@ -685,16 +710,20 @@ async function runSpeaker(
       const peer = step.who ?? 'peer';
       log(`peer ${step.peer} ${peer}${step.replay ? ' again' : ''}`);
       note({ kind: 'peer', peer, event: step.peer, replay: !!step.replay });
-      speaker.peer(
-        step.peer === 'end-of-turn'
-          ? {
-              kind: step.peer,
-              peer,
-              spokeUntilMs: step.replay ? spokeUntilMs : (spokeUntilMs += 1000),
-              spokeForMs: 800,
-            }
-          : { kind: step.peer, peer },
-      );
+      if (step.peer !== 'end-of-turn') speaker.peer({ kind: step.peer, peer });
+      else {
+        if (!step.replay) spokeUntilMs += 1000;
+        if (step.wordless) wordless.add(spokeUntilMs);
+        const spokeForMs = step.spokeForMs ?? 800;
+        speaker.peer({
+          kind: step.peer,
+          peer,
+          spokeUntilMs,
+          spokeForMs,
+          // As the hearing ends a turn: sooner after a brief sound.
+          silentForMs: spokeForMs < 700 ? 500 : 900,
+        });
+      }
     }
     await clock.settle();
   }

@@ -14,7 +14,11 @@ import { createBotSeat } from './seat';
 import { createBotSpeaker } from './speaker';
 type Claim = Awaited<ReturnType<RoundWorkerStore['claimRoundBotWorker']>>;
 const ACTIVITY_POLL_MS = 50;
-const MAX_TOKENS = 2000;
+/**
+ * A speech may fill its minutes; a cross-examination turn is asked for a
+ * sentence or two, and is stopped short of a monologue if the model writes on.
+ */
+const MAX_TOKENS = { speech: 2000, cross_ex: 200 } as const;
 const MAX_ATTEMPTS = 2;
 /** Wraps each owned claim's receipts with its scoped speaker; receipts never await speech. */
 export function createSpeakingBotControl(input: {
@@ -62,6 +66,14 @@ export function createSpeakingBotControl(input: {
   readonly hearingObserved: Parameters<
     typeof createBotListening
   >[0]['observed'];
+  /**
+   * The speaker's trace of each turn's timing: an operation name, its
+   * milliseconds and the Round it was in, never text or a person's identity.
+   */
+  readonly speakingObserved: (
+    operation: string,
+    fields: { readonly durationMs: number; readonly roundId: string },
+  ) => void;
 }) {
   const generation = createBotGeneration({
     store: input.store,
@@ -96,10 +108,13 @@ export function createSpeakingBotControl(input: {
     const crossEx = claim.segmentType === 'cross_ex';
     const speaker = createBotSpeaker({
       claim,
-      generate: (scope, token, signal, to) =>
+      generate: (scope, token, signal, to, heard) =>
         // A streamed answer is bounded by its own stall watch, not by one
         // deadline for its whole length.
-        generation.generate(scope, token, signal, to),
+        generation.generate(scope, token, signal, to, {
+          segmentType: claim.segmentType,
+          heard,
+        }),
       // Only a cross-examination answer has a peer's words to wait for.
       heard: crossEx
         ? createPeerLineWait({
@@ -109,7 +124,7 @@ export function createSpeakingBotControl(input: {
             monotonicNowMs: input.waits.nowMs,
             observed: input.hearingObserved,
           })
-        : async () => undefined,
+        : async () => 'heard',
       waits: input.waits,
       synthesize: (scope, token, phraseId, text, signal) =>
         generation.synthesize(scope, token, phraseId, text, bounded(signal)),
@@ -118,6 +133,11 @@ export function createSpeakingBotControl(input: {
       maxAttempts: MAX_ATTEMPTS,
       busy: input.providerBusy,
       failed: input.failed,
+      observed: (operation, durationMs) =>
+        input.speakingObserved(operation, {
+          durationMs,
+          roundId: claim.scope.roundId,
+        }),
     });
     const feed = crossEx
       ? createBotListening({
@@ -136,6 +156,7 @@ export function createSpeakingBotControl(input: {
                     peer: event.roundParticipantId,
                     spokeUntilMs: event.spokeUntilMs,
                     spokeForMs: event.spokeForMs,
+                    silentForMs: event.silentForMs,
                   }
                 : { kind: event.kind, peer: event.roundParticipantId },
             ),

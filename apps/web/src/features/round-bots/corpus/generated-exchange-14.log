@@ -1,0 +1,110 @@
+0 peer speech-start peer
+0 peer end-of-turn peer
+0 heard peer@1000 brief -> unheard
+0 peer end-of-turn peer
+0 heard peer@2000
+0 generate peer-turn peer@2000
+0 settle answer 1
+0 close answer 1
+0 abandon answer 1
+0 peer speech-start peer
+0 peer end-of-turn peer
+0 heard peer@3000
+0 generate peer-turn peer@3000
+0 verify
+220 settle answer 2
+220 tts "One."
+220 tts "Two."
+220 tts "Three."
+220 settle tts "One."
+220 settle tts "Two."
+220 settle tts "Three."
+220 verify
+220 verify
+220 token
+220 join TR_0
+220 begin id1 840ms in=0 at=2027-01-15T08:00:00.220Z room
+220 begin id3 770ms in=840 at=2027-01-15T08:00:01.060Z room
+220 reveal id1 room at=2027-01-15T08:00:00.220Z
+220 frames TR_0 x31
+230..460 frames TR_0 x24 every 10ms
+470 floor room
+470..710 frames TR_0 x25 every 10ms
+720 floor room
+720..740 frames TR_0 x3 every 10ms
+750 begin id5 1370ms in=1080 at=2027-01-15T08:00:01.830Z room
+750..990 frames TR_0 x25 every 10ms
+1000 floor room
+1000..1050 frames TR_0 x6 every 10ms
+1060 end id1 whole
+1060 reveal id3 room at=2027-01-15T08:00:01.060Z
+1060..1150 frames TR_0 x10 every 10ms
+1156 peer end-of-turn peer
+1156 abandon answer 2
+1156 heard peer@4000 -> unheard
+1156 generate peer-turn peer@4000
+1156 settle answer 3
+1156 tts "One."
+1156 tts "Two."
+1156 tts "Three."
+1156 settle tts "One."
+1156 settle tts "Two."
+1156 settle tts "Three."
+1156 peer speech-start peer
+1156 peer end-of-turn peer
+1156 abandon answer 3
+1156 heard peer@5000
+1156 generate peer-turn peer@5000
+1156 settle answer 4
+1156 tts "One."
+1156 settle tts "One."
+1156 clear TR_0 queued=304
+1156 end id3 cut 90ms ""
+1156 verify
+1156 begin id8 840ms in=0 at=2027-01-15T08:00:01.156Z room
+1156 begin id10 770ms in=840 at=2027-01-15T08:00:01.996Z room
+1156 clear TR_0 queued=310
+1156 verify
+1156 begin id14 840ms in=0 at=2027-01-15T08:00:01.156Z room
+1156 reveal id14 room at=2027-01-15T08:00:01.156Z
+1156 frames TR_0 x62
+1166..1396 frames TR_0 x24 every 10ms
+1406 floor room
+1406..1546 frames TR_0 x15 every 10ms
+1555 tts "Two."
+1555 settle tts "Two."
+1555 begin id16 770ms in=441 at=2027-01-15T08:00:01.996Z room
+1556..1646 frames TR_0 x10 every 10ms
+1656 floor room
+1656..1926 frames TR_0 x28 every 10ms
+1936 floor room
+1936..1946 frames TR_0 x2 every 10ms
+1954 tts "Three."
+1954 settle tts "Three."
+1954 begin id18 1370ms in=812 at=2027-01-15T08:00:02.766Z room
+1956..1986 frames TR_0 x4 every 10ms
+1996 end id14 whole
+1996 reveal id16 room at=2027-01-15T08:00:01.996Z
+1996..2176 frames TR_0 x19 every 10ms
+2186 floor room
+2186..2426 frames TR_0 x25 every 10ms
+2436 floor room
+2436..2696 frames TR_0 x27 every 10ms
+2706 floor room
+2706..2756 frames TR_0 x6 every 10ms
+2766 end id16 whole
+2766 reveal id18 room at=2027-01-15T08:00:02.766Z
+2766..2946 frames TR_0 x19 every 10ms
+2956 floor room
+2956..3196 frames TR_0 x25 every 10ms
+3206 floor room
+3206..3446 frames TR_0 x25 every 10ms
+3456 floor room
+3456..3696 frames TR_0 x25 every 10ms
+3706 floor room
+3706..3816 frames TR_0 x12 every 10ms
+3826 close answer 4
+3826 abandon answer 4
+3826 frames TR_0 x1
+4136 end id18 whole
+7156 close TR_0
