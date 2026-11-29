@@ -1,0 +1,1 @@
+ALTER TABLE "media_sessions" ADD COLUMN "floor_requested_at" timestamp with time zone;

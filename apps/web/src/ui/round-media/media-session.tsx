@@ -42,6 +42,7 @@ import {
 } from '../../features/round-media/request-media';
 
 import { roundTimeMediaClock } from '../../features/round-media/schedule-deadline';
+import { useSecond } from '../debate-room/use-second';
 import { systemScheduler } from '../edge/realtime-browser';
 import type { RoundTime } from '../../features/round-runtime/round-time';
 import { TabElsewhere } from '../active-room/tab-elsewhere';
@@ -186,6 +187,8 @@ function RoundMediaSession({
   const [clock] = useState(() =>
     roundTimeMediaClock({ roundTime, scheduler: systemScheduler }),
   );
+  // Each second, so a floor that time alone moves re-reads who holds it (FAST-6).
+  const nowMs = useSecond(roundTime.nowMs(), roundTime);
   /** Once per mount: it remembers which deadline has already refreshed. */
   const follower = useRef<ReturnType<typeof createRoundViewFollower> | null>(
     null,
@@ -239,6 +242,7 @@ function RoundMediaSession({
         ownIdentity={stage.ownIdentity}
         ownMuted={stage.ownMuted}
         remotePeers={stage.remotePeers}
+        nowMs={nowMs}
       />
       <MediaBar
         state={state}

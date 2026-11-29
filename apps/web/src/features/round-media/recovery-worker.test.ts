@@ -105,3 +105,37 @@ test("the probe's live Round alone is no work for media recovery", async () => {
     expected: [500, 1000],
   });
 });
+
+test("the session list arms each live Round's floor instant, never the probe's", async () => {
+  const { tasks, waits } = manualWaits();
+  const asked: [string, string][] = [];
+  const service = startRoundMediaRecovery({
+    recover: async (listed) => {
+      listed(
+        ['round', 'probe'],
+        [
+          { roundId: 'round', at: '2026-01-01T00:00:01.234Z', inMs: 1_234 },
+          { roundId: 'probe', at: '2026-01-01T00:00:00.777Z', inMs: 777 },
+        ],
+      );
+    },
+    floorAt: async (roundId, at) => {
+      asked.push([roundId, at]);
+      return { kind: 'requested' };
+    },
+    probeRoundId: 'probe',
+    failed: () => {
+      throw Error('unexpected');
+    },
+    waits,
+  });
+  await service.started;
+  await tasks.get(1_234)!();
+  assert({
+    given: "a list naming a Round's instant 1234 ms ahead, and the probe's",
+    should: 'ask for that Round at its instant and arm nothing for the probe',
+    actual: [asked, tasks.has(777)],
+    expected: [[['round', '2026-01-01T00:00:01.234Z']], false],
+  });
+  await service.stop();
+});

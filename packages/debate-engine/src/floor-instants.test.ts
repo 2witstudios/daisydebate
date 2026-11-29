@@ -1,6 +1,11 @@
 import { roundStartPolicy } from '@daisy/protocol/round-start-policy';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
-import { floorBoundaries, floorDueAt, type FloorClock } from './floor-clock';
+import {
+  floorBoundaries,
+  floorDueAt,
+  nextFloorInstant,
+  type FloorClock,
+} from './floor-instants';
 
 setupRitewayBun();
 
@@ -10,7 +15,7 @@ const clock = (lastSegment: FloorClock['lastSegment']): FloorClock => ({
   countdownMs: 1_000,
   segmentTotal: 3,
   prepBudgetMs: null,
-  pointEndsAt: null,
+  point: null,
   activePrep: null,
   stops: [],
   prepEndedAt: null,
@@ -135,5 +140,106 @@ test('a hold moves every wait', () => {
     should: 'read a move at the gate instant, not the due',
     actual: floorBoundaries({ ...gap, startGateAt: at(10_700) }),
     expected: [10_000 - roundStartPolicy.microphoneLeadMs, 10_700],
+  });
+});
+
+test('the next floor instant is the first one after now, as time alone has moved the clock', () => {
+  const lead = roundStartPolicy.microphoneLeadMs;
+  const speaking = clock({
+    startedAt: at(5_000),
+    endedAt: null,
+    durationMs: 60_000,
+    returnedMs: 0,
+  });
+  assert({
+    given: 'an open speech',
+    should: 'be its end',
+    actual: nextFloorInstant(speaking, 6_000),
+    expected: 65_000,
+  });
+  assert({
+    given: 'an open speech with an accepted point ending sooner',
+    should: "be the point's end",
+    actual: nextFloorInstant(
+      { ...speaking, point: { acceptedAt: at(5_500), endsAtMs: 20_000 } },
+      6_000,
+    ),
+    expected: 20_000,
+  });
+  assert({
+    given: 'an open speech whose end passed with nothing committed',
+    should: "be the next speaker's microphone lead, then the clock",
+    actual: [
+      nextFloorInstant({ ...speaking, countdownMs: 10_000 }, 65_100),
+      nextFloorInstant({ ...speaking, countdownMs: 10_000 }, 75_000 - lead),
+    ],
+    expected: [75_000 - lead, 75_000],
+  });
+  assert({
+    given: 'the last speech, its end passed with nothing committed',
+    should: 'be the media window closing',
+    actual: nextFloorInstant({ ...speaking, segmentTotal: 1 }, 65_100) !== null,
+    expected: true,
+  });
+  assert({
+    given: 'prep whose budget ran out with nothing committed',
+    should: 'be the clock, one microphone lead after it ran out',
+    actual: nextFloorInstant(
+      {
+        ...clock({
+          startedAt: at(0),
+          endedAt: at(1_000),
+          durationMs: 1_000,
+          returnedMs: 0,
+        }),
+        prepBudgetMs: 10_000,
+        activePrep: { startedAt: at(2_000), consumedMs: 0 },
+      },
+      12_100,
+    ),
+    expected: 12_000 + lead,
+  });
+  assert({
+    given: 'a Round held with no countdown to resume',
+    should: 'have no instant',
+    actual: nextFloorInstant({ ...speaking, hold: { resumesAt: null } }, 6_000),
+    expected: null,
+  });
+  assert({
+    given: 'a Round over, every segment ended and its media window passed',
+    should: 'have no instant',
+    actual: nextFloorInstant(
+      {
+        ...clock({
+          startedAt: at(0),
+          endedAt: at(1_000),
+          durationMs: 1_000,
+          returnedMs: 0,
+        }),
+        segmentTotal: 1,
+      },
+      10_000_000,
+    ),
+    expected: null,
+  });
+});
+
+test("a point's acceptance moves the floor, so its lag is not counted from the speech's start", () => {
+  assert({
+    given: 'a point accepted at 20 s inside a speech that started at 5 s',
+    should: 'read the floor change at the acceptance',
+    actual: floorDueAt(
+      {
+        ...clock({
+          startedAt: at(5_000),
+          endedAt: null,
+          durationMs: 60_000,
+          returnedMs: 0,
+        }),
+        point: { acceptedAt: at(20_000), endsAtMs: 35_000 },
+      },
+      20_100,
+    ),
+    expected: 20_000,
   });
 });

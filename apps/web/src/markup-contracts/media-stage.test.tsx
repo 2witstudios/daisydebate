@@ -27,6 +27,7 @@ const handle = {
 const stage = (tracks: readonly ObservedTrack[], handles: readonly never[]) =>
   renderMarkup(
     createElement(MediaStage, {
+      nowMs: 0,
       view,
       media: {
         peers: [{ participantId: aff.id, identity: 'local', microphone: true }],

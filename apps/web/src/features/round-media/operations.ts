@@ -23,6 +23,8 @@ import { listenIdentity } from './listen-identity';
 import { cancelMediaWork } from './cancel-media-work';
 import { createMediaReconcileRun } from './reconcile-run';
 import { floorDue, recoveryDue, waitingFloors } from './recovery-due';
+import { floorInstants, type FloorInstant } from './floor-timers';
+import { floorClockFrom } from '@daisy/debate-engine/floor-instants';
 import { recoveryFailureFields } from './recovery-failure';
 import type {
   Store,
@@ -200,6 +202,22 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
       throw mediaDeferred();
     // The same snapshot, so a write beginning after this check cannot refuse.
     return answer(state);
+  };
+  /**
+   * The floor moved, or is due to at `at`: asks for a pass the minimum interval
+   * does not hold back and waits until one has served it. A pass already
+   * running holds the lease; the session's one polling loop claims as soon as
+   * it is released. An instant the database clock has not reached starts
+   * nothing and says how long is left, so no grant is asked for early.
+   */
+  const floorMoved = async (roundId: string, at?: string) => {
+    const request = await input.store.requestMediaFloor({
+      roundId,
+      ...(at === undefined ? {} : { at }),
+    });
+    if (request.kind === 'requested')
+      await serve(request.sessionId, request.version);
+    return request;
   };
   /**
    * `listen` (ISSUE-764) signs the bot seat's own listen-only identity: a
@@ -410,6 +428,7 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
           }));
     },
     reconcile,
+    floorMoved,
     /**
      * Starts the Rounds that need a pass and are not already recovering here,
      * and resolves when those finish. A tick does not wait for the last one, so
@@ -417,12 +436,21 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
      * `listed` hears the live sessions' Rounds before any recovery runs.
      */
     async recoverActiveSessions(
-      listed?: (roundIds: readonly string[]) => void,
+      listed?: (
+        roundIds: readonly string[],
+        instants: readonly FloorInstant[],
+      ) => void,
     ) {
       const tickedAt = input.now();
-      const sessions = await input.store.activeMediaSessions();
-      listed?.(sessions.map(({ roundId }) => roundId));
+      // The row holds the clock's facts; the engine alone reads its checkpoint.
+      const sessions = await input.store.activeMediaSessions({
+        floorClock: floorClockFrom,
+      });
       const listMs = input.now() - tickedAt;
+      listed?.(
+        sessions.map(({ roundId }) => roundId),
+        floorInstants(sessions, listMs),
+      );
       const due = recoveryDue(sessions, recovering, input.recoveryHeartbeatMs);
       if (sessions.some(floorDue))
         input.logger.log(
@@ -442,7 +470,10 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
           const startedAt = input.now();
           let failure: ReturnType<typeof recoveryFailureFields> | null = null;
           try {
-            await reconcile(session.roundId);
+            // A moved floor must not wait out the interval. A failed pass's own
+            // finish already left its floor unserved (FAST-5), once.
+            if (floorDue(session)) await floorMoved(session.roundId);
+            else await reconcile(session.roundId);
           } catch (error) {
             failure = recoveryFailureFields(error);
             input.reporter.capture(error, {
