@@ -62,10 +62,15 @@ owner, so each must be one value to change.
 8. **The offer appears the moment the trial is used up.** A delivered Round
    analysis whose reader has spent the free one carries
    `premiumOffer: 'trial-used'`, and the page shows the Premium panel under
-   the report. A Youth Round, a Premium holder or a failed read gets none
-   (ADR 0933). The four reach-for-a-second moments of ADR 0146 §8 and ADR 0933
-   stand: a spent free AI judge shows "You’ve used your free AI-judged Round"
-   where the host would seat the next one.
+   the report. The host of a completed casual Round whose AI judge was their
+   free trial, and who holds no AI judging now, reads the same offer beside
+   the result from its own read (`/api/rounds/[roundId]/ai-judge-trial`),
+   never from the ballot read, which stays identical with or without
+   Premium. When the analysis card already shows a panel, this offer is a
+   line (ADR 0933 §3). A Youth Round, a Premium holder, any viewer but the
+   host, or a failed read gets none. The reach-for-a-second moments of
+   ADR 0146 §8 and ADR 0933 stand: a spent free AI judge shows "You’ve used
+   your free AI-judged Round" where the host would seat the next one.
 
 ## Consequences
 
