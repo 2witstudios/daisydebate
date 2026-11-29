@@ -61,7 +61,7 @@ const TRACED_TURNS = 8;
 /** What the seat's hearing reports about one peer. */
 export type PeerActivity =
   | {
-      readonly kind: 'speech-start' | 'barge-in' | 'unknown';
+      readonly kind: 'speech-start' | 'barge-in' | 'sustained' | 'unknown';
       readonly peer: string;
     }
   | {
@@ -640,6 +640,12 @@ export function createBotSpeaker(input: {
             peer: activity.peer,
             audible: isPublishing(state) || input.publication.audible(),
             bought: hasBought(state),
+          });
+        case 'sustained':
+          return apply({
+            type: 'peer-spoke-on',
+            peer: activity.peer,
+            audible: isPublishing(state) || input.publication.audible(),
           });
         case 'end-of-turn':
           lastSpoke.set(

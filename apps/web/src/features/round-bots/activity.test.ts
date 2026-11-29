@@ -138,7 +138,12 @@ test('a 300 ms stall in a peer’s frames keeps the turn, and the pause after st
     should:
       'report the stall as unheard once and end the one turn at the instant the peer last spoke',
     actual: events,
-    expected: ['speech-start', 'unknown', 'end-of-turn spoke-until +1800'],
+    expected: [
+      'speech-start',
+      'sustained',
+      'unknown',
+      'end-of-turn spoke-until +1800',
+    ],
   });
 });
 
@@ -150,7 +155,12 @@ test('a peer who goes unheard after speaking has ended their turn', () => {
     given: 'a peer who asked a question and whose audio then stopped arriving',
     should: 'end their turn after the end-of-turn pause, so the bot answers',
     actual: events,
-    expected: ['speech-start', 'unknown', 'end-of-turn spoke-until +1000'],
+    expected: [
+      'speech-start',
+      'sustained',
+      'unknown',
+      'end-of-turn spoke-until +1000',
+    ],
   });
 });
 

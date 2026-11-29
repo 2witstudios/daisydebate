@@ -106,6 +106,15 @@ export type DutyEvent =
       /** Whether the running turn has bought anything yet. */
       readonly bought: boolean;
     }
+  /**
+   * A peer mid-turn has spoken for longer than an interjection: they hold
+   * the floor. `audible` is the bot's own audio.
+   */
+  | {
+      readonly type: 'peer-spoke-on';
+      readonly peer: string;
+      readonly audible: boolean;
+    }
   | {
       readonly type: 'peer-turn-ended';
       readonly peer: string;
@@ -181,9 +190,9 @@ const BRIEF_TURN_MS = 400;
  */
 const INTERJECTION_MS = turnTakingSettings.briefSpeechMs;
 /**
- * After this many interjections in a row over one phrase it is said
- * through: an echo or a noisy room must not stop every sentence. A peer who
- * means it is still given the floor once the phrase ends.
+ * After this many interjections in a row over one phrase, a further sound
+ * no longer hushes it at once: an echo or a noisy room must not stop every
+ * sentence. Speech that goes on past an interjection's length still does.
  */
 const MAX_HUSHES = 2;
 /** A turn newly owed: nothing spent, nothing to wait for. */
@@ -217,7 +226,8 @@ function peerSpoke(
       if (event.audible)
         // Talked over: the phrase in play goes quiet and the turn waits for
         // that peer's turn to end, unless it has already given way twice
-        // for sounds that came to nothing.
+        // for sounds that came to nothing. Then only speech that goes on
+        // hushes it (`peerSpokeOn`).
         return duty.hushes >= MAX_HUSHES
           ? { state: { ...state, duty, midTurn }, effects: [] }
           : {
@@ -257,6 +267,26 @@ function peerSpoke(
     default:
       return assertNever(duty);
   }
+}
+
+/** Speech that has gone on past an interjection's length hushes a phrase a brief sound could not. */
+function peerSpokeOn(
+  state: SpeakerState,
+  event: Extract<DutyEvent, { type: 'peer-spoke-on' }>,
+  rules: DutyRules,
+): Step {
+  const { duty } = state;
+  if (
+    !rules.crossEx ||
+    duty.status !== 'speaking' ||
+    !event.audible ||
+    duty.hushedBy !== null
+  )
+    return { state, effects: [] };
+  return {
+    state: { ...state, duty: { ...duty, hushedBy: event.peer } },
+    effects: ['hush'],
+  };
 }
 
 /** Each ended peer turn is owed one answer; a newer one replaces an older. */
@@ -481,6 +511,8 @@ export function nextSpeakerState(
         : { state, effects: [] };
     case 'peer-spoke':
       return peerSpoke(state, event, rules);
+    case 'peer-spoke-on':
+      return peerSpokeOn(state, event, rules);
     case 'peer-turn-ended':
       return peerTurnEnded(state, event, rules);
     case 'silence-elapsed':

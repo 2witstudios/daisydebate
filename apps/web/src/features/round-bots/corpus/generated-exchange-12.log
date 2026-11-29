@@ -1,50 +1,40 @@
 0 peer barge-in peer
-0 peer speech-start peer
 0 peer barge-in peer
-0 peer end-of-turn peer
-0 heard peer@1000
-0 generate peer-turn peer@1000
-0 settle answer 1
-0 tts "One."
-0 settle tts "One."
-0 peer end-of-turn peer
-0 abandon answer 1
-0 heard peer@2000 -> unheard
-0 generate peer-turn peer@2000
-0 settle answer 2
-0 tts "One."
-0 settle tts "One."
-0 peer barge-in peer
-0 peer speech-start peer
-0 peer speech-start peer
-0 peer end-of-turn peer
-0 abandon answer 2
-0 heard peer@3000
-0 generate peer-turn peer@3000
-0 verify
-0 verify
-0 token
-0 join TR_0
-0 begin id1 830ms in=0 at=2027-01-15T08:00:00.000Z room
-0 clear TR_0 queued=310
-0 verify
-0 begin id4 830ms in=0 at=2027-01-15T08:00:00.000Z room
-0 clear TR_0 queued=310
-0 frames TR_0 x62
-79 settle answer 3
-79 tts "One."
-79 settle tts "One."
-79 verify
-79 begin id6 830ms in=0 at=2027-01-15T08:00:00.079Z room
-79 reveal id6 room at=2027-01-15T08:00:00.079Z
-79 frames TR_0 x31
-89..319 frames TR_0 x24 every 10ms
-329 floor room
-329..569 frames TR_0 x25 every 10ms
-579 floor room
-579..589 frames TR_0 x2 every 10ms
-599 close answer 3
-599 abandon answer 3
-599 frames TR_0 x1
-909 end id6 whole
-6000 close TR_0
+0 peer sustained peer
+1318 peer end-of-turn peer
+1318 generate opening
+1318 settle answer 1
+1318 tts "One."
+1318 settle tts "One."
+1318 peer end-of-turn peer
+1318 abandon answer 1
+1318 heard peer@2000
+1318 generate peer-turn peer@2000
+1318 settle answer 2
+1318 tts "One."
+1318 settle tts "One."
+1318 peer end-of-turn peer
+1318 abandon answer 2
+1318 heard peer@3000
+1318 generate peer-turn peer@3000
+1318 peer speech-start peer
+1318 peer speech-start peer
+1318 peer end-of-turn peer
+1318 generate -> stopped
+1318 heard peer@4000
+1318 generate peer-turn peer@4000
+1318 settle answer 4
+1318 close answer 4
+1318 abandon answer 4
+1318 verify
+1318 verify
+1318 token
+1318 join TR_0
+1318 begin id1 830ms in=0 at=2027-01-15T08:00:01.318Z room
+1318 clear TR_0 queued=310
+1318 verify
+1318 begin id4 830ms in=0 at=2027-01-15T08:00:01.318Z room
+1318 clear TR_0 queued=310
+1318 verify
+1318 frames TR_0 x62
+7318 close TR_0

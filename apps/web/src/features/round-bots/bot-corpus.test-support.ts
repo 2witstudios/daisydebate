@@ -59,7 +59,7 @@ export type SpeakerStep =
   | { readonly wake: true }
   | { readonly advance: number }
   | {
-      readonly peer: 'speech-start' | 'barge-in' | 'end-of-turn';
+      readonly peer: 'speech-start' | 'barge-in' | 'sustained' | 'end-of-turn';
       readonly who?: string;
       /** The hearing reports the last turn's end again, as a replay. */
       readonly replay?: true;
@@ -174,7 +174,7 @@ type FactBody =
   | {
       readonly kind: 'peer';
       readonly peer: string;
-      readonly event: 'speech-start' | 'barge-in' | 'end-of-turn';
+      readonly event: 'speech-start' | 'barge-in' | 'sustained' | 'end-of-turn';
       /** An end the hearing reported again: it belongs to an earlier turn. */
       readonly replay: boolean;
     }

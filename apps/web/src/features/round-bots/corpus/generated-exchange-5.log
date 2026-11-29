@@ -1,113 +1,18 @@
 0 peer speech-start peer
-859 peer end-of-turn peer
-859 heard peer@1000
-859 generate peer-turn peer@1000
-859 peer speech-start peer
-859 peer end-of-turn peer
-859 generate -> stopped
-859 heard peer@2000
-859 generate peer-turn peer@2000
-859 settle answer 2
-859 close answer 2
-859 abandon answer 2
-859 peer end-of-turn peer
-859 heard peer@3000
-859 generate peer-turn peer@3000
-859 verify
-1237 peer end-of-turn peer
-1237 generate -> stopped
-1237 heard peer@4000
-1237 generate peer-turn peer@4000
-1237 settle answer 4
-1237 tts "One."
-1237 tts "Two."
-1237 tts "Three."
-1237 settle tts "One."
-1237 settle tts "Two."
-1237 settle tts "Three."
-1237 peer end-of-turn peer
-1237 abandon answer 4
-1237 heard peer@5000
-1237 generate peer-turn peer@5000
-1237 settle answer 5
-1237 tts "One."
-1237 tts "Two."
-1237 tts "Three."
-1237 settle tts "One."
-1237 settle tts "Two."
-1237 settle tts "Three."
-1237 peer barge-in peer
-1237 peer end-of-turn peer
-1237 abandon answer 5
-1237 heard peer@6000
-1237 generate peer-turn peer@6000
-1237 settle answer 6
-1237 tts "One."
-1237 tts "Two."
-1237 tts "Three."
-1237 settle tts "One."
-1237 settle tts "Two."
-1237 settle tts "Three."
-1237 verify
-1237 verify
-1237 token
-1237 join TR_0
-1237 begin id1 1340ms in=0 at=2027-01-15T08:00:01.237Z room
-1237 begin id3 610ms in=1340 at=2027-01-15T08:00:02.577Z room
-1237 clear TR_0 queued=310
-1237 verify
-1237 begin id8 1340ms in=0 at=2027-01-15T08:00:01.237Z room
-1237 begin id10 610ms in=1340 at=2027-01-15T08:00:02.577Z room
-1237 clear TR_0 queued=310
-1237 verify
-1237 begin id14 1340ms in=0 at=2027-01-15T08:00:01.237Z room
-1237 begin id16 610ms in=1340 at=2027-01-15T08:00:02.577Z room
-1237 reveal id14 room at=2027-01-15T08:00:01.237Z
-1237 frames TR_0 x93
-1247..1477 frames TR_0 x24 every 10ms
-1487 floor room
-1487..1727 frames TR_0 x25 every 10ms
-1737 floor room
-1737..1977 frames TR_0 x25 every 10ms
-1987 floor room
-1987..2227 frames TR_0 x25 every 10ms
-2237 floor room
-2237..2257 frames TR_0 x3 every 10ms
-2267 tts "Four."
-2267 settle tts "Four."
-2267 begin id18 620ms in=920 at=2027-01-15T08:00:03.187Z room
-2267..2507 frames TR_0 x25 every 10ms
-2517 floor room
-2517..2567 frames TR_0 x6 every 10ms
-2577 end id14 whole
-2577 reveal id16 room at=2027-01-15T08:00:02.577Z
-2577..2757 frames TR_0 x19 every 10ms
-2767 floor room
-2767..2867 frames TR_0 x11 every 10ms
-2877 begin id20 1290ms in=930 at=2027-01-15T08:00:03.807Z room
-2877..3117 frames TR_0 x25 every 10ms
-3127 floor room
-3127..3177 frames TR_0 x6 every 10ms
-3187 end id16 whole
-3187 reveal id18 room at=2027-01-15T08:00:03.187Z
-3187..3367 frames TR_0 x19 every 10ms
-3377 floor room
-3377..3737 frames TR_0 x37 every 10ms
-3747 floor room
-3747..3797 frames TR_0 x6 every 10ms
-3807 end id18 whole
-3807 reveal id20 room at=2027-01-15T08:00:03.807Z
-3807..3987 frames TR_0 x19 every 10ms
-3997 floor room
-3997..4237 frames TR_0 x25 every 10ms
-4247 floor room
-4247..4487 frames TR_0 x25 every 10ms
-4497 floor room
-4497..4737 frames TR_0 x25 every 10ms
-4747 floor room
-4747..4777 frames TR_0 x4 every 10ms
-4787 close answer 6
-4787 abandon answer 6
-4787 frames TR_0 x1
-5097 end id20 whole
-7237 close TR_0
+0 peer barge-in peer
+0 peer sustained peer
+0 peer sustained peer
+0 peer sustained peer
+0 peer end-of-turn peer
+0 heard peer@1000
+0 generate peer-turn peer@1000
+0 peer speech-start peer
+0 peer speech-start peer
+0 peer end-of-turn peer
+0 generate -> stopped
+0 heard peer@2000
+0 generate peer-turn peer@2000
+0 settle answer 2
+0 close answer 2
+0 abandon answer 2
+0 verify

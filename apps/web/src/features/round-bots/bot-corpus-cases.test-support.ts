@@ -23,6 +23,8 @@ const advance = (ms: number) => ({ advance: ms });
 const ended: SpeakerStep = { peer: 'end-of-turn' };
 const spoke: SpeakerStep = { peer: 'speech-start' };
 const bargeIn: SpeakerStep = { peer: 'barge-in' };
+/** The peer's speech has gone on past an interjection's length. */
+const spokeOn: SpeakerStep = { peer: 'sustained' };
 /** A sound that ends under a turn's worth of speech: an interjection, a one-word reply, a cough. */
 const brief = (spokeForMs: number, wordless = false): SpeakerStep => ({
   peer: 'end-of-turn',
@@ -765,6 +767,34 @@ const speakerCases: readonly CorpusScript[] = [
     { answers: [{ phrases: [{ text: 'One long sentence said.', ms: 2000 }] }] },
   ),
   speaker(
+    'a peer who keeps talking takes the floor even after two interjections',
+    'cross_ex',
+    [
+      wake,
+      advance(300),
+      bargeIn,
+      advance(200),
+      brief(250),
+      advance(300),
+      bargeIn,
+      advance(200),
+      brief(250),
+      advance(300),
+      bargeIn,
+      advance(500),
+      spokeOn,
+      advance(800),
+      ended,
+      advance(4000),
+    ],
+    {
+      answers: [
+        { phrases: [{ text: 'One long sentence said.', ms: 2000 }] },
+        { phrases: two },
+      ],
+    },
+  ),
+  speaker(
     'a phrase mostly heard when hushed is not said again',
     'cross_ex',
     [wake, advance(850), bargeIn, advance(200), brief(250), advance(3000)],
@@ -980,9 +1010,16 @@ export function generatedExchange(name: string, draw: Draw): CorpusScript {
     () => brief(150 + draw(650), draw(2) === 0),
     () => spoke,
     () => bargeIn,
+    () => spokeOn,
   ];
-  for (let index = 0; index < 8 + draw(12); index++)
-    steps.push(moves[draw(moves.length)]!());
+  // The hearing reports speech going on only for a peer already mid-turn.
+  let midTurn = false;
+  for (let index = 0; index < 8 + draw(12); index++) {
+    const drawn = moves[draw(moves.length)]!();
+    const step: SpeakerStep = drawn === spokeOn && !midTurn ? spoke : drawn;
+    if ('peer' in step) midTurn = step.peer !== 'end-of-turn';
+    steps.push(step);
+  }
   // Whoever was mid-turn finishes, and what that owes is left to play out.
   steps.push(ended, advance(6000));
   return speaker(name, 'cross_ex', steps, {

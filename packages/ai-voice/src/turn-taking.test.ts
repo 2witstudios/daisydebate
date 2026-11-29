@@ -40,9 +40,10 @@ describe('createTurnTaking', () => {
     });
     assert({
       given: 'speech with syllable dips',
-      should: 'report speech starting once, after the minimum speech time',
+      should:
+        'report speech starting once, after the minimum speech time, and going on once it passes an interjection’s length',
       actual: run(machine, 500, 2000, (at) => syllables(0.08)(at - 500)),
-      expected: ['speech-start@650'],
+      expected: ['speech-start@650', 'sustained@1220'],
     });
     assert({
       given: 'a 400 ms breath, then more speech',
@@ -129,6 +130,35 @@ describe('createTurnTaking', () => {
   });
 });
 
+test('speech that goes on past the brief bound is reported sustained, once a turn', () => {
+  const machine = createTurnTaking(turnTakingSettings);
+  assert({
+    given:
+      'two seconds of speech with syllable dips, then quiet, then speech again',
+    should:
+      'report the start, then that it has gone on once 700 ms of it was heard, the end, and the same for the next turn',
+    actual: [
+      ...run(machine, 0, 2000, syllables(0.08)),
+      ...run(machine, 2000, 3500, steady(0.002)),
+      ...run(machine, 3500, 4500, (at) => syllables(0.08)(at - 3500)),
+    ],
+    expected: [
+      'speech-start@150',
+      'sustained@720',
+      'end-of-turn@2970 spoke-until 1980',
+      'speech-start@3650',
+      'sustained@4220',
+    ],
+  });
+  const over = createTurnTaking(turnTakingSettings);
+  assert({
+    given: 'a second of speech over the bot',
+    should: 'report the barge-in, then that it has gone on',
+    actual: run(over, 0, 1000, syllables(0.1), true),
+    expected: ['barge-in@200', 'sustained@720'],
+  });
+});
+
 describe('a brief sound', () => {
   /** `ms` of steady sound from `from`, then quiet. */
   const burst = (from: number, ms: number) => (at: number) =>
@@ -155,7 +185,11 @@ describe('a brief sound', () => {
         3000,
         burst(1000, 700),
       ),
-      expected: ['speech-start@1150', 'end-of-turn@2680 spoke-until 1690'],
+      expected: [
+        'speech-start@1150',
+        'sustained@1690',
+        'end-of-turn@2680 spoke-until 1690',
+      ],
     });
   });
   test('over the bot is a barge-in that ends as soon', () => {
@@ -181,7 +215,11 @@ describe('a brief sound', () => {
       actual: run(createTurnTaking(turnTakingSettings), 0, 5000, (at) =>
         burst(1000, 300)(at) > 0.01 ? 0.08 : burst(1700, 1500)(at),
       ),
-      expected: ['speech-start@1150', 'end-of-turn@4180 spoke-until 3190'],
+      expected: [
+        'speech-start@1150',
+        'sustained@1700',
+        'end-of-turn@4180 spoke-until 3190',
+      ],
     });
   });
 });

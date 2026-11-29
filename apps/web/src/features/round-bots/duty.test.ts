@@ -320,6 +320,41 @@ describe('a cross-examination', () => {
       expected: owed(peerTurn(3)),
     });
     assert({
+      given: 'that third sound going on past an interjection’s length',
+      should: 'hush the phrase after all: speech that goes on takes the floor',
+      actual: after(asker, ...twice, spoke(true), {
+        type: 'peer-spoke-on',
+        peer: 'p',
+        audible: true,
+      }),
+      expected: {
+        duty: speaking({ kind: 'opening' }, { hushes: 2, hushedBy: 'p' }),
+        midTurn: ['p'],
+        effects: ['start', 'hush', 'hush', 'hush'],
+      },
+    });
+    assert({
+      given:
+        'speech that goes on while the bot is already hushed, or is not audible',
+      should: 'change nothing',
+      actual: [
+        after(asker, woke, spoke(true), {
+          type: 'peer-spoke-on',
+          peer: 'p',
+          audible: false,
+        }).effects,
+        after(respondent, turnEnded(1), woke, spoke(false), {
+          type: 'peer-spoke-on',
+          peer: 'p',
+          audible: false,
+        }).effects,
+      ],
+      expected: [
+        ['start', 'hush'],
+        ['drop', 'start'],
+      ],
+    });
+    assert({
       given: 'a phrase said after an interjection',
       should: 'start the count again',
       actual: after(asker, woke, spoke(true), turnEnded(1, 300), {

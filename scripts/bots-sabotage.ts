@@ -125,6 +125,12 @@ const mutations: readonly Mutation[] = [
     replace: 'const MAX_HUSHES = 99;',
   },
   {
+    name: 'speech that goes on no longer takes the floor after two interjections',
+    file: `${bots}/duty.ts`,
+    find: '    duty.hushedBy !== null\n  )\n    return { state, effects: [] };',
+    replace: '    true\n  )\n    return { state, effects: [] };',
+  },
+  {
     name: 'a hushed phrase is never said again',
     file: `${bots}/model/speech-state.ts`,
     find: "  return saidEnough(rules, outcome.played) ? 'said' : 'say-again';",

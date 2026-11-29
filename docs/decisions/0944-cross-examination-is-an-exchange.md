@@ -1,6 +1,6 @@
 # 0944: Cross-examination with a bot is an exchange
 
-Status: proposed with slice cross-ex-exchange (tasks CXC-1 to CXC-11), under
+Status: proposed with slice cross-ex-exchange (tasks CXC-1 to CXC-12), under
 the owner's instruction of 2026-11-29 to make cross-examination against a
 bot real enough to practise. The rulings marked "for the owner" below were
 made on the owner's behalf by the builder and stay open until the owner
@@ -56,10 +56,15 @@ Two refinements keep this from sounding mechanical:
   heard when it was cut is not repeated; the answer goes on from the next.
   Its line still records only what played. A speech keeps ADR 0122 §4: every
   cut phrase is said again.
-- **Twice, then through.** After two interjections in a row over one phrase,
-  a third does not hush it. An echo or a noisy room cannot stop every
-  sentence, and a person who means it is still given the floor when the
-  phrase ends.
+- **Twice, then only for speech that goes on.** After two interjections in a
+  row over one phrase, a further sound does not hush it at once, so an echo
+  or a noisy room cannot stop every sentence. The turn machine reports when
+  a turn's speech passes 700 ms (`sustained`), and that still hushes the
+  phrase: a person who keeps talking always takes the floor.
+
+The hearing times sounds and does not know their words, so a curt "stop"
+under 700 ms is taken for an interjection too. The bot goes on, and a
+person who means it says more, which takes the floor.
 
 `Yielded: audio`, the state the old rule left behind, cannot be reached and
 is deleted.
@@ -131,6 +136,17 @@ tokens, in phrases of about a sentence, so a phrase said again is short.
 id: no text, audio or identity. `answer.started` runs from the peer's last
 word, as the bot's hearing timed it, to the request for the first audio that
 then played. It leaves out the media hop to and from each listener.
+
+### The bot is drawn in its tile (CXC-12)
+
+[ADR 0053](0053-live-video-self-hosted-livekit.md) made the bot's portrait
+its visual in a Round, yet its tile showed two initials. A bot with a shipped
+character is now drawn there, from the same looks Train shows, and its mouth
+moves only while LiveKit reports its microphone speaking. The portrait's
+mouth no longer moves when it is pointed at unless the caller asks for that
+(`pointable`), which only Train's choice of opponent does: in a live Round a
+moving mouth has to mean the bot is being heard. A bot with no shipped
+character keeps its initials; none is invented.
 
 ## What this does not change
 

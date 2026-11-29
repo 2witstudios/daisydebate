@@ -326,9 +326,10 @@ name the effects the speaker runs. In cross-examination:
     the next. Its cut line keeps only the words that played.
   - Longer, and the peer took the floor: their turn is owed an answer, which
     replaces the one that was interrupted.
-  - After two interjections in a row over one phrase it is said through, so
-    an echo or a noisy room cannot stop every sentence. That peer is still
-    given the floor once the phrase ends.
+  - After two interjections in a row over one phrase, a further sound no
+    longer hushes it at once, so an echo or a noisy room cannot stop every
+    sentence. Speech that goes on past 700 ms still hushes it: a person who
+    keeps talking always takes the floor.
 - Speech heard for under 400 ms, first frame to last, may be a one-word
   answer or only a sound (a cough, a click); the hearing cannot tell. Heard
   while the bot waits, it is owed an answer only once capture has put its

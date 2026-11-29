@@ -33,7 +33,7 @@ const ECHO_TAIL_MS = 400;
 export type BotAudioActivityEvent = {
   readonly roundParticipantId: string;
 } & (
-  | { readonly kind: 'speech-start' | 'barge-in' | 'unknown' }
+  | { readonly kind: 'speech-start' | 'barge-in' | 'sustained' | 'unknown' }
   /**
    * `spokeUntilMs` is when that peer last spoke; `spokeForMs`, for how long
    * in all; `silentForMs`, how long ago that was when their turn ended.
