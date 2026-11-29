@@ -604,7 +604,7 @@ for (const [name, tickOnly] of [
       expect(fresh!.startedAt - young!.startedAt).toBeGreaterThan(1_900);
       expect(fresh!.startedAt - young!.startedAt).toBeLessThan(2_500);
       // No lower bound: at this countdown the microphone is due the moment the speech
-      // ends (roundStartPolicy.microphoneLeadMs, proven in floor-clock.test.ts), and the
+      // ends (roundStartPolicy.microphoneLeadMs, proven in floor-instants.test.ts), and the
       // check before the yield already proves the opponent held no microphone until then.
       expect(grantedAt - deadline).toBeLessThan(FLOOR_BAR_MS);
     } finally {

@@ -71,6 +71,11 @@ The live Round route admits human judges through the fresh protected own-seat re
 
 VIDEO-2.2 hydrates and ticks at injected `now` before diffing grants. Segment opening/closure and runtime effects exist durably; clients receive projections, never authority to grant themselves a microphone. Reconcile is triggered by connect, another participant connecting, accepted commands (including yield and interruption), segment/prep/floor changes, projected clock expiry and judging-window expiry. A projected expiry triggers a server reread/tick; it is not a precomputed timetable for the whole Round. Client calls remain needed for token refresh/reconnect races. Do not claim that a human judge browser is present in AI practice.
 
+[ADR 0937](0937-floor-requests.md) amends how a pass is asked for: an
+accepted command and a timer at each floor instant send a floor request,
+which a claim serves without the minimum interval but never without the
+lease, and a pass sends its closes, then its opens, as batches.
+
 Reconcile serializes across web instances using a session-scoped PostgreSQL
 advisory lock on an explicit adapter connection. The worker requests a run
 at least every 500 ms and each known runtime expiry; accepted commands also
