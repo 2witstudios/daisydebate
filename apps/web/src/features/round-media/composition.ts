@@ -149,6 +149,11 @@ export function createRoundMediaRuntime(
         floor.asMover('tick', () => passes.recoverActiveSessions(listed)),
       holdForCapture: (sessionId, work) =>
         floor.asMover('capture', () => passes.holdForCapture(sessionId, work)),
+      // A commit's floor names no instant; a timer's names the one it fired for.
+      floorMoved: (roundId, at) =>
+        floor.asMover(at === undefined ? 'command' : 'instant', () =>
+          passes.floorMoved(roundId, at),
+        ),
     };
     runtime = {
       operations,

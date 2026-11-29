@@ -10,6 +10,30 @@ import {
 import { canReadTranscript, roundViewReader } from './reads';
 import { createRoundHandlers } from './handlers';
 import { createRoundRuntimeOperations } from './operations';
+import { createRoundMediaRuntime } from '../round-media/composition';
+import { recoveryFailureFields } from '../round-media/recovery-failure';
+import { mediaConfigured } from './worker-policy';
+
+/**
+ * Media follows a committed floor at once (FAST-1), off the command's path: a
+ * failure is logged, and the recovery tick still moves that floor.
+ */
+const followFloor = (app: App) => {
+  if (!mediaConfigured(app.config)) return undefined;
+  const media = createRoundMediaRuntime(app, app.waits);
+  return (roundId: string) => {
+    void media
+      .operations()
+      .floorMoved(roundId)
+      .catch((error: unknown) =>
+        app.logger.log(
+          'round.media.floor_request_failed',
+          { roundId, ...recoveryFailureFields(error) },
+          'A committed floor waits for the recovery tick',
+        ),
+      );
+  };
+};
 
 function composeRoundRoutes(app: App) {
   return createRoundHandlers({
@@ -17,6 +41,7 @@ function composeRoundRoutes(app: App) {
     operations: createRoundRuntimeOperations({
       store: app.database,
       nextSegmentId: () => app.ids.next(),
+      floorMoved: followFloor(app),
     }),
     clock: app.clock,
     websocketEndpoint: app.websocketEndpoint,

@@ -219,3 +219,47 @@ test('a pass whose finish fails still logs and leaves nothing open', async () =>
     expected: ['connection lost', 1],
   });
 });
+
+test('a pass that serves a floor request is due when the floor was asked for', async () => {
+  const { input, lines } = world();
+  const floor = observeFloor({
+    ...input,
+    store: {
+      ...input.store,
+      requestMediaFloor: async () => ({
+        kind: 'requested',
+        sessionId: 's',
+        version: 2,
+        requestedAt: at(5_002),
+      }),
+    },
+  } as unknown as MediaOperationInput);
+  const observed = floor.input;
+  await floor.asMover('command', async () => {
+    await observed.store.requestMediaFloor({ roundId: 'round' });
+    await claimed(observed);
+    await observed.media.publicationPermissions('room');
+    await observed.store.beginMediaMutation({
+      ...fence,
+      authorize: () => undefined,
+    } as never);
+    await observed.media.permissions(
+      'room',
+      'a',
+      permissions(['camera']) as never,
+    );
+    await observed.store.finishMediaReconcile({ ...fence } as never);
+  });
+  assert({
+    given: 'a commit that asked for the floor after the clock last moved it',
+    should: 'log the move as due at the request, with the command as mover',
+    actual: lines.find(({ event }) => event === 'round.media.floor_moved')
+      ?.fields,
+    expected: {
+      roundId: 'round',
+      mover: 'command',
+      dueAtMs: 5_002,
+      appliedAtMs: 5_070,
+    },
+  });
+});

@@ -4,7 +4,7 @@ import { floorClockOf, floorDueAt } from '@daisy/debate-engine/floor-instants';
 import type { MediaOperationInput } from './operation-context';
 
 /** Whose call ran a pass. */
-type FloorMover = 'tick' | 'browser' | 'capture';
+type FloorMover = 'tick' | 'browser' | 'capture' | 'command' | 'instant';
 type OpenPass = {
   readonly roundId: string;
   readonly roomName: string;
@@ -17,6 +17,8 @@ type OpenPass = {
   readonly seen: Map<string, readonly string[]>;
   /** The committed floor change the last authorized write acts on. */
   dueAtMs: number | null;
+  /** When a floor request this pass serves asked for it: a commit, or its instant. */
+  readonly askedAtMs: number | null;
   move: { readonly dueAtMs: number; readonly appliedAtMs: number } | null;
 };
 type Begin = MediaOperationInput['store']['beginMediaMutation'];
@@ -38,6 +40,8 @@ export function observeFloor(input: MediaOperationInput) {
   /** Open passes by lease owner, which each fence names. */
   const passes = new Map<string, OpenPass>();
   let outsidePasses = 0;
+  /** Each session's latest floor request no pass has claimed yet. */
+  const asked = new Map<string, number>();
   const onRoom = (room: string) =>
     [...passes.values()].find((pass) => pass.roomName === room);
   const timed = async <T>(room: string, call: () => Promise<T>) => {
@@ -84,11 +88,16 @@ export function observeFloor(input: MediaOperationInput) {
       ...begin,
       authorize: (context) => {
         const pass = passes.get(begin.owner);
-        if (pass)
-          pass.dueAtMs = floorDueAt(
+        if (pass) {
+          const clockDue = floorDueAt(
             floorClockOf(context.round),
             instantMs(context.now),
           );
+          pass.dueAtMs =
+            pass.askedAtMs === null
+              ? clockDue
+              : Math.max(clockDue ?? -Infinity, pass.askedAtMs);
+        }
         return begin.authorize(context);
       },
     });
@@ -97,8 +106,19 @@ export function observeFloor(input: MediaOperationInput) {
     store: {
       ...input.store,
       beginMediaMutation,
+      requestMediaFloor: async (request) => {
+        const floor = await input.store.requestMediaFloor(request);
+        if (floor.kind === 'requested')
+          asked.set(
+            floor.sessionId,
+            instantMs(request.at ?? floor.requestedAt),
+          );
+        return floor;
+      },
       claimMediaReconcile: async (request) => {
         const claim = await input.store.claimMediaReconcile(request);
+        const askedAtMs = asked.get(request.sessionId) ?? null;
+        if (claim.kind === 'claimed') asked.delete(request.sessionId);
         if (claim.kind === 'claimed')
           passes.set(claim.fence.owner, {
             roundId: claim.roundId,
@@ -110,6 +130,7 @@ export function observeFloor(input: MediaOperationInput) {
             permissionWrites: 0,
             seen: new Map(),
             dueAtMs: null,
+            askedAtMs,
             move: null,
           });
         return claim;

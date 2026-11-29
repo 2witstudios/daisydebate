@@ -83,6 +83,7 @@ export const eventRegistry = {
   'round.media.floor_pass': 'info',
   'round.media.pass': 'info',
   'round.media.floor_moved': 'info',
+  'round.media.floor_request_failed': 'warn',
   'media.discovery.failed': 'error',
   'media.capture.failed': 'error',
   'broadcast.release_failed': 'error',
