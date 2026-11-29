@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { actors } from '../schema/actors';
 import { users } from '../schema/users';
 import { organizations } from '../schema/organizations';
@@ -164,6 +164,23 @@ async function load(tx: Tx, input: Input) {
             ),
           )
       : [],
+    // An invitation names the account the host invited, before any acceptance.
+    invitations: await tx
+      .select({
+        id: tournamentJudges.id,
+        status: tournamentJudges.status,
+        name: users.username,
+      })
+      .from(tournamentJudges)
+      .innerJoin(actors, eq(actors.id, tournamentJudges.actorId))
+      .innerJoin(users, eq(users.id, actors.userId))
+      .where(
+        and(
+          eq(tournamentJudges.lobbyId, input.lobbyId),
+          inArray(tournamentJudges.status, ['invited', 'declined']),
+        ),
+      )
+      .orderBy(asc(tournamentJudges.id)),
     makers: makerIds.length
       ? await tx
           .select({ userId: users.id, name: users.username })

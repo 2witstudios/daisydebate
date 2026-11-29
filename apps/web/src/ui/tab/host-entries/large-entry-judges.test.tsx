@@ -33,13 +33,13 @@ test('large entry filters count people and retain pending families and individua
   try {
     await client.act(async () =>
       client.root.render(
-        client.createElement(client.EntrySummary, { entries }),
+        client.createElement(client.EntrySummary, { entries, decisions: {} }),
       ),
     );
     const before = client.container.textContent ?? '';
     await client.act(async () =>
       [...client.container.querySelectorAll('button')]
-        .find((button) => button.textContent?.startsWith('Not answered'))!
+        .find((button) => button.textContent?.startsWith('Awaiting approval'))!
         .click(),
     );
     const after = client.container.textContent ?? '';
@@ -70,7 +70,7 @@ test('large entry filters count people and retain pending families and individua
         before.includes('Waiting on a guardian'),
         before.includes('Withdrawn'),
         after.includes(family),
-        after.includes('Not answered') ||
+        after.includes('Awaiting approval') ||
           after.includes('Waiting on a guardian'),
         guardians.includes(family) && !guardians.includes('Accepted'),
         withdrawn.includes('Withdrawn') && !withdrawn.includes('Accepted'),

@@ -1,6 +1,6 @@
 'use client';
 import { Button } from '../../components/button/button';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { unavailableAction } from '../../../features/tab/action';
 import {
   entryStatusLabels,
@@ -18,7 +18,14 @@ import {
 import { ListCard, ListHeading, ListRow } from '../list-card/list-card';
 
 /** Roster status is a person's state, while disclosure and responsibility belong to the adult. */
-export function EntrySummary({ entries }: { readonly entries: HostEntries }) {
+export function EntrySummary({
+  entries,
+  decisions,
+}: {
+  readonly entries: HostEntries;
+  /** The accept and decline controls of each pending entry, by entry id. */
+  readonly decisions: Readonly<Record<string, ReactNode>>;
+}) {
   const [filter, setFilter] = useState<EntryFilter>({
     query: '',
     status: 'all',
@@ -41,6 +48,9 @@ export function EntrySummary({ entries }: { readonly entries: HostEntries }) {
               title: entry.name,
               detail: `${entry.facts} · ${entryStatusLabels[entry.status]}`,
               action: null,
+              ...(decisions[entry.id] === undefined
+                ? {}
+                : { content: decisions[entry.id] }),
             }))
           : [
               {
@@ -51,13 +61,16 @@ export function EntrySummary({ entries }: { readonly entries: HostEntries }) {
                   <ul>
                     {group.entries.map((entry) => (
                       <ListRow
-                        key={entry.name}
+                        key={entry.id}
                         title={entry.name}
                         detail={entry.facts}
                         trailing={
-                          <span className="text-sm font-strong">
-                            {entryStatusLabels[entry.status]}
-                          </span>
+                          <>
+                            <span className="text-sm font-strong">
+                              {entryStatusLabels[entry.status]}
+                            </span>
+                            {decisions[entry.id]}
+                          </>
                         }
                       />
                     ))}
@@ -72,15 +85,7 @@ export function EntrySummary({ entries }: { readonly entries: HostEntries }) {
         <ListHeading>Needs you</ListHeading>
         <ul>
           {unanswered === 0 ? null : (
-            <ListRow
-              title={`${unanswered} entries haven't answered`}
-              trailing={
-                <ActionButton
-                  size="small"
-                  action={unavailableAction(`Remind the ${unanswered}`)}
-                />
-              }
-            />
+            <ListRow title={`${unanswered} entries await your approval`} />
           )}
           {short.length === 0 ? null : (
             <ListRow

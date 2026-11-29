@@ -145,6 +145,8 @@ function project(
     entries: {
       lobbyId: f.lobby.id,
       eventId,
+      entriesVersion:
+        f.events.find((e) => e.id === eventId)?.entriesVersion ?? null,
       asOf: f.checkedAt,
       counts: {
         accepted: entries.filter((e) => e.status === 'accepted').length,
@@ -271,6 +273,11 @@ function project(
               declaredConflict: null,
             })),
         }),
+      ),
+      invitations: f.invitations.flatMap((j) =>
+        j.status === 'invited' || j.status === 'declined'
+          ? [{ id: j.id, name: j.name, status: j.status }]
+          : [],
       ),
       notShown: null,
       capabilities: { manageJudges: manage },

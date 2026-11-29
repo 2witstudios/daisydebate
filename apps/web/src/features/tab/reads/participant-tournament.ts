@@ -159,6 +159,34 @@ export async function readParticipantTournament(
     },
     async (facts, schedule, readFixtures, eventSettings, fixtureAudience) => {
       const audience = tournamentAudience(facts, principal);
+      const judgeInvitation =
+        facts.judge?.status === 'invited'
+          ? { tournamentJudgeId: facts.judge.id }
+          : null;
+      // An invited judge who may not read the tournament yet sees only its
+      // name and the invitation to answer.
+      if (
+        audience &&
+        judgeInvitation &&
+        !round &&
+        (!audience.canRead ||
+          (!audience.host && facts.tournament.status === 'draft'))
+      )
+        return {
+          id: facts.lobby.id,
+          name: facts.lobby.name,
+          handle: facts.lobby.handle,
+          status: facts.tournament.status,
+          host: false,
+          tournamentReadable: false,
+          entries: [],
+          registration: [],
+          judgeInvitation,
+          actorId,
+          schedule: [],
+          ownRooms: [],
+          selected: null,
+        };
       if (
         !audience ||
         (!audience.canRead && !round) ||
@@ -324,6 +352,7 @@ export async function readParticipantTournament(
         tournamentReadable: audience.canRead,
         entries: facts.enrolled,
         registration,
+        judgeInvitation,
         actorId,
         schedule: rows,
         ownRooms,

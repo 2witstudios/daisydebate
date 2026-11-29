@@ -12,7 +12,7 @@ export type EntryStatus =
   'accepted' | 'not_answered' | 'waiting_guardian' | 'withdrawn';
 export const entryStatusLabels: Readonly<Record<EntryStatus, string>> = {
   accepted: 'Accepted',
-  not_answered: 'Not answered',
+  not_answered: 'Awaiting approval',
   waiting_guardian: 'Waiting on a guardian',
   withdrawn: 'Withdrawn',
 };
@@ -28,6 +28,7 @@ const entryStatusOf = (entry: ListedEntry): EntryStatus =>
         : 'not_answered';
 
 type HostEntryRow = {
+  readonly id: string;
   readonly name: string;
   readonly facts: string;
   readonly status: EntryStatus;
@@ -53,7 +54,6 @@ export type EntriesTabs = {
 export type HostEntries = {
   readonly event: EventSwitch;
   readonly lede: string;
-  readonly actions: readonly TabAction[];
   readonly tabs: EntriesTabs;
   readonly groups: readonly EntryGroup[];
   readonly note: string;
@@ -84,9 +84,16 @@ type JudgeGroup = {
   readonly judges: readonly TournamentJudgeRow[];
 };
 
+/** An invitation that has not put a judge in the pool. */
+type JudgeInvitationRow = {
+  readonly id: string;
+  readonly name: string;
+  readonly status: string;
+};
+
 export type HostJudges = {
   readonly lede: string;
-  readonly add: TabAction | null;
+  readonly invitations: readonly JudgeInvitationRow[];
   readonly tabs: EntriesTabs;
   readonly slots: readonly {
     readonly id: string;
@@ -138,16 +145,9 @@ export function hostEntriesOf(
 ): HostEntries {
   const { accepted, pending, withdrawn, judges, rooms, judgesNeeded } =
     view.counts;
-  const manage = view.capabilities.manageEntries;
   return {
     event,
-    lede: `${accepted} entries accepted${pending > 0 ? `, ${pending} still to answer` : ''}. ${judges} accepted eligible judges; ${judgesNeeded === null ? 'panel demand is not shown' : `${rooms} rooms need ${judgesNeeded}`}.`,
-    actions: manage
-      ? [
-          ...(pending > 0 ? [unavailableAction(`Remind the ${pending}`)] : []),
-          unavailableAction('Invite a school or parent', true),
-        ]
-      : [],
+    lede: `${accepted} entries accepted${pending > 0 ? `, ${pending} awaiting approval` : ''}. ${judges} accepted eligible judges; ${judgesNeeded === null ? 'panel demand is not shown' : `${rooms} rooms need ${judgesNeeded}`}.`,
     tabs: { debaters: accepted + pending + withdrawn, judges },
     groups: view.groups.map((group) => {
       const { responsible } = group;
@@ -165,6 +165,7 @@ export function hostEntriesOf(
         short:
           group.judgesOwed !== null && group.judgesNamed < group.judgesOwed,
         entries: group.entries.map((entry) => ({
+          id: entry.id,
           name: entry.name,
           facts: entryFacts(view, entry),
           status: entryStatusOf(entry),
@@ -203,6 +204,10 @@ const slotOf = (slot: JudgeSlot): TournamentJudgeRow['slots'][number] =>
         label: slotLabels[slot.state],
       };
 
+const judgeInvitationLabels: Readonly<
+  Record<JudgeListView['invitations'][number]['status'], string>
+> = { invited: 'Invited, not answered', declined: 'Declined' };
+
 /** A host's judges screen, from the read their gate allowed. */
 export function hostJudgesOf(view: JudgeListView): HostJudges {
   const { need } = view;
@@ -229,7 +234,11 @@ export function hostJudgesOf(view: JudgeListView): HostJudges {
         : `${need.tabRoundName} needs ${need.judgesNeeded} judges in ${need.eventName} and ${need.judgesCounted} ${
             need.counting === 'named' ? 'have been named' : 'are free then'
           }.${short.join('')}`,
-    add: unavailableAction('Add a judge', true),
+    invitations: view.invitations.map((invitation) => ({
+      id: invitation.id,
+      name: invitation.name,
+      status: judgeInvitationLabels[invitation.status],
+    })),
     tabs: view.counts,
     defaultSlotId: view.need?.timeSlotId ?? view.timeSlots.at(-1)?.id ?? null,
     slots: view.timeSlots.map((slot, index) => ({
