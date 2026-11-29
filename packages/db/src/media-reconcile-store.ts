@@ -415,8 +415,20 @@ export const reconcileLive = <
   session.reconcileLeaseUntil > now;
 
 /**
- * Wait for a live owner and the minimum interval since the last run, else
- * claim the next epoch; outstanding vendor work makes the session unsafe.
+ * A floor request no pass has started since: the floor moved and LiveKit has
+ * not been asked to follow, so the minimum interval does not hold it back.
+ */
+export const floorUnserved = (session: {
+  readonly floorRequestedAt: Date | null;
+  readonly reconcileStartedAt: Date | null;
+}) =>
+  session.floorRequestedAt !== null &&
+  (session.reconcileStartedAt === null ||
+    session.floorRequestedAt >= session.reconcileStartedAt);
+/**
+ * Wait for a live owner and, unless a floor request is unserved, the minimum
+ * interval since the last run; else claim the next epoch. Outstanding vendor
+ * work makes the session unsafe.
  */
 export function reconcileClaim(
   session: {
@@ -426,6 +438,7 @@ export function reconcileClaim(
     readonly reconcileEpoch: number;
     readonly reconcileRequestVersion: number;
     readonly unsafeAt: Date | null;
+    readonly floorRequestedAt: Date | null;
   },
   now: Date,
   outstanding: boolean,
@@ -436,7 +449,9 @@ export function reconcileClaim(
       reason: 'lease' as const,
       retryAt: session.reconcileLeaseUntil.toISOString(),
     };
-  const earliest =
+  const earliest = floorUnserved(session)
+    ? -Infinity
+    :
     (session.reconcileStartedAt?.getTime() ?? -Infinity) +
     MIN_RECONCILE_MS +
     CLOCK_PRECISION_MS;

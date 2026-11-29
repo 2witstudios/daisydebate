@@ -40,6 +40,8 @@ export const mediaSessions = pgTable(
       .default(0),
     reconcileRequestedAt: timestampColumn('reconcile_requested_at'),
     reconcileStartedAt: timestampColumn('reconcile_started_at'),
+    /** When the floor last moved for this session: a claim no pass has started since skips the interval. */
+    floorRequestedAt: timestampColumn('floor_requested_at'),
     reconcileCompletedAt: timestampColumn('reconcile_completed_at'),
     /** Whether the last pass finished its work; the recovery tick retries one that did not. */
     reconcileLastPassClean: boolean('reconcile_last_pass_clean')

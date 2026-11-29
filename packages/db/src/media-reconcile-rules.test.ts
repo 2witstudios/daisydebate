@@ -23,6 +23,7 @@ const idle = {
   reconcileEpoch: 3,
   reconcileRequestVersion: 7,
   unsafeAt: null,
+  floorRequestedAt: null,
 };
 
 test("a reconcile holds the session only while its owner's lease is unexpired", () => {
@@ -68,6 +69,41 @@ test('a reconcile claim waits for a live owner and the minimum interval', () => 
       { kind: 'wait', reason: 'interval', retryAt: at(1).toISOString() },
       'claim',
     ],
+  });
+});
+
+test('a floor request no pass has started since skips the minimum interval, never the lease', () => {
+  const recent = { ...idle, reconcileStartedAt: at(-100) };
+  assert({
+    given:
+      'a pass 100 ms ago, with a floor request after it, at its start, and before it',
+    should: 'claim for a request at or after that start, else wait the interval',
+    actual: [
+      reconcileClaim({ ...recent, floorRequestedAt: at(-50) }, now, false).kind,
+      reconcileClaim({ ...recent, floorRequestedAt: at(-100) }, now, false)
+        .kind,
+      reconcileClaim({ ...recent, floorRequestedAt: at(-200) }, now, false),
+    ],
+    expected: [
+      'claim',
+      'claim',
+      { kind: 'wait', reason: 'interval', retryAt: at(401).toISOString() },
+    ],
+  });
+  assert({
+    given: 'a floor request while another owner holds a live lease',
+    should: 'still wait for the lease',
+    actual: reconcileClaim(
+      {
+        ...recent,
+        floorRequestedAt: at(-50),
+        reconcileOwner: 'other',
+        reconcileLeaseUntil: at(10),
+      },
+      now,
+      false,
+    ),
+    expected: { kind: 'wait', reason: 'lease', retryAt: at(10).toISOString() },
   });
 });
 

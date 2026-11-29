@@ -68,41 +68,67 @@ type ClockedRound = {
   > | null;
   readonly segments: readonly NonNullable<FloorClock['lastSegment']>[];
 };
-export const floorClockOf = (round: ClockedRound): FloorClock => {
-  const prep = round.checkpoint?.prep;
-  const incident = round.checkpoint?.incident ?? { phase: 'none' as const };
-  const poi = round.rules.interaction?.pointsOfInformation;
+/**
+ * What a floor clock is built from: a Round's rule facts, its checkpoint and its
+ * segments' count and last row. The browser's view and the tick's row both
+ * reach the checkpoint only through here.
+ */
+export type FloorClockFacts = {
+  readonly startedAt: string | null;
+  readonly countdownMs: number;
+  readonly segmentTotal: number;
+  readonly prepBudgetMs: number | null;
+  /** A point of information's longest span, or null when the format allows none. */
+  readonly pointMaxMs: number | null;
+  readonly checkpoint: ClockedRound['checkpoint'];
+  readonly segmentCount: number;
+  readonly lastSegment: FloorClock['lastSegment'];
+};
+export const floorClockFrom = (facts: FloorClockFacts): FloorClock => {
+  const { checkpoint } = facts;
+  const prep = checkpoint?.prep;
+  const incident = checkpoint?.incident ?? { phase: 'none' as const };
   return {
-    startedAt: round.startedAt,
-    countdownMs: round.rules.countdownMs,
-    segmentTotal: round.rules.segments.length,
-    prepBudgetMs: round.rules.inRoundPrep?.budgetMsPerSide ?? null,
+    startedAt: facts.startedAt,
+    countdownMs: facts.countdownMs,
+    segmentTotal: facts.segmentTotal,
+    prepBudgetMs: facts.prepBudgetMs,
     activePrep:
       prep?.phase === 'running'
         ? {
             startedAt: prep.started_at,
-            consumedMs: round.checkpoint?.prep_consumed_ms[prep.side] ?? 0,
+            consumedMs: checkpoint?.prep_consumed_ms[prep.side] ?? 0,
           }
         : null,
-    stops: round.checkpoint?.clock_stops ?? [],
+    stops: checkpoint?.clock_stops ?? [],
     prepEndedAt: prep?.phase === 'lead' ? prep.ended_at : null,
     pointEndsAt:
-      round.checkpoint && poi?.allowed
-        ? pointEndsAtMs(
-            round.checkpoint.point_of_information,
-            poi.maxDurationMs,
-          )
+      checkpoint && facts.pointMaxMs !== null
+        ? pointEndsAtMs(checkpoint.point_of_information, facts.pointMaxMs)
         : null,
-    startGateAt: round.checkpoint?.start_gate
-      ? startGateInstant(round.checkpoint.start_gate)
+    startGateAt: checkpoint?.start_gate
+      ? startGateInstant(checkpoint.start_gate)
       : null,
     hold:
       incident.phase === 'none'
         ? null
         : { resumesAt: incident.phase === 'resuming' ? incident.until : null },
+    segmentCount: facts.segmentCount,
+    lastSegment: facts.lastSegment,
+  };
+};
+export const floorClockOf = (round: ClockedRound): FloorClock => {
+  const poi = round.rules.interaction?.pointsOfInformation;
+  return floorClockFrom({
+    startedAt: round.startedAt,
+    countdownMs: round.rules.countdownMs,
+    segmentTotal: round.rules.segments.length,
+    prepBudgetMs: round.rules.inRoundPrep?.budgetMsPerSide ?? null,
+    pointMaxMs: poi?.allowed ? poi.maxDurationMs : null,
+    checkpoint: round.checkpoint,
     segmentCount: round.segments.length,
     lastSegment: round.segments.at(-1) ?? null,
-  };
+  });
 };
 /** The stops are all closed here: an open one has no boundary until it ends. */
 const dueThroughStops = (clock: FloorClock, anchorMs: number, waitMs: number) =>

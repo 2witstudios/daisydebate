@@ -1,9 +1,8 @@
 import { z } from 'zod';
 import { roundSourceVoided } from './round-source-state';
 import { createAppError } from '@daisy/errors';
-import { startGateInstant } from '@daisy/protocol/round-start-policy';
+import { floorClockFrom } from '@daisy/debate-engine/floor-instants';
 import {
-  pointEndsAtMs,
   roundStatusSchema,
   runtimeCheckpointSchema,
 } from '@daisy/protocol/round';
@@ -29,6 +28,7 @@ const activeSessionRow = z.object({
   reconcile_epoch: z.int(),
   reconcile_request_version: z.int(),
   reconcile_last_pass_clean: z.boolean(),
+  floor_requested_at: z.date().nullable(),
   unsafe_at: z.date().nullable(),
   deletion_requested_at: z.date().nullable(),
   status: roundStatusSchema,
@@ -54,7 +54,6 @@ const activeSessionRow = z.object({
 });
 type ActiveSessionRow = z.output<typeof activeSessionRow>;
 const activeSession = (row: ActiveSessionRow) => {
-  const { prep } = row.runtime_state;
   return {
     roundId: row.round_id,
     now: row.now.toISOString(),
@@ -83,44 +82,19 @@ const activeSession = (row: ActiveSessionRow) => {
           reconcileEpoch: row.reconcile_epoch,
           reconcileRequestVersion: row.reconcile_request_version,
           unsafeAt: row.unsafe_at,
+          floorRequestedAt: row.floor_requested_at,
         },
         row.now,
         false,
       ),
     ),
-    clock: {
+    clock: floorClockFrom({
       startedAt: row.started_at?.toISOString() ?? null,
       countdownMs: row.countdown_ms,
       segmentTotal: row.segment_total,
       prepBudgetMs: row.prep_budget_ms,
-      activePrep:
-        prep.phase === 'running'
-          ? {
-              startedAt: prep.started_at,
-              consumedMs: row.runtime_state.prep_consumed_ms[prep.side] ?? 0,
-            }
-          : null,
-      stops: row.runtime_state.clock_stops,
-      prepEndedAt: prep.phase === 'lead' ? prep.ended_at : null,
-      pointEndsAt:
-        row.poi_max_ms === null
-          ? null
-          : pointEndsAtMs(
-              row.runtime_state.point_of_information,
-              row.poi_max_ms,
-            ),
-      startGateAt: row.runtime_state.start_gate
-        ? startGateInstant(row.runtime_state.start_gate)
-        : null,
-      hold:
-        row.runtime_state.incident.phase === 'none'
-          ? null
-          : {
-              resumesAt:
-                row.runtime_state.incident.phase === 'resuming'
-                  ? row.runtime_state.incident.until
-                  : null,
-            },
+      pointMaxMs: row.poi_max_ms,
+      checkpoint: row.runtime_state,
       segmentCount: row.last_sequence === null ? 0 : row.last_sequence + 1,
       lastSegment:
         row.last_started_at &&
@@ -133,7 +107,7 @@ const activeSession = (row: ActiveSessionRow) => {
               returnedMs: row.last_returned_ms,
             }
           : null,
-    },
+    }),
   };
 };
 export function createMediaReconcileClaims(deps: {
@@ -168,6 +142,56 @@ export function createMediaReconcileClaims(deps: {
           .set({ reconcileRequestedAt: now, reconcileRequestVersion: version })
           .where(eq(mediaSessions.id, session.id));
         return { sessionId: session.id, version };
+      });
+    },
+    /**
+     * The floor moved, or is due to move at `at`: asks for a pass that the
+     * minimum interval does not hold back. Never before `at` by the database
+     * clock: an early request stamps nothing and says how long is left. Only
+     * server callers ask; a browser read never stamps a floor request.
+     */
+    async requestMediaFloor(request: {
+      readonly roundId: string;
+      readonly at?: string;
+    }): Promise<
+      | {
+          readonly kind: 'requested';
+          readonly sessionId: string;
+          readonly version: number;
+          readonly requestedAt: string;
+        }
+      | { readonly kind: 'early'; readonly inMs: number }
+      | { readonly kind: 'none' }
+    > {
+      mediaId(request.roundId);
+      return deps.run(async (tx) => {
+        const [session] = await tx
+          .select()
+          .from(mediaSessions)
+          .where(eq(mediaSessions.roundId, request.roundId))
+          .for('update');
+        if (!session || session.endedAt) return { kind: 'none' as const };
+        const now = new Date(await sampleRoundExecutionTime(tx));
+        const inMs =
+          request.at === undefined
+            ? 0
+            : new Date(request.at).getTime() - now.getTime();
+        if (inMs > 0) return { kind: 'early' as const, inMs };
+        const version = session.reconcileRequestVersion + 1;
+        await tx
+          .update(mediaSessions)
+          .set({
+            reconcileRequestedAt: now,
+            reconcileRequestVersion: version,
+            floorRequestedAt: now,
+          })
+          .where(eq(mediaSessions.id, session.id));
+        return {
+          kind: 'requested' as const,
+          sessionId: session.id,
+          version,
+          requestedAt: now.toISOString(),
+        };
       });
     },
     async claimMediaReconcile(request: {
@@ -236,6 +260,7 @@ export function createMediaReconcileClaims(deps: {
           s.reconcile_epoch,
           s.reconcile_request_version,
           s.reconcile_last_pass_clean,
+          s.floor_requested_at,
           s.unsafe_at,
           s.deletion_requested_at,
           r.status,

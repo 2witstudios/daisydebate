@@ -325,3 +325,59 @@ test('an aborted reconcile past its lease never holds media admission', async ()
     }
   });
 });
+
+test('a floor request is never early, and a claim it leaves unserved skips the minimum interval', async () => {
+  await withFixture(databaseUrl, async (fixture) => {
+    const { roundId, store, binding } = await reconcileFixture(fixture);
+    const finish = (fence: MediaReconcileFence) =>
+      store.finishMediaReconcile({
+        roomFate: mediaRoomFate(6_000),
+        roomVacancy: nextRoomVacancy,
+        seen: null,
+        mediaPhase,
+        ...fence,
+        absenceProof: null,
+        clean: true,
+      });
+    const claimNow = () =>
+      store.claimMediaReconcile({
+        sessionId: binding.sessionId,
+        owner: createId(),
+      });
+    const first = await claimNow();
+    if (first.kind !== 'claimed') throw new Error('First pass not claimed');
+    await finish(first.fence);
+    const early = await store.requestMediaFloor({
+      roundId,
+      at: new Date(Date.now() + 60_000).toISOString(),
+    });
+    const paced = await claimNow();
+    const requested = await store.requestMediaFloor({ roundId });
+    const floor = await claimNow();
+    if (floor.kind === 'claimed') await finish(floor.fence);
+    const served = await claimNow();
+    assert({
+      given:
+        'a pass just finished, a floor request a minute early, then one now',
+      should:
+        'stamp nothing early; claim at once for the floor request; then pace again once a pass started after it',
+      actual: [
+        early.kind === 'early' && early.inMs > 59_000,
+        paced.kind === 'wait' && paced.reason,
+        requested.kind === 'requested' &&
+          requested.sessionId === binding.sessionId,
+        floor.kind === 'claimed' &&
+          requested.kind === 'requested' &&
+          floor.runningVersion >= requested.version,
+        served.kind === 'wait' && served.reason,
+      ],
+      expected: [true, 'interval', true, true, 'interval'],
+    });
+    assert({
+      given: 'a Round with no media session',
+      should: 'ask for nothing',
+      actual: (await store.requestMediaFloor({ roundId: createId() })).kind,
+      expected: 'none',
+    });
+  });
+});
