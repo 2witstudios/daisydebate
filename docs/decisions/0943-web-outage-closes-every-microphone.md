@@ -139,15 +139,22 @@ outage this decision exists for.
 - The media worker down as well as web: there is then no guard. Redundancy
   for each single machine is ISSUE-1309 (LAUNCH-8).
 - A guard that can reach neither the database nor web while web is in fact
-  governing closes every floor. Web reopens nothing until the guard can
-  report, so those Rounds stay silent until the guard's own connectivity
-  returns. That is the safe side of an outage the guard cannot tell apart
-  from web's own.
+  governing (a double fault of the worker's own connections) closes every
+  floor each second, and web, still governing, reopens it on its 2 s
+  heartbeat. The speaker's publishing flickers until the guard reaches the
+  database or web again. That is the accepted side of an outage the guard
+  cannot tell apart from web's own: it never leaves a floor open longer than
+  one heartbeat.
 - More than 1,024 live media sessions at once: the guard's read takes the
   oldest 1,024, and the rest are unguarded. That is far above any machine's
   Rounds (the concurrent target is 50).
 - A web process that never runs its round-media work (no renewals) opens no
   publishing at all, by the same rule.
+- The stacked worst case of the margin: the guard's estimate can run early by
+  its read's (or credential call's) outbound latency, so an open web sends
+  inside the margin can land just after the guard has listed the room. That
+  open is closed on the guard's next lapsed pass, past 11 s only when the read
+  and LiveKit are both at their deadlines.
 - A join token minted with publishing just before web stops governing still
   admits whoever connects with it. A connection made after the guard's lapse
   is closed on the guard's next pass, so the bound assumes a token is used as

@@ -289,3 +289,24 @@ test('without floor governance a join token publishes nothing (ADR 0943)', async
     expected: [false, []],
   });
 });
+
+test('governance is read again under the lock, so an open planned while it held is refused once it has not (ADR 0943)', async () => {
+  const { world, negative, writes } = await floorChange();
+  // Governs while the pass plans, then no longer when the write is authorized.
+  let reads = 0;
+  const shortened = createRoundMediaOperations({
+    ...world.input,
+    governs: () => reads++ === 0,
+  });
+  await shortened.reconcile(world.roundId).catch(() => undefined);
+  const opened = writes().filter((entry) =>
+    entry.startsWith(`permissions:${world.identity(negative.id)}:camera`),
+  );
+  assert({
+    given:
+      'a pass that planned the debater’s open while governing, with governance gone at the lock',
+    should: 'send no write that adds a source',
+    actual: [opened, world.connected.get(world.identity(negative.id))?.publish],
+    expected: [[], []],
+  });
+});

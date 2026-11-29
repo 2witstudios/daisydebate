@@ -153,7 +153,13 @@ export function createFloorGuard(input: {
         credential,
       });
     } catch (error) {
-      if (isDefiniteRefusal(error))
+      // Only web's answer that the session ended (409) or is not this
+      // Round's (404) drops the room; any other refusal keeps its credential.
+      if (
+        isDefiniteRefusal(error) &&
+        (errorCodeOf(error, 'INTERNAL') === 'CONFLICT' ||
+          errorCodeOf(error, 'INTERNAL') === 'NOT_FOUND')
+      )
         state = credentialRefused(state, effect.sessionId);
       input.logger.log(
         'media.floor.credential_failed',
@@ -167,9 +173,9 @@ export function createFloorGuard(input: {
       bound.clear();
     }
   };
-  /** One pass: read, decide, then close and ask; its closes settle before it ends. */
   /** The read still out, if one outlived its deadline: never two at once. */
   let reading: Promise<unknown> | null = null;
+  /** One pass: read, decide, then close and ask; its closes settle before it ends. */
   const pass = async () => {
     const sentAtMs = input.waits.nowMs();
     let read: GovernanceRead | null = null;

@@ -23,7 +23,10 @@ export const FLOOR_GUARD_CALL_MS = 2_000;
 /**
  * Web opens publishing only with at least this much governance left: one
  * write's 2 s deadline and half a second for the Round lock it waits on, so
- * no open it sends can land after the guard's lapse.
+ * an open it sends lands before governance lapses. The guard's estimate of
+ * the lapse can run early by its own read's latency; an open landing in that
+ * window is closed on the guard's next pass (ADR 0943, "What it does not
+ * cover").
  */
 export const FLOOR_OPEN_MARGIN_MS = 2_500;
 /** How long a guard credential lets the guard administer its one room. */
