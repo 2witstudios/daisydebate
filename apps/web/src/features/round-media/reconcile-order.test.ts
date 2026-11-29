@@ -173,3 +173,30 @@ test('a close the freshest checkpoint contradicts is refused under the lock, bef
     expected: [['CONFLICT'], [], [], ['camera', 'microphone']],
   });
 });
+
+test('a pass that only opens reads the session twice: no rehydrate and no closing snapshot (FAST-4)', async () => {
+  const world = createMediaWorld();
+  const read = world.input.store.readMediaSession;
+  world.input.store.readMediaSession = (async (
+    ...args: Parameters<typeof read>
+  ) => {
+    world.journal.push('read');
+    return read(...args);
+  }) as typeof read;
+  const operations = createRoundMediaOperations(world.input);
+  const [affirmative, negative] = world.seats;
+  await operations.session(world.roundId, affirmative.actorId);
+  world.connect(negative.id, { publish: [], subscribe: false, hidden: false });
+  world.journal.length = 0;
+  await operations.reconcile(world.roundId);
+  assert({
+    given: 'a floor change that only opens a seat',
+    should:
+      'read the session for the pass and for the publishers only (the third read is the caller’s answer), then write the open',
+    actual: [
+      world.journal.filter((entry) => entry === 'read').length,
+      world.connected.get(world.identity(negative.id))?.publish,
+    ],
+    expected: [3, ['camera', 'microphone']],
+  });
+});

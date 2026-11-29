@@ -107,6 +107,13 @@ it would be a second stored copy of what the checkpoint already implies.
   before, and a late answer settles it on its own.
 - A single write is a batch of one.
 - The room read and the participant list run concurrently.
+- A pass that closed nothing opens from the snapshot it read the room with,
+  without a second Round-locked read. Every open is still checked under the
+  lock.
+- The closing cleanup reads only `unsafe_at` and whether a write is unsettled
+  (`mediaSessionUncertain`), not a locked snapshot. In CI, a pass's time was
+  almost all its transactions (about 300–700 ms, against 5–10 ms in
+  LiveKit), and the next press waits for that tail.
 - The participants are still listed on every pass, because LiveKit's list is
   the only witness of who is connected and what each holds.
 

@@ -288,6 +288,10 @@ export function createMediaWorld(
     settleMediaMutations: async (outcomes: readonly { id: string }[]) => {
       for (const { id } of outcomes) pending.delete(id);
     },
+    mediaSessionUncertain: async () => {
+      drop('readMediaSession');
+      return unsafeAt !== null || pending.size > 0;
+    },
     markMediaUnsafe: async () => {
       unsafeAt ??= now;
     },

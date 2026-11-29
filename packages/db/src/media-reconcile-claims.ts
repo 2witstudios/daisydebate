@@ -6,7 +6,7 @@ import {
   roundStatusSchema,
   runtimeCheckpointSchema,
 } from '@daisy/protocol/round';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { BoundedTransaction } from './bounded-transaction';
 import {
   lockMediaRound,
@@ -15,6 +15,7 @@ import {
 } from './media-session-authority';
 import { sampleRoundExecutionTime } from './round-execution-time';
 import { mediaSessions } from './schema/media-sessions';
+import { mediaVendorMutations } from './schema/media-vendor-mutations';
 import { rounds } from './schema/rounds';
 import { roundSegments } from './schema/round-segments';
 import { reconcileClaim } from './media-reconcile-store';
@@ -258,6 +259,31 @@ export function createMediaReconcileClaims(deps: {
         .where(eq(mediaSessions.id, mediaId(sessionId)));
       if (!session) throw createAppError('NOT_FOUND');
       return session;
+    },
+    /**
+     * Whether the session's vendor state is uncertain: marked unsafe, or a
+     * journaled write still unsettled. The two facts a pass's closing cleanup
+     * decides on, read without the Round lock (FAST-4).
+     */
+    async mediaSessionUncertain(sessionId: string) {
+      const id = mediaId(sessionId);
+      const [session] = await deps.database
+        .select({ unsafeAt: mediaSessions.unsafeAt })
+        .from(mediaSessions)
+        .where(eq(mediaSessions.id, id));
+      if (!session) throw createAppError('NOT_FOUND');
+      if (session.unsafeAt !== null) return true;
+      const [unsettled] = await deps.database
+        .select({ id: mediaVendorMutations.id })
+        .from(mediaVendorMutations)
+        .where(
+          and(
+            eq(mediaVendorMutations.sessionId, id),
+            isNull(mediaVendorMutations.settledAt),
+          ),
+        )
+        .limit(1);
+      return unsettled !== undefined;
     },
     /**
      * The recovery tick's one read: every active session and the facts that say

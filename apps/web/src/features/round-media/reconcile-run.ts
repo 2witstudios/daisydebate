@@ -107,8 +107,6 @@ const vacancyDue = (state: MediaSnapshot, claim: Claim) =>
     ...state.mediaWindow,
     postRoundCall: { ...state.mediaWindow.postRoundCall, vacantSince: null },
   }) === 'post-round-call';
-const uncertain = (state: MediaSnapshot) =>
-  Boolean(state.session.unsafeAt || state.unresolved);
 /** The room as this pass read it, for the platform-incident hook. */
 const roomObservation = (
   listed: readonly {
@@ -344,9 +342,9 @@ export function createMediaReconcileRun(
       ),
       authorizeClose(closes),
     );
-    if (!result.acknowledged) return false;
+    if (!result.acknowledged) return 'failed' as const;
     for (const close of closes) close.entry.grants = close.grants;
-    return true;
+    return closes.length > 0 ? ('closed' as const) : ('none' as const);
   };
   const authorizePermissions =
     (known: KnownPublisher[], planned: readonly Planned[]) =>
@@ -371,9 +369,17 @@ export function createMediaReconcileRun(
         throw createAppError('CONFLICT', 'Microphone closure required');
     };
   /** Every open and change is one batch, after every stale microphone has closed. */
-  const applyPermissions = async (claim: Claim, known: KnownPublisher[]) => {
-    // Rehydrate after every stale microphone has closed, before allowing any opening.
-    const state = await snapshot(claim.roundId);
+  /**
+   * `planned` is the snapshot the room was read with, when nothing closed since:
+   * every open is checked against the locked checkpoint anyway, so a second read
+   * would only delay the floor (FAST-4). After a close, rehydrate first.
+   */
+  const applyPermissions = async (
+    claim: Claim,
+    known: KnownPublisher[],
+    planned?: MediaSnapshot,
+  ) => {
+    const state = planned ?? (await snapshot(claim.roundId));
     const changes: Planned[] = known.flatMap((entry) => {
       const grants = seatGrants(state, entry.participantId, input.nextId);
       return entry.restricted && !differs(entry.identity, entry.grants, grants)
@@ -536,10 +542,14 @@ export function createMediaReconcileRun(
       read.publishers ?? (await knownPublishers(claim));
     // Capture is the Round's: a post-round call has none to wait for.
     if (mediaPhaseOf(state) === 'round') await awaitCapture(current, state);
+    const closed = await closeStale(claim, known, state);
+    if (closed === 'failed') return { settled: false };
     return {
-      settled:
-        (await closeStale(claim, known, state)) &&
-        (await applyPermissions(claim, known)),
+      settled: await applyPermissions(
+        claim,
+        known,
+        closed === 'none' ? state : undefined,
+      ),
     };
   };
   /** The caller's step under the lease; its failure is returned, not thrown. */
@@ -621,8 +631,11 @@ export function createMediaReconcileRun(
       });
     } finally {
       try {
-        const state = await snapshot(claim.roundId);
-        if (!initiallyCleaned(outcome) && uncertain(state)) {
+        // Only the two facts cleanup decides on, not a locked snapshot (FAST-4).
+        if (
+          !initiallyCleaned(outcome) &&
+          (await input.store.mediaSessionUncertain(claim.fence.sessionId))
+        ) {
           outcome = nextMediaPass(outcome, {
             type: 'cleanup-started',
             phase: 'closing',

@@ -448,6 +448,9 @@ test('a batch journals its writes in one transaction, blocks the next write unti
         await fixture.sql`select count(*)::int as n from media_vendor_mutations where session_id=${binding.sessionId} and settled_at is null`
       )[0].n as number;
     const whilePending = await pending();
+    const uncertainWhilePending = await store.mediaSessionUncertain(
+      binding.sessionId,
+    );
     await assertRejects({
       given: 'a batch still unsettled',
       should: 'refuse the next write',
@@ -460,9 +463,16 @@ test('a batch journals its writes in one transaction, blocks the next write unti
     assert({
       given: 'two writes begun as one batch and then settled together',
       should:
-        'authorize each against its own seat, journal both, and leave none pending',
-      actual: [ids.length, authorized.length, whilePending, await pending()],
-      expected: [2, 2, 2, 0],
+        'authorize each against its own seat, journal both, read as uncertain until settled, and leave none pending',
+      actual: [
+        ids.length,
+        authorized.length,
+        whilePending,
+        uncertainWhilePending,
+        await pending(),
+        await store.mediaSessionUncertain(binding.sessionId),
+      ],
+      expected: [2, 2, 2, true, 0, false],
     });
   });
 });
