@@ -110,6 +110,9 @@ const roomsFrom = (
         };
       });
 
+/** The most credentials one pass asks web for. */
+export const FLOOR_GUARD_ASKS_PER_PASS = 16;
+
 const usable = (room: GuardedRoom, nowMs: number) =>
   room.credential !== null && room.credential.usableUntilMs > nowMs;
 
@@ -145,18 +148,31 @@ export function floorGuardStep(
   } else {
     if (state.lapsedAtMs !== null)
       effects.push({ kind: 'restored', durationMs: nowMs - state.lapsedAtMs });
-    for (const room of rooms)
-      if (
-        room.closed ||
-        room.credential === null ||
-        room.credential.usableUntilMs - nowMs < FLOOR_GUARD_CREDENTIAL_RENEW_MS
-      )
-        effects.push({
-          kind: 'credential',
-          roundId: room.roundId,
-          sessionId: room.sessionId,
-          closed: room.closed,
-        });
+    // A report of a close first, then a room with no credential, then a renewal;
+    // a few each pass, so a restart among many sessions never floods web.
+    const due = (room: GuardedRoom) =>
+      room.closed
+        ? 0
+        : room.credential === null
+          ? 1
+          : room.credential.usableUntilMs - nowMs <
+              FLOOR_GUARD_CREDENTIAL_RENEW_MS
+            ? 2
+            : null;
+    const asks = rooms
+      .flatMap((room) => {
+        const order = due(room);
+        return order === null ? [] : [{ room, order }];
+      })
+      .sort((a, b) => a.order - b.order)
+      .slice(0, FLOOR_GUARD_ASKS_PER_PASS);
+    for (const { room } of asks)
+      effects.push({
+        kind: 'credential',
+        roundId: room.roundId,
+        sessionId: room.sessionId,
+        closed: room.closed,
+      });
   }
   return {
     state: {

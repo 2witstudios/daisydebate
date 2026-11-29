@@ -7,6 +7,7 @@ import {
   FLOOR_OUTAGE_BOUND_MS,
 } from '@daisy/protocol/floor-guard';
 import {
+  FLOOR_GUARD_ASKS_PER_PASS,
   credentialIssued,
   floorGuardStep,
   initialFloorGuard,
@@ -224,6 +225,36 @@ describe('floorGuardStep', () => {
         credential,
       }).rooms[0]?.credential,
       expected: null,
+    });
+  });
+
+  test('a pass asks web for a few credentials, reports of a close first', () => {
+    const many = Array.from(
+      { length: FLOOR_GUARD_ASKS_PER_PASS + 4 },
+      (_, i) => ({
+        ...session,
+        sessionId: `${'s'.repeat(20)}${String(i).padStart(4, '0')}`,
+      }),
+    );
+    const first = floorGuardStep(initialFloorGuard, read(0, 5_000, many), 0);
+    const closedLast = microphonesClosed(
+      first.state,
+      many[many.length - 1]!.sessionId,
+    );
+    const asks = floorGuardStep(
+      closedLast,
+      read(1_000, 5_000, many),
+      1_000,
+    ).effects;
+    assert({
+      given: 'more live sessions than one pass asks for, the last one closed',
+      should: 'ask for at most the cap, the closed one first',
+      actual: [
+        first.effects.length,
+        asks.length,
+        asks[0]?.kind === 'credential' && asks[0].closed,
+      ],
+      expected: [FLOOR_GUARD_ASKS_PER_PASS, FLOOR_GUARD_ASKS_PER_PASS, true],
     });
   });
 
