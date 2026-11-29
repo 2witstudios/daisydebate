@@ -82,7 +82,7 @@ const settingRows = (round: RoundReceiptView) => {
       : null,
     prepPerSideMs: round.rules.inRoundPrep?.budgetMsPerSide ?? null,
     countdownMs: round.rules.countdownMs,
-    pointsOfInformation: interaction.pointsOfInformation,
+    interjections: interaction.interjections,
     yielding: interaction.yield,
   });
 };

@@ -1,4 +1,4 @@
-import { pointsOfInformationBounds } from '@daisy/protocol/format-settings';
+import { defaultOfferOf } from '@daisy/protocol/interjection';
 import { foundationDefinition } from '@daisy/db/reference-formats';
 import { plainRoomConfig } from '@daisy/protocol/testing';
 
@@ -18,7 +18,8 @@ export const foundationSelection = {
 
 /**
  * The proof format taking points of information: offers open 10 s into a
- * speech, a point runs 5 s and an unanswered offer lapses after 5 s.
+ * speech, a point runs 5 s, an unanswered offer lapses after 5 s, and an
+ * offerer may offer again at once.
  */
 export const pointsOfInformationSelection = {
   kind: 'custom',
@@ -28,19 +29,23 @@ export const pointsOfInformationSelection = {
       ...foundationDefinition.configurable,
       interaction: {
         ...foundationDefinition.configurable.interaction,
-        pointsOfInformation: pointsOfInformationBounds,
+        interjections: [defaultOfferOf('poi', foundationDefinition)],
       },
     },
   },
   config: {
     ...foundationProofConfig,
-    pointsOfInformation: {
-      enabled: true,
-      protectedStartMs: 10_000,
-      protectedEndMs: 30_000,
-      maxDurationMs: 5_000,
-      offerLapseMs: 5_000,
-    },
+    interjections: [
+      {
+        kind: 'poi',
+        enabled: true,
+        maxDurationMs: 5_000,
+        protectedStartMs: 10_000,
+        protectedEndMs: 30_000,
+        requestLapseMs: 5_000,
+        requestCooldownMs: 0,
+      },
+    ],
   },
   competitionType: 'casual',
 } as const;

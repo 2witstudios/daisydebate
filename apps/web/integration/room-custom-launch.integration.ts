@@ -1,4 +1,8 @@
 import { requireTestServices } from '@daisy/config';
+import {
+  defaultOfferOf,
+  defaultSettingFor,
+} from '@daisy/protocol/interjection';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { assertRejects } from '@daisy/errors/testing';
 
@@ -230,25 +234,16 @@ test('null interaction refusals preserve durable create and edit state', async (
       configurable: {
         ...choice.definition.configurable,
         interaction: {
-          pointsOfInformation: {
-            protectedStartMs: { min: 0, max: 120_000 },
-            protectedEndMs: { min: 0, max: 120_000 },
-            maxDurationMs: { min: 5_000, max: 30_000 },
-            offerLapseMs: { min: 5_000, max: 30_000 },
-          },
+          interjections: [defaultOfferOf('poi', choice.definition)],
           yield: { enabledChoices: [true], returnsTimeChoices: [true] },
         },
       },
     };
     const config = {
       ...choice.preset.config,
-      pointsOfInformation: {
-        enabled: true,
-        protectedStartMs: 60_000,
-        protectedEndMs: 60_000,
-        maxDurationMs: 15_000,
-        offerLapseMs: 10_000,
-      },
+      interjections: [
+        defaultSettingFor(defaultOfferOf('poi', choice.definition)),
+      ],
       yielding: { allowed: true, returnsTime: true },
     };
     const selection = {
@@ -262,8 +257,12 @@ test('null interaction refusals preserve durable create and edit state', async (
     const inventory = () =>
       f.sql`select (select count(*) from rooms) rooms, (select count(*) from formats) formats, (select count(*) from format_revisions) revisions, (select count(*) from room_commands) commands, (select count(*) from outbox) events`;
     const before = await inventory();
-    for (const field of ['pointsOfInformation', 'yielding'] as const) {
-      const invalid = { ...config, [field]: null };
+    for (const field of ['interjections', 'yielding'] as const) {
+      // No choice for the offered point, or none for the offered yield.
+      const invalid = {
+        ...config,
+        [field]: field === 'interjections' ? [] : null,
+      };
       await assertRejects({
         given: `custom creation omits required ${field}`,
         should: 'refuse before creating durable data',

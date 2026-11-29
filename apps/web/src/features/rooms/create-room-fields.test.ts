@@ -1,4 +1,4 @@
-import { pointsOfInformationBounds } from '@daisy/protocol/format-settings';
+import { defaultOfferOf } from '@daisy/protocol/interjection';
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { freestyleChoice, unequalTemplate } from './assembly.test-support';
 import { createRoomDraft } from './create-room-draft';
@@ -23,14 +23,14 @@ describe('native room draft fields', () => {
         ...unequalTemplate.definition,
         configurable: {
           ...unequalTemplate.definition.configurable,
-          interaction: { pointsOfInformation: null, yield: null },
+          interaction: { interjections: [], yield: null },
         },
       },
       preset: {
         ...unequalTemplate.preset,
         config: {
           ...unequalTemplate.preset.config,
-          pointsOfInformation: null,
+          interjections: [],
           yielding: null,
         },
       },
@@ -48,13 +48,13 @@ describe('native room draft fields', () => {
       actual: read.ok && {
         custom: read.draft.custom,
         compiled: compiled && compiled.ok,
-        pointsOfInformation: read.draft.config.pointsOfInformation,
+        interjections: read.draft.config.interjections,
         yielding: read.draft.config.yielding,
       },
       expected: {
         custom: true,
         compiled: true,
-        pointsOfInformation: null,
+        interjections: [],
         yielding: null,
       },
     });
@@ -173,7 +173,8 @@ describe('native room draft fields', () => {
         read.draft.custom,
         read.draft.definition.segments.length,
         read.draft.definition.configurable.resolutionDraw !== null,
-        read.draft.config.pointsOfInformation?.enabled,
+        read.draft.config.interjections.find((one) => one.kind === 'poi')
+          ?.enabled,
       ],
       expected: [true, 3, true, true],
     });
@@ -230,11 +231,13 @@ describe('native room draft fields', () => {
   test('a preset that takes points of information keeps its own timing', () => {
     const source = choice();
     const timing = {
+      kind: 'poi',
       enabled: true,
+      maxDurationMs: 10_000,
       protectedStartMs: 30_000,
       protectedEndMs: 30_000,
-      maxDurationMs: 10_000,
-      offerLapseMs: 5_000,
+      requestLapseMs: 5_000,
+      requestCooldownMs: 0,
     } as const;
     const withPoints = {
       ...source,
@@ -244,13 +247,13 @@ describe('native room draft fields', () => {
           ...source.definition.configurable,
           interaction: {
             ...source.definition.configurable.interaction,
-            pointsOfInformation: pointsOfInformationBounds,
+            interjections: [defaultOfferOf('poi', source.definition)],
           },
         },
       },
       preset: {
         ...source.preset,
-        config: { ...source.preset.config, pointsOfInformation: timing },
+        config: { ...source.preset.config, interjections: [timing] },
       },
     };
     const read = readRoomDraft(
@@ -262,9 +265,9 @@ describe('native room draft fields', () => {
     );
     assert({
       given: 'a preset whose points of information use 30 s protected time',
-      should: 'keep that timing rather than the parliamentary defaults',
-      actual: read.ok && read.draft.config.pointsOfInformation,
-      expected: timing,
+      should: 'keep that timing rather than Daisy’s defaults',
+      actual: read.ok && read.draft.config.interjections,
+      expected: [timing],
     });
   });
 });

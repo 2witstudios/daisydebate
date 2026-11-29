@@ -85,6 +85,18 @@ function sideRefusals(format: Seated, issue: Issue) {
       'seats',
       'speakers',
     ]);
+  benchRefusals(format, issue);
+}
+
+/** Benches pair sides (INTJ-6): every side names one or none does, and there are at least two. */
+function benchRefusals(format: Seated, issue: Issue) {
+  const benches = format.sides.map((side) => side.bench);
+  const named = benches.filter((bench) => bench !== undefined);
+  if (named.length === 0) return;
+  if (named.length !== benches.length)
+    issue('Either every side sits on a bench or none does', ['sides']);
+  else if (new Set(named).size < 2)
+    issue('A format with benches has at least two', ['sides']);
 }
 
 /** A winner is a side; a ranking ranks what the format seats. */

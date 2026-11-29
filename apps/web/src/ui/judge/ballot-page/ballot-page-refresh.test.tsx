@@ -36,7 +36,12 @@ const open: RoundBallotRead = {
       deadlineAt: '2026-10-22T00:30:00.000Z',
     },
   },
-  own: { participantId: judge.id, ballot: null, freezeRevision: null },
+  own: {
+    participantId: judge.id,
+    ballot: null,
+    freezeRevision: null,
+    pointsOfInformation: [],
+  },
   freeze: {
     revision: 1,
     frontier: 0,

@@ -7,7 +7,7 @@ setupRitewayBun();
  * The Isolated Room Launch suite's test count, which its shard weights must
  * add up to (FAST-11). Change both together when a Launch test is added.
  */
-const LAUNCH_TESTS = 150;
+const LAUNCH_TESTS = 151;
 
 describe('browser workflow triggers', () => {
   test('it runs on every PR, on main, nightly and by choice', async () => {
