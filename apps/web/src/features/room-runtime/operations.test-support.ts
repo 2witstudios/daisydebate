@@ -92,7 +92,7 @@ export function makeOperations(
     readOwnEntitlementGrants: async () => [],
     readOwnCasualJudgeAllowance: async () => ({
       kind: 'refuse',
-      reason: 'free-judge-unbound',
+      reason: 'free-limit-reached',
     }),
     readContentWaiverStanding: async () => 'signed',
     hasGuardianLobbyWaiver: async () => false,

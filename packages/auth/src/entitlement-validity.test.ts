@@ -130,7 +130,6 @@ test('capability and AI allowance consumers use the same outage-safe validity pr
           },
           grants: [...beta, ...paid],
           usage: [{ kind: 'ai_round', source: { kind: 'lifetime' }, spent: 1 }],
-          freeBotRoundId: null,
           today: null,
         },
         { kind: 'bot_debate', roundId: 'round', withJudge: false },

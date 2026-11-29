@@ -314,7 +314,6 @@ export const roomReadOperations = ({
   /** Display preview only; every mutation rereads the same policy under its fence. */
   async readOwnCasualJudgeAllowance(
     caller: Caller,
-    withBot: boolean,
   ): Promise<AllowanceDecision> {
     return instrumented(eventSink, 'readOwnCasualJudgeAllowance', () =>
       inTransaction(database, async (tx) => {
@@ -324,7 +323,6 @@ export const roomReadOperations = ({
           await judgeAdmission.quoteLocked(tx, {
             account,
             roundId: null,
-            withBot,
           })
         ).decision;
       }),

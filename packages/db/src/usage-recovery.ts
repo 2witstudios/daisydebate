@@ -11,8 +11,6 @@ import { rounds } from './schema/rounds';
 import { actors } from './schema/actors';
 import { users } from './schema/users';
 
-type ReleasePolicy = Parameters<typeof createUsageRelease>[0]['releaseBinding'];
-
 /** Durable discovery is only a hint; the existing release fences re-read every fact. */
 export function usageRecoveryOperations(run: BoundedTransaction) {
   return {
@@ -47,8 +45,7 @@ export function usageRecoveryOperations(run: BoundedTransaction) {
                 : [gt(rounds.id, input.afterId)]),
               sql`exists(select 1 from usage_reservations u where u.round_id=${rounds.id}
               and u.actor_id=${actors.id} and u.kind in (${listedWord(usageKinds, 'ai_round')},${listedWord(usageKinds, 'casual_ai_judge')})
-              and (u.state->>'kind'='reserved' or (u.kind=${listedWord(usageKinds, 'ai_round')} and u.binds_free_judge
-                and u.binding_released_at is null and u.state->>'kind'='released')))`,
+              and u.state->>'kind'='reserved')`,
             ),
           )
           .orderBy(asc(rounds.id))
@@ -60,17 +57,13 @@ export function usageRecoveryOperations(run: BoundedTransaction) {
         };
       });
     },
-    releaseAbandonedUsage(
-      input: {
-        readonly instanceId: string;
-        readonly actorId: string;
-        readonly roundId: string;
-      },
-      releaseBinding: ReleasePolicy,
-    ) {
+    releaseAbandonedUsage(input: {
+      readonly instanceId: string;
+      readonly actorId: string;
+      readonly roundId: string;
+    }) {
       return createUsageRelease({
         run: currentWebTransaction(run, input.instanceId),
-        releaseBinding,
       })(input);
     },
   };

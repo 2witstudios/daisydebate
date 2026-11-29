@@ -281,12 +281,7 @@ export function createRoomRuntimeOperations({
         facts.ratingPool,
       )),
       aiJudgeSeating: await roomAiJudgeSeating(state, caller.actorId, () =>
-        store.readOwnCasualJudgeAllowance(
-          caller,
-          state.participants.some(
-            (seat) => seat.kind === 'bot' && isDebatingSeat(seat.seat),
-          ),
-        ),
+        store.readOwnCasualJudgeAllowance(caller),
       ),
       viewerMayDebate: facts.viewerMayDebate,
       ...(await viewerContentWaiver(
@@ -354,7 +349,7 @@ export function createRoomRuntimeOperations({
     return {
       choices,
       botDebateAiJudge:
-        (await store.readOwnCasualJudgeAllowance(caller, true)).kind ===
+        (await store.readOwnCasualJudgeAllowance(caller)).kind ===
         'admit',
     };
   };

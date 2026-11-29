@@ -196,23 +196,6 @@ export const canUseAiAllowance = (account: AccountAuthorizationFact | null) =>
   !account.erased &&
   account.actorId !== null &&
   participantAccess(account);
-const freeJudgeUnbound = (
-  source: UsageSource,
-  request: AllowanceRequest,
-  facts: AllowanceFacts,
-) => {
-  if (
-    source.kind !== 'lifetime' ||
-    !requestedUsageKinds(request).includes('casual_ai_judge')
-  )
-    return false;
-  // Refunding use never transfers an existing judge binding. Only a new
-  // bundle may establish the first binding; a standalone judge cannot.
-  return facts.freeBotRoundId === null
-    ? request.kind === 'casual_judge'
-    : facts.freeBotRoundId !== request.roundId;
-};
-
 /**
  * One source selection and one all-or-nothing decision. The store serializes
  * this decision with ledger writes under the account fence. Feature capacity,
@@ -237,14 +220,6 @@ export function admitAllowance(
   const source = sourceFor(access, grants, kinds[0]!, now);
   if (!holdsRequestedGrants(source, kinds, grants))
     return refuse('not-eligible');
-  // A free judge already bound to another Round is used; with no binding yet,
-  // it can only come with the free bot Round.
-  if (freeJudgeUnbound(source, request, facts))
-    return refuse(
-      facts.freeBotRoundId === null
-        ? 'free-judge-unbound'
-        : 'free-limit-reached',
-    );
   const verdict = bundleVerdict(facts, source, kinds, policy);
   return verdict === 'allow'
     ? { kind: 'admit', reservations: kinds.map((kind) => ({ kind, source })) }

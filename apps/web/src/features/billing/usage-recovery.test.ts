@@ -23,18 +23,10 @@ test('abandoned usage recovery pages past failures, revisits a full cycle and bo
               exhausted: false,
             };
       },
-      releaseAbandonedUsage: async ({ roundId }, policy) => {
+      releaseAbandonedUsage: async ({ roundId }) => {
         released.push(roundId);
         if (roundId === 'blocked') throw Error('controlled failure');
-        return {
-          bindingReleased: policy({
-            boundRoundId: roundId,
-            roundId,
-            abandoned: true,
-            bot: { kind: 'released', releasedAt: '2026-11-01T00:00:00.000Z' },
-            judge: { kind: 'unselected' },
-          }),
-        };
+        return { released: 1 };
       },
     },
     failed: (_error, stage) => {
@@ -89,7 +81,7 @@ test('abandoned usage recovery stops between mutations and retains discovery ret
       releaseAbandonedUsage: async ({ roundId }) => {
         seen.push(roundId);
         stopping.abort();
-        return { bindingReleased: true };
+        return { released: 1 };
       },
     },
     failed: (_error, stage) => {

@@ -10,7 +10,6 @@ export {
 } from './billing-policy';
 export { admitAllowance, canUseAiAllowance } from './allowance';
 export { allowanceCeilings } from './allowance-ceilings';
-export { canReleaseFreeJudgeBinding } from './free-judge-binding';
 import {
   allowFixed as allow,
   decide as decision,
