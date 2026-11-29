@@ -48,6 +48,31 @@ describe('the web release check (ISSUE-620)', () => {
     });
   });
 
+  test('names an unparsable URL secret as malformed and never prints it', async () => {
+    const pasted = '"postgres://daisy_web:pw-never-printed@db.invalid/daisy" ';
+    const { stdout, exit } = await releaseCheck({
+      NODE_ENV: 'production',
+      DATABASE_URL: pasted,
+      REDIS_URL: 'not a url either',
+      PUBLIC_APP_URL: 'https://daisy.invalid',
+    });
+    assert({
+      given:
+        'a database secret pasted with quotes and a space, and a Redis URL that is no URL',
+      should:
+        'refuse both by name in the server reader, not as a failed load, and print neither value',
+      actual: [
+        exit,
+        /server: [^\n]*malformed DATABASE_URL, REDIS_URL/.test(stdout),
+        stdout.includes('server: failed to load'),
+        ['pw-never-printed', 'not a url either'].some((value) =>
+          stdout.includes(value),
+        ),
+      ],
+      expected: [1, true, false, false],
+    });
+  });
+
   test('runs every configuration reader the web process runs', () => {
     const check = source('./release-check.ts');
     const composed = [

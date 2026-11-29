@@ -23,16 +23,40 @@ describe('withoutUrlQueries (LAUNCH-3)', () => {
     });
   });
 
+  test('cuts a URL however the text around it is punctuated', () => {
+    const token = '?token=abc';
+    const shapes = [
+      `url:https://d.invalid/auth/confirm${token}`,
+      `referrer:/auth/confirm${token}`,
+      `fetch->/auth/confirm${token}`,
+      `\`/auth/confirm${token}\``,
+      `x|/auth/confirm${token}`,
+      `[GET]/auth/confirm${token}`,
+      `;/auth/confirm${token}`,
+      `auth/confirm${token}`,
+      `GET /auth/confirm${token}#top`,
+    ];
+    assert({
+      given:
+        'the confirmation URL after a colon, an arrow, a backtick, a pipe, a bracket, a semicolon, or relative',
+      should: 'leave the token in none of them',
+      actual: shapes.filter((shape) =>
+        withoutUrlQueries(shape).includes('abc'),
+      ),
+      expected: [],
+    });
+  });
+
   test('leaves text without a URL alone', () => {
     assert({
-      given: 'a question mark outside any URL, and a relative path segment',
+      given: 'a question mark outside any URL, a release name and an email',
       should: 'change nothing',
       actual: [
         withoutUrlQueries('Is the room ready?'),
-        withoutUrlQueries('a/b?c'),
         withoutUrlQueries('web@1a2b3c4'),
+        withoutUrlQueries('Why? Because.'),
       ],
-      expected: ['Is the room ready?', 'a/b?c', 'web@1a2b3c4'],
+      expected: ['Is the room ready?', 'web@1a2b3c4', 'Why? Because.'],
     });
   });
 });

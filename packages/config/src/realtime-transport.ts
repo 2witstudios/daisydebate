@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parsedUrl } from './urls';
 import { refusedConfiguration } from './configuration-problems';
 const list = z
   .string()
@@ -7,8 +8,12 @@ const list = z
     value.trim() ? value.split(',').map((item) => item.trim()) : [],
   );
 const origin = z.url().refine((value) => {
-  const url = new URL(value);
-  return ['http:', 'https:'].includes(url.protocol) && url.origin === value;
+  const url = parsedUrl(value);
+  return (
+    url !== null &&
+    ['http:', 'https:'].includes(url.protocol) &&
+    url.origin === value
+  );
 });
 const positive = (fallback: number) =>
   z.coerce.number().int().positive().max(10_000).default(fallback);

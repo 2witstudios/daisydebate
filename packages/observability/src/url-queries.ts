@@ -27,17 +27,21 @@ const QUERY_KEYS = new Set([
   'query_string',
 ]);
 
+/** An absolute URL, wherever it starts: `scheme://` delimits it. Group 1 drops its query. */
+const ABSOLUTE_WITH_QUERY =
+  /([a-z][a-z0-9+.-]*:\/\/[^\s?#"'<>`]*)[?#][^\s"'<>`]*/gi;
+
 /**
- * An absolute URL (`scheme://…`) or an absolute path (`/…`) that starts a
- * string or follows a separator, then its query or fragment. Group 1 is the
- * URL without them.
+ * A path holding at least one `/` (`/auth/confirm`, `auth/confirm`) that starts
+ * where no path character could precede it (after `:`, `>`, `|`, `;`, `]`, a
+ * quote or a space), then its query or fragment. Group 1 drops them.
  */
-const URL_WITH_QUERY =
-  /(?<![^\s"'(<=,[])((?:[a-z][a-z0-9+.-]*:\/\/|\/)[^\s?#"'<>]*)[?#][^\s"'<>]*/gi;
+const PATH_WITH_QUERY =
+  /(?<![\w.~%/-])((?:[\w.~%-]+)?\/[^\s?#"'<>`]*)[?#][^\s"'<>`]*/g;
 
 /** Every URL or path in the text, without its query or fragment. */
 export const withoutUrlQueries = (text: string): string =>
-  text.replace(URL_WITH_QUERY, '$1');
+  text.replace(ABSOLUTE_WITH_QUERY, '$1').replace(PATH_WITH_QUERY, '$1');
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   if (typeof value !== 'object' || value === null) return false;

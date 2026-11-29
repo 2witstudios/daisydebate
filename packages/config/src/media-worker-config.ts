@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { mediaWorkerSecret } from './credentials';
 import { secret } from './secrets';
-import { databaseUrl } from './urls';
+import { databaseUrl, parsedUrl } from './urls';
 import { refusedConfiguration } from './configuration-problems';
 
 /**
@@ -33,7 +33,7 @@ const mediaWorkerConfigSchema = z
         message: 'Production requires HTTPS',
       });
     if (
-      new URL(config.MEDIA_WORKER_DATABASE_URL).password.endsWith(
+      parsedUrl(config.MEDIA_WORKER_DATABASE_URL)?.password.endsWith(
         'loopback-only',
       )
     )
