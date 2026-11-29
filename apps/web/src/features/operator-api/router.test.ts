@@ -23,6 +23,9 @@ const storeOf = () => ({
   },
   readOperatorCommand: async () => null,
   listOperatorReports: async () => [],
+  readBusinessOverview: async () => {
+    throw createAppError('CONFLICT');
+  },
   listOperatorRestrictions: async () => [],
   resolveReport: async () => {
     throw createAppError('CONFLICT');

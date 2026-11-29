@@ -23,6 +23,7 @@ import { createModerationStore } from '../src/stores/moderation';
 import { createNotificationsStore } from '../src/stores/notifications';
 import { createOnboardingStore } from '../src/stores/onboarding';
 import { createOperatorAccountsStore } from '../src/stores/operator-accounts';
+import { createBusinessOverviewStore } from '../src/stores/business-overview';
 import { createOutboxStore } from '../src/stores/outbox';
 import { createProfileStore } from '../src/stores/profiles';
 import { createRatingStore } from '../src/stores/ratings';
@@ -113,6 +114,7 @@ const openStores = (
     ...createNotificationsStore(resources),
     ...createOnboardingStore(resources, { nextId: options.nextActorId }),
     ...createOperatorAccountsStore(resources),
+    ...createBusinessOverviewStore(resources),
     ...createOutboxStore(resources),
     ...createProfileStore(resources),
     ...createRatingStore(resources),

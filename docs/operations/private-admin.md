@@ -4,7 +4,8 @@ The operator opens **https://daisy-admin.tail51baf2.ts.net** with Tailscale
 connected, enrolls an additional passkey, then signs in and approves accounts.
 The app is separate from participant identity and storage. Tailnet membership
 admits a connection, never an operator. Every participant change still uses
-the signed, scoped, audited operator API (ADRs 0043, 0077 and 0079).
+the signed, scoped, audited operator API (ADRs 0043, 0077 and 0079). The
+owner's [business overview](business-overview.md) is its **Business** page.
 
 This page is staging's admin app. The production admin app, on its own
 cluster and tailnet name, is a fresh bootstrap under the same gates:

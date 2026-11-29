@@ -194,6 +194,7 @@ const nonMemberResource = (
       | 'account'
       | 'account_collection'
       | 'content_moderation'
+      | 'business_overview'
       | 'flag_control';
   }
 > => resource.kind === 'foundation' || operatorResource(resource);
@@ -305,6 +306,7 @@ function resolveMemberResource(
         | 'account'
         | 'account_collection'
         | 'content_moderation'
+        | 'business_overview'
         | 'flag_control'
         | 'channel_reaction'
         | 'member_history'
@@ -365,6 +367,7 @@ type MemberResource = Exclude<
       | 'account'
       | 'account_collection'
       | 'content_moderation'
+      | 'business_overview'
       | 'flag_control';
   }
 >;

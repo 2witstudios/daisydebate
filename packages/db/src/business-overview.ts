@@ -1,0 +1,539 @@
+import {
+  businessOverviewSchema,
+  businessTrendWeeks,
+  type BusinessOverview,
+  type BusinessWindowDays,
+} from '@daisy/protocol/business-overview';
+import { usageKinds } from '@daisy/protocol/billing';
+import {
+  clubChoices,
+  experienceChoices,
+  interestCategoryChoices,
+  wantChoices,
+} from '@daisy/protocol/onboarding';
+import { storedReportReasons } from '@daisy/protocol/reports';
+import { roomStatus } from '@daisy/protocol/room-contract';
+import { roundStatus } from '@daisy/protocol/round';
+import { seatKinds } from '@daisy/protocol/seats';
+import { supportTopics } from '@daisy/protocol/support-message';
+import { sql, type SQL } from 'drizzle-orm';
+import { z } from 'zod';
+import { instrumented, type DatabaseEventSink } from './instrumented';
+import { lifecycleSql, listedWord, listedWords } from './lifecycle-sql';
+import { query } from './raw-rows';
+import { actorKinds } from './schema/actors';
+import { inTransaction, type Tx, type TxSource } from './tx';
+
+const DAY_MS = 86_400_000;
+
+/** The chosen window and the equal one before it, ending at `now`. */
+export function businessWindow(now: string, days: BusinessWindowDays) {
+  const to = new Date(now).getTime();
+  return {
+    days,
+    to: new Date(to).toISOString(),
+    from: new Date(to - days * DAY_MS).toISOString(),
+    previousFrom: new Date(to - 2 * days * DAY_MS).toISOString(),
+  };
+}
+type Window = ReturnType<typeof businessWindow>;
+
+/** Each choice of a closed list with its count, absent choices as zero. */
+export function tallyOf<Choice extends string>(
+  choices: readonly Choice[],
+  rows: readonly { readonly choice: string; readonly accounts: number }[],
+) {
+  return choices.map((choice) => ({
+    choice,
+    accounts: rows.find((row) => row.choice === choice)?.accounts ?? 0,
+  }));
+}
+
+const zero = { current: 0, previous: 0 } as const;
+const comparedRow = z.object({ current: z.number(), previous: z.number() });
+const dataRow = <Data extends z.ZodType>(data: Data) => z.object({ data });
+const tallyRows = z.array(
+  z.object({ choice: z.string(), accounts: z.number() }),
+);
+
+/** An instant as the ISO text the contract carries; JSON would add an offset. */
+const iso = (instant: SQL) =>
+  sql`to_char(${instant} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+
+const debateSeats = listedWords(seatKinds, ['side', 'speaker']);
+const judgeSeat = listedWord(seatKinds, 'judge');
+const human = listedWord(actorKinds, 'human');
+const bot = listedWord(actorKinds, 'bot');
+const completed = lifecycleSql(roundStatus.completed);
+const abandoned = lifecycleSql(roundStatus.abandoned);
+
+/** The fragments every statement shares, bound to one window. */
+function fragments(window: Window) {
+  const from = sql`${window.from}::timestamptz`;
+  const to = sql`${window.to}::timestamptz`;
+  const previousFrom = sql`${window.previousFrom}::timestamptz`;
+  const current = (at: SQL) => sql`(${at} >= ${from} and ${at} < ${to})`;
+  const previous = (at: SQL) =>
+    sql`(${at} >= ${previousFrom} and ${at} < ${from})`;
+  /** A count (or `measure`) in the window and in the one before it. */
+  const compared = (
+    at: SQL,
+    where: SQL = sql`true`,
+    measure: SQL = sql`count(*)`,
+  ) => sql`json_build_object(
+    'current', coalesce(${measure} filter (where ${current(at)} and ${where}), 0)::int,
+    'previous', coalesce(${measure} filter (where ${previous(at)} and ${where}), 0)::int)`;
+  return { from, to, previousFrom, current, previous, compared };
+}
+type Fragments = ReturnType<typeof fragments>;
+
+const one = async <Data extends z.ZodType>(
+  tx: Tx,
+  data: Data,
+  statement: SQL,
+): Promise<z.output<Data>> => {
+  const [row] = await query(tx, dataRow(data), statement);
+  if (!row) throw new Error('An aggregate statement returned no row');
+  return row.data;
+};
+
+const accountsRead = (tx: Tx, f: Fragments) =>
+  one(
+    tx,
+    z.object({
+      total: z.number(),
+      signedUp: comparedRow,
+      erased: comparedRow,
+      onboarded: comparedRow,
+    }),
+    sql`select json_build_object(
+      'total', count(*) filter (where deleted_at is null)::int,
+      'signedUp', ${f.compared(sql`created_at`)},
+      'erased', ${f.compared(sql`deleted_at`)},
+      'onboarded', (select ${f.compared(sql`completed_at`)} from member_onboarding)
+    ) as data from users`,
+  );
+
+const betaRead = (tx: Tx, f: Fragments) =>
+  one(
+    tx,
+    z.object({
+      pending: z.number(),
+      oldestPendingAt: z.string().nullable(),
+      approved: comparedRow,
+      medianDecisionHours: z.number().nullable(),
+    }),
+    sql`select json_build_object(
+      'pending', count(*) filter (where state = 'pending')::int,
+      'oldestPendingAt', ${iso(sql`min(requested_at) filter (where state = 'pending')`)},
+      'approved', ${f.compared(sql`decided_at`, sql`state = 'approved' and provenance = 'signup'`)},
+      'medianDecisionHours', (percentile_cont(0.5) within group (
+        order by extract(epoch from decided_at - requested_at) / 3600.0)
+        filter (where ${f.current(sql`decided_at`)} and provenance = 'signup'))::float8
+    ) as data from account_beta_access`,
+  );
+
+const activationRead = (tx: Tx, f: Fragments) =>
+  one(
+    tx,
+    z.object({
+      signedUp: z.number(),
+      claimedUsername: z.number(),
+      approved: z.number(),
+      onboarded: z.number(),
+      seated: z.number(),
+      completedRound: z.number(),
+      completedSecondRound: z.number(),
+    }),
+    sql`with cohort as (
+      select id from users where ${f.current(sql`created_at`)}
+    ), seats as (
+      select a.user_id, count(*) as seated,
+        count(*) filter (where r.status = ${completed}) as completed
+      from cohort c
+      join actors a on a.user_id = c.id
+      join round_participants rp on rp.actor_id = a.id
+      join rounds r on r.id = rp.round_id
+      group by a.user_id
+    )
+    select json_build_object(
+      'signedUp', count(*)::int,
+      'claimedUsername', count(b.user_id)::int,
+      'approved', count(*) filter (where b.state = 'approved')::int,
+      'onboarded', count(*) filter (where o.completed_at is not null)::int,
+      'seated', count(*) filter (where s.seated > 0)::int,
+      'completedRound', count(*) filter (where s.completed >= 1)::int,
+      'completedSecondRound', count(*) filter (where s.completed >= 2)::int
+    ) as data
+    from cohort c
+    left join account_beta_access b on b.user_id = c.id
+    left join member_onboarding o on o.user_id = c.id
+    left join seats s on s.user_id = c.id`,
+  );
+
+const weeksRead = (tx: Tx, f: Fragments) =>
+  query(
+    tx,
+    z.object({
+      weekStart: z.string(),
+      signups: z.number(),
+      activeDebaters: z.number(),
+      spectators: z.number(),
+      roundsCompleted: z.number(),
+      roundsAbandoned: z.number(),
+    }),
+    sql`select ${iso(sql`w.at`)} as "weekStart",
+      (select count(*)::int from users u
+        where u.created_at >= w.at and u.created_at < w.at + interval '1 week') as "signups",
+      (select count(distinct a.user_id)::int
+        from rounds r
+        join round_participants rp on rp.round_id = r.id
+        join actors a on a.id = rp.actor_id
+        where r.started_at >= w.at and r.started_at < w.at + interval '1 week'
+          and a.kind = ${human} and rp.seat_kind in ${debateSeats}) as "activeDebaters",
+      (select count(distinct h.user_id)::int from watch_history h
+        where h.watched_at >= w.at and h.watched_at < w.at + interval '1 week') as "spectators",
+      (select count(*)::int from rounds r
+        where r.status = ${completed}
+          and r.completed_at >= w.at and r.completed_at < w.at + interval '1 week') as "roundsCompleted",
+      (select count(*)::int from rounds r
+        where r.status = ${abandoned}
+          and r.completed_at >= w.at and r.completed_at < w.at + interval '1 week') as "roundsAbandoned"
+    from generate_series(
+      date_trunc('week', ${f.to}, 'UTC') - make_interval(weeks => ${businessTrendWeeks - 1}),
+      date_trunc('week', ${f.to}, 'UTC'),
+      interval '1 week') as w(at)
+    order by w.at`,
+  );
+
+const peopleRead = (tx: Tx, f: Fragments) =>
+  one(
+    tx,
+    z.object({
+      debaters: comparedRow,
+      judges: comparedRow,
+      spectators: comparedRow,
+      returning: z.object({
+        previousDebaters: z.number(),
+        returned: z.number(),
+      }),
+    }),
+    sql`with seated as (
+      select distinct a.user_id, rp.seat_kind = ${judgeSeat} as judge,
+        r.started_at >= ${f.from} as current
+      from rounds r
+      join round_participants rp on rp.round_id = r.id
+      join actors a on a.id = rp.actor_id
+      where r.started_at >= ${f.previousFrom} and r.started_at < ${f.to}
+        and a.kind = ${human}
+        and (rp.seat_kind in ${debateSeats} or rp.seat_kind = ${judgeSeat})
+    ), debaters as (
+      select distinct user_id, current from seated where not judge
+    ), judges as (
+      select distinct user_id, current from seated where judge
+    )
+    select json_build_object(
+      'debaters', (select json_build_object(
+        'current', count(*) filter (where current)::int,
+        'previous', count(*) filter (where not current)::int) from debaters),
+      'judges', (select json_build_object(
+        'current', count(*) filter (where current)::int,
+        'previous', count(*) filter (where not current)::int) from judges),
+      'spectators', (select json_build_object(
+        'current', count(distinct user_id) filter (where ${f.current(sql`watched_at`)})::int,
+        'previous', count(distinct user_id) filter (where ${f.previous(sql`watched_at`)})::int)
+        from watch_history),
+      'returning', (select json_build_object(
+        'previousDebaters', count(*)::int,
+        'returned', count(*) filter (where exists (
+          select 1 from debaters again
+          where again.current and again.user_id = before.user_id))::int)
+        from debaters before where not before.current)
+    ) as data`,
+  );
+
+const roundsRead = (tx: Tx, f: Fragments) =>
+  one(
+    tx,
+    z.object({
+      started: comparedRow,
+      completed: comparedRow,
+      abandoned: comparedRow,
+      platformEnded: comparedRow,
+      withBot: comparedRow,
+      ranked: comparedRow,
+      casual: comparedRow,
+      medianMinutes: z.number().nullable(),
+      incidents: comparedRow,
+    }),
+    sql`select json_build_object(
+      'started', ${f.compared(sql`r.started_at`)},
+      'completed', ${f.compared(sql`r.completed_at`, sql`r.status = ${completed}`)},
+      'abandoned', ${f.compared(sql`r.completed_at`, sql`r.status = ${abandoned}`)},
+      'platformEnded', ${f.compared(sql`r.completed_at`, sql`r.platform_ending is not null`)},
+      'withBot', ${f.compared(
+        sql`r.completed_at`,
+        sql`r.status = ${completed} and exists (
+          select 1 from round_participants rp
+          join actors a on a.id = rp.actor_id
+          where rp.round_id = r.id and a.kind = ${bot})`,
+      )},
+      'ranked', ${f.compared(sql`r.completed_at`, sql`r.status = ${completed} and r.competition_type = 'ranked'`)},
+      'casual', ${f.compared(sql`r.completed_at`, sql`r.status = ${completed} and r.competition_type = 'casual'`)},
+      'medianMinutes', (percentile_cont(0.5) within group (
+        order by extract(epoch from r.completed_at - r.started_at) / 60.0)
+        filter (where ${f.current(sql`r.completed_at`)} and r.status = ${completed}))::float8,
+      'incidents', (select ${f.compared(sql`detected_at`)} from round_incidents)
+    ) as data from rounds r`,
+  );
+
+/** Only catalog formats are named: a custom format's name is its author's text. */
+const formatsRead = (tx: Tx, f: Fragments) =>
+  query(
+    tx,
+    z.object({ name: z.string(), completed: z.number() }),
+    sql`select
+      case when fm.catalog_role is null then 'Custom formats' else fm.name end as name,
+      count(*)::int as completed
+    from rounds r join formats fm on fm.id = r.format_id
+    where r.status = ${completed} and ${f.current(sql`r.completed_at`)}
+    group by 1 order by 2 desc, 1 limit 8`,
+  );
+
+const roomsRead = (tx: Tx, f: Fragments) =>
+  one(
+    tx,
+    z.object({
+      created: comparedRow,
+      started: z.number(),
+      closedUnstarted: z.number(),
+    }),
+    sql`select json_build_object(
+      'created', ${f.compared(sql`m.created_at`)},
+      'started', count(*) filter (where ${f.current(sql`m.created_at`)} and r.id is not null)::int,
+      'closedUnstarted', count(*) filter (where ${f.current(sql`m.created_at`)}
+        and r.id is null and m.status = ${lifecycleSql(roomStatus.closed)})::int
+    ) as data
+    from rooms m left join rounds r on r.room_id = m.id`,
+  );
+
+const plan = z.object({
+  active: z.number(),
+  renewalOff: z.number(),
+  pastDue: z.number(),
+});
+const revenueRead = (tx: Tx, f: Fragments) => {
+  const settled = (kind: 'paid' | 'renewal_failed') =>
+    sql`s.current and s.evidence->'settlement'->>'kind' = ${kind}`;
+  const planOf = (owner: SQL) => sql`
+      'active', count(*) filter (where ${settled('paid')} and ${owner})::int,
+      'renewalOff', count(*) filter (where ${settled('paid')} and ${owner} and s.renewal_off)::int,
+      'pastDue', count(*) filter (where ${settled('renewal_failed')} and ${owner})::int`;
+  return one(
+    tx,
+    z.object({
+      mrrMinor: z.number(),
+      premium: plan,
+      club: plan.extend({ seats: z.number() }),
+      newSubscriptions: comparedRow,
+      checkoutsStarted: comparedRow,
+      checkoutsCompleted: comparedRow,
+      hostingPaid: comparedRow,
+      hostingPaidMinor: comparedRow,
+      refunds: comparedRow,
+      refundedMinor: comparedRow,
+    }),
+    sql`select json_build_object(
+      'mrrMinor', coalesce(sum(s.amount_minor * coalesce(s.seat_count, 1))
+        filter (where ${settled('paid')}), 0)::int,
+      'premium', json_build_object(${planOf(sql`s.user_id is not null`)}),
+      'club', json_build_object(${planOf(sql`s.organization_id is not null`)},
+        'seats', coalesce(sum(s.seat_count) filter (where ${settled('paid')}), 0)::int),
+      'newSubscriptions', ${f.compared(sql`s.created_at`)},
+      'checkoutsStarted', (select ${f.compared(sql`admitted_at`)} from billing_purchases),
+      'checkoutsCompleted', (select ${f.compared(sql`admitted_at`, sql`state->>'kind' = 'complete'`)}
+        from billing_purchases),
+      'hostingPaid', (select ${f.compared(sql`paid_at`, sql`state = 'paid'`)}
+        from tournament_hosting_purchases),
+      'hostingPaidMinor', (select ${f.compared(sql`paid_at`, sql`state = 'paid'`, sql`sum(amount)`)}
+        from tournament_hosting_purchases),
+      'refunds', (select ${f.compared(sql`admitted_at`, sql`state->>'status' = 'succeeded'`)}
+        from billing_refund_actions),
+      'refundedMinor', (select ${f.compared(sql`admitted_at`, sql`state->>'status' = 'succeeded'`, sql`sum(amount_minor)`)}
+        from billing_refund_actions)
+    ) as data from billing_subscriptions s`,
+  );
+};
+
+const featuresRead = (tx: Tx, f: Fragments) =>
+  one(
+    tx,
+    z.object({
+      usage: z
+        .array(z.object({ kind: z.string(), reservations: comparedRow }))
+        .nullable(),
+      recordingsReady: comparedRow,
+      challengesSent: comparedRow,
+      challengesAccepted: comparedRow,
+      friendships: comparedRow,
+      follows: comparedRow,
+      reactions: comparedRow,
+    }),
+    sql`select json_build_object(
+      'usage', (select json_agg(u) from (
+        select kind, ${f.compared(sql`reserved_at`)} as reservations
+        from usage_reservations group by kind) u),
+      'recordingsReady', (select ${f.compared(sql`created_at`, sql`status = 'ready'`)} from recordings),
+      'challengesSent', (select ${f.compared(sql`created_at`)} from challenges),
+      'challengesAccepted', (select ${f.compared(sql`created_at`, sql`room_id is not null`)} from challenges),
+      'friendships', (select ${f.compared(sql`accepted_at`)} from friendships),
+      'follows', (select ${f.compared(sql`created_at`)} from debater_follows),
+      'reactions', (select ${f.compared(sql`created_at`)} from audience_reactions)
+    ) as data`,
+  );
+
+const demandRead = (tx: Tx, f: Fragments) =>
+  one(
+    tx,
+    z.object({
+      answered: z.number(),
+      interests: tallyRows.nullable(),
+      experience: tallyRows.nullable(),
+      club: tallyRows.nullable(),
+      topics: tallyRows.nullable(),
+      leagueRequests: comparedRow,
+      support: z
+        .array(z.object({ topic: z.string(), messages: comparedRow }))
+        .nullable(),
+    }),
+    sql`select json_build_object(
+      'answered', (select count(*)::int from member_onboarding),
+      'interests', (select json_agg(t) from (
+        select interest as choice, count(*)::int as accounts
+        from member_interests group by interest) t),
+      'experience', (select json_agg(t) from (
+        select experience as choice, count(*)::int as accounts
+        from member_onboarding where experience is not null group by experience) t),
+      'club', (select json_agg(t) from (
+        select club as choice, count(*)::int as accounts
+        from member_onboarding where club is not null group by club) t),
+      'topics', (select json_agg(t) from (
+        select topic as choice, count(*)::int as accounts
+        from member_topics group by topic) t),
+      'leagueRequests', (select ${f.compared(sql`created_at`)} from league_requests),
+      'support', (select json_agg(t) from (
+        select topic, ${f.compared(sql`created_at`)} as messages
+        from support_messages group by topic) t)
+    ) as data`,
+  );
+
+const trustRead = (tx: Tx, f: Fragments) =>
+  one(
+    tx,
+    z.object({
+      opened: comparedRow,
+      closed: comparedRow,
+      openNow: z.number(),
+      oldestOpenAt: z.string().nullable(),
+      medianCloseHours: z.number().nullable(),
+      reasons: z
+        .array(z.object({ reason: z.string(), reports: z.number() }))
+        .nullable(),
+    }),
+    sql`select json_build_object(
+      'opened', ${f.compared(sql`created_at`)},
+      'closed', ${f.compared(sql`closed_at`)},
+      'openNow', count(*) filter (where closed_at is null)::int,
+      'oldestOpenAt', ${iso(sql`min(created_at) filter (where closed_at is null)`)},
+      'medianCloseHours', (percentile_cont(0.5) within group (
+        order by extract(epoch from closed_at - created_at) / 3600.0)
+        filter (where ${f.current(sql`closed_at`)}))::float8,
+      'reasons', (select json_agg(t) from (
+        select reason, count(*)::int as reports from reports
+        where ${f.current(sql`created_at`)} group by reason) t)
+    ) as data from reports`,
+  );
+
+/**
+ * The business overview (ADR 0167): one read-only snapshot, so every section
+ * describes the same instant. Aggregates only; no statement selects a row's
+ * identity or any member's text.
+ */
+export function businessOverviewOperations({
+  database,
+  eventSink,
+}: {
+  readonly database: TxSource;
+  readonly eventSink?: DatabaseEventSink | undefined;
+}) {
+  return {
+    readBusinessOverview: (input: {
+      readonly now: string;
+      readonly days: BusinessWindowDays;
+    }): Promise<BusinessOverview> =>
+      instrumented(eventSink, 'readBusinessOverview', () =>
+        inTransaction(
+          database,
+          async (tx) => {
+            const window = businessWindow(input.now, input.days);
+            const f = fragments(window);
+            // One connection: the statements run in turn, on one snapshot.
+            const accounts = await accountsRead(tx, f);
+            const beta = await betaRead(tx, f);
+            const activation = await activationRead(tx, f);
+            const weeks = await weeksRead(tx, f);
+            const people = await peopleRead(tx, f);
+            const rounds = await roundsRead(tx, f);
+            const formats = await formatsRead(tx, f);
+            const rooms = await roomsRead(tx, f);
+            const revenue = await revenueRead(tx, f);
+            const features = await featuresRead(tx, f);
+            const demand = await demandRead(tx, f);
+            const trust = await trustRead(tx, f);
+            return businessOverviewSchema.parse({
+              window,
+              accounts,
+              beta,
+              activation,
+              weeks,
+              people,
+              rounds: { ...rounds, formats, rooms },
+              revenue,
+              features: {
+                ...features,
+                usage: usageKinds.map((kind) => ({
+                  kind,
+                  reservations:
+                    features.usage?.find((row) => row.kind === kind)
+                      ?.reservations ?? zero,
+                })),
+              },
+              demand: {
+                ...demand,
+                interests: tallyOf(wantChoices, demand.interests ?? []),
+                experience: tallyOf(experienceChoices, demand.experience ?? []),
+                club: tallyOf(clubChoices, demand.club ?? []),
+                topics: tallyOf(interestCategoryChoices, demand.topics ?? []),
+                support: supportTopics.map((topic) => ({
+                  topic,
+                  messages:
+                    demand.support?.find((row) => row.topic === topic)
+                      ?.messages ?? zero,
+                })),
+              },
+              trust: {
+                ...trust,
+                reasons: storedReportReasons.map((reason) => ({
+                  reason,
+                  reports:
+                    trust.reasons?.find((row) => row.reason === reason)
+                      ?.reports ?? 0,
+                })),
+              },
+            } satisfies Record<keyof BusinessOverview, unknown>);
+          },
+          { isolationLevel: 'repeatable read', accessMode: 'read only' },
+        ),
+      ),
+  };
+}

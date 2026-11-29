@@ -1,5 +1,6 @@
 import type { BetaAccessStore } from '@daisy/db/stores/beta-access';
 import type { OperatorAccountsStore } from '@daisy/db/stores/operator-accounts';
+import type { BusinessOverviewStore } from '@daisy/db/stores/business-overview';
 import type { FlagsStore } from '@daisy/db/stores/flags';
 import type { ReportsStore } from '@daisy/db/stores/reports';
 import type { ModerationStore } from '@daisy/db/stores/moderation';
@@ -17,6 +18,7 @@ import {
   preapprovalPageSchema,
   preapprovalQuerySchema,
 } from '@daisy/protocol/beta-preapproval';
+import { businessOverviewQuerySchema } from '@daisy/protocol/business-overview';
 import { verifyOperatorRequest } from '@daisy/auth/operator-signature';
 import { createAppError, isAppError, type ErrorCode } from '@daisy/errors';
 import type { Logger } from '@daisy/logger';
@@ -84,6 +86,7 @@ const operatorService = {
     'report.resolve',
     'moderation.collection.read',
     'moderation.lift',
+    'business.overview.read',
   ] as const satisfies readonly AuthorizationCapability[],
 };
 
@@ -97,7 +100,8 @@ type Store = Pick<
   > &
   Pick<FlagsStore, 'flagCommand'> &
   Pick<ReportsStore, 'listOperatorReports' | 'resolveReport'> &
-  Pick<ModerationStore, 'listOperatorRestrictions' | 'liftModeration'>;
+  Pick<ModerationStore, 'listOperatorRestrictions' | 'liftModeration'> &
+  Pick<BusinessOverviewStore, 'readBusinessOverview'>;
 
 export type OperatorApiDependencies = {
   readonly audience: string;
@@ -265,6 +269,8 @@ function dispatch(
       return listRestrictions(deps, principal, url);
     case 'liftModeration':
       return liftModeration(deps, principal, route.id, request);
+    case 'readBusinessOverview':
+      return readBusinessOverview(deps, principal, url);
     case 'readCommand':
       return readCommand(deps, principal, route.id);
   }
@@ -557,6 +563,29 @@ async function liftModeration(
     adminAuditHead: command.data.adminAuditHead,
     now: new Date(deps.nowMs()).toISOString(),
     live: () => deps.nowMs() <= signedAtMs + operatorLimits.skewMs,
+  });
+}
+
+/** The owner's aggregate business overview (ADR 0167): counts, never rows. */
+async function readBusinessOverview(
+  deps: OperatorApiDependencies,
+  principal: AuthorizationPrincipal,
+  url: URL,
+) {
+  const decision = authorize({
+    principal,
+    capability: 'business.overview.read',
+    resource: { kind: 'business_overview' },
+    context: { account: null },
+  });
+  if (!decision.allow) throw createAppError('AUTHORIZATION');
+  const query = businessOverviewQuerySchema.safeParse(
+    Object.fromEntries(url.searchParams.entries()),
+  );
+  if (!query.success) throw createAppError('VALIDATION');
+  return deps.store.readBusinessOverview({
+    now: new Date(deps.nowMs()).toISOString(),
+    days: query.data.days,
   });
 }
 
