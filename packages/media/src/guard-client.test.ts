@@ -21,6 +21,7 @@ const credential = {
   room: 'a'.repeat(24),
   urls: ['http://127.0.0.1:7880'],
   token: 'room-token',
+  governedForMs: 4_000,
 };
 const client = (answer: () => Response, seen: unknown[] = []) =>
   createFloorGuardClient({
