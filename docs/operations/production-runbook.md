@@ -842,6 +842,7 @@ value, and there is nothing to roll back to.
 | `STRIPE_*`                                    | Roll the restricted key in Stripe, import the new key, verify a delivery, then expire the old key; roll the webhook secret in Stripe and import it                                                                                                            |
 | `OPENROUTER_API_KEY`, Sentry and PostHog keys | Create the replacement at the vendor, import it to every app holding it, verify, then revoke the old one                                                                                                                                                      |
 | `SENTRY_AUTH_TOKEN`                           | Create a new integration token, use it on the next build, revoke the old one                                                                                                                                                                                  |
+| `ADMIN_ATTEMPT_KEY`                           | Generate a new value and import it on the admin app; it keys the admin sign-in rate-limit buckets (SHA3-256 of the address), so rotating it only resets those buckets                                                                                         |
 
 ## Adding Watch (after WATCH-H)
 
@@ -856,8 +857,9 @@ Tigris buckets with `fly storage create` and their CORS rules; set LiveKit's
 `RECORDING_CAPTURE` and `BROADCAST_PUBLIC_ORIGIN` to the production web
 config in a reviewed change. Follow "Turning the pipeline on" in
 [deploy-staging §11](deploy-staging.md#11-live-rounds-livekit-realtime-and-the-capture-worker-issue-528)
-and [recordings](recordings.md). Youth Recordings stay unpublishable until
-counsel approves the release wording (ADR 0118).
+and [recordings](recordings.md). A Youth Round's Recording is publishable
+only while every youth debater holds an active media release
+([ADR 0150](../decisions/0150-youth-recordings-private.md)).
 
 ## Go/no-go checklist
 
