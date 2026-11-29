@@ -217,8 +217,16 @@ test('the moderator answers each raised hand, telling anonymous judges apart by 
       interjection: {
         phase: 'requested',
         requests: [
-          { participant_id: second!, kind: 'hand', requested_at: at(startOf(0) + 500) },
-          { participant_id: first!, kind: 'hand', requested_at: at(startOf(0) + 900) },
+          {
+            participant_id: second!,
+            kind: 'hand',
+            requested_at: at(startOf(0) + 500),
+          },
+          {
+            participant_id: first!,
+            kind: 'hand',
+            requested_at: at(startOf(0) + 900),
+          },
         ],
       },
     },

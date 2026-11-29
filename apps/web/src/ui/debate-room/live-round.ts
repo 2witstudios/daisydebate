@@ -383,11 +383,11 @@ function interjectionOf(
     // The owner and a granter read only what they may answer (INTJ-10).
     requests: (owner || answering ? answerable : interjection.requests).map(
       (request) => ({
-      participantId: request.participantId,
-      name: name(request.participantId),
-      kind: request.kind,
-      lapsesInMs: lapsesInMs(request.lapsesAt),
-    }),
+        participantId: request.participantId,
+        name: name(request.participantId),
+        kind: request.kind,
+        lapsesInMs: lapsesInMs(request.lapsesAt),
+      }),
     ),
     ownRequestLapsesInMs: own ? lapsesInMs(own.lapsesAt) : null,
     holder: holder
