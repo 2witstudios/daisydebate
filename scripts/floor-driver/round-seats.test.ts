@@ -1,7 +1,7 @@
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { instantMs } from '@daisy/clock';
 import { affirmativeSide, negativeSide, sideSeat } from '@daisy/protocol/seats';
-import { nextGrantDueAtMs, speakerOf } from './round-seats';
+import { nextGrantDueAtMs, speakerOf, stuckRoomOf } from './round-seats';
 
 setupRitewayBun();
 
@@ -92,5 +92,28 @@ test("the next grant is due at the engine's own boundary, not the clock's start"
     should: 'be due at the yield',
     actual: nextGrantDueAtMs(endedRound(0)),
     expected: endedAtMs,
+  });
+});
+
+test('a claim refused by a Room still assembling names that Room to leave', () => {
+  const refusal = (phase: string) => ({
+    refusal: 'active-room',
+    activeRoom: { id: 'r'.repeat(24), phase, role: 'host', seated: true },
+  });
+  assert({
+    given: 'an active-room refusal by a Room assembling or ready',
+    should: 'name it: a failed start left the member seated there',
+    actual: [stuckRoomOf(refusal('assembling')), stuckRoomOf(refusal('ready'))],
+    expected: ['r'.repeat(24), 'r'.repeat(24)],
+  });
+  assert({
+    given: 'an active-room refusal by a live Room, or another refusal',
+    should: 'name none: a live Round is settled by forfeit, not left',
+    actual: [
+      stuckRoomOf(refusal('live')),
+      stuckRoomOf({ refusal: 'illegal-command' }),
+      stuckRoomOf(null),
+    ],
+    expected: [null, null, null],
   });
 });

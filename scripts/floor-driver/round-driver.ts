@@ -5,7 +5,12 @@ import { roundViewSchema, type RoundView } from '@daisy/protocol/round-view';
 import { sameSeat, sideSeat, type SideKey } from '@daisy/protocol/seats';
 import { floorSelection } from './format';
 import { newCommandId, type HttpSession } from './http-session';
-import { nextGrantDueAtMs, ownSeatOf, speakerOf } from './round-seats';
+import {
+  nextGrantDueAtMs,
+  ownSeatOf,
+  speakerOf,
+  stuckRoomOf,
+} from './round-seats';
 import type { DriverArgs, DriverTarget } from './target';
 
 /**
@@ -38,7 +43,36 @@ const okBody = (
   return answer.body;
 };
 
-/** From a member's empty Room to a started Round, through the real commands. */
+/** A member leaves their seat in a Room, as a host whose start failed would. */
+async function leaveSeat(seat: Seat, roomId: string) {
+  for (let attempt = 0; attempt < VERSION_RETRIES; attempt += 1) {
+    const read = await seat.session.request(
+      'room.read',
+      `/api/rooms/${roomId}`,
+    );
+    if (read.status !== 200) return;
+    const { version } = roomViewSchema.parse(read.body);
+    const left = await seat.session.request(
+      'room.command',
+      `/api/rooms/${roomId}/commands`,
+      {
+        json: {
+          type: 'leave-seat',
+          commandId: newCommandId(),
+          expectedVersion: version,
+        },
+      },
+    );
+    if (left.status !== 409) return;
+  }
+}
+
+/**
+ * From a member's empty Room to a started Round, through the real commands.
+ * A start that fails leaves both seats, so the pair's next Room can claim
+ * them; a claim refused by a Room an earlier failure left assembling leaves
+ * that one first.
+ */
 async function startRound(
   seats: readonly [Seat, Seat],
   input: { readonly countdownMs: number; readonly speeches: number },
@@ -53,21 +87,40 @@ async function startRound(
       selection: floorSelection(input),
     },
   });
-  let room = roomViewSchema.parse(
+  const view = roomViewSchema.parse(
     (okBody(created, 'room.create', [201]) as { view: unknown }).view,
   );
-  const command = async (seat: Seat, body: object) => {
-    const answer = await seat.session.request(
-      'room.command',
-      `/api/rooms/${room.id}/commands`,
-      {
-        json: {
-          ...body,
-          commandId: newCommandId(),
-          expectedVersion: room.version,
-        },
-      },
+  try {
+    return await assembleRound(seats, view);
+  } catch (error) {
+    await Promise.all(
+      seats.map((seat) => leaveSeat(seat, view.id).catch(() => null)),
     );
+    throw error;
+  }
+}
+
+async function assembleRound(
+  seats: readonly [Seat, Seat],
+  created: ReturnType<typeof roomViewSchema.parse>,
+) {
+  const [host] = seats;
+  let room = created;
+  const send = (seat: Seat, body: object) =>
+    seat.session.request('room.command', `/api/rooms/${room.id}/commands`, {
+      json: {
+        ...body,
+        commandId: newCommandId(),
+        expectedVersion: room.version,
+      },
+    });
+  const command = async (seat: Seat, body: object) => {
+    let answer = await send(seat, body);
+    const stuck = answer.status === 409 ? stuckRoomOf(answer.body) : null;
+    if (stuck && stuck !== room.id) {
+      await leaveSeat(seat, stuck);
+      answer = await send(seat, body);
+    }
     room = roomViewSchema.parse(
       (okBody(answer, 'room.command') as { view: unknown }).view,
     );

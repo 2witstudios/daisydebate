@@ -63,3 +63,21 @@ export const nextGrantDueAtMs = (after: Parameters<typeof floorClockOf>[0]) => {
   );
   return ahead.length ? Math.min(...ahead) : endedAtMs;
 };
+
+/**
+ * The Room a claim's `active-room` refusal names when a failed start left the
+ * member seated in it, still assembling or ready: a host there leaves its seat
+ * and starts again. A live Room is not one; its Round is settled by forfeit.
+ */
+export const stuckRoomOf = (body: unknown): string | null => {
+  if (typeof body !== 'object' || body === null) return null;
+  const { refusal, activeRoom } = body as {
+    readonly refusal?: unknown;
+    readonly activeRoom?: { readonly id?: unknown; readonly phase?: unknown };
+  };
+  return refusal === 'active-room' &&
+    typeof activeRoom?.id === 'string' &&
+    (activeRoom.phase === 'assembling' || activeRoom.phase === 'ready')
+    ? activeRoom.id
+    : null;
+};

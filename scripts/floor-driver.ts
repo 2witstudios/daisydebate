@@ -118,6 +118,8 @@ const progress = setInterval(() => {
     `${Math.round((Date.now() - startedAt) / 1000)}s live=${live.current()} peak=${live.summary().live.max} measuring=${live.measuring()} deadlines=${samplesMs.length} missed=${missed} rounds=${rounds} failures=${failures.length}${failures.length ? ` last=${failures.at(-1)}` : ''}\n`,
   );
 }, 30_000);
+/** Before a pair starts again after a failed Round. */
+const FAILURE_PAUSE_MS = 5_000;
 const loop = async (seats: (typeof pairs)[number], at: number) => {
   await hostWaits.sleep(at * args.rampMs);
   while (!enough()) {
@@ -145,6 +147,9 @@ const loop = async (seats: (typeof pairs)[number], at: number) => {
       failures.push(failure);
       if (failures.length > args.n * 5)
         throw new Error(`Too many Round failures: ${failure}`);
+      // As a host would, not at once: an instant retry only feeds the lane
+      // that refused it and spends the account's Room creation budget.
+      await hostWaits.sleep(FAILURE_PAUSE_MS);
     }
   }
 };
