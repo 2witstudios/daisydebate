@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { secret } from './secrets';
 import { databaseUrl } from './urls';
+import { refusedConfiguration } from './configuration-problems';
 
 /**
  * The migration runner's credential (ISSUE-39). Production (the release
@@ -60,14 +61,14 @@ export function readMigrationConfig(
 ): MigrationConfig {
   const result = migrationConfigSchema.safeParse(env);
   if (!result.success)
-    throw new Error(
-      `Invalid migration configuration: ${result.error.issues
-        .map((issue) =>
-          issue.code === 'custom' && issue.message !== 'required'
-            ? `${issue.path.join('.')} (${issue.message})`
-            : issue.path.join('.'),
-        )
-        .join(', ')}`,
+    throw refusedConfiguration(
+      'migration',
+      result.error.issues,
+      env,
+      (issue) =>
+        issue.code === 'custom' && issue.message !== 'required'
+          ? `${issue.path.join('.')} (${issue.message})`
+          : issue.path.join('.'),
     );
   return result.data;
 }

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { secret } from './secrets';
+import { refusedConfiguration } from './configuration-problems';
 
 /**
  * The mail transport's own configuration (ISSUE-780): the sender, the
@@ -52,8 +53,6 @@ export function readMailConfig(
 ): MailConfig {
   const result = mailConfigSchema.safeParse(env);
   if (!result.success)
-    throw new Error(
-      `Invalid mail configuration: ${result.error.issues.map((issue) => issue.path.join('.')).join(', ')}`,
-    );
+    throw refusedConfiguration('mail', result.error.issues, env);
   return result.data;
 }

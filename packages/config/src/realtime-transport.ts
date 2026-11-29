@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { refusedConfiguration } from './configuration-problems';
 const list = z
   .string()
   .default('')
@@ -45,9 +46,7 @@ export function readRealtimeTransportConfig(
       env.REALTIME_ALLOWED_ORIGINS ?? env.PUBLIC_APP_URL,
   });
   if (!parsed.success)
-    throw new Error(
-      `Invalid realtime transport configuration: ${parsed.error.issues.map((issue) => issue.path.join('.')).join(', ')}`,
-    );
+    throw refusedConfiguration('realtime transport', parsed.error.issues, env);
   return {
     allowedOrigins: parsed.data.REALTIME_ALLOWED_ORIGINS,
     maxSubscriptions: parsed.data.REALTIME_MAX_SUBSCRIPTIONS,
