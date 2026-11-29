@@ -161,3 +161,30 @@ test('an early answer re-arms only while the latest read still wants that instan
   });
   timers.stop();
 });
+
+test('stopping waits for a pass a fired timer already started', async () => {
+  const { tasks, waits } = manualWaits();
+  const pass = Promise.withResolvers<{ kind: 'requested' }>();
+  const timers = createFloorTimers({
+    waits,
+    fire: () => pass.promise,
+    failed: () => undefined,
+  });
+  timers.follow([{ roundId: 'a', at: at(15_000), inMs: 5_000 }]);
+  void tasks.get(5_000)!();
+  await Promise.resolve();
+  let stopped = false;
+  const stopping = timers.stop().then(() => {
+    stopped = true;
+  });
+  await Promise.resolve();
+  const whilePassing = stopped;
+  pass.resolve({ kind: 'requested' });
+  await stopping;
+  assert({
+    given: 'a stop while a fired timer’s pass is still running',
+    should: 'resolve only once that pass has ended',
+    actual: [whilePassing, stopped],
+    expected: [false, true],
+  });
+});

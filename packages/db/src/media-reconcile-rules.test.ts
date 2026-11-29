@@ -215,6 +215,7 @@ test('completion releases the lease and ends a session only on its fate', () => 
     endedAt: null,
     deletionRequestedAt: null,
     unsafeAt: at(-5),
+    reconcileLastPassClean: true,
   };
   const released = {
     reconcileOwner: null,
@@ -302,6 +303,7 @@ test('a never-unsafe session is safe only without unresolved mutations', () => {
     endedAt: null,
     deletionRequestedAt: null,
     unsafeAt: null,
+    reconcileLastPassClean: true,
   };
   assert({
     given: 'a never-unsafe live session with and without a pending mutation',
@@ -328,6 +330,7 @@ test('a completion records whether the pass finished its work', () => {
     endedAt: null,
     deletionRequestedAt: null,
     unsafeAt: null,
+    reconcileLastPassClean: true,
   };
   const outcome = {
     terminal: false,
@@ -352,23 +355,30 @@ test('a pass that did not finish its work leaves the floor unserved, so its retr
     endedAt: null,
     deletionRequestedAt: null,
     unsafeAt: null,
+    reconcileLastPassClean: true,
   };
-  const finish = (clean: boolean) =>
-    reconcileCompletion(session, now, {
-      terminal: false,
-      unresolved: false,
-      fate: { kind: 'keep' },
-      clean,
-    }).fields;
+  const finish = (clean: boolean, lastPassClean = true) =>
+    reconcileCompletion(
+      { ...session, reconcileLastPassClean: lastPassClean },
+      now,
+      {
+        terminal: false,
+        unresolved: false,
+        fate: { kind: 'keep' },
+        clean,
+      },
+    ).fields;
   assert({
-    given: 'a pass that finished clean, and one that did not',
+    given:
+      'a pass that finished clean, one that failed after a clean one, and one that failed after a failure',
     should:
-      'leave the floor request alone for the first, and stamp it at the finish for the second',
+      'stamp the floor request only on the first failure, so repeated failures keep the 500 ms pace',
     actual: [
       'floorRequestedAt' in finish(true),
       finish(false).floorRequestedAt,
+      'floorRequestedAt' in finish(false, false),
     ],
-    expected: [false, now],
+    expected: [false, now, false],
   });
   assert({
     given:

@@ -263,3 +263,43 @@ test('a pass that serves a floor request is due when the floor was asked for', a
     },
   });
 });
+
+test("the tick's own floor request leaves the due instant to the clock", async () => {
+  const { input, lines } = world();
+  const floor = observeFloor({
+    ...input,
+    store: {
+      ...input.store,
+      requestMediaFloor: async () => ({
+        kind: 'requested',
+        sessionId: 's',
+        version: 2,
+        requestedAt: at(5_002),
+      }),
+    },
+  } as unknown as MediaOperationInput);
+  const observed = floor.input;
+  await floor.asMover('tick', async () => {
+    await observed.store.requestMediaFloor({ roundId: 'round' });
+    await claimed(observed);
+    await observed.media.publicationPermissions('room');
+    await observed.store.beginMediaMutation({
+      ...fence,
+      authorize: () => undefined,
+    } as never);
+    await observed.media.permissions(
+      'room',
+      'a',
+      permissions(['camera']) as never,
+    );
+    await observed.store.finishMediaReconcile({ ...fence } as never);
+  });
+  assert({
+    given: 'a tick that asked for a floor the clock moved earlier',
+    should:
+      'log the move as due when the clock moved it, not when the tick asked',
+    actual: lines.find(({ event }) => event === 'round.media.floor_moved')
+      ?.fields.dueAtMs,
+    expected: 5_000,
+  });
+});

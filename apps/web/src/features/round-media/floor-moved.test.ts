@@ -70,7 +70,7 @@ test('a moved floor asks for a floor pass and waits until one has served it', as
   });
 });
 
-test('the tick asks for the floor where it moved or the last pass failed, and plainly elsewhere', async () => {
+test('the tick asks for the floor where it moved, and reconciles plainly elsewhere, a failed pass included', async () => {
   const now = '2026-01-01T00:00:10.000Z';
   const session = (
     roundId: string,
@@ -138,8 +138,8 @@ test('the tick asks for the floor where it moved or the last pass failed, and pl
   assert({
     given: 'a Round whose floor moved, one whose last pass failed, one quiet',
     should:
-      'ask for the floor for the first two and reconcile the quiet one plainly',
-    actual: [floors.sort(), plain],
-    expected: [['failed', 'moved'], ['quiet']],
+      'ask for the floor for the first only; a failed pass’s finish already left its floor unserved',
+    actual: [floors, plain.sort()],
+    expected: [['moved'], ['failed', 'quiet']],
   });
 });

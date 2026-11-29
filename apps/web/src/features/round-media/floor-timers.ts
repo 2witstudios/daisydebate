@@ -54,27 +54,33 @@ export function createFloorTimers(input: {
   let wanted = new Map<string, string>();
   /** Stopped for good: a read or an answer arriving after arms nothing. */
   let stopped = false;
+  /** Passes a fired timer started, which a stop waits for. */
+  const firing = new Set<Promise<void>>();
   const arm = ({ roundId, at, inMs }: FloorInstant) => {
     if (stopped) return;
     const timer: Timer = { at, stop: new AbortController() };
     timers.set(roundId, timer);
-    void input.waits.sleep(inMs, timer.stop.signal).then(async () => {
-      if (timer.stop.signal.aborted) return;
-      timers.delete(roundId);
-      try {
-        const answer = await input.fire(roundId, at);
-        // Re-armed only while the latest read still wants this very instant.
-        if (
-          answer.kind === 'early' &&
-          answer.inMs !== undefined &&
-          wanted.get(roundId) === at &&
-          !timers.has(roundId)
-        )
-          arm({ roundId, at, inMs: answer.inMs });
-      } catch (error) {
-        input.failed(error);
-      }
-    });
+    const fired: Promise<void> = input.waits
+      .sleep(inMs, timer.stop.signal)
+      .then(async () => {
+        if (timer.stop.signal.aborted) return;
+        timers.delete(roundId);
+        try {
+          const answer = await input.fire(roundId, at);
+          // Re-armed only while the latest read still wants this very instant.
+          if (
+            answer.kind === 'early' &&
+            answer.inMs !== undefined &&
+            wanted.get(roundId) === at &&
+            !timers.has(roundId)
+          )
+            arm({ roundId, at, inMs: answer.inMs });
+        } catch (error) {
+          input.failed(error);
+        }
+      })
+      .finally(() => firing.delete(fired));
+    firing.add(fired);
   };
   const cancel = (roundId: string) => {
     timers.get(roundId)?.stop.abort();
@@ -89,9 +95,11 @@ export function createFloorTimers(input: {
       for (const instant of instants)
         if (!timers.has(instant.roundId)) arm(instant);
     },
-    stop() {
+    /** Cancels every timer and resolves once the passes already fired have ended. */
+    async stop() {
       stopped = true;
       for (const roundId of [...timers.keys()]) cancel(roundId);
+      await Promise.all(firing);
     },
   };
 }

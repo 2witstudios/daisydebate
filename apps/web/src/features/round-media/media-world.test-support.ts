@@ -46,6 +46,8 @@ export function createMediaWorld(
     readonly postRoundCall?: boolean;
     /** Runs as the first vendor mutation begins (it may change state or throw). */
     readonly beforeFirstMutation?: () => void;
+    /** An active Round this far from the end of its countdown; the whole countdown by default. */
+    readonly countdownLeftMs?: number;
   } = {},
 ) {
   let roomName = fixedId('room');
@@ -172,7 +174,14 @@ export function createMediaWorld(
         status,
         // No segment has opened: an active Round here is in its countdown.
         currentStage: status === 'active' ? 'countdown' : null,
-        startedAt: status === 'opening' ? null : now,
+        startedAt:
+          status === 'opening'
+            ? null
+            : options.countdownLeftMs === undefined
+              ? now
+              : new Date(
+                  Date.parse(now) - rules.countdownMs + options.countdownLeftMs,
+                ).toISOString(),
         completedAt: null,
         outcome: null,
         rules,

@@ -470,9 +470,9 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
           const startedAt = input.now();
           let failure: ReturnType<typeof recoveryFailureFields> | null = null;
           try {
-            // A moved floor, or a pass that failed, must not wait out the interval.
-            if (floorDue(session) || !session.lastPassClean)
-              await floorMoved(session.roundId);
+            // A moved floor must not wait out the interval. A failed pass's own
+            // finish already left its floor unserved (FAST-5), once.
+            if (floorDue(session)) await floorMoved(session.roundId);
             else await reconcile(session.roundId);
           } catch (error) {
             failure = recoveryFailureFields(error);

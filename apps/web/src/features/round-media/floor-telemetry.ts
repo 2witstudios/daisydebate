@@ -132,7 +132,13 @@ export function observeFloor(input: MediaOperationInput) {
       beginMediaMutations,
       requestMediaFloor: async (request) => {
         const floor = await input.store.requestMediaFloor(request);
-        if (floor.kind === 'requested') {
+        // Only a commit's or a timer's request names when the floor moved; the
+        // tick's is when it noticed, which would hide a late timer.
+        const mover = movers.getStore();
+        if (
+          floor.kind === 'requested' &&
+          (mover === 'command' || mover === 'instant')
+        ) {
           const recordedMs = input.now();
           for (const [sessionId, entry] of asked)
             if (recordedMs - entry.recordedMs > ASKED_TTL_MS)

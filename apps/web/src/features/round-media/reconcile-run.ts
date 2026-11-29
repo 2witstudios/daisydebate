@@ -256,10 +256,13 @@ export function createMediaReconcileRun(
       throw error;
     }
   };
-  const knownPublishers = async (claim: Claim): Promise<KnownPublishers> => {
-    const current = await input.deadline(
-      input.media.publicationPermissions(claim.roomName),
-    );
+  /** `listing` is a participant list already under way, read with the room. */
+  const knownPublishers = async (
+    claim: Claim,
+    listing?: Promise<KnownPublishers['current']>,
+  ): Promise<KnownPublishers> => {
+    const current = await (listing ??
+      input.deadline(input.media.publicationPermissions(claim.roomName)));
     const state = await snapshot(claim.roundId);
     const known = current.flatMap((entry) => {
       const binding = state.bindings.find(
@@ -449,10 +452,11 @@ export function createMediaReconcileRun(
    * Before opening the next speaker's microphone, say capture is awaited for them, so its
    * report can never arrive first. A failure here only means the clock does not wait.
    */
+  /** Whether it asked capture to hold the clock, which may commit a start gate. */
   const awaitCapture = async (
     current: Parameters<typeof speakersHeard>[0],
     state: MediaSnapshot,
-  ) => {
+  ): Promise<boolean> => {
     const position = mediaRuntime(state, input.nextId).position(state.now);
     if (
       position.nextSegment === null ||
@@ -462,13 +466,14 @@ export function createMediaReconcileRun(
       state.round.checkpoint.start_gate?.sequence ===
         position.nextSegment.sequence
     )
-      return;
+      return false;
     const seats = (await speakersHeard(current, state))
       .filter(({ heard }) => !heard)
       .map(({ seatId }) => seatId);
     // Everyone heard, or a bot speaks: nothing to wait for, so the Round's lock stays free.
-    if (seats.length === 0) return;
+    if (seats.length === 0) return false;
     await input.awaitCapture(state.round.id, seats).catch(() => undefined);
+    return true;
   };
   /** Whether the room's node answers; only its own answer or its silence says it is gone. */
   const roomAnswers = (room: string) =>
@@ -482,12 +487,12 @@ export function createMediaReconcileRun(
     claim: Claim,
     before: MediaSnapshot,
   ): Promise<RoomRead> => {
-    // The room and its participants are read together (FAST-4): an absent
-    // room's listing is dropped unread.
-    const listing = knownPublishers(claim).then(
-      (publishers) => ({ publishers }),
-      (error: unknown) => ({ error }),
+    // The room and its participants are read together (FAST-4). An absent
+    // room's listing is dropped, and no snapshot is taken for it.
+    const listing = input.deadline(
+      input.media.publicationPermissions(claim.roomName),
     );
+    listing.catch(() => undefined);
     const sid = await input.deadline(input.media.roomSid(claim.roomName));
     if (sid === null)
       return {
@@ -495,9 +500,7 @@ export function createMediaReconcileRun(
         observation: roomObservation([], before),
         publishers: null,
       };
-    const listed = await listing;
-    if ('error' in listed) throw listed.error;
-    const { publishers } = listed;
+    const publishers = await knownPublishers(claim, listing);
     const { current, state } = publishers;
     const observation = roomObservation(
       current,
@@ -541,14 +544,17 @@ export function createMediaReconcileRun(
     const { known, state, current } =
       read.publishers ?? (await knownPublishers(claim));
     // Capture is the Round's: a post-round call has none to wait for.
-    if (mediaPhaseOf(state) === 'round') await awaitCapture(current, state);
+    const gated =
+      mediaPhaseOf(state) === 'round' && (await awaitCapture(current, state));
     const closed = await closeStale(claim, known, state);
     if (closed === 'failed') return { settled: false };
+    // The room's snapshot plans the opens only if nothing has moved since:
+    // no close written, and no start gate the capture wait may have committed.
     return {
       settled: await applyPermissions(
         claim,
         known,
-        closed === 'none' ? state : undefined,
+        closed === 'none' && !gated ? state : undefined,
       ),
     };
   };

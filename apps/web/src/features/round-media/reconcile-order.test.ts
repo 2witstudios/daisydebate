@@ -200,3 +200,40 @@ test('a pass that only opens reads the session twice: no rehydrate and no closin
     expected: [3, ['camera', 'microphone']],
   });
 });
+
+test('a pass that asked capture to hold the clock plans its opens from a fresh read', async () => {
+  const world = createMediaWorld({ status: 'active', countdownLeftMs: 500 });
+  const read = world.input.store.readMediaSession;
+  world.input.store.readMediaSession = (async (
+    ...args: Parameters<typeof read>
+  ) => {
+    world.journal.push('read');
+    return read(...args);
+  }) as typeof read;
+  const gates: string[] = [];
+  const operations = createRoundMediaOperations({
+    ...world.input,
+    awaitCapture: async (roundId) => {
+      world.journal.push('gate');
+      gates.push(roundId);
+    },
+  });
+  const [affirmative, negative] = world.seats;
+  await operations.session(world.roundId, affirmative.actorId);
+  world.connect(negative.id, { publish: [], subscribe: false, hidden: false });
+  world.journal.length = 0;
+  await operations.reconcile(world.roundId);
+  const gate = world.journal.indexOf('gate');
+  const after = (match: (entry: string) => boolean) =>
+    world.journal.findIndex((entry, index) => index > gate && match(entry));
+  const reread = after((entry) => entry === 'read');
+  const open = after((entry) => entry.startsWith('permissions:'));
+  assert({
+    given:
+      'a countdown inside the microphone lead, whose speaker capture has not heard',
+    should:
+      'ask capture to hold the clock, then read the session again before any open',
+    actual: [gates.length > 0, gate >= 0 && reread > gate && reread < open],
+    expected: [true, true],
+  });
+});

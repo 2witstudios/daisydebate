@@ -551,6 +551,8 @@ export function reconcileCompletion(
     readonly endedAt: Date | null;
     readonly deletionRequestedAt: Date | null;
     readonly unsafeAt: Date | null;
+    /** Whether the pass before this one finished its work. */
+    readonly reconcileLastPassClean: boolean;
   },
   now: Date,
   outcome: {
@@ -571,8 +573,11 @@ export function reconcileCompletion(
       reconcileCompletedAt: now,
       reconcileLastPassClean: clean,
       reconcileServedVersion: session.reconcileRunningVersion,
-      // Work left undone is a floor still to move: the retry claims without the interval (FAST-5).
-      ...(clean ? {} : { floorRequestedAt: now }),
+      // A first failure is a floor still to move: its retry claims without the
+      // interval (FAST-5). A failure after a failure keeps the 500 ms pace.
+      ...(!clean && session.reconcileLastPassClean
+        ? { floorRequestedAt: now }
+        : {}),
       ...(settled ? { unsafeAt: null } : {}),
       ...(fate.kind === 'end' ? { endedAt: session.endedAt ?? now } : {}),
       ...(fate.kind === 'rotate' ||

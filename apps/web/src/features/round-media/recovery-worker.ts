@@ -82,8 +82,9 @@ export function startRoundMediaRecovery(input: {
   return {
     started: loop.started,
     async stop() {
-      timers?.stop();
+      const firing = timers?.stop();
       await loop.stop();
+      await firing;
       await Promise.all(running);
     },
   };

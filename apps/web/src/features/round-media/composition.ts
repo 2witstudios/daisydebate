@@ -219,17 +219,27 @@ const roundMediaRuntimeOf = (app: App) =>
 export const followFloorOf = (app: App) => {
   if (!mediaConfigured(app.config)) return undefined;
   const media = roundMediaRuntimeOf(app);
+  /** Floor passes commits started: the app's media shutdown waits for them. */
+  const following = new Set<Promise<void>>();
+  composedFor(app).add({
+    stop: async () => void (await Promise.all(following)),
+  });
   return (roundId: string) => {
-    void media
+    if (stoppedFor(app).stopped) return;
+    const followed: Promise<void> = media
       .operations()
       .floorMoved(roundId)
-      .catch((error: unknown) =>
-        app.logger.log(
-          'round.media.floor_request_failed',
-          { roundId, ...recoveryFailureFields(error) },
-          'A committed floor waits for the recovery tick',
-        ),
-      );
+      .then(
+        () => undefined,
+        (error: unknown) =>
+          app.logger.log(
+            'round.media.floor_request_failed',
+            { roundId, ...recoveryFailureFields(error) },
+            'A committed floor waits for the recovery tick',
+          ),
+      )
+      .finally(() => following.delete(followed));
+    following.add(followed);
   };
 };
 
