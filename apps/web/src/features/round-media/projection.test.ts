@@ -52,7 +52,7 @@ const snapshot = (prepMs: number | null, now: string) =>
         prep_consumed_ms: { affirmative: 0, negative: 0 },
         prep: { phase: 'idle' },
         interjection: { phase: 'none' },
- request_cooldowns: [],
+        request_cooldowns: [],
         incident: { phase: 'none' },
         start_gate: null,
         clock_stops: [],

@@ -258,7 +258,13 @@ const interjectionOf = (
   );
   return {
     windows: policies.map((policy) => {
-      const { opensAtMs, closesAtMs } = requestWindowOf(open, policy);
+      const { opensAtMs, closesAtMs } = requestWindowOf(
+        state,
+        rules,
+        open,
+        policy,
+        now,
+      );
       return {
         kind: policy.kind,
         opensAt: iso(opensAtMs),
@@ -268,7 +274,9 @@ const interjectionOf = (
     requests: requests.map((request) => {
       const policy = policyFor(request.kind);
       const lapsesAtMs =
-        policy === null ? null : requestLapsesAtMs(request, policy, open);
+        policy === null
+          ? null
+          : requestLapsesAtMs(state, rules, request, policy, open);
       return {
         participantId: request.participant_id,
         kind: request.kind,

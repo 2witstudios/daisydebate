@@ -428,7 +428,13 @@ const requestRefusal = (
   if (seat === null) return conflict('Only a seat asks for the floor');
   const eligibility = requesterRefusal(facts, seat, policy, context.owner);
   if (eligibility !== null) return eligibility;
-  const { opensAtMs, closesAtMs } = requestWindowOf(context.open, policy);
+  const { opensAtMs, closesAtMs } = requestWindowOf(
+    facts.state,
+    facts.rules,
+    context.open,
+    policy,
+    nowMs,
+  );
   if (nowMs < opensAtMs)
     return conflict('The protected start is still running');
   if (nowMs >= closesAtMs) return conflict('The protected end has begun');
@@ -489,7 +495,9 @@ const grantRefusal = (
     !grants(facts, policy, context.owner, seat)
   )
     return conflict('Only the one who answers this request grants it');
-  return facts.nowMs >= requestWindowOf(context.open, policy).closesAtMs
+  return facts.nowMs >=
+    requestWindowOf(facts.state, facts.rules, context.open, policy, facts.nowMs)
+      .closesAtMs
     ? conflict('The protected end has begun')
     : null;
 };

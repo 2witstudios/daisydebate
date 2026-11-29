@@ -108,30 +108,44 @@ export const liveDueAtMs = (
 };
 
 /**
- * When requests of a kind open and close in this segment, in its own time:
- * the protected start runs from its start plus any airtime it was given
- * back, and the protected end is the last stretch before it is due.
+ * When requests of a kind open and close in this segment, in its own time,
+ * as of `atMs`: the protected start runs from its start plus the airtime it
+ * was given back, and the protected end is the last stretch before it is
+ * due. A stopped clock counts only the time it has stopped so far, never
+ * its unspent reservation, so an early stopping question does not push the
+ * window shut for the next asker.
  */
 export const requestWindowOf = (
+  state: ClockState,
+  rules: RoundRules,
   open: ClockSegment,
   policy: InterjectionPolicy,
-): { readonly opensAtMs: number; readonly closesAtMs: number } => ({
-  opensAtMs: open.startedAtMs + open.returnedMs + policy.protectedStartMs,
-  closesAtMs: segmentDueAtMs(open) - policy.protectedEndMs,
-});
+  atMs: number,
+): { readonly opensAtMs: number; readonly closesAtMs: number } => {
+  const dueMs = liveDueAtMs(state, rules, open, atMs);
+  // The airtime returned so far: the live due's excess over the row's own length.
+  const returnedMs = dueMs - open.startedAtMs - open.durationMs;
+  return {
+    opensAtMs: open.startedAtMs + returnedMs + policy.protectedStartMs,
+    closesAtMs: dueMs - policy.protectedEndMs,
+  };
+};
 
 /** When a standing request sits down by itself: its lapse or the protected end; never under auto grant. */
 export const requestLapsesAtMs = (
+  state: ClockState,
+  rules: RoundRules,
   request: InterjectionRequest,
   policy: InterjectionPolicy,
   open: ClockSegment,
-): number | null =>
-  policy.requestLapseMs === null
-    ? null
-    : Math.min(
-        instantMs(request.requested_at) + policy.requestLapseMs,
-        requestWindowOf(open, policy).closesAtMs,
-      );
+): number | null => {
+  if (policy.requestLapseMs === null) return null;
+  const lapseMs = instantMs(request.requested_at) + policy.requestLapseMs;
+  return Math.min(
+    lapseMs,
+    requestWindowOf(state, rules, open, policy, lapseMs).closesAtMs,
+  );
+};
 
 /** Whether this seat asks for the floor now, standing or queued. */
 export const isRequesting = (
@@ -577,7 +591,7 @@ export const dueInterjectionChange = (
     const policy = policyOfKind(rules.interaction.interjections, request.kind);
     return policy === null
       ? Infinity
-      : (requestLapsesAtMs(request, policy, open) ?? Infinity);
+      : (requestLapsesAtMs(state, rules, request, policy, open) ?? Infinity);
   });
   const atMs = Math.min(...lapses);
   if (!Number.isFinite(atMs) || !due(atMs)) return null;

@@ -1004,3 +1004,32 @@ describe('hydration refuses an interjection the rules cannot hold (INTJ-2)', () 
       });
   });
 });
+
+describe('a stopped clock leaves the window open for the next asker (INTJ-4, INTJ-5)', () => {
+  test('a second judge queues behind an early stopping question', () => {
+    const { world } = policyWorld(
+      [{ ...interjectionDefaults.bench, clock: 'stops' }],
+      { judges: 2 },
+    );
+    ask(world, teamActors.judge, 20_000, 'bench');
+    const queued = ask(world, teamActors.judge2, 25_000, 'bench');
+    assert({
+      given:
+        'a judge’s 120 s stopping question 10 s into a speech, and a second judge asking 5 s later',
+      should:
+        'queue the second judge: the window counts the 5 s stopped, never the unspent reservation',
+      actual: {
+        queue:
+          queued.round?.checkpoint.interjection.phase === 'speaking'
+            ? queued.round.checkpoint.interjection.queue.map(
+                (one) => one.participant_id,
+              )
+            : null,
+        opensAt: world
+          .position(at(25_000))
+          .interjection?.windows.find((one) => one.kind === 'bench')?.opensAt,
+      },
+      expected: { queue: [teamSeatIds.judge2], opensAt: at(15_000) },
+    });
+  });
+});
