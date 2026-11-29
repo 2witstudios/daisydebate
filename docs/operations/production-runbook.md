@@ -479,8 +479,10 @@ machines. The webhook ingress is
 `POST /api/webhooks/stripe` ([billing webhooks](billing-webhooks.md)); with
 all Stripe settings absent it answers 404 and the invite gate carries on.
 
-1. In the live Stripe account create the Premium product and price (the price
-   is LAUNCH-5, DEC-514), and the Customer Portal configuration.
+1. In the live Stripe account create the Premium product and its monthly
+   USD 10 launch price with lookup key `daisy_premium_monthly_usd_10`
+   (ADR 0941, DEC-514), and the Customer Portal configuration. Checkout
+   refuses any other price.
 2. Create a restricted live key (`rk_live_…`) with only what Checkout,
    Portal, subscriptions, invoices, refunds and customer deletion need.
 3. Register the live webhook endpoint `https://<public host>/api/webhooks/stripe`
