@@ -207,7 +207,7 @@ the owner (2witstudios), and no agent holds any of them.
 | `NEXT_PUBLIC_SENTRY_DSN`                                                                                                   | web                                     | Browser capture, written on `<html>` per request (ADR 0101)                               | Sentry, step 10                                         | owner |
 | `SENTRY_AUTH_TOKEN`                                                                                                        | build secret only, the operator's shell | Source-map upload (`project:releases`, `org:read`)                                        | Sentry internal integration                             | owner |
 | `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST`, `POSTHOG_API_KEY`, `POSTHOG_PERSONAL_API_KEY`, `POSTHOG_PROJECT_ID` | web                                     | All five or none ([product analytics](product-analytics.md#configuration-and-activation)) | PostHog production project, step 10 (PRIV-H)            | owner |
-| `BETA_NOTIFY_EMAIL`                                                                                                        | web, admin                              | The owner's digest address (personal data)                                                | Owner                                                   | owner |
+| `BETA_NOTIFY_EMAIL`                                                                                                        | web                                     | The owner's digest address (personal data)                                                | Owner                                                   | owner |
 | `SUPPORT_NOTIFY_EMAIL`, `LEAGUE_REQUEST_NOTIFY_EMAIL`                                                                      | web                                     | Where support messages and League requests go (personal data)                             | Owner (ISSUE-1540)                                      | owner |
 | `ATTENDANCE_PUBLIC_PROBE`                                                                                                  | web                                     | The synthetic probe Round's ids and session (ADR 0067)                                    | ISSUE-1557, step 16                                     | owner |
 | `PROFILE_PHOTO_BUCKET_*` (`ENDPOINT`, `NAME`, `REGION`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`)                              | web                                     | Private profile photo bucket (ADR 0143)                                                   | `fly storage create`, only after PROF-12 and PRIV-H     | owner |
@@ -509,7 +509,7 @@ unset OPS
 
 Then stage, from the owner's sources: `RESEND_API_KEY`, `EMAIL_FROM`,
 `RESEND_WEBHOOK_SECRET` (step 8), `OPENROUTER_API_KEY` on web and on the media
-worker, and the owner's addresses `BETA_NOTIFY_EMAIL` (web and admin),
+worker, and the owner's addresses `BETA_NOTIFY_EMAIL`,
 `SUPPORT_NOTIFY_EMAIL` and `LEAGUE_REQUEST_NOTIFY_EMAIL` (ISSUE-1540).
 
 Verify: `fly secrets list` on each app shows exactly the names the
