@@ -229,9 +229,9 @@ describe('catalogFormats', () => {
       };
     };
     assert({
-      given: 'the four casual templates',
+      given: 'the six casual templates',
       should:
-        'seat a three-judge panel, four teams, six speakers and an open pair, each a casual template of no league',
+        'seat a three-judge panel, four teams, six speakers, an open pair, four teams of two and two counsel a side, each a casual template of no league',
       actual: casualTemplateIds.map(shape),
       expected: [
         {
@@ -286,7 +286,91 @@ describe('catalogFormats', () => {
           outcome: { kind: 'none' },
           speak: ['open:all'],
         },
+        {
+          family: 'other',
+          leagues: [],
+          sides: [
+            'opening_government',
+            'opening_opposition',
+            'closing_government',
+            'closing_opposition',
+          ],
+          seats: {
+            sides: {
+              opening_government: 2,
+              opening_opposition: 2,
+              closing_government: 2,
+              closing_opposition: 2,
+            },
+            speakers: 0,
+            judges: 1,
+            moderators: 0,
+          },
+          outcome: { kind: 'ranking', of: 'sides' },
+          speak: Array(8).fill('speech:one'),
+        },
+        {
+          family: 'other',
+          leagues: [],
+          sides: ['appellant', 'respondent'],
+          seats: {
+            sides: { appellant: 2, respondent: 2 },
+            speakers: 0,
+            judges: 1,
+            moderators: 0,
+          },
+          outcome: { kind: 'winner' },
+          speak: Array(5).fill('speech:one'),
+        },
       ],
+    });
+  });
+
+  test('British Parliamentary and the moot court offer their interjections (INTJ-13)', () => {
+    const offered = (id: string) => {
+      const { definition, preset } = format(id);
+      return {
+        benches: [...new Set(definition.sides.map((side) => side.bench))],
+        offers: definition.configurable.interaction.interjections.map(
+          (offer) => [offer.kind, offer.from, offer.grant, offer.clock],
+        ),
+        taken: preset.interjections.map((setting) => setting.enabled),
+        minutes: definition.segments.map(
+          (segment) => segment.defaultDurationMs / 60_000,
+        ),
+        fixed: Object.entries(
+          definition.configurable.timing.segmentDurationMs,
+        ).flatMap(([key, bound]) => (bound.min === bound.max ? [key] : [])),
+      };
+    };
+    assert({
+      given: 'the two templates and the catalog’s ids',
+      should:
+        'take points from the other bench in eight 7:00 speeches, take the bench’s questions at once with the clock running and a fixed 3:00 rebuttal, and ship no WSDC template',
+      actual: {
+        bp: offered('british-parliamentary'),
+        moot: offered('moot-court'),
+        wsdc: catalogFormats.some((one) =>
+          /wsdc|world schools/i.test(one.id + one.name),
+        ),
+      },
+      expected: {
+        bp: {
+          benches: ['government', 'opposition'],
+          offers: [['poi', 'other-bench', 'speaker', 'runs']],
+          taken: [true],
+          minutes: Array(8).fill(7),
+          fixed: [],
+        },
+        moot: {
+          benches: [undefined],
+          offers: [['bench', 'judges', 'auto', 'runs']],
+          taken: [true],
+          minutes: [10, 10, 10, 10, 3],
+          fixed: ['AR'],
+        },
+        wsdc: false,
+      },
     });
   });
 });

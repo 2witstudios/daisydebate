@@ -3,10 +3,13 @@ import { roundSourceVoided } from './round-source-state';
 import { createAppError } from '@daisy/errors';
 import { startGateInstant } from '@daisy/protocol/round-start-policy';
 import {
-  pointEndsAtMs,
   roundStatusSchema,
   runtimeCheckpointSchema,
 } from '@daisy/protocol/round';
+import {
+  interjectionEndsAtMs,
+  interjectionPolicySchema,
+} from '@daisy/protocol/interjection';
 import { eq, sql } from 'drizzle-orm';
 import type { BoundedTransaction } from './bounded-transaction';
 import {
@@ -44,7 +47,7 @@ const activeSessionRow = z.object({
   countdown_ms: z.int(),
   segment_total: z.int(),
   prep_budget_ms: z.int().nullable(),
-  poi_max_ms: z.int().nullable(),
+  interjections: z.array(interjectionPolicySchema).nullable(),
   last_sequence: z.int().nullable(),
   last_started_at: z.date().nullable(),
   last_ended_at: z.date().nullable(),
@@ -102,13 +105,10 @@ const activeSession = (row: ActiveSessionRow) => {
           : null,
       stops: row.runtime_state.clock_stops,
       prepEndedAt: prep.phase === 'lead' ? prep.ended_at : null,
-      pointEndsAt:
-        row.poi_max_ms === null
-          ? null
-          : pointEndsAtMs(
-              row.runtime_state.point_of_information,
-              row.poi_max_ms,
-            ),
+      interjectionEndsAt: interjectionEndsAtMs(
+        row.runtime_state.interjection,
+        row.interjections ?? [],
+      ),
       startGateAt: row.runtime_state.start_gate
         ? startGateInstant(row.runtime_state.start_gate)
         : null,
@@ -251,7 +251,7 @@ export function createMediaReconcileClaims(deps: {
           (r.rules_snapshot->>'countdownMs')::int as countdown_ms,
           jsonb_array_length(r.rules_snapshot->'segments') as segment_total,
           (r.rules_snapshot#>>'{inRoundPrep,budgetMsPerSide}')::int as prep_budget_ms,
-          (r.rules_snapshot#>>'{interaction,pointsOfInformation,maxDurationMs}')::int as poi_max_ms,
+          r.rules_snapshot#>'{interaction,interjections}' as interjections,
           last.sequence as last_sequence,
           last.started_at as last_started_at,
           last.ended_at as last_ended_at,

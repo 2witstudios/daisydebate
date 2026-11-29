@@ -6,7 +6,11 @@ import {
   startGateInstant,
 } from '@daisy/protocol/round-start-policy';
 import { segmentDueAtMs } from '@daisy/protocol/segment-end';
-import { pointEndsAtMs, type RuntimeCheckpoint } from '@daisy/protocol/round';
+import type { RuntimeCheckpoint } from '@daisy/protocol/round';
+import {
+  interjectionEndsAtMs,
+  type InterjectionPolicy,
+} from '@daisy/protocol/interjection';
 
 /** What a Round's clock boundaries are read from, in the browser's view or a server row. */
 export type FloorClock = {
@@ -22,8 +26,12 @@ export type FloorClock = {
   readonly stops: readonly ClockStop[];
   /** When prep ended: the next clock is one microphone lead after it. */
   readonly prepEndedAt: string | null;
-  /** When an accepted point of information gives the speech back by itself (INTX-15). */
-  readonly pointEndsAt: number | null;
+  /**
+   * When the speaking interjection gives the floor back by itself (INTJ-3).
+   * A stopped clock's speech end is reserved past it, so the segment's own
+   * due instant never comes first.
+   */
+  readonly interjectionEndsAt: number | null;
   /** A start gate's own instant for the coming segment; null when none holds it. */
   readonly startGateAt: string | null;
   /** A platform incident holds the clock: only its countdown's end moves anything. */
@@ -52,9 +60,7 @@ type ClockedRound = {
     readonly segments: readonly unknown[];
     readonly inRoundPrep?: { readonly budgetMsPerSide: number } | null;
     readonly interaction?: {
-      readonly pointsOfInformation:
-        | { readonly allowed: false }
-        | { readonly allowed: true; readonly maxDurationMs: number };
+      readonly interjections: readonly InterjectionPolicy[];
     };
   };
   readonly checkpoint: Pick<
@@ -64,14 +70,13 @@ type ClockedRound = {
     | 'clock_stops'
     | 'incident'
     | 'start_gate'
-    | 'point_of_information'
+    | 'interjection'
   > | null;
   readonly segments: readonly NonNullable<FloorClock['lastSegment']>[];
 };
 export const floorClockOf = (round: ClockedRound): FloorClock => {
   const prep = round.checkpoint?.prep;
   const incident = round.checkpoint?.incident ?? { phase: 'none' as const };
-  const poi = round.rules.interaction?.pointsOfInformation;
   return {
     startedAt: round.startedAt,
     countdownMs: round.rules.countdownMs,
@@ -86,13 +91,12 @@ export const floorClockOf = (round: ClockedRound): FloorClock => {
         : null,
     stops: round.checkpoint?.clock_stops ?? [],
     prepEndedAt: prep?.phase === 'lead' ? prep.ended_at : null,
-    pointEndsAt:
-      round.checkpoint && poi?.allowed
-        ? pointEndsAtMs(
-            round.checkpoint.point_of_information,
-            poi.maxDurationMs,
-          )
-        : null,
+    interjectionEndsAt: round.checkpoint
+      ? interjectionEndsAtMs(
+          round.checkpoint.interjection,
+          round.rules.interaction?.interjections ?? [],
+        )
+      : null,
     startGateAt: round.checkpoint?.start_gate
       ? startGateInstant(round.checkpoint.start_gate)
       : null,
@@ -151,9 +155,9 @@ export function floorBoundaries(clock: FloorClock): number[] {
   return [
     ...gapBoundaries(clock),
     ...(last?.endedAt === null ? [dueAt(last)] : []),
-    // The holder's microphone closes when the point gives the speech back.
-    ...(last?.endedAt === null && clock.pointEndsAt !== null
-      ? [clock.pointEndsAt]
+    // The holder's microphone closes when the interjection gives the floor back.
+    ...(last?.endedAt === null && clock.interjectionEndsAt !== null
+      ? [clock.interjectionEndsAt]
       : []),
     ...(prep && clock.prepBudgetMs !== null
       ? [
