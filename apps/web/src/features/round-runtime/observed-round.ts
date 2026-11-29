@@ -18,7 +18,6 @@ import { judgingClockOf } from './judging-window';
 import type { InterjectionKind } from '@daisy/protocol/interjection';
 import {
   askerLabel,
-  askersOf,
   judgeKindOf,
   sameTeam,
   seatsOf,
@@ -137,7 +136,7 @@ const holderName = (
   kind: InterjectionKind,
 ) =>
   view.participants.some((p) => isNamedSeat(p) && p.id === participantId)
-    ? askerLabel(view, askersOf(position.interjection), participantId)
+    ? askerLabel(view, position, participantId)
     : interjectionFallback[kind];
 
 function clockOf(

@@ -267,9 +267,10 @@ cooldown after a later decline, withdrawal or lapse.
   ISSUE-1561).
 - **WSDC** waits on the reply-seat choice (ISSUE-1563), and spectators' hands
   on audience seats (ISSUE-1564).
-- **Anonymous judges** are told apart by the order they asked ("Judge 1",
-  "Judge 2"): a viewer who may not know the judges (DEC-98, DEC-174) has no
-  name or seat id to tell them apart by.
+- **Anonymous judges** are told apart by when their request was asked ("the
+  judge who asked at 0:42"), which stays the same while the request stands.
+  A viewer who may not know the judges (DEC-98, DEC-174) has no name or seat
+  id to tell them apart by.
 - **Browser and concurrency proofs still to write:** a moderator-granted hand,
   British Parliamentary's same-bench refusal in the browser, and concurrent
   requests ordered by database time in integration (ISSUE-1565). The engine

@@ -14,7 +14,7 @@ import {
   speechInSentence,
   startSpeechLabel,
 } from '../debate-room/vocabulary';
-import { askerLabel, askersOf, requestWindowAt } from './round-reading';
+import { askerLabel, requestWindowAt } from './round-reading';
 
 export type RoundControlIntent = {
   /** Unique among one seat's controls: the type, and the request a grant takes. */
@@ -34,12 +34,13 @@ export type RoundControlIntent = {
   readonly emphasis?: 'primary' | 'point';
 };
 
-/** A control's key: its type, and the request a grant takes (one button each). */
+/** A control's key: its type, the kind a request asks as, and the request a grant takes (one button each). */
 export const controlKeyOf = (command: {
   readonly type?: string | undefined;
+  readonly kind?: string | undefined;
   readonly requesterParticipantId?: string | undefined;
 }): string =>
-  [command.type ?? '', command.requesterParticipantId]
+  [command.type ?? '', command.kind, command.requesterParticipantId]
     .filter((part) => part !== undefined)
     .join('-');
 
@@ -90,14 +91,28 @@ const ownRequestKind = (
   );
 };
 
-/** The kind of the requests a granter answers: the first standing one's. */
+/** The kind of one standing request, by its seat. */
 const standingKind = (
   position: RoundPosition,
-  requesterId?: string,
+  requesterId: string,
 ): InterjectionKind =>
   position.interjection?.requests.find(
-    (one) => requesterId === undefined || one.participantId === requesterId,
+    (one) => one.participantId === requesterId,
   )?.kind ?? 'poi';
+
+/**
+ * The kind a granter's Decline answers: that of the first standing request
+ * the engine lets this seat grant, never one another granter answers.
+ */
+const answeredKindOf = (
+  options: readonly RoundCommandOption[],
+  position: RoundPosition,
+): InterjectionKind => {
+  const grant = options.find(({ command }) => command.type === 'grant_floor');
+  return grant?.command.type === 'grant_floor'
+    ? standingKind(position, grant.command.requesterParticipantId)
+    : 'poi';
+};
 
 /** The words on each command; what is offered and legal is the engine's. */
 const wording = (
@@ -106,6 +121,8 @@ const wording = (
   position: RoundPosition,
   nowMs: number,
   selfId: string,
+  /** The kind this seat's Decline answers. */
+  declineKind: InterjectionKind,
 ): Pick<RoundControlIntent, 'label' | 'confirm' | 'hint' | 'emphasis'> => {
   const { command, legal } = option;
   switch (command.type) {
@@ -166,11 +183,7 @@ const wording = (
       );
       return {
         label: words.grant(
-          askerLabel(
-            view,
-            askersOf(position.interjection),
-            command.requesterParticipantId,
-          ),
+          askerLabel(view, position, command.requesterParticipantId),
         ),
         emphasis: 'point',
         // The lapse, counted down for the one who answers (INTJ-14).
@@ -182,7 +195,7 @@ const wording = (
       };
     }
     case 'decline_requests':
-      return { label: interjectionWords[standingKind(position)].decline };
+      return { label: interjectionWords[declineKind].decline };
     case 'end_interjection': {
       // The holder gives the floor back; its owner or granter takes it back.
       const holder = position.interjection?.holder;
@@ -209,6 +222,7 @@ const pendingWording = (
   command: RoundCommandOption['command'],
   position: RoundPosition,
   selfId: string,
+  declineKind: InterjectionKind,
 ): string => {
   switch (command.type) {
     case 'start_prep':
@@ -231,7 +245,7 @@ const pendingWording = (
         standingKind(position, command.requesterParticipantId)
       ].pending.grant;
     case 'decline_requests':
-      return interjectionWords[standingKind(position)].pending.decline;
+      return interjectionWords[declineKind].pending.decline;
     case 'end_interjection': {
       const holder = position.interjection?.holder;
       const words = interjectionWords[holder?.kind ?? 'poi'].pending;
@@ -303,14 +317,15 @@ export function roundControlIntents(
   if (!controls) return [];
   const { self, position, options } = controls;
   const current = persistedPhase(view, position);
+  const declineKind = answeredKindOf(options, position);
   return options.map((option) => ({
     key: controlKeyOf(option.command),
     type: option.command.type,
     command: option.command,
     participantId: self.id,
     enabled: current && option.legal,
-    ...wording(view, option, position, nowMs, self.id),
-    pending: pendingWording(option.command, position, self.id),
+    ...wording(view, option, position, nowMs, self.id, declineKind),
+    pending: pendingWording(option.command, position, self.id, declineKind),
   }));
 }
 

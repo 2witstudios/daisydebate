@@ -83,6 +83,25 @@ export function LiveJudgeRoom({
     onConnectionOpen: wakeClock,
   });
   const refresh = useCallback(() => driver?.signal(), [driver]);
+  // A judge's accepted press shows at once; a refused or lost one reads afresh.
+  const onAnswer = useCallback(
+    (answer: RoundFormState) => {
+      switch (answer.kind) {
+        case 'acknowledged':
+          driver?.accepted(answer.view);
+          return;
+        case 'refused':
+        case 'unacknowledged':
+          driver?.signal();
+          return;
+        case 'idle':
+        case 'confirming':
+        case 'moved':
+          return;
+      }
+    },
+    [driver],
+  );
   const view = synced.value;
   const now = useSecond(renderedAtMs, roundTime);
   const tab = useRoundMediaTab(actorId, view);
@@ -229,6 +248,7 @@ export function LiveJudgeRoom({
           nowMs={now}
           ids={ids}
           action={commandAction}
+          onAnswer={onAnswer}
         />
       ) : null}
       {media(view)}

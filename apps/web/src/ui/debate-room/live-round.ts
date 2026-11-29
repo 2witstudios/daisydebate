@@ -33,7 +33,6 @@ import {
   requestWindowAt,
   sameTeam,
   askerLabel,
-  askersOf,
   seatsOf,
   type Seat,
 } from '../../features/round-runtime/round-reading';
@@ -49,8 +48,12 @@ import type { RoundPhase } from '../../features/debate-room/layout';
 import type { RoundSnapshot } from './round';
 import { debaterOf, personOf, seatGroupsOf } from './round-seats';
 
-const debaterSeat = (view: RoundView, actorId: string) =>
+/** This actor's seat in the round room: a debater's, or the moderator's (INTJ-10). */
+const roomSeat = (view: RoundView, actorId: string) =>
   view.participants.filter(isRoomSeat).find((p) => p.actorId === actorId);
+/** This actor's debater seat: the post-round call is the debaters' (ADR 0127). */
+const debaterSeat = (view: RoundView, actorId: string) =>
+  view.participants.filter(isSeat).find((p) => p.actorId === actorId);
 
 /**
  * The round room is for a speaking seat of a round that has not ended: a
@@ -58,7 +61,7 @@ const debaterSeat = (view: RoundView, actorId: string) =>
  * its own room.
  */
 export function isLiveDebater(view: RoundView, actorId: string): boolean {
-  const seat = debaterSeat(view, actorId);
+  const seat = roomSeat(view, actorId);
   // A seat that left the Round is absent from then on, not in its room (TAB-6.8).
   return (
     isLiveRound(view) &&
@@ -388,8 +391,7 @@ function interjectionOf(
     'poi';
   const window =
     asks === null ? null : requestWindowAt(interjection, asks, nowMs);
-  const askers = askersOf(interjection);
-  const name = (id: string) => askerLabel(view, askers, id);
+  const name = (id: string) => askerLabel(view, position, id);
   return {
     role,
     kind,
@@ -535,7 +537,7 @@ export function liveRoundOf(
   actorId: string,
   nowMs: number,
 ): RoundSnapshot | null {
-  const seat = debaterSeat(view, actorId);
+  const seat = roomSeat(view, actorId);
   if (!isLiveRound(view) || !seat) return null;
   const seating = seatingOf(view, seat);
   if (seating.others.length === 0) return null;

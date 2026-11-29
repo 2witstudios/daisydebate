@@ -115,7 +115,12 @@ describe('points of information, as one interjection kind', () => {
       should: 'lapse at the protected end, not after its own 10 s',
       actual: late.position(at(366_000)).interjection?.requests,
       expected: [
-        { participantId: teamSeatIds.neg1, kind: 'poi', lapsesAt: at(370_000) },
+        {
+          participantId: teamSeatIds.neg1,
+          kind: 'poi',
+          requestedAt: at(365_000),
+          lapsesAt: at(370_000),
+        },
       ],
     });
     assert({

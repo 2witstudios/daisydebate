@@ -18,6 +18,10 @@ type Notice = {
  * an answerer sees with their lapse, a requester's own lapse, and the
  * protected time before and after, each as a countdown.
  */
+/** A title that may begin with a sentence's words ("the judge…") starts with a capital. */
+const titled = (text: string) =>
+  text.charAt(0).toLocaleUpperCase() + text.slice(1);
+
 const interjectionNotice = (
   interjection: NonNullable<RoundSnapshot['interjection']>,
 ): Notice | null => {
@@ -32,7 +36,7 @@ const interjectionNotice = (
       title:
         role === 'holder'
           ? `Your ${words.one}`
-          : `${holder.name} has the ${words.one}`,
+          : titled(`${holder.name} has the ${words.one}`),
       body:
         role === 'holder'
           ? `Your microphone is live. The floor returns when the timer runs out, or when you press ${words.done}.`
@@ -50,7 +54,7 @@ const interjectionNotice = (
       tone: 'point',
       title:
         answerable.length === 1 && first !== undefined
-          ? words.asks(first.name)
+          ? titled(words.asks(first.name))
           : `${answerable.length} waiting: ${words.name.toLowerCase()}`,
       body: 'Give one the floor or decline them all. Each sits down by itself if nobody answers.',
       ...(lapses === null ? {} : { timer: formatCountdown(lapses) }),

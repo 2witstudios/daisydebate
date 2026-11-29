@@ -280,6 +280,7 @@ const interjectionOf = (
       return {
         participantId: request.participant_id,
         kind: request.kind,
+        requestedAt: request.requested_at,
         lapsesAt: lapsesAtMs === null ? null : iso(lapsesAtMs),
       };
     }),

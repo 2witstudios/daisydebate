@@ -243,6 +243,8 @@ type InterjectionPosition = {
   readonly requests: readonly {
     readonly participantId: string;
     readonly kind: InterjectionKind;
+    /** When the seat asked, by database time: what tells unnamed askers apart. */
+    readonly requestedAt: string;
     /** Null where nobody answers it (auto grant): it never lapses. */
     readonly lapsesAt: string | null;
   }[];

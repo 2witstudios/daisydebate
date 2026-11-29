@@ -14,6 +14,7 @@ import {
 import { isRoundRunning } from '@daisy/protocol/round';
 import type { RoundPosition } from '@daisy/protocol/runtime';
 import { instantMs } from '@daisy/clock';
+import { formatCountdown } from '../../lib/clock-display';
 import type { InterjectionKind } from '@daisy/protocol/interjection';
 
 /**
@@ -65,12 +66,13 @@ export const requestWindowAt = (
 /**
  * Whoever asks for the floor or holds it, as this viewer may know them
  * (INTJ-10). A judge this viewer may not know (DEC-98) has no name and no
- * seat id here, so judges asking are told apart by the order they asked:
- * "Judge 1", "Judge 2", or "The judge" when only one judge sits.
+ * seat id here, so a judge's request is told apart by when it was asked,
+ * which never changes while it stands: "the judge who asked at 0:42". With
+ * one judge seated, or for the holder, it is simply "the judge".
  */
 export const askerLabel = (
   view: Pick<RoundView, 'participants'>,
-  askers: readonly string[],
+  position: Pick<RoundPosition, 'interjection' | 'openSegment'>,
   participantId: string,
 ): string => {
   const named = view.participants
@@ -78,24 +80,19 @@ export const askerLabel = (
     .find((p) => p.id === participantId);
   if (named) return named.label;
   const judges = view.participants.filter((p) => isJudgeSeat(p.seat)).length;
-  const unnamed = askers.filter(
-    (id) => !view.participants.some((p) => isNamedSeat(p) && p.id === id),
+  const request = position.interjection?.requests.find(
+    (one) => one.participantId === participantId,
   );
-  const place = unnamed.indexOf(participantId);
-  return judges > 1 && place >= 0 ? `Judge ${place + 1}` : 'The judge';
+  const opened = position.openSegment?.startedAt;
+  if (judges <= 1 || request === undefined || opened === undefined)
+    return 'the judge';
+  const sinceMs = Math.max(
+    0,
+    instantMs(request.requestedAt) - instantMs(opened),
+  );
+  // Elapsed time reads whole seconds passed, never rounded up as a countdown is.
+  return `the judge who asked at ${formatCountdown(Math.floor(sinceMs / 1000) * 1000)}`;
 };
-
-/** The seats asking or holding the floor now, in the order the stage lists them. */
-export const askersOf = (
-  interjection: RoundPosition['interjection'],
-): readonly string[] =>
-  interjection === null
-    ? []
-    : [
-        ...(interjection.holder ? [interjection.holder.participantId] : []),
-        ...interjection.queue.map((one) => one.participantId),
-        ...interjection.requests.map((one) => one.participantId),
-      ];
 
 /** Every competitor seat, in the format's display order. */
 export const seatsOf = (view: Pick<RoundView, 'participants' | 'rules'>) =>
