@@ -45,6 +45,7 @@ const input: RoundBallotRead = {
     participantId: judge.id,
     ballot: null,
     freezeRevision: null,
+    pointsOfInformation: [],
   },
   freeze: {
     revision: 1,
@@ -69,6 +70,7 @@ const render = (state: 'waiting' | 'open' | 'submitted') =>
                   participantId: judge.id,
                   ballot: sampleJudgeBallot,
                   freezeRevision: 1,
+                  pointsOfInformation: [],
                 },
               }
             : input,

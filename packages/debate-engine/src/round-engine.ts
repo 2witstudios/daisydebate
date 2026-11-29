@@ -88,7 +88,7 @@ const incidentStep = (
   if (clockOf(moved).lifecycle.status === before) return moved;
   const ended = withCheckpoint(moved, {
     prep: { phase: 'idle' },
-    point_of_information: { phase: 'none' },
+    interjection: { phase: 'none' },
   });
   const lastPlayed = clockOf(ended).rows.at(-1)?.endedAtMs;
   return lastPlayed === undefined || lastPlayed === null

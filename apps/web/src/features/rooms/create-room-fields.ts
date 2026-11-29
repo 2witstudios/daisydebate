@@ -4,7 +4,11 @@ import {
   type FormatDefinition,
 } from '@daisy/protocol/format';
 import { roomConfigSchema, type RoomConfig } from '@daisy/protocol/room';
-import { parliamentaryPointsOfInformation } from '@daisy/protocol/format-settings';
+import {
+  defaultOfferOf,
+  defaultSettingFor,
+  type InterjectionSetting,
+} from '@daisy/protocol/interjection';
 import { twoSideKeys } from '@daisy/protocol/seats';
 import { type RoomCatalogChoice } from '@daisy/protocol/room-contract';
 import {
@@ -27,6 +31,31 @@ import {
 export const roomChoiceKey = (choice: RoomCatalogChoice) =>
   `${choice.formatId}@${choice.formatVersion}@${choice.preset.version}`;
 
+/**
+ * The preset's interjection choices with the point of information as the
+ * form chose it (INTJ-1): taken keeps the preset's own timings, else Daisy's
+ * defaults for the format; declined is off where the preset chose it, and
+ * absent where the preset offered none.
+ */
+const withPointsOfInformation = (
+  settings: readonly InterjectionSetting[],
+  taken: boolean,
+  definition: FormatDefinition,
+): readonly InterjectionSetting[] => {
+  const preset = settings.find((setting) => setting.kind === 'poi');
+  const others = settings.filter((setting) => setting.kind !== 'poi');
+  if (taken)
+    return [
+      ...others,
+      preset?.enabled === true
+        ? preset
+        : defaultSettingFor(defaultOfferOf('poi', definition)),
+    ];
+  return preset === undefined
+    ? others
+    : [...others, { kind: 'poi', enabled: false }];
+};
+
 export function draftFormValues(
   draft: CreateRoomDraft,
 ): Readonly<Record<string, string>> {
@@ -45,7 +74,9 @@ export function draftFormValues(
       config.inRoundPrep.enabled ? config.inRoundPrep.budgetMsPerSide : 0,
     ),
     'duration.countdown': clockDuration(config.speechTiming.countdownMs),
-    questionStyle: config.pointsOfInformation?.enabled
+    questionStyle: config.interjections.some(
+      (setting) => setting.kind === 'poi' && setting.enabled,
+    )
       ? 'poi'
       : 'cross-examination',
     yielding: config.yielding?.allowed ? 'on' : 'off',
@@ -226,14 +257,13 @@ export function readRoomDraft(
       segmentDurationOverrides: overrides,
     },
     resolutionDraw: method === 'strike' && strike ? strike : { enabled: false },
-    // A preset that takes points keeps its own timing; otherwise the parliamentary one.
-    pointsOfInformation: poi
-      ? source.preset.config.pointsOfInformation?.enabled
-        ? source.preset.config.pointsOfInformation
-        : parliamentaryPointsOfInformation
-      : source.preset.config.pointsOfInformation === null
-        ? null
-        : { enabled: false },
+    // A preset that takes points keeps its own timing; otherwise Daisy's defaults.
+    // Every other kind stays as the preset chose it.
+    interjections: withPointsOfInformation(
+      source.preset.config.interjections,
+      poi,
+      definition,
+    ),
     yielding:
       source.preset.config.yielding === null &&
       decoded.yielding !== 'on' &&

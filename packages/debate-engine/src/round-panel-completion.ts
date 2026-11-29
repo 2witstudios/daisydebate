@@ -282,7 +282,7 @@ export function applyPanelCompletion(
   return completeWith(
     withCheckpoint(step, {
       prep: { phase: 'idle' },
-      point_of_information: { phase: 'none' },
+      interjection: { phase: 'none' },
     }),
     f,
     decision.outcome,

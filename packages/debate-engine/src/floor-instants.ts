@@ -6,7 +6,11 @@ import {
   startGateInstant,
 } from '@daisy/protocol/round-start-policy';
 import { segmentDueAtMs } from '@daisy/protocol/segment-end';
-import { pointEndsAtMs, type RuntimeCheckpoint } from '@daisy/protocol/round';
+import type { RuntimeCheckpoint } from '@daisy/protocol/round';
+import {
+  interjectionEndsAtMs,
+  type InterjectionPolicy,
+} from '@daisy/protocol/interjection';
 
 /** What a Round's clock boundaries are read from, in the browser's view or a server row. */
 export type FloorClock = {
@@ -23,11 +27,13 @@ export type FloorClock = {
   /** When prep ended: the next clock is one microphone lead after it. */
   readonly prepEndedAt: string | null;
   /**
-   * An accepted point of information: when it took the floor, and when it gives
-   * the speech back by itself (INTX-15). Null when no point is being given.
+   * The speaking interjection (INTJ-3): when it took the floor, and when it
+   * gives the floor back by itself. Null when none speaks. A stopped clock's
+   * speech end is reserved past it, so the segment's own due never comes
+   * first (ADR 0939).
    */
-  readonly point: {
-    readonly acceptedAt: string;
+  readonly interjection: {
+    readonly grantedAt: string;
     readonly endsAtMs: number;
   } | null;
   /** A start gate's own instant for the coming segment; null when none holds it. */
@@ -58,9 +64,7 @@ type ClockedRound = {
     readonly segments: readonly unknown[];
     readonly inRoundPrep?: { readonly budgetMsPerSide: number } | null;
     readonly interaction?: {
-      readonly pointsOfInformation:
-        | { readonly allowed: false }
-        | { readonly allowed: true; readonly maxDurationMs: number };
+      readonly interjections: readonly InterjectionPolicy[];
     };
   };
   readonly checkpoint: Pick<
@@ -70,7 +74,7 @@ type ClockedRound = {
     | 'clock_stops'
     | 'incident'
     | 'start_gate'
-    | 'point_of_information'
+    | 'interjection'
   > | null;
   readonly segments: readonly NonNullable<FloorClock['lastSegment']>[];
 };
@@ -84,20 +88,22 @@ export type FloorClockFacts = {
   readonly countdownMs: number;
   readonly segmentTotal: number;
   readonly prepBudgetMs: number | null;
-  /** A point of information's longest span, or null when the format allows none. */
-  readonly pointMaxMs: number | null;
+  /** The interjection policies the rules froze; each kind's maximum ends its holder's floor. */
+  readonly interjections: readonly InterjectionPolicy[];
   readonly checkpoint: ClockedRound['checkpoint'];
   readonly segmentCount: number;
   readonly lastSegment: FloorClock['lastSegment'];
 };
-const pointOf = (
+const interjectionOf = (
   checkpoint: FloorClockFacts['checkpoint'],
-  pointMaxMs: number | null,
-): FloorClock['point'] => {
-  const point = checkpoint?.point_of_information;
-  if (point?.phase !== 'speaking' || pointMaxMs === null) return null;
-  const endsAtMs = pointEndsAtMs(point, pointMaxMs);
-  return endsAtMs === null ? null : { acceptedAt: point.accepted_at, endsAtMs };
+  interjections: readonly InterjectionPolicy[],
+): FloorClock['interjection'] => {
+  const interjection = checkpoint?.interjection;
+  if (interjection?.phase !== 'speaking') return null;
+  const endsAtMs = interjectionEndsAtMs(interjection, interjections);
+  return endsAtMs === null
+    ? null
+    : { grantedAt: interjection.granted_at, endsAtMs };
 };
 export const floorClockFrom = (facts: FloorClockFacts): FloorClock => {
   const { checkpoint } = facts;
@@ -117,7 +123,7 @@ export const floorClockFrom = (facts: FloorClockFacts): FloorClock => {
         : null,
     stops: checkpoint?.clock_stops ?? [],
     prepEndedAt: prep?.phase === 'lead' ? prep.ended_at : null,
-    point: pointOf(checkpoint, facts.pointMaxMs),
+    interjection: interjectionOf(checkpoint, facts.interjections),
     startGateAt: checkpoint?.start_gate
       ? startGateInstant(checkpoint.start_gate)
       : null,
@@ -129,19 +135,17 @@ export const floorClockFrom = (facts: FloorClockFacts): FloorClock => {
     lastSegment: facts.lastSegment,
   };
 };
-export const floorClockOf = (round: ClockedRound): FloorClock => {
-  const poi = round.rules.interaction?.pointsOfInformation;
-  return floorClockFrom({
+export const floorClockOf = (round: ClockedRound): FloorClock =>
+  floorClockFrom({
     startedAt: round.startedAt,
     countdownMs: round.rules.countdownMs,
     segmentTotal: round.rules.segments.length,
     prepBudgetMs: round.rules.inRoundPrep?.budgetMsPerSide ?? null,
-    pointMaxMs: poi?.allowed ? poi.maxDurationMs : null,
+    interjections: round.rules.interaction?.interjections ?? [],
     checkpoint: round.checkpoint,
     segmentCount: round.segments.length,
     lastSegment: round.segments.at(-1) ?? null,
   });
-};
 /** The stops are all closed here: an open one has no boundary until it ends. */
 const dueThroughStops = (clock: FloorClock, anchorMs: number, waitMs: number) =>
   dueAfterStops(anchorMs, waitMs, clock.stops, anchorMs);
@@ -189,9 +193,9 @@ export function floorBoundaries(clock: FloorClock): number[] {
   return [
     ...gapBoundaries(clock),
     ...(last?.endedAt === null ? [dueAt(last)] : []),
-    // The holder's microphone closes when the point gives the speech back.
-    ...(last?.endedAt === null && clock.point !== null
-      ? [clock.point.endsAtMs]
+    // The holder's microphone closes when the interjection gives the floor back.
+    ...(last?.endedAt === null && clock.interjection !== null
+      ? [clock.interjection.endsAtMs]
       : []),
     ...(prep && clock.prepBudgetMs !== null
       ? [
@@ -209,7 +213,7 @@ export function floorBoundaries(clock: FloorClock): number[] {
  * The committed instant the floor last changed, at or before `nowMs`: a clock
  * boundary that has passed, the last segment's own start or end (a yield
  * commits an end ahead of its boundary), prep ending, which opens the
- * microphone, or a point's acceptance. Null before anything has happened.
+ * microphone, or an interjection's grant. Null before anything has happened.
  */
 export function floorDueAt(clock: FloorClock, nowMs: number): number | null {
   const last = clock.lastSegment;
@@ -222,8 +226,8 @@ export function floorDueAt(clock: FloorClock, nowMs: number): number | null {
         ]
       : []),
     ...(clock.prepEndedAt ? [instantMs(clock.prepEndedAt)] : []),
-    // Accepting a point opens its holder's microphone.
-    ...(clock.point ? [instantMs(clock.point.acceptedAt)] : []),
+    // Granting an interjection opens its holder's microphone.
+    ...(clock.interjection ? [instantMs(clock.interjection.grantedAt)] : []),
   ].filter((at) => at <= nowMs);
   return passed.length ? Math.max(...passed) : null;
 }
@@ -248,7 +252,7 @@ const settledAt = (clock: FloorClock, nowMs: number): FloorClock => {
     return settledAt(
       {
         ...clock,
-        point: null,
+        interjection: null,
         lastSegment: { ...last, endedAt: new Date(dueAt(last)).toISOString() },
       },
       nowMs,

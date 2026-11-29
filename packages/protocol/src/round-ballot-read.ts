@@ -7,6 +7,14 @@ import { idSchema } from './primitives';
 import { roundViewSchema } from './round-view';
 import { roundUtteranceSchema } from './round-transcript';
 
+/** One speech's points of information, as its judge reads them. */
+const speechPointsSchema = z.strictObject({
+  sequence: z.int().min(0),
+  offered: z.int().min(0),
+  taken: z.int().min(0),
+});
+export type SpeechPoints = z.infer<typeof speechPointsSchema>;
+
 /**
  * A caller's own judge seat is private; other judges' seats never accompany
  * ballots, only whether a human or the AI judged. A ballot's feedback for a
@@ -25,6 +33,12 @@ export const roundBallotReadSchema = z.strictObject({
       participantId: idSchema,
       ballot: ballotRecordSchema.nullable(),
       freezeRevision: z.int().positive().nullable(),
+      /**
+       * Each played speech's points of information, offered and taken, from
+       * the command log (INTJ-11): what a judge weighs for the norm of
+       * taking one or two. Speeches without any are left out.
+       */
+      pointsOfInformation: z.array(speechPointsSchema).readonly(),
     })
     .nullable(),
   freeze: z

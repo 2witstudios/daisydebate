@@ -12,7 +12,7 @@ import {
   type TwoSideKey,
 } from '@daisy/protocol/seats';
 import { seatTotalOf } from '@daisy/protocol/format-seating';
-import { pointsOfInformationRuleOf } from '@daisy/protocol/format-settings';
+import { interjectionPolicyOf } from '@daisy/protocol/interjection';
 import {
   seatsTwoTeams,
   sideOfTeam,
@@ -244,7 +244,7 @@ function strikeRows(
 
 /** The saved configuration as label/value rows, in the room's vocabulary. */
 export function settingRows(
-  view: Pick<RoomView, 'config'> & {
+  view: Pick<RoomView, 'config' | 'definition'> & {
     readonly rules: { readonly sides: readonly Side[] };
   },
 ): readonly (readonly [string, string])[] {
@@ -259,9 +259,16 @@ export function settingRows(
         ? config.inRoundPrep.budgetMsPerSide
         : null,
       countdownMs: config.speechTiming.countdownMs,
-      pointsOfInformation: pointsOfInformationRuleOf(
-        config.pointsOfInformation,
-      ),
+      // The Room's enabled choices, as the rules would freeze them.
+      interjections: config.interjections.flatMap((setting) => {
+        const offer =
+          view.definition.configurable.interaction.interjections.find(
+            (one) => one.kind === setting.kind,
+          );
+        return setting.enabled && offer !== undefined
+          ? [interjectionPolicyOf(offer, setting)]
+          : [];
+      }),
       yielding: config.yielding,
     }),
   ];

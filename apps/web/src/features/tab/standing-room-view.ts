@@ -68,7 +68,9 @@ export function standingRoomView(
         label: 'Floor',
         value: [
           value.yielding?.allowed ? 'Yielding allowed' : 'No yielding',
-          value.pointsOfInformation?.enabled
+          value.interjections.some(
+            (setting) => setting.kind === 'poi' && setting.enabled,
+          )
             ? 'Points of information'
             : 'No points of information',
         ].join(' · '),

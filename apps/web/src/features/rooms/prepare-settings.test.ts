@@ -38,7 +38,7 @@ test('settings preserve the complete legal config and independent segment timing
             countdownMs: 1000,
             segmentDurationOverrides: { N3: 90000, A1: 60000 },
           },
-          pointsOfInformation: { enabled: false },
+          interjections: [{ kind: 'poi', enabled: false }],
           yielding: { allowed: false, returnsTime: true },
         },
       },

@@ -2,9 +2,13 @@ import {
   closeSettledLaunchContexts,
   controlLaunch,
 } from './support/room-launch-settled';
-import { pointsOfInformationChoice } from './support/human-round-selection';
+import {
+  benchQuestionsChoice,
+  pointsOfInformationChoice,
+} from './support/human-round-selection';
 import {
   expectConnected,
+  grantMedia,
   grantedDebaters,
   readMediaState,
 } from './support/round-media';
@@ -16,6 +20,7 @@ import {
 } from './support/human-ballot-round';
 import {
   affirmativeSide,
+  isJudgeSeat,
   negativeSide,
   sideOfSeat,
 } from '@daisy/protocol/seats';
@@ -289,8 +294,7 @@ test('a point of information is offered and declined, lapses, then is accepted a
       pointsOfInformationChoice,
     );
     const read = () => readBallotRound(speaker.context.request, round.id);
-    const phase = async () =>
-      (await read()).checkpoint?.point_of_information.phase;
+    const phase = async () => (await read()).checkpoint?.interjection.phase;
     const [affirmative, negative] = await Promise.all(
       [
         [speaker, 'POI speaker'],
@@ -321,13 +325,13 @@ test('a point of information is offered and declined, lapses, then is accepted a
       affirmative!.getByText('offers a point of information'),
     ).toBeVisible();
     await affirmative!
-      .getByRole('button', { name: 'Decline POI', exact: true })
+      .getByRole('button', { name: 'Decline', exact: true })
       .click();
     await expect.poll(phase).toBe('none');
     // An offer the speaker leaves unanswered sits down by itself after 5 s.
     await expect(offer).toBeEnabled();
     await offer.click();
-    await expect.poll(phase).toBe('offered');
+    await expect.poll(phase).toBe('requested');
     await expect.poll(phase, { timeout: 20_000 }).toBe('none');
     await expect(accept).toHaveCount(0);
     // Accepted, both microphones are live; after 5 s the floor returns unasked.
@@ -340,7 +344,7 @@ test('a point of information is offered and declined, lapses, then is accepted a
       .filter(isNamedSeat)
       .find((p) => sideOfSeat(p.seat) === negativeSide)!;
     const accepted = await read();
-    expect(accepted.checkpoint?.point_of_information).toMatchObject({
+    expect(accepted.checkpoint?.interjection).toMatchObject({
       phase: 'speaking',
       holder_participant_id: holder.id,
     });
@@ -373,6 +377,94 @@ test('a point of information is offered and declined, lapses, then is accepted a
       .filter(isNamedSeat)
       .find((p) => sideOfSeat(p.seat) === affirmativeSide)!;
     await currentRoundForfeit(speaker.context.request, round.id, own.id);
+  } finally {
+    await closeSettledLaunchContexts(accounts);
+  }
+});
+
+test('a judge on a moot bench asks from the judge room, is heard while asking, and says Done (INTJ-9, INTJ-14)', async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const accounts = await createRoomLaunchAccounts(browser, 4);
+  try {
+    const round = await createHumanBallotRound(
+      accounts.members,
+      2,
+      0,
+      benchQuestionsChoice,
+    );
+    // Every seat may capture: the judge publishes a camera on the bench.
+    await grantMedia(accounts.members);
+    const [speaker, , judge] = accounts.members;
+    const read = () => readBallotRound(speaker!.context.request, round.id);
+    const interjection = async () => (await read()).checkpoint?.interjection;
+    const [speakerPage, judgePage] = await Promise.all(
+      [
+        [speaker!, 'Bench speaker'],
+        [judge!, 'Bench judge'],
+      ].map(async ([member, label]) => {
+        const page = await openPage(
+          (member as typeof speaker)!.context,
+          label as string,
+        );
+        await page.goto(`/rounds/${round.id}/room`);
+        return page;
+      }),
+    );
+    await expectConnected(speakerPage!);
+    // The bench grants at once: the judge's Ask is the only press it needs.
+    const ask = judgePage!.getByRole('button', { name: 'Ask', exact: true });
+    await expect(ask).toBeEnabled({ timeout: 30_000 });
+    // Between questions a bench judge is seen, never heard.
+    await expect
+      .poll(async () => (await readMediaState(judge!, round.id)).grants)
+      .toMatchObject({ publish: ['camera'], hidden: false });
+    // The speaker's stage shows that judge, unnamed, its microphone closed.
+    const seenBySpeaker = async () =>
+      ((await readMediaState(speaker!, round.id)).seenJudges ?? []).map(
+        (seen) => seen.microphone,
+      );
+    await expect.poll(seenBySpeaker).toContain(false);
+    expect(await seenBySpeaker()).not.toContain(true);
+    await ask.click();
+    await expect
+      .poll(async () => (await interjection())?.phase)
+      .toBe('speaking');
+    // Judges are anonymous to the speaker (DEC-98); the judge's own read names its seat.
+    const asJudge = await readBallotRound(judge!.context.request, round.id);
+    const ownJudgeSeat = asJudge.participants
+      .filter(isNamedSeat)
+      .find((p) => isJudgeSeat(p.seat));
+    expect(await interjection()).toMatchObject({
+      phase: 'speaking',
+      kind: 'bench',
+      holder_participant_id: ownJudgeSeat?.id,
+    });
+    const seats = (await read()).participants.filter(isNamedSeat);
+    await expect
+      .poll(async () => (await readMediaState(judge!, round.id)).grants.publish)
+      .toContain('microphone');
+    // The speaker's stage hears the asking judge.
+    await expect.poll(seenBySpeaker).toContain(true);
+    // The speaker reads the bench's words and may take the floor back.
+    await expect(
+      speakerPage!.getByRole('button', {
+        name: 'Resume argument',
+        exact: true,
+      }),
+    ).toBeVisible();
+    await judgePage!.getByRole('button', { name: 'Done', exact: true }).click();
+    await expect.poll(async () => (await interjection())?.phase).toBe('none');
+    await expect
+      .poll(async () => (await readMediaState(judge!, round.id)).grants.publish)
+      .not.toContain('microphone');
+    // The clock ran through the question: the constructive is still open.
+    expect(
+      (await read()).segments.find((s) => s.rulesSegmentKey === 'AC')?.endedAt,
+    ).toBeNull();
+    const own = seats.find((p) => sideOfSeat(p.seat) === affirmativeSide)!;
+    await currentRoundForfeit(speaker!.context.request, round.id, own.id);
   } finally {
     await closeSettledLaunchContexts(accounts);
   }
