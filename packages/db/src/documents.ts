@@ -3,6 +3,7 @@ export type {
   DocumentSearchHit,
   DriveAdmission,
   DriveEntry,
+  SavedPage,
 } from './document-operations';
 export {
   DOCUMENT_READ_MAX,

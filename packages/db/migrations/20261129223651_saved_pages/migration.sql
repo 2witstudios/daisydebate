@@ -1,0 +1,3 @@
+ALTER TABLE "documents" ADD COLUMN "source" jsonb;--> statement-breakpoint
+CREATE UNIQUE INDEX "documents_saved_page_idx" ON "documents" ("owner_actor_id",("source" ->> 'url')) WHERE "source" is not null;--> statement-breakpoint
+ALTER TABLE "documents" ADD CONSTRAINT "documents_source_is_object" CHECK ("source" is null or (jsonb_typeof("source") = 'object' and jsonb_typeof("source" -> 'url') = 'string'));

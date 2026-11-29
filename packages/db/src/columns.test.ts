@@ -76,6 +76,7 @@ describe('jsonb columns (ISSUE-24)', () => {
         'billing_subscriptions.evidence',
         'broadcasts.release_policy',
         'broadcasts.release_skips',
+        'documents.source',
         'draws.inputs',
         'format_presets.config',
         'format_revisions.definition',
@@ -145,6 +146,7 @@ describe('jsonb columns (ISSUE-24)', () => {
           name === 'billing_refund_actions.claim' ||
           name === 'privacy_jobs.billing_cleanup' ||
           name === 'round_judging_attempts.diagnostic' ||
+          name === 'documents.source' ||
           name === 'rooms.capture' ||
           name === 'rounds.capture' ||
           name === 'round_judging_jobs.case_map' ||

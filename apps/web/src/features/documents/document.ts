@@ -1,3 +1,5 @@
+import type { DocumentSource } from '@daisy/protocol/document-source';
+
 /** A new document's title until its owner renames it. */
 const NEW_DOCUMENT_TITLE = 'Untitled';
 
@@ -8,6 +10,8 @@ export type MemberDocument = {
   readonly html: string;
   readonly createdAt: string;
   readonly updatedAt: string;
+  /** Present on a saved page, which is read and copied from, never edited. */
+  readonly source?: DocumentSource;
   /** The current text was adopted from the server, so Undo must not leave it. */
   readonly textFromServer?: true;
 };

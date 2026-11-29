@@ -274,3 +274,78 @@ describe('conflictRevision', () => {
     });
   });
 });
+
+const source = {
+  url: 'https://example.org/report',
+  site: 'example.org',
+  author: null,
+  publishedOn: '2026-09-01',
+  capturedAt: NOW,
+} as const;
+
+describe('savePage', () => {
+  test('a page saved twice', async () => {
+    const { operations, documents } = operationsOver([], ['page-1', 'page-2']);
+    const page = {
+      folderId: null,
+      title: 'Report',
+      html: '<p>Text</p>',
+      source,
+    };
+    const first = await operations.savePage(me, page);
+    const second = await operations.savePage(me, page);
+    assert({
+      given: 'the same address saved twice',
+      should: 'keep one copy and say the second was already held',
+      actual: {
+        held: documents.size,
+        ids: [first.document.id, second.document.id],
+        alreadySaved: [first.alreadySaved, second.alreadySaved],
+        source: first.document.source,
+      },
+      expected: {
+        held: 1,
+        ids: ['page-1', 'page-1'],
+        alreadySaved: [false, true],
+        source,
+      },
+    });
+  });
+
+  test('editing a saved page', async () => {
+    const { operations } = operationsOver([stored({ source })]);
+    const refused = await operations
+      .saveDocument(me, { id: 'doc-1', html: '<p>b</p>', expectedRevision: 1 })
+      .then(
+        () => 'saved',
+        (error: { code?: string }) => error.code,
+      );
+    assert({
+      given: 'a save addressed to a saved page',
+      should: 'refuse it: a capture is never rewritten',
+      actual: refused,
+      expected: 'VALIDATION',
+    });
+  });
+});
+
+describe('createDocument with a start', () => {
+  test('a title and a body', async () => {
+    const { operations } = operationsOver();
+    const created = await operations.createDocument(me, {
+      folderId: null,
+      title: ' Neg case ',
+      html: '<h1>Neg</h1>',
+    });
+    assert({
+      given: 'a title and a body to start from',
+      should: 'store them, trimmed and normalized',
+      actual: [
+        created.title,
+        created.html.includes('Neg</h1>') ||
+          created.html.includes('Neg\n</h1>'),
+      ],
+      expected: ['Neg case', true],
+    });
+  });
+});

@@ -7,8 +7,14 @@ import {
   integer,
   pgTable,
   text,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
-import { createdAtColumn, updatedAtColumn } from './columns';
+import { documentSourceSchema } from '@daisy/protocol/document-source';
+import {
+  createdAtColumn,
+  jsonbColumnNullable,
+  updatedAtColumn,
+} from './columns';
 import { actors } from './actors';
 import { documentFolders } from './document-folders';
 
@@ -23,7 +29,8 @@ const searchVector = customType<{ data: string; driverData: string }>({
  * them. A null folder is the drive's root; the folder key carries the owner, so
  * a document can never sit in another member's folder, and deleting a folder
  * deletes what is in it. `revision` is the optimistic compare-and-swap counter
- * every save checks and bumps. `search` uses the `simple` config: debaters need
+ * every save checks and bumps. A null `source` is a document its owner writes; a
+ * set one is a saved page, which one owner holds once per address. `search` uses the `simple` config: debaters need
  * exact words and names back, in any language, and the parser drops HTML tags.
  */
 export const documents = pgTable(
@@ -37,6 +44,7 @@ export const documents = pgTable(
     title: text('title').notNull(),
     html: text('html').notNull(),
     revision: integer('revision').notNull().default(1),
+    source: jsonbColumnNullable('source', documentSourceSchema),
     search: searchVector('search')
       .notNull()
       .generatedAlwaysAs(
@@ -64,5 +72,12 @@ export const documents = pgTable(
       sql`char_length(${table.title}) between 1 and 120`,
     ),
     check('documents_revision_positive', sql`${table.revision} > 0`),
+    uniqueIndex('documents_saved_page_idx')
+      .on(table.ownerActorId, sql`(${table.source} ->> 'url')`)
+      .where(sql`${table.source} is not null`),
+    check(
+      'documents_source_is_object',
+      sql`${table.source} is null or (jsonb_typeof(${table.source}) = 'object' and jsonb_typeof(${table.source} -> 'url') = 'string')`,
+    ),
   ],
 );

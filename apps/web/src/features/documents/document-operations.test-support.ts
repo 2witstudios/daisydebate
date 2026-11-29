@@ -41,11 +41,34 @@ const memoryStore = (seed: DocumentRecord[] = []) => {
         title: input.uniqueTitle(taken),
         html: input.html,
         revision: 1,
+        source: null,
         createdAt: new Date(NOW),
         updatedAt: new Date(NOW),
       };
       documents.set(record.id, record);
       return record;
+    },
+    savePage: async (input) => {
+      refuseUnadmitted(input.admits);
+      const held = [...documents.values()].find(
+        (d) =>
+          d.ownerActorId === input.ownerActorId &&
+          d.source?.url === input.source.url,
+      );
+      if (held) return { record: held, alreadySaved: true };
+      const record = {
+        id: input.id,
+        ownerActorId: input.ownerActorId,
+        folderId: input.folderId,
+        title: input.title,
+        html: input.html,
+        revision: 1,
+        source: input.source,
+        createdAt: new Date(NOW),
+        updatedAt: new Date(NOW),
+      };
+      documents.set(record.id, record);
+      return { record, alreadySaved: false };
     },
     readDocuments: async ({ ownerActorId, ids }) =>
       ids.flatMap((id) => owned(id, ownerActorId) ?? []),
@@ -70,13 +93,33 @@ const memoryStore = (seed: DocumentRecord[] = []) => {
           id: d.id,
           title: d.title,
           folderId,
+          saved: d.source !== null,
           updatedAt: d.updatedAt,
         })),
     listDocumentFolders: async () => [],
-    searchDocuments: async () => [],
+    // Every word of the prepared query must appear, as the index requires.
+    searchDocuments: async ({ ownerActorId, query }) => {
+      const words = [...query.matchAll(/([\p{L}\p{M}\p{N}]+):\*/gu)].map(
+        (match) => match[1]!,
+      );
+      return [...documents.values()]
+        .filter((d) => d.ownerActorId === ownerActorId)
+        .filter((d) => {
+          const text = `${d.title} ${d.html}`.toLowerCase();
+          return words.every((word) => text.includes(word));
+        })
+        .map((d) => ({
+          id: d.id,
+          title: d.title,
+          folderId: d.folderId,
+          saved: d.source !== null,
+          snippet: d.html.slice(0, 120),
+        }));
+    },
     saveDocument: async ({ id, ownerActorId, html, expectedRevision }) => {
       const found = owned(id, ownerActorId);
       if (!found) return { status: 'missing' };
+      if (found.source !== null) return { status: 'read-only' };
       if (found.revision !== expectedRevision)
         return { status: 'conflict', revision: found.revision };
       documents.set(id, { ...found, html, revision: found.revision + 1 });
@@ -114,17 +157,21 @@ export const stored = (
   title: 'Notes',
   html: '<p>a</p>',
   revision: 1,
+  source: null,
   createdAt: new Date(NOW),
   updatedAt: new Date(NOW),
   ...overrides,
 });
 
-export const operationsOver = (seed: DocumentRecord[] = []) => {
+export const operationsOver = (
+  seed: DocumentRecord[] = [],
+  ids: readonly string[] = ['doc-new'],
+) => {
   const { store, documents } = memoryStore(seed);
   const operations = createDocumentOperations({
     store,
     clock: fixedClock(NOW),
-    ids: fixedIds(['doc-new']),
+    ids: fixedIds(ids),
   });
   return { operations, documents };
 };

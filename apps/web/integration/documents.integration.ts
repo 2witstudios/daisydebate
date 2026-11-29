@@ -387,6 +387,71 @@ describe('a member’s documents over PostgreSQL', () => {
     });
   });
 
+  test('a saved page is held once per owner, listed as saved, and never rewritten', async () => {
+    await withDrive(async ({ operations, me, stranger }) => {
+      const source = {
+        url: 'https://example.org/report',
+        site: 'example.org',
+        author: 'A. Writer',
+        publishedOn: '2026-09-01',
+        capturedAt: NOW,
+      };
+      const page = {
+        folderId: null,
+        title: 'Report',
+        html: '<p>Captured</p>',
+        source,
+      };
+      const first = await operations.savePage(me, page);
+      const again = await operations.savePage(me, page);
+      const theirs = await operations.savePage(stranger, page);
+      const [read] = await operations.readDocuments(me, {
+        ids: [first.document.id],
+      });
+      const listing = await operations.listDrive(me, {
+        folderId: null,
+        after: null,
+      });
+      await assertRejects({
+        given: 'a save addressed to a saved page',
+        should: 'refuse it: a capture is never rewritten',
+        actual: () =>
+          operations.saveDocument(me, {
+            id: first.document.id,
+            html: '<p>rewritten</p>',
+            expectedRevision: first.document.revision,
+          }),
+        code: 'VALIDATION',
+      });
+      assert({
+        given: 'one address saved twice by one member and once by another',
+        should: 'hold one copy each, with its source, listed as a saved page',
+        actual: {
+          again: [again.alreadySaved, again.document.id === first.document.id],
+          theirs: [
+            theirs.alreadySaved,
+            theirs.document.id === first.document.id,
+          ],
+          source: read?.source,
+          listed: listing.entries,
+        },
+        expected: {
+          again: [true, true],
+          theirs: [false, false],
+          source,
+          listed: [
+            {
+              kind: 'document',
+              id: first.document.id,
+              title: 'Report',
+              saved: true,
+            },
+          ],
+        },
+      });
+    });
+  });
+
   test('an account no longer admitted changes nothing', async () => {
     await withDrive(async ({ operations, me }) => {
       const doc = await operations.createDocument(me, { folderId: null });

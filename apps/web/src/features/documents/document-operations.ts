@@ -11,6 +11,7 @@ import {
   DRIVE_PAGE_SIZE,
 } from '@daisy/db/documents';
 import type { Clock, IdGenerator } from '@daisy/clock';
+import type { DocumentSource } from '@daisy/protocol/document-source';
 import { participantAccess } from '@daisy/auth/authorization';
 import { createAppError, isAppError, type AppError } from '@daisy/errors';
 import {
@@ -35,6 +36,7 @@ export type DocumentStore = Pick<
   | 'listDocumentFolders'
   | 'searchDocuments'
   | 'saveDocument'
+  | 'savePage'
   | 'renameDocument'
   | 'moveDocument'
   | 'deleteDocument'
@@ -79,12 +81,18 @@ const toStored = (record: DocumentRecord): StoredDocument => ({
   createdAt: record.createdAt.toISOString(),
   updatedAt: record.updatedAt.toISOString(),
   revision: record.revision,
+  ...(record.source ? { source: record.source } : {}),
 });
 
 const toEntryView = (entry: DriveEntry): DriveEntryView =>
   entry.kind === 'folder'
     ? { kind: 'folder', id: entry.id, name: entry.name }
-    : { kind: 'document', id: entry.id, title: entry.title };
+    : {
+        kind: 'document',
+        id: entry.id,
+        title: entry.title,
+        ...(entry.saved ? { saved: true as const } : {}),
+      };
 
 const cursorOf = (entry: DriveEntry): DriveCursor => ({
   kind: entry.kind,
@@ -209,23 +217,66 @@ export function createDocumentOperations({
       return hits.map((hit) => ({ ...hit, snippet: blockText(hit.snippet) }));
     },
 
+    /** A blank "Untitled" document, or one that starts with a title and a body. */
     async createDocument(
       principal: DocumentPrincipal,
-      input: { readonly folderId: string | null },
+      input: {
+        readonly folderId: string | null;
+        readonly title?: string;
+        readonly html?: string;
+      },
     ): Promise<StoredDocument> {
       const id = ids.next();
       const now = clock.now();
-      const blank = buildDocument({ id, now, existingTitles: [] });
+      const blank = buildDocument({
+        id,
+        now,
+        existingTitles: [],
+        ...(input.title === undefined ? {} : { title: nameOf(input.title) }),
+      });
       const record = await store.createDocument({
         id,
         ownerActorId: principal.actorId,
         folderId: input.folderId,
         titleBase: blank.title,
         uniqueTitle: (taken) => uniqueTitle(blank.title, taken),
-        html: normalized(blank.html),
+        html: normalized(input.html ?? blank.html),
         admits,
       });
       return toStored(record);
+    },
+
+    /**
+     * Keeps a fetched page in the drive as a document nobody edits. The same
+     * address saved again is the copy already held, and nothing is written.
+     */
+    async savePage(
+      principal: DocumentPrincipal,
+      input: {
+        readonly folderId: string | null;
+        readonly title: string;
+        readonly html: string;
+        readonly source: DocumentSource;
+      },
+    ): Promise<{
+      readonly document: StoredDocument;
+      readonly alreadySaved: boolean;
+    }> {
+      const saved = await store.savePage({
+        id: ids.next(),
+        ownerActorId: principal.actorId,
+        folderId: input.folderId,
+        title: nameOf(
+          input.title.trim().slice(0, NAME_MAX) || input.source.site,
+        ),
+        html: normalized(input.html),
+        source: input.source,
+        admits,
+      });
+      return {
+        document: toStored(saved.record),
+        alreadySaved: saved.alreadySaved,
+      };
     },
 
     async saveDocument(
@@ -243,6 +294,8 @@ export function createDocumentOperations({
         expectedRevision: input.expectedRevision,
       });
       if (saved.status === 'missing') throw createAppError('NOT_FOUND');
+      if (saved.status === 'read-only')
+        throw createAppError('VALIDATION', 'A saved page is not edited');
       if (saved.status === 'conflict') throw conflict(saved.revision);
       return { revision: saved.revision };
     },

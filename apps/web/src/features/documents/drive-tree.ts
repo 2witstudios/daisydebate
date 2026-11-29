@@ -39,7 +39,13 @@ export type DriveTree = { readonly contents: FolderContents };
 /** A row as the server lists it. */
 export type DriveEntryView =
   | { readonly kind: 'folder'; readonly id: string; readonly name: string }
-  | { readonly kind: 'document'; readonly id: string; readonly title: string };
+  | {
+      readonly kind: 'document';
+      readonly id: string;
+      readonly title: string;
+      /** A saved page, which is read and never edited. */
+      readonly saved?: true;
+    };
 
 export const emptyDrive: DriveTree = { contents: { state: 'unread' } };
 
