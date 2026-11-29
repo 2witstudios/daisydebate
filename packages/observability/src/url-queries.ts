@@ -67,15 +67,17 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
 };
 
 /**
- * Where the URL rule bends: `untouched` keys pass through whole, `webOnly`
- * keys are cut only when they hold an `http(s)://` URL, and beneath a key in
- * `beneath` the policy it names applies instead (stack frames' own rules hold
- * only inside a `stacktrace`).
+ * Where the URL rule bends, by position in the value: `untouched` keys pass
+ * through whole, `webOnly` keys are cut only when they hold an `http(s)://`
+ * URL, beneath a key in `beneath` the policy it names applies, and beneath any
+ * other key `rest` applies (this policy itself when absent). Arrays keep the
+ * policy of the key that holds them.
  */
 export type UrlScrubPolicy = {
   readonly untouched: ReadonlySet<string>;
   readonly webOnly: ReadonlySet<string>;
   readonly beneath: ReadonlyMap<string, UrlScrubPolicy>;
+  readonly rest?: UrlScrubPolicy;
 };
 
 const EVERYWHERE: UrlScrubPolicy = {
@@ -97,7 +99,7 @@ const scrubEntry = (
     return /^https?:\/\//i.test(value) ? cutAtQuery(value) : value;
   if (URL_KEYS.has(key) && typeof value === 'string')
     return withoutUrlQueries(cutAtQuery(value));
-  return scrubUrls(value, policy.beneath.get(key) ?? policy);
+  return scrubUrls(value, policy.beneath.get(key) ?? policy.rest ?? policy);
 };
 
 /**

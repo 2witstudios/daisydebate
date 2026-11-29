@@ -360,13 +360,22 @@ describe('scrubEvent and stack frames', () => {
       extra: {
         module: `/auth/confirm?token=${token}`,
         filename: `/auth/confirm?token=${token}`,
+        debug_meta: `/auth/confirm?token=${token}`,
+        stacktrace: { module: `/auth/confirm?token=${token}` },
       },
       breadcrumbs: [
-        { category: 'http', data: { filename: `auth/confirm?token=${token}` } },
+        {
+          category: 'http',
+          data: {
+            filename: `auth/confirm?token=${token}`,
+            stacktrace: { context_line: `/auth/confirm?token=${token}` },
+          },
+        },
       ],
     });
     assert({
-      given: 'frame-named keys (`module`, `filename`) outside any stacktrace',
+      given:
+        'frame-named keys, and keys named `stacktrace` and `debug_meta`, outside the exception and threads',
       should: 'get the ordinary rule and carry the token nowhere',
       actual: JSON.stringify(outside).includes(token),
       expected: false,

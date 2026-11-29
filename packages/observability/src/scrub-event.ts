@@ -138,10 +138,31 @@ const FRAME_RULES: UrlScrubPolicy = {
   beneath: new Map(),
 };
 
+/** An exception or thread entry: its `stacktrace`, at any depth inside it, holds frames. */
+const ENTRY_RULES: UrlScrubPolicy = {
+  untouched: new Set(),
+  webOnly: new Set(),
+  beneath: new Map([['stacktrace', FRAME_RULES]]),
+};
+
+/**
+ * The event itself: the top-level `debug_meta` (build images, not requests)
+ * stays whole, and frame rules apply only within `exception` and `threads`.
+ * Anywhere else, a key named `stacktrace` or `debug_meta` gets the ordinary
+ * rule.
+ */
 const EVENT_RULES: UrlScrubPolicy = {
   untouched: new Set(['debug_meta']),
   webOnly: new Set(),
-  beneath: new Map([['stacktrace', FRAME_RULES]]),
+  beneath: new Map([
+    ['exception', ENTRY_RULES],
+    ['threads', ENTRY_RULES],
+  ]),
+  rest: {
+    untouched: new Set(),
+    webOnly: new Set(),
+    beneath: new Map(),
+  },
 };
 
 /** The user shrinks to the application id; no id at all means no user. */
