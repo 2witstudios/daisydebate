@@ -59,16 +59,22 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
 };
 
 /**
- * Where the URL rule bends: `untouched` keys (source code in stack frames)
- * pass through whole, and `webOnly` keys (a frame's file) are cut only when
- * they hold an `http(s)://` URL, so a bundler module id keeps its query.
+ * Where the URL rule bends: `untouched` keys pass through whole, `webOnly`
+ * keys are cut only when they hold an `http(s)://` URL, and beneath a key in
+ * `beneath` the policy it names applies instead (stack frames' own rules hold
+ * only inside a `stacktrace`).
  */
 export type UrlScrubPolicy = {
   readonly untouched: ReadonlySet<string>;
   readonly webOnly: ReadonlySet<string>;
+  readonly beneath: ReadonlyMap<string, UrlScrubPolicy>;
 };
 
-const EVERYWHERE: UrlScrubPolicy = { untouched: new Set(), webOnly: new Set() };
+const EVERYWHERE: UrlScrubPolicy = {
+  untouched: new Set(),
+  webOnly: new Set(),
+  beneath: new Map(),
+};
 
 const cutAtQuery = (value: string) => value.split(/[?#]/)[0]!;
 
@@ -83,7 +89,7 @@ const scrubEntry = (
     return /^https?:\/\//i.test(value) ? cutAtQuery(value) : value;
   if (URL_KEYS.has(key) && typeof value === 'string')
     return withoutUrlQueries(cutAtQuery(value));
-  return scrubUrls(value, policy);
+  return scrubUrls(value, policy.beneath.get(key) ?? policy);
 };
 
 /**

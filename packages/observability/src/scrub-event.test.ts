@@ -355,6 +355,24 @@ describe('scrubEvent and stack frames', () => {
     });
   });
 
+  test('frame rules hold only inside a stack trace', () => {
+    const outside = scrubEvent({
+      extra: {
+        module: `/auth/confirm?token=${token}`,
+        filename: `/auth/confirm?token=${token}`,
+      },
+      breadcrumbs: [
+        { category: 'http', data: { filename: `auth/confirm?token=${token}` } },
+      ],
+    });
+    assert({
+      given: 'frame-named keys (`module`, `filename`) outside any stacktrace',
+      should: 'get the ordinary rule and carry the token nowhere',
+      actual: JSON.stringify(outside).includes(token),
+      expected: false,
+    });
+  });
+
   test('a frame that names the page by its web URL loses the query', () => {
     assert({
       given:

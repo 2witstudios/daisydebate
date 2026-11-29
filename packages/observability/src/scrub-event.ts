@@ -121,25 +121,27 @@ export function scrubEvent<E>(event: E): E {
         : breadcrumbs,
       exception: scrubException(exception),
     },
-    STACK_FIELDS,
+    EVENT_RULES,
   ) as E;
 }
 
 /**
- * Stack frames carry source lines and bundler module ids, which are not
- * request URLs: cutting them would mangle the report and stop source maps
- * matching, so they pass through whole. A frame's file is still cut when it is
- * a web URL: a browser frame can name the page itself (`location.href`).
+ * Inside a `stacktrace`, frames carry source lines and bundler module ids,
+ * which are not request URLs: cutting them would mangle the report and stop
+ * source maps matching, so they pass through whole. A frame's file is still
+ * cut when it is a web URL: a browser frame can name the page itself
+ * (`location.href`). Outside a stack trace these keys get the ordinary rule.
  */
-const STACK_FIELDS: UrlScrubPolicy = {
-  untouched: new Set([
-    'context_line',
-    'pre_context',
-    'post_context',
-    'module',
-    'debug_meta',
-  ]),
+const FRAME_RULES: UrlScrubPolicy = {
+  untouched: new Set(['context_line', 'pre_context', 'post_context', 'module']),
   webOnly: new Set(['filename', 'abs_path']),
+  beneath: new Map(),
+};
+
+const EVENT_RULES: UrlScrubPolicy = {
+  untouched: new Set(['debug_meta']),
+  webOnly: new Set(),
+  beneath: new Map([['stacktrace', FRAME_RULES]]),
 };
 
 /** The user shrinks to the application id; no id at all means no user. */
