@@ -1,8 +1,12 @@
+import { addMs } from '@daisy/clock';
+import type { SQL } from 'bun';
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { requireTestServices } from '@daisy/config';
 import { resolveRoomConfiguration } from '@daisy/debate-engine';
 import { createId } from '@paralleldrive/cuid2';
 import { oneOnOneDefinition, oneOnOneSettings } from '../src/reference-formats';
+import { settleCandidateRefund } from './billing-cleanup-refund.test-support';
+import { withBillingRefunds } from './billing-refunds.test-support';
 import { withDatabase, withFixture, type Fixture } from './constraint-helpers';
 
 setupRitewayBun();
@@ -633,6 +637,42 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
           { current: 1, previous: 0 },
           { current: 1, previous: 0 },
         ],
+      });
+    });
+  });
+
+  test('counts a refund the vendor confirmed', async () => {
+    // A refund exists only behind account closure, and its evidence is
+    // stamped by the database clock, so this window ends just after now.
+    const readNow = async (sql: SQL) => {
+      const [clock] = await sql`select clock_timestamp() as now`;
+      return withDatabase(url, (database) =>
+        database.readBusinessOverview({
+          now: addMs((clock!.now as Date).toISOString(), 60_000),
+          days: 7,
+        }),
+      );
+    };
+    await withBillingRefunds(async ({ fixture, userId, actorId }) => {
+      const before = await readNow(fixture.sql);
+      const refundId = createId();
+      await fixture.sql.begin(async (tx) => {
+        await tx`set local role daisy_web`;
+        await tx`select * from public.daisy_authorization_accounts_v2(array[${actorId}]::text[],null::text,true)`;
+        const [job] =
+          await tx`select id from privacy_jobs where subject_ref=${userId} and vendor='stripe'`;
+        await settleCandidateRefund(tx, job!.id, refundId);
+      });
+      const after = await readNow(fixture.sql);
+      assert({
+        given: 'one $10 refund the vendor reported as succeeded',
+        should: 'count it and sum its amount in the window',
+        actual: [
+          after.revenue.refunds.current - before.revenue.refunds.current,
+          after.revenue.refundedMinor.current -
+            before.revenue.refundedMinor.current,
+        ],
+        expected: [1, 1000],
       });
     });
   });
