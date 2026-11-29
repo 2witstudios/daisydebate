@@ -265,7 +265,10 @@ describe('scrubEvent on the sign-in confirmation page (LAUNCH-3)', () => {
       should: 'keep each breadcrumb with its path, method and status',
       actual: scrubbed.breadcrumbs,
       expected: [
-        { category: 'navigation', data: { from: '/auth/confirm', to: '/lobby' } },
+        {
+          category: 'navigation',
+          data: { from: '/auth/confirm', to: '/lobby' },
+        },
         {
           category: 'fetch',
           data: {
