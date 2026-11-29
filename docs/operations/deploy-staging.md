@@ -794,8 +794,9 @@ in Sentry. The next daisy-web event shows source file and line. To rotate,
 create a new token, re-run `gh secret set`, and revoke the old token in
 Sentry.
 
-Production is never deployed by this workflow (AUTH-7.2/7.3 are
-human-gated). Verify: the "Deploy staging" run is green after a main merge
+Production is never deployed by this workflow: a human promotes an exact
+candidate from the [production runbook](production-runbook.md#releasing-a-candidate),
+in its own Fly organisation (DEC-253). Verify: the "Deploy staging" run is green after a main merge
 and `/api/health/ready` answers at the staging hostname.
 
 A failed deploy posts to the drive's Incidents channel, the same way

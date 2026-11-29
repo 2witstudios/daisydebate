@@ -13,7 +13,7 @@
     "DEC-10": "confirmed",
     "DEC-11": "confirmed",
     "DEC-12": "confirmed",
-    "DEC-13": "confirmed",
+    "DEC-13": "completed",
     "DEC-14": "confirmed",
     "DEC-15": "overruled",
     "DEC-16": "overruled",
@@ -42,7 +42,7 @@
     "DEC-39": "confirmed",
     "DEC-40": "confirmed",
     "DEC-41": "overruled",
-    "DEC-42": "confirmed",
+    "DEC-42": "completed",
     "DEC-43": "confirmed",
     "DEC-44": "confirmed",
     "DEC-45": "confirmed",
@@ -252,7 +252,7 @@
     "DEC-249": "confirmed",
     "DEC-250": "confirmed",
     "DEC-251": "confirmed",
-    "DEC-252": "confirmed",
+    "DEC-252": "completed",
     "DEC-253": "confirmed",
     "DEC-254": "confirmed",
     "DEC-255": "confirmed",
@@ -514,6 +514,12 @@
     "DEC-517": "pending",
     "DEC-518": "pending",
     "DEC-519": "pending",
-    "DEC-520": "pending"
+    "DEC-520": "pending",
+    "DEC-521": "pending",
+    "DEC-522": "pending",
+    "DEC-523": "pending",
+    "DEC-524": "pending",
+    "DEC-525": "pending",
+    "DEC-526": "pending"
   }
 }
