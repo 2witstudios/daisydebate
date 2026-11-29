@@ -3,6 +3,7 @@ import { repeatEvery } from '@daisy/worker';
 import {
   FLOOR_GOVERNANCE_LAPSE_MS,
   FLOOR_GOVERNANCE_RENEW_MS,
+  FLOOR_OPEN_MARGIN_MS,
 } from '@daisy/protocol/floor-guard';
 
 /**
@@ -28,8 +29,12 @@ export function createFloorGovernance(input: {
         sentAtMs + FLOOR_GOVERNANCE_LAPSE_MS,
       );
     },
-    /** Whether this process's own last renewal still governs. */
-    governs: () => input.waits.nowMs() < governsUntilMs,
+    /**
+     * Whether this process may open publishing: its own last renewal governs
+     * for at least one more write deadline, so an open sent now lands before
+     * the guard could see a lapse.
+     */
+    governs: () => governsUntilMs - input.waits.nowMs() > FLOOR_OPEN_MARGIN_MS,
     /** How much longer it governs, zero once it does not. */
     governedForMs: () =>
       Math.min(

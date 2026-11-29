@@ -101,17 +101,21 @@ its own rules.
 
 Web holds its governance on its own clock too (`createFloorGovernance` in
 round-media): each successful renewal governs for the 5 s lapse from before
-it was sent, so this view ends no later than the database's. While it does
-not hold, web opens no publishing anywhere: a pass makes its closes as ever
-but holds back every change that adds a source, and stays unsettled so it is
-asked again; a join token publishes nothing. So a web that is up but cannot
+it was sent, so this view ends no later than the database's. Web opens only
+with at least one write deadline of it left (`FLOOR_OPEN_MARGIN_MS`), checked
+when a pass plans and again under the Round lock just before the write, so no
+open it sends lands after the guard could see a lapse. Otherwise web opens no
+publishing anywhere: a pass makes its closes as ever and holds back every
+change that adds a source, and the 2 s heartbeat or the guard's report opens
+it once web governs again; a join token publishes nothing. Each renewal has
+its own 1 s deadline, so one stuck renewal never holds back the next. So a web that is up but cannot
 renew never fights the guard: the guard closes and the floor stays closed
 until web governs again and the guard's report asks for it.
 
 The other side of the same fault is a guard that cannot read the database
 while web can. It does not take that as web's lapse on its own word: on
 every pass without a read it asks web, through one room's credential
-request, and web's answer says how long it still governs by its own
+request (each room in turn, and a room web refuses is dropped), and web's answer says how long it still governs by its own
 renewals (`governedForMs`). That extends the guard's estimate and never
 shortens it. A web that answers keeps every floor open; a web that does not
 answer, or answers zero, lets the estimate run out and the guard close, as
@@ -144,6 +148,10 @@ outage this decision exists for.
   Rounds (the concurrent target is 50).
 - A web process that never runs its round-media work (no renewals) opens no
   publishing at all, by the same rule.
+- A join token minted with publishing just before web stops governing still
+  admits whoever connects with it. A connection made after the guard's lapse
+  is closed on the guard's next pass, so the bound assumes a token is used as
+  it is issued, within a second or two.
 - A participant's subscription or hiding that web changes between the
   guard's read and its write is written back as read. Only web changes them
   (a leave, a bench judge's turn), and only while web governs, so the window

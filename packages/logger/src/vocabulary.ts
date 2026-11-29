@@ -93,6 +93,7 @@ export const eventRegistry = {
   'media.floor.close_failed': 'error',
   'media.floor.credential_failed': 'warn',
   'media.floor.restored': 'warn',
+  'media.floor.pass_failed': 'error',
   'broadcast.release_failed': 'error',
   'broadcast.withdrawal_failed': 'error',
   'recording.processing_failed': 'error',

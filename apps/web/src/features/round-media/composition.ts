@@ -36,6 +36,7 @@ import { mediaConfigured } from '../round-runtime/worker-policy';
 import { createRoundMediaOperations } from './operations';
 import { MEDIA_RECOVERY_HEARTBEAT_MS } from './recovery-due';
 import { CAPTURE_STT_LAG_MS } from '@daisy/protocol/capture-timing';
+import { FLOOR_GOVERNANCE_RENEW_MS } from '@daisy/protocol/floor-guard';
 
 /** How soon a dead node stops being offered to a new join. */
 const MEDIA_NODE_PROBE_MS = 1_000;
@@ -56,8 +57,13 @@ export const floorGovernanceOf = (app: App) =>
   app.held(GOVERNANCE, () =>
     createFloorGovernance({
       waits: app.waits,
+      // Its own deadline, so one stuck renewal never holds back the next.
       renew: (lapseMs) =>
-        app.database.floorGovernance.renewFloorGovernance(lapseMs),
+        withTimeout(
+          app.waits,
+          app.database.floorGovernance.renewFloorGovernance(lapseMs),
+          FLOOR_GOVERNANCE_RENEW_MS,
+        ),
     }),
   );
 

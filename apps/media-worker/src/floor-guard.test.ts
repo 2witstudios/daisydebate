@@ -9,6 +9,7 @@ import {
 import {
   FLOOR_GUARD_ASKS_PER_PASS,
   credentialIssued,
+  credentialRefused,
   floorGuardStep,
   initialFloorGuard,
   publishingClosed,
@@ -303,6 +304,42 @@ describe('floorGuardStep', () => {
         asks[0]?.kind === 'credential' && asks[0].closes > 0,
       ],
       expected: [FLOOR_GUARD_ASKS_PER_PASS, FLOOR_GUARD_ASKS_PER_PASS, true],
+    });
+  });
+
+  test('without a read it asks web through each room in turn, and drops one web refuses', () => {
+    const other = {
+      ...session,
+      sessionId: 'o'.repeat(24),
+      room: 'b'.repeat(24),
+    };
+    const both = floorGuardStep(
+      initialFloorGuard,
+      read(0, 5_000, [session, other]),
+      0,
+    ).state;
+    const first = floorGuardStep(both, null, 1_000);
+    const second = floorGuardStep(first.state, null, 2_000);
+    const asked = (effects: typeof first.effects) =>
+      effects.flatMap((effect) =>
+        effect.kind === 'credential' ? [effect.sessionId] : [],
+      );
+    assert({
+      given: 'two rooms and two passes without a database read',
+      should: 'ask web through a different room each pass',
+      actual: [
+        asked(first.effects).filter((id) => id === session.sessionId).length +
+          asked(second.effects).filter((id) => id === other.sessionId).length,
+      ],
+      expected: [2],
+    });
+    assert({
+      given: 'web refusing one room (its session ended)',
+      should: 'stop guarding it and keep the other',
+      actual: credentialRefused(second.state, session.sessionId).rooms.map(
+        (room) => room.sessionId,
+      ),
+      expected: [other.sessionId],
     });
   });
 

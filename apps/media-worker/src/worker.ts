@@ -158,7 +158,7 @@ export async function startMediaWorker(input: {
     everyMs: FLOOR_GUARD_EVERY_MS,
     runOnStart: true,
     run: () => floorGuard.tick(),
-    // A pass reports its own failures; only a throwing log reaches here.
+    // A pass logs its own failures (media.floor.pass_failed) and never throws.
     failed: () => {},
   });
   logger.log('server.ready', {}, 'Capture worker ready');

@@ -1,5 +1,6 @@
 import { deadlineSignal, type Waits } from '@daisy/clock';
 import { errorCodeOf } from '@daisy/errors';
+import { isDefiniteRefusal } from '@daisy/media/worker';
 import type { Logger } from '@daisy/logger';
 import type { RoomGuard } from '@daisy/media/room-guard';
 import {
@@ -9,6 +10,7 @@ import {
 } from '@daisy/protocol/floor-guard';
 import {
   credentialIssued,
+  credentialRefused,
   floorGuardStep,
   initialFloorGuard,
   publishingClosed,
@@ -151,6 +153,8 @@ export function createFloorGuard(input: {
         credential,
       });
     } catch (error) {
+      if (isDefiniteRefusal(error))
+        state = credentialRefused(state, effect.sessionId);
       input.logger.log(
         'media.floor.credential_failed',
         {
@@ -163,28 +167,45 @@ export function createFloorGuard(input: {
       bound.clear();
     }
   };
+  /** One pass: read, decide, then close and ask; its closes settle before it ends. */
+  const pass = async () => {
+    const sentAtMs = input.waits.nowMs();
+    let read: GovernanceRead | null = null;
+    try {
+      const found = await within(
+        input.waits,
+        FLOOR_GUARD_READ_MS,
+        input.read(),
+      );
+      read = {
+        sentAtMs,
+        dbNowMs: found.nowMs,
+        governedUntilMs: found.governedUntilMs,
+        sessions: found.sessions,
+      };
+    } catch {
+      // An unreadable database is no governance: the last estimate counts down.
+    }
+    const step = floorGuardStep(state, read, input.waits.nowMs());
+    state = step.state;
+    await Promise.all(step.effects.map(carryOut));
+  };
   return {
     async tick() {
-      const sentAtMs = input.waits.nowMs();
-      let read: GovernanceRead | null = null;
       try {
-        const found = await within(
-          input.waits,
-          FLOOR_GUARD_READ_MS,
-          input.read(),
-        );
-        read = {
-          sentAtMs,
-          dbNowMs: found.nowMs,
-          governedUntilMs: found.governedUntilMs,
-          sessions: found.sessions,
-        };
-      } catch {
-        // An unreadable database is no governance: the last estimate counts down.
+        await pass();
+      } catch (error) {
+        // A broken pass is still a safety loop failing: say so every time.
+        try {
+          input.logger.log(
+            'media.floor.pass_failed',
+            { errorCode: errorCodeOf(error, 'INTERNAL') },
+            'A floor guard pass failed',
+          );
+        } catch {
+          // A logger that throws must not stop the next pass.
+        }
       }
-      const step = floorGuardStep(state, read, input.waits.nowMs());
-      state = step.state;
-      await Promise.all(step.effects.map(carryOut));
     },
     /** Resolves once every credential request in flight has ended. */
     async settled() {

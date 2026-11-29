@@ -359,6 +359,15 @@ export function createMediaReconcileRun(
       const fresh = seatGrants(context, entry.participantId, input.nextId);
       if (differs(entry.identity, fresh, grants))
         throw createAppError('CONFLICT', 'Media authority changed');
+      // Checked again here, just before the write: governance planned with
+      // may have run short since (ADR 0943).
+      if (
+        grants.publish.some(
+          (source) => !entry.grants.publish.includes(source),
+        ) &&
+        !input.governs()
+      )
+        throw createAppError('CONFLICT', 'Floor governance lapsed');
       const staleMicrophone = known.some(
         (other) =>
           other.grants.publish.includes('microphone') &&
@@ -391,7 +400,8 @@ export function createMediaReconcileRun(
     });
     // Without floor governance this process opens no publishing (ADR 0943):
     // the floor guard may be closing it, and only a governing web reopens.
-    // A held-back open leaves the pass unsettled, so it is asked again.
+    // A held-back open is not a failed pass: the heartbeat's next pass, or
+    // the guard's report, opens it once web governs, at the normal pace.
     const governs = input.governs();
     const changes = governs
       ? wanted
@@ -410,7 +420,7 @@ export function createMediaReconcileRun(
     );
     if (!result.acknowledged) return false;
     for (const change of changes) change.entry.grants = change.grants;
-    return changes.length === wanted.length;
+    return true;
   };
   /**
    * Reconciles the room. The admission's own refusal, if met, is returned;

@@ -20,6 +20,12 @@ export const FLOOR_GUARD_EVERY_MS = 1_000;
 export const FLOOR_GUARD_READ_MS = 1_000;
 /** Each LiveKit call the guard makes: its participant list, then its closes. */
 export const FLOOR_GUARD_CALL_MS = 2_000;
+/**
+ * Web opens publishing only with at least this much governance left: one
+ * write's 2 s deadline and half a second for the Round lock it waits on, so
+ * no open it sends can land after the guard's lapse.
+ */
+export const FLOOR_OPEN_MARGIN_MS = 2_500;
 /** How long a guard credential lets the guard administer its one room. */
 export const FLOOR_GUARD_CREDENTIAL_MS = 600_000;
 /**

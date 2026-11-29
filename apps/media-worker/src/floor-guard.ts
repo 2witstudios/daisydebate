@@ -53,11 +53,14 @@ type Governance =
 export type FloorGuardState = {
   readonly governance: Governance;
   readonly rooms: readonly GuardedRoom[];
+  /** Which room asks web next while the database cannot be read: each in turn. */
+  readonly probeTurn: number;
 };
 
 export const initialFloorGuard: FloorGuardState = {
   governance: { kind: 'unread' },
   rooms: [],
+  probeTurn: 0,
 };
 
 /** One read of the database: its clock, web's governance and the live sessions. */
@@ -228,8 +231,13 @@ export function floorGuardStep(
   }
   // The database unreadable: ask web itself, through one room's credential,
   // whether it still governs, so a fault of the worker's alone is not read as
-  // web's (ADR 0943). It tells of no close while the lapse lasts.
-  const [probe] = rooms;
+  // web's (ADR 0943). Each pass asks through the next room, so one session
+  // web refuses (it ended since the last read) cannot silence web's answer.
+  // It tells of no close while the lapse lasts.
+  const probe =
+    read === null && rooms.length > 0
+      ? rooms[state.probeTurn % rooms.length]
+      : undefined;
   if (
     read === null &&
     probe &&
@@ -244,7 +252,29 @@ export function floorGuardStep(
       sessionId: probe.sessionId,
       closes: governance.kind === 'lapsed' ? 0 : probe.unreportedCloses,
     });
-  return { state: { governance, rooms }, effects };
+  return {
+    state: {
+      governance,
+      rooms,
+      probeTurn: probe ? state.probeTurn + 1 : state.probeTurn,
+    },
+    effects,
+  };
+}
+
+/**
+ * Web definitely refused a room's credential: the session ended or is gone
+ * since the last read. The guard stops guarding it, and stops asking through
+ * it, until a read lists it again.
+ */
+export function credentialRefused(
+  state: FloorGuardState,
+  sessionId: string,
+): FloorGuardState {
+  return {
+    ...state,
+    rooms: state.rooms.filter((room) => room.sessionId !== sessionId),
+  };
 }
 
 /**
@@ -272,6 +302,7 @@ export function credentialIssued(
         : { kind: 'governed', lapsesAtMs: vouched }
       : state.governance;
   return {
+    ...state,
     governance,
     rooms: state.rooms.map((room) =>
       room.sessionId !== answer.credential.sessionId ||
