@@ -12,6 +12,9 @@ import { ReadingPage } from '../components/reading-page/reading-page';
 const primary = `${buttonClass('primary')} min-h-nav-target w-full whitespace-nowrap narrow:w-auto`;
 const secondary = `${buttonClass('secondary')} min-h-nav-target self-start whitespace-nowrap`;
 
+/** The free trial in words; null leaves its sentence out (DEC-515). */
+const trial = freeTrialText();
+
 /**
  * Premium pays for AI and capture while human play and official results stay
  * open. Recording a casual Round leads: watching a Round back is how a
@@ -20,9 +23,6 @@ const secondary = `${buttonClass('secondary')} min-h-nav-target self-start white
  * which holds checkout; a viewer who already has Premium is told so and sent
  * to the same page to manage it, instead of being offered it.
  */
-/** The free trial in words; null leaves its sentence out (DEC-515). */
-const trial = freeTrialText();
-
 export function PremiumPage({
   comparePlans = false,
   holdsPremium = false,

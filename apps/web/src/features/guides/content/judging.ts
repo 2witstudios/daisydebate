@@ -33,7 +33,8 @@ export const judgingArticles: readonly Article[] = [
     title: 'Judging on Daisy',
     summary:
       'What a judge does on Daisy, from taking the seat to the ballot the debaters read.',
-    updated,
+    // The AI judges paragraph states the free first judge (DEC-515).
+    updated: '2026-11-29',
     blocks: [
       {
         kind: 'paragraph',
@@ -68,7 +69,12 @@ export const judgingArticles: readonly Article[] = [
       'guides/judging/understanding-a-ballot',
       'learn/judging-and-feedback/making-a-decision',
     ],
-    sources: [...roomSources, 'apps/web/src/features/help/topics.ts'],
+    sources: [
+      ...roomSources,
+      'apps/web/src/features/help/topics.ts',
+      'apps/web/src/features/pricing/free-trial-text.ts',
+      'packages/auth/src/allowance-ceilings.ts',
+    ],
   },
   {
     ...base,

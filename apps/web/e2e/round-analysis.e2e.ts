@@ -139,6 +139,12 @@ test('requested Round analysis: requests reuse one identity, retain delivered re
         .getByRole('status')
         .filter({ hasText: 'That was your free analysis' }),
     ).toBeVisible();
+    // The beta-paid report, read after the lapse, was never the free one.
+    await page.goto(`/rounds/${includedRound}`);
+    await readReport();
+    await expect(report.getByText('That was your free analysis')).toHaveCount(
+      0,
+    );
     const lockedRound = await create();
     await page.goto(`/rounds/${lockedRound}`);
     await expect(
