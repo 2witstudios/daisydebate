@@ -15,8 +15,9 @@ import { type SegmentType } from '@daisy/protocol/format';
 import { seatName, sideName } from '../debate-room/seat-names';
 import { sideToneOf, type SideTone } from '../debate-room/speeches';
 import { judgingClockOf } from './judging-window';
+import type { InterjectionKind } from '@daisy/protocol/interjection';
 import {
-  debaterLabel,
+  seatedLabel,
   judgeKindOf,
   sameTeam,
   seatsOf,
@@ -110,6 +111,23 @@ const leadName = (view: RoundView, lead: SeatRef | null): string => {
     : sideName(view.rules.sides, side);
 };
 
+/** Who holds the floor, in the kind's words: the point's offerer, the bench, a raised hand. */
+const interjectionHolderLine = (kind: InterjectionKind, who: string) => {
+  switch (kind) {
+    case 'poi':
+      return `Point of information from ${who}`;
+    case 'bench':
+      return `Question from ${who}`;
+    case 'hand':
+      return `Raised hand: ${who}`;
+  }
+};
+const interjectionFallback: Readonly<Record<InterjectionKind, string>> = {
+  poi: 'the other side',
+  bench: 'the bench',
+  hand: 'a judge',
+};
+
 function clockOf(
   view: RoundView,
   position: RoundPosition,
@@ -118,14 +136,14 @@ function clockOf(
   if (position.stage === 'awaiting_ballot')
     return judgingClockOf(view.waitingOn, nowMs);
   const open = position.openSegment;
-  const holder = position.pointOfInformation?.holder ?? null;
+  const holder = position.interjection?.holder ?? null;
   if (open)
     return {
       label:
         open.type === 'cross_ex'
           ? `Cross-examination · ${leadName(view, open.lead)} asks`
           : holder
-            ? `${open.key} · Point of information from ${debaterLabel(view, holder.participantId, 'the other side')}`
+            ? `${open.key} · ${interjectionHolderLine(holder.kind, seatedLabel(view, holder.participantId, interjectionFallback[holder.kind]))}`
             : `${open.key} · ${open.label}`,
       remainingMs: open.remainingMs,
     };

@@ -71,15 +71,6 @@ export const seatedLabel = (
   view.participants.filter(isNamedSeat).find((p) => p.id === participantId)
     ?.label ?? fallback;
 
-/** A debater's label by seat id, or the words the sentence uses when there is none. */
-export const debaterLabel = (
-  view: Pick<RoundView, 'participants'>,
-  participantId: string,
-  fallback: string,
-): string =>
-  view.participants.filter(isSeat).find((p) => p.id === participantId)?.label ??
-  fallback;
-
 /** Every competitor seat, in the format's display order. */
 export const seatsOf = (view: Pick<RoundView, 'participants' | 'rules'>) =>
   view.participants

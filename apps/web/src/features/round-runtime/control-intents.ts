@@ -186,7 +186,9 @@ const wording = (
         emphasis: 'primary',
         ...(holder === undefined || holder === null
           ? {}
-          : { hint: `Ends by itself in ${formatCountdown(holder.remainingMs)}` }),
+          : {
+              hint: `Ends by itself in ${formatCountdown(holder.remainingMs)}`,
+            }),
       };
     }
     case 'forfeit':

@@ -285,7 +285,11 @@ function liveParts(
   | 'interjection'
   | 'prepCalled'
 > {
-  const quiet = { micLive: false, interjection: null, prepCalled: null } as const;
+  const quiet = {
+    micLive: false,
+    interjection: null,
+    prepCalled: null,
+  } as const;
   if (view.status === 'active' && view.checkpoint === null)
     return {
       phase: 'waiting',

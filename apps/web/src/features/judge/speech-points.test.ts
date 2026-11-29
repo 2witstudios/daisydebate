@@ -11,8 +11,10 @@ test('a judge reads each speech’s points of information offered and taken (INT
     ],
   } as never;
   assert({
-    given: 'one point offered and taken in the PM, and three offered, two taken, in the LO',
-    should: 'name each speech with its counts, and nothing for an unknown speech',
+    given:
+      'one point offered and taken in the PM, and three offered, two taken, in the LO',
+    should:
+      'name each speech with its counts, and nothing for an unknown speech',
     actual: speechPointLines(rules, [
       { sequence: 0, offered: 1, taken: 1 },
       { sequence: 1, offered: 3, taken: 2 },

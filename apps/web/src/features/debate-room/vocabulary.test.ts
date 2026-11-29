@@ -49,7 +49,8 @@ test('a speech reads by its full name with its code second', () => {
 
 test('rules read in plain words, never as raw values', () => {
   assert({
-    given: 'an interjection off, a point on, a bench that stops the clock, and every yield setting',
+    given:
+      'an interjection off, a point on, a bench that stops the clock, and every yield setting',
     should: 'name each one for a newcomer',
     actual: [
       interjectionLabel(null),

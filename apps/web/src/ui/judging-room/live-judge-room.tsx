@@ -29,6 +29,14 @@ import { MediaPageLink } from '../round-media/media-page-link';
 import { ObservedSpeechOrder } from '../round-observed/speech-order';
 import { buttonClass } from '../components/button/button-class';
 import { JudgeNow } from './judge-now';
+import { JudgeInterjections } from './judge-interjections';
+import { systemId } from '@daisy/clock';
+import type { FormAction } from '../form-action/form-action';
+import type { RoundFormState } from '../../features/round-runtime/command-form';
+import {
+  roundCommandIds,
+  type RoundCommandIds,
+} from '../../features/round-runtime/command-ids';
 import { RoundClock } from '../debate-room/round-clock';
 import { postRoundCallEndsAtMs } from '../../features/post-round-call/offered';
 
@@ -50,9 +58,14 @@ export function LiveJudgeRoom({
   read,
   socketUrl,
   renderedAtMs,
+  commandAction,
+  commandIds: seedIds,
 }: {
   /** A judge's resume ends only by choosing to go; no command records that. */
   readonly actorId: string;
+  /** Posts the judge's interjections (INTJ-9, INTJ-10); absent where a view only watches. */
+  readonly commandAction?: FormAction<RoundFormState>;
+  readonly commandIds?: RoundCommandIds;
   readonly transcript?: ReactNode;
   readonly view: RoundView;
   readonly read: () => Promise<RoundRead>;
@@ -86,6 +99,13 @@ export function LiveJudgeRoom({
         onCallEnded: endCall,
       }),
     [refresh, roundTime, actorId, tab, endCall],
+  );
+  const ids = useMemo(
+    () =>
+      seedIds !== undefined && view.version === seed.version
+        ? seedIds
+        : roundCommandIds(() => systemId.next()),
+    [view.version, seed.version, seedIds],
   );
   const callEndsAtMs = postRoundCallEndsAtMs(view);
   const onCall = !callEnded && callEndsAtMs !== null && now < callEndsAtMs;
@@ -201,6 +221,15 @@ export function LiveJudgeRoom({
       />
       {observed.stage === 'strike' ? (
         <OpeningStatus view={view} nowMs={now} />
+      ) : null}
+      {commandAction ? (
+        <JudgeInterjections
+          view={view}
+          actorId={actorId}
+          nowMs={now}
+          ids={ids}
+          action={commandAction}
+        />
       ) : null}
       {media(view)}
       <section
