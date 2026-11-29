@@ -1,3 +1,4 @@
+import { addMs } from '@daisy/clock';
 import { isRoundOver, type RoundStatus } from '@daisy/protocol/round';
 import {
   type MediaPhase,
@@ -46,6 +47,8 @@ export function createMediaWorld(
     readonly postRoundCall?: boolean;
     /** Runs as the first vendor mutation begins (it may change state or throw). */
     readonly beforeFirstMutation?: () => void;
+    /** An active Round this far from the end of its countdown; the whole countdown by default. */
+    readonly countdownLeftMs?: number;
   } = {},
 ) {
   let roomName = fixedId('room');
@@ -172,7 +175,12 @@ export function createMediaWorld(
         status,
         // No segment has opened: an active Round here is in its countdown.
         currentStage: status === 'active' ? 'countdown' : null,
-        startedAt: status === 'opening' ? null : now,
+        startedAt:
+          status === 'opening'
+            ? null
+            : options.countdownLeftMs === undefined
+              ? now
+              : addMs(now, options.countdownLeftMs - rules.countdownMs),
         completedAt: null,
         outcome: null,
         rules,
@@ -260,8 +268,37 @@ export function createMediaWorld(
       mutations += 1;
       return id;
     },
+    beginMediaMutations: async (request: {
+      intents: readonly { kind: string; identity: string | null }[];
+      admits: Admits;
+      authorize: (context: unknown, intent: unknown) => void;
+    }) => {
+      if (mutations === 0 && request.intents.length > 0)
+        options.beforeFirstMutation?.();
+      drop('beginMediaMutation');
+      rule = request.admits;
+      for (const intent of request.intents) {
+        const participantId =
+          bindings.find((b) => b.identity === intent.identity)
+            ?.roundParticipantId ?? null;
+        request.authorize({ ...snapshot(), participantId }, intent);
+      }
+      return request.intents.map(() => {
+        const id = nextId();
+        pending.add(id);
+        mutations += 1;
+        return id;
+      });
+    },
     settleMediaMutation: async (id: string) => {
       pending.delete(id);
+    },
+    settleMediaMutations: async (outcomes: readonly { id: string }[]) => {
+      for (const { id } of outcomes) pending.delete(id);
+    },
+    mediaSessionUncertain: async () => {
+      drop('readMediaSession');
+      return unsafeAt !== null || pending.size > 0;
     },
     markMediaUnsafe: async () => {
       unsafeAt ??= now;
@@ -437,6 +474,8 @@ export function createMediaWorld(
     identity: (participantId: string) => binding(participantId).identity,
     revoke: (participantId: string, value = false) =>
       void eligible.set(participantId, value),
+    /** The seat's account is approved again (a withdrawal undone). */
+    readmit: (participantId: string) => void access.delete(participantId),
     /** An operator's beta revoke of the seat's account; membership stays (ISSUE-714). */
     withdraw: (participantId: string) =>
       void access.set(participantId, {

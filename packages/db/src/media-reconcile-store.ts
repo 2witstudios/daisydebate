@@ -107,41 +107,36 @@ export function createMediaReconcileStore(input: {
       requireReconcileLease(session, request, now);
       return work(tx, session, now);
     });
-  return {
+  const store = {
     ...createMediaReconcileClaims({
       database: input.database,
       run: input.run,
       locked,
       pending,
     }),
-    async beginMediaMutation(
+    /**
+     * Journals `intents` under one Round lock, each authorized against the same
+     * fresh context, before any is dispatched (ADR 0110). One batch is one
+     * transaction however many seats change, so a pass can send its writes
+     * together (FAST-4). Nothing may be unsettled before it: a batch is admitted
+     * whole or not at all.
+     */
+    async beginMediaMutations(
       request: MediaReconcileFence & {
-        readonly intent: MediaVendorIntent;
+        readonly intents: readonly MediaVendorIntent[];
         readonly buildProjection: LockedRoundTickInput['buildProjection'];
         /** ADR 0075: participant access, read for every human seat. */
         readonly admits: ParticipantAdmission;
-        readonly authorize: (context: {
-          readonly conversationHeld: boolean;
-          readonly cameraHeld: boolean;
-          readonly round: RoundHydration;
-          readonly participants: RoundCommandAuthority['participants'];
-          /** Bot seats that may hear, floor or not (ISSUE-764). */
-          readonly hearing: readonly string[];
-          readonly bindings: readonly { readonly roundParticipantId: string }[];
-          readonly withdrawn: readonly string[];
-          readonly now: string;
-          readonly finalSegmentEndedAt: string | null;
-          readonly mediaWindow: MediaWindowFacts;
-          readonly participantId: string | null;
-        }) => void;
+        readonly authorize: (
+          context: MediaMutationContext,
+          intent: MediaVendorIntent,
+        ) => void;
       },
-    ) {
+    ): Promise<readonly string[]> {
       return withFence(request, async (tx, session) => {
-        requireMutationAdmissible(
-          session,
-          (await pending(tx, session.id)).length,
-          request.intent.kind,
-        );
+        const outstanding = (await pending(tx, session.id)).length;
+        for (const intent of request.intents)
+          requireMutationAdmissible(session, outstanding, intent.kind);
         const botLeases = await readMediaBotLeases(
           tx,
           session.roundId,
@@ -154,36 +149,23 @@ export function createMediaReconcileStore(input: {
         });
         const round = await hydrateRoundRows(tx, session.roundId);
         if (!round) throw createAppError('NOT_FOUND');
-        let participantId: string | null = null;
-        if (request.intent.identity !== null) {
-          const [binding] = await tx
-            .select({ participantId: mediaParticipants.roundParticipantId })
-            .from(mediaParticipants)
-            .where(
-              and(
-                eq(mediaParticipants.sessionId, session.id),
-                eq(
-                  mediaParticipants.identity,
-                  mediaId(request.intent.identity),
-                ),
-              ),
-            );
-          if (!binding) throw createAppError('AUTHORIZATION');
-          participantId = binding.participantId;
-        }
-        request.authorize({
+        const bindings = await tx
+          .select({
+            roundParticipantId: mediaParticipants.roundParticipantId,
+            identity: mediaParticipants.identity,
+          })
+          .from(mediaParticipants)
+          .where(eq(mediaParticipants.sessionId, session.id));
+        const shared = {
           conversationHeld: await readConversationHeld(tx, {
             roundId: session.roundId,
           }),
           cameraHeld: await readBroadcastObserverHeld(tx, {
             roundId: session.roundId,
           }),
-          bindings: await tx
-            .select({
-              roundParticipantId: mediaParticipants.roundParticipantId,
-            })
-            .from(mediaParticipants)
-            .where(eq(mediaParticipants.sessionId, session.id)),
+          bindings: bindings.map(({ roundParticipantId }) => ({
+            roundParticipantId,
+          })),
           round,
           participants: mediaPublicationParticipants(
             session.seats,
@@ -199,19 +181,33 @@ export function createMediaReconcileStore(input: {
           ),
           now: tick.now,
           finalSegmentEndedAt: tick.finalSegmentEndedAt,
-          participantId,
-        });
+        };
+        for (const intent of request.intents) {
+          let participantId: string | null = null;
+          if (intent.identity !== null) {
+            const identity = mediaId(intent.identity);
+            const binding = bindings.find(
+              (candidate) => candidate.identity === identity,
+            );
+            if (!binding) throw createAppError('AUTHORIZATION');
+            participantId = binding.roundParticipantId;
+          }
+          request.authorize({ ...shared, participantId }, intent);
+        }
         const dispatchedAtIso = await sampleRoundExecutionTime(tx);
         const dispatchedAt = new Date(dispatchedAtIso);
         requireReconcileLease(session, request, dispatchedAt);
-        const id = mediaId(input.nextId());
-        await tx.insert(mediaVendorMutations).values({
-          id,
-          sessionId: session.id,
-          epoch: request.epoch,
-          ...request.intent,
-          dispatchedAt,
-        });
+        const ids = request.intents.map(() => mediaId(input.nextId()));
+        if (ids.length > 0)
+          await tx.insert(mediaVendorMutations).values(
+            request.intents.map((intent, index) => ({
+              id: ids[index]!,
+              sessionId: session.id,
+              epoch: request.epoch,
+              ...intent,
+              dispatchedAt,
+            })),
+          );
         await tx
           .update(mediaSessions)
           .set({
@@ -220,26 +216,55 @@ export function createMediaReconcileStore(input: {
             ),
           })
           .where(eq(mediaSessions.id, session.id));
-        return id;
+        return ids;
       });
     },
-    /** Only a provider response resolves the dispatched operation: success, or a definite refusal. A rejected network promise is not proof. */
-    async settleMediaMutation(id: string, outcome: 'succeeded' | 'failed') {
-      return input.run(async (tx) => {
-        const [operation] = await tx
-          .select()
-          .from(mediaVendorMutations)
-          .where(eq(mediaVendorMutations.id, mediaId(id)))
-          .for('update');
-        if (!operation || operation.settledAt) return;
-        await tx
-          .update(mediaVendorMutations)
-          .set({
-            settledAt: new Date(await sampleRoundExecutionTime(tx)),
-            outcome,
-          })
-          .where(eq(mediaVendorMutations.id, id));
+    /** One intent: a batch of one. */
+    async beginMediaMutation(
+      request: MediaReconcileFence & {
+        readonly intent: MediaVendorIntent;
+        readonly buildProjection: LockedRoundTickInput['buildProjection'];
+        /** ADR 0075: participant access, read for every human seat. */
+        readonly admits: ParticipantAdmission;
+        readonly authorize: (context: MediaMutationContext) => void;
+      },
+    ) {
+      const { intent, authorize, ...batch } = request;
+      const [id] = await store.beginMediaMutations({
+        ...batch,
+        intents: [intent],
+        authorize: (context) => authorize(context),
       });
+      if (id === undefined) throw createAppError('INVARIANT');
+      return id;
+    },
+    /** Only a provider response resolves the dispatched operation: success, or a definite refusal. A rejected network promise is not proof. */
+    /** Settles each answered mutation in one transaction; one already settled stays as it was. */
+    async settleMediaMutations(
+      outcomes: readonly {
+        readonly id: string;
+        readonly outcome: 'succeeded' | 'failed';
+      }[],
+    ) {
+      if (outcomes.length === 0) return;
+      await input.run(async (tx) => {
+        const settledAt = new Date(await sampleRoundExecutionTime(tx));
+        for (const { id, outcome } of outcomes) {
+          const [operation] = await tx
+            .select()
+            .from(mediaVendorMutations)
+            .where(eq(mediaVendorMutations.id, mediaId(id)))
+            .for('update');
+          if (!operation || operation.settledAt) continue;
+          await tx
+            .update(mediaVendorMutations)
+            .set({ settledAt, outcome })
+            .where(eq(mediaVendorMutations.id, id));
+        }
+      });
+    },
+    async settleMediaMutation(id: string, outcome: 'succeeded' | 'failed') {
+      await store.settleMediaMutations([{ id, outcome }]);
     },
     async markMediaUnsafe(request: MediaReconcileFence) {
       return input.run(async (tx) => {
@@ -390,7 +415,24 @@ export function createMediaReconcileStore(input: {
       });
     },
   };
+  return store;
 }
+
+/** What a vendor mutation's authorization reads, under its Round lock. */
+export type MediaMutationContext = {
+  readonly conversationHeld: boolean;
+  readonly cameraHeld: boolean;
+  readonly round: RoundHydration;
+  readonly participants: RoundCommandAuthority['participants'];
+  /** Bot seats that may hear, floor or not (ISSUE-764). */
+  readonly hearing: readonly string[];
+  readonly bindings: readonly { readonly roundParticipantId: string }[];
+  readonly withdrawn: readonly string[];
+  readonly now: string;
+  readonly finalSegmentEndedAt: string | null;
+  readonly mediaWindow: MediaWindowFacts;
+  readonly participantId: string | null;
+};
 
 export const MEDIA_RECONCILE_LEASE_MS = 15_000;
 const MIN_RECONCILE_MS = 500;
@@ -415,8 +457,20 @@ export const reconcileLive = <
   session.reconcileLeaseUntil > now;
 
 /**
- * Wait for a live owner and the minimum interval since the last run, else
- * claim the next epoch; outstanding vendor work makes the session unsafe.
+ * A floor request no pass has started since: the floor moved and LiveKit has
+ * not been asked to follow, so the minimum interval does not hold it back.
+ */
+const floorUnserved = (session: {
+  readonly floorRequestedAt: Date | null;
+  readonly reconcileStartedAt: Date | null;
+}) =>
+  session.floorRequestedAt !== null &&
+  (session.reconcileStartedAt === null ||
+    session.floorRequestedAt >= session.reconcileStartedAt);
+/**
+ * Wait for a live owner and, unless a floor request is unserved, the minimum
+ * interval since the last run; else claim the next epoch. Outstanding vendor
+ * work makes the session unsafe.
  */
 export function reconcileClaim(
   session: {
@@ -426,6 +480,7 @@ export function reconcileClaim(
     readonly reconcileEpoch: number;
     readonly reconcileRequestVersion: number;
     readonly unsafeAt: Date | null;
+    readonly floorRequestedAt: Date | null;
   },
   now: Date,
   outstanding: boolean,
@@ -436,10 +491,11 @@ export function reconcileClaim(
       reason: 'lease' as const,
       retryAt: session.reconcileLeaseUntil.toISOString(),
     };
-  const earliest =
-    (session.reconcileStartedAt?.getTime() ?? -Infinity) +
-    MIN_RECONCILE_MS +
-    CLOCK_PRECISION_MS;
+  const earliest = floorUnserved(session)
+    ? -Infinity
+    : (session.reconcileStartedAt?.getTime() ?? -Infinity) +
+      MIN_RECONCILE_MS +
+      CLOCK_PRECISION_MS;
   if (now.getTime() < earliest)
     return {
       kind: 'wait' as const,
@@ -495,6 +551,8 @@ export function reconcileCompletion(
     readonly endedAt: Date | null;
     readonly deletionRequestedAt: Date | null;
     readonly unsafeAt: Date | null;
+    /** Whether the pass before this one finished its work. */
+    readonly reconcileLastPassClean: boolean;
   },
   now: Date,
   outcome: {
@@ -515,6 +573,11 @@ export function reconcileCompletion(
       reconcileCompletedAt: now,
       reconcileLastPassClean: clean,
       reconcileServedVersion: session.reconcileRunningVersion,
+      // A first failure is a floor still to move: its retry claims without the
+      // interval (FAST-5). A failure after a failure keeps the 500 ms pace.
+      ...(!clean && session.reconcileLastPassClean
+        ? { floorRequestedAt: now }
+        : {}),
       ...(settled ? { unsafeAt: null } : {}),
       ...(fate.kind === 'end' ? { endedAt: session.endedAt ?? now } : {}),
       ...(fate.kind === 'rotate' ||

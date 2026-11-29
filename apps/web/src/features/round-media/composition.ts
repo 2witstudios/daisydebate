@@ -24,6 +24,8 @@ import { createMediaWorkerTokenBroker } from './worker-token';
 import { mediaRuntime } from './projection';
 import type { MediaOperationInput } from './operation-context';
 import { observeFloor } from './floor-telemetry';
+import { createFloorFollower } from './floor-follower';
+import { mediaConfigured } from '../round-runtime/worker-policy';
 import { createRoundMediaOperations } from './operations';
 import { MEDIA_RECOVERY_HEARTBEAT_MS } from './recovery-due';
 import { CAPTURE_STT_LAG_MS } from '@daisy/protocol/capture-timing';
@@ -149,6 +151,11 @@ export function createRoundMediaRuntime(
         floor.asMover('tick', () => passes.recoverActiveSessions(listed)),
       holdForCapture: (sessionId, work) =>
         floor.asMover('capture', () => passes.holdForCapture(sessionId, work)),
+      // A commit's floor names no instant; a timer's names the one it fired for.
+      floorMoved: (roundId, at) =>
+        floor.asMover(at === undefined ? 'command' : 'instant', () =>
+          passes.floorMoved(roundId, at),
+        ),
     };
     runtime = {
       operations,
@@ -193,10 +200,39 @@ export function createRoundMediaRuntime(
   };
 }
 
+const ROUTES_RUNTIME = heldKey<ReturnType<typeof createRoundMediaRuntime>>(
+  'round-media/routes-runtime',
+);
+/**
+ * The one runtime an app's request handlers share: the media routes and the
+ * Round commands that ask it to follow the floor (ADR 0937), so a session's
+ * reads and floor requests join one polling loop in this process.
+ */
+const roundMediaRuntimeOf = (app: App) =>
+  app.held(ROUTES_RUNTIME, () => createRoundMediaRuntime(app, app.waits));
+
+/**
+ * What a committed Round command tells media (FAST-1): follow the floor now,
+ * off the command's path. A failure is logged here, and the recovery tick
+ * still moves that floor. Absent when media is not configured.
+ */
+export const followFloorOf = (app: App) => {
+  if (!mediaConfigured(app.config)) return undefined;
+  const media = roundMediaRuntimeOf(app);
+  const follower = createFloorFollower({
+    floorMoved: (roundId) => media.operations().floorMoved(roundId),
+    logger: app.logger,
+    stopped: () => stoppedFor(app).stopped,
+  });
+  // The app's media shutdown waits for the floor passes commits started.
+  composedFor(app).add({ stop: follower.settled });
+  return follower.follow;
+};
+
 /** round-media: its route files bind here (`processRoute`). */
 export const roundMediaComposition = defineComposition('round-media', (app) =>
   createRoundMediaHandlers({
     ...memberHttpBoundary(app),
-    operations: createRoundMediaRuntime(app, app.waits).operations,
+    operations: roundMediaRuntimeOf(app).operations,
   }),
 );

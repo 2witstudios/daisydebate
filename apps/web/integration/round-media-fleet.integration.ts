@@ -1,3 +1,4 @@
+import { floorClockFrom } from '@daisy/debate-engine/floor-instants';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { requireTestServices } from '@daisy/config';
 import { createMediaService } from '@daisy/media';
@@ -18,7 +19,9 @@ test('one actual provider failure does not prevent cleanup of another terminal m
     });
     const terminalRoundId = fresh.view.roundRef!.id;
     await f.mediaOperations.session(terminalRoundId, cast.host.actorId);
-    const sessions = await f.store.mediaSessions.activeMediaSessions();
+    const sessions = await f.store.mediaSessions.activeMediaSessions({
+      floorClock: floorClockFrom,
+    });
     const [failed] =
       await f.sql`select room_name from media_sessions where round_id=${f.roundId}`;
     const [terminal] =
@@ -225,9 +228,11 @@ test('the tick passes a Round only when its read shows one is due', async () => 
       expected: [before + 1, true],
     });
     const read = async () =>
-      (await f.store.mediaSessions.activeMediaSessions()).find(
-        (row) => row.roundId === f.roundId,
-      )!;
+      (
+        await f.store.mediaSessions.activeMediaSessions({
+          floorClock: floorClockFrom,
+        })
+      ).find((row) => row.roundId === f.roundId)!;
     const round = await read();
     assert({
       given: 'the one read of a real session',

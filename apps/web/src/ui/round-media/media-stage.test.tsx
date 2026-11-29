@@ -25,6 +25,7 @@ const render = (
 ) =>
   captions(
     createElement(MediaStage, {
+      nowMs: 0,
       view,
       media: {
         peers: [{ participantId: aff.id, identity: 'local', microphone }],

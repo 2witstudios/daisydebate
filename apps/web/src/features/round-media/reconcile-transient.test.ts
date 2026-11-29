@@ -82,32 +82,28 @@ test('a pass whose closing read fails is not recorded as finished', async () => 
   const { world } = await live();
   const store = world.input.store;
   const recorded: boolean[] = [];
-  let reads = 0;
-  let readsAtFinish = 0;
-  let failAt = Infinity;
+  let failClosing = false;
   const watched = createRoundMediaOperations({
     ...world.input,
     store: {
       ...store,
-      readMediaSession: (async (
-        ...args: Parameters<typeof store.readMediaSession>
+      // The closing read: whether vendor state is uncertain, before finish.
+      mediaSessionUncertain: (async (
+        ...args: Parameters<typeof store.mediaSessionUncertain>
       ) => {
-        if (++reads === failAt) throw Error('dropped');
-        return store.readMediaSession(...args);
-      }) as typeof store.readMediaSession,
+        if (failClosing) throw Error('dropped');
+        return store.mediaSessionUncertain(...args);
+      }) as typeof store.mediaSessionUncertain,
       finishMediaReconcile: (async (
         ...args: Parameters<typeof store.finishMediaReconcile>
       ) => {
-        readsAtFinish = reads;
         recorded.push(args[0].clean);
         return store.finishMediaReconcile(...args);
       }) as typeof store.finishMediaReconcile,
     },
   });
-  const start = reads;
   await watched.recoverActiveSessions();
-  // The closing read is the last one before finish; repeat the pass and fail it.
-  failAt = reads + (readsAtFinish - start);
+  failClosing = true;
   await watched.recoverActiveSessions();
   assert({
     given: 'a clean pass, then the same pass with its closing read failing',

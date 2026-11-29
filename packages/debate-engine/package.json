@@ -8,6 +8,7 @@
     "./media-grants": "./src/media-grants.ts",
     "./position": "./src/round-position.ts",
     "./media-window": "./src/media-window.ts",
+    "./floor-instants": "./src/floor-instants.ts",
     "./ballot-contact-screening": "./src/ballot-contact-screening.ts"
   },
   "scripts": {

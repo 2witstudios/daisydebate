@@ -325,3 +325,154 @@ test('an aborted reconcile past its lease never holds media admission', async ()
     }
   });
 });
+
+test('a floor request is never early, and a claim it leaves unserved skips the minimum interval', async () => {
+  await withFixture(databaseUrl, async (fixture) => {
+    const { roundId, store, binding } = await reconcileFixture(fixture);
+    const finish = (fence: MediaReconcileFence) =>
+      store.finishMediaReconcile({
+        roomFate: mediaRoomFate(6_000),
+        roomVacancy: nextRoomVacancy,
+        seen: null,
+        mediaPhase,
+        ...fence,
+        absenceProof: null,
+        clean: true,
+      });
+    const claimNow = () =>
+      store.claimMediaReconcile({
+        sessionId: binding.sessionId,
+        owner: createId(),
+      });
+    const first = await claimNow();
+    if (first.kind !== 'claimed') throw new Error('First pass not claimed');
+    await finish(first.fence);
+    const early = await store.requestMediaFloor({
+      roundId,
+      at: new Date(Date.now() + 60_000).toISOString(),
+    });
+    const paced = await claimNow();
+    const requested = await store.requestMediaFloor({ roundId });
+    const floor = await claimNow();
+    if (floor.kind === 'claimed') await finish(floor.fence);
+    const served = await claimNow();
+    const already = await store.requestMediaFloor({
+      roundId,
+      at: new Date(Date.now() - 60_000).toISOString(),
+    });
+    assert({
+      given: 'an instant a minute ago, with a pass started since',
+      should: 'say a pass already served it, and stamp nothing',
+      actual: already.kind,
+      expected: 'served',
+    });
+    assert({
+      given:
+        'a pass just finished, a floor request a minute early, then one now',
+      should:
+        'stamp nothing early; claim at once for the floor request; then pace again once a pass started after it',
+      actual: [
+        early.kind === 'early' && early.inMs > 59_000,
+        paced.kind === 'wait' && paced.reason,
+        requested.kind === 'requested' &&
+          requested.sessionId === binding.sessionId,
+        floor.kind === 'claimed' &&
+          requested.kind === 'requested' &&
+          floor.runningVersion >= requested.version,
+        served.kind === 'wait' && served.reason,
+      ],
+      expected: [true, 'interval', true, true, 'interval'],
+    });
+    await store.requestMediaFloor({ roundId });
+    const failing = await claimNow();
+    if (failing.kind !== 'claimed') throw new Error('Failing pass not claimed');
+    await store.finishMediaReconcile({
+      roomFate: mediaRoomFate(6_000),
+      roomVacancy: nextRoomVacancy,
+      seen: null,
+      mediaPhase,
+      ...failing.fence,
+      absenceProof: null,
+      clean: false,
+    });
+    const retry = await claimNow();
+    const tickRead = (
+      await store.activeMediaSessions({ floorClock: (facts) => facts })
+    ).find((session) => session.roundId === roundId);
+    assert({
+      given: 'a pass that finished unclean an instant after it started',
+      should:
+        'let the next claim through at once, and read as claimable on the tick',
+      actual: [retry.kind, tickRead?.lastPassClean],
+      expected: ['claimed', false],
+    });
+    assert({
+      given: 'a Round with no media session',
+      should: 'ask for nothing',
+      actual: (await store.requestMediaFloor({ roundId: createId() })).kind,
+      expected: 'none',
+    });
+  });
+});
+
+test('a batch journals its writes in one transaction, blocks the next write until settled, and settles in one', async () => {
+  await withFixture(databaseUrl, async (fixture) => {
+    const { store, binding } = await reconcileFixture(fixture);
+    const claim = await store.claimMediaReconcile({
+      sessionId: binding.sessionId,
+      owner: createId(),
+    });
+    if (claim.kind !== 'claimed') throw new Error('Pass not claimed');
+    const permissions = (publish: ('camera' | 'microphone')[]) => ({
+      kind: 'permissions' as const,
+      identity: binding.identity,
+      payload: {
+        publish,
+        subscribe: true,
+        hidden: false,
+        capture: false as const,
+      },
+    });
+    const authorized: (string | null)[] = [];
+    const ids = await store.beginMediaMutations({
+      ...claim.fence,
+      intents: [permissions(['camera']), permissions([])],
+      buildProjection: mediaTestTick,
+      admits: admitsPrincipalAccess,
+      authorize: (context) => {
+        authorized.push(context.participantId);
+      },
+    });
+    const pending = async () =>
+      (
+        await fixture.sql`select count(*)::int as n from media_vendor_mutations where session_id=${binding.sessionId} and settled_at is null`
+      )[0].n as number;
+    const whilePending = await pending();
+    const uncertainWhilePending = await store.mediaSessionUncertain(
+      binding.sessionId,
+    );
+    await assertRejects({
+      given: 'a batch still unsettled',
+      should: 'refuse the next write',
+      actual: () => beginCreate(store, claim.fence),
+      code: 'CONFLICT',
+    });
+    await store.settleMediaMutations(
+      ids.map((id) => ({ id, outcome: 'succeeded' as const })),
+    );
+    assert({
+      given: 'two writes begun as one batch and then settled together',
+      should:
+        'authorize each against its own seat, journal both, read as uncertain until settled, and leave none pending',
+      actual: [
+        ids.length,
+        authorized.length,
+        whilePending,
+        uncertainWhilePending,
+        await pending(),
+        await store.mediaSessionUncertain(binding.sessionId),
+      ],
+      expected: [2, 2, 2, true, 0, false],
+    });
+  });
+});

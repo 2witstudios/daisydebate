@@ -29,6 +29,7 @@ Object.assign(window, {
       flushSync(() =>
         root.render(
           <MediaStage
+            nowMs={0}
             view={view}
             media={media}
             connection="live"
