@@ -4,6 +4,7 @@ import type { BillingSettings } from '../../features/billing/settings-view';
 import {
   monthlyPrice,
   premiumOfferPrice,
+  premiumPriceNote,
 } from '../../features/billing/premium-price';
 import { Button } from '../components/button/button';
 import { buttonClass } from '../components/button/button-class';
@@ -188,6 +189,9 @@ function PlanPanel({ settings }: { readonly settings: BillingSettings }) {
               >
                 <Button type="submit">Get Premium · {premiumOfferPrice}</Button>
               </form>
+            ) : null}
+            {settings.checkoutAvailable && premiumPriceNote ? (
+              <p className="text-sm text-ink-muted">{premiumPriceNote}</p>
             ) : null}
             {settings.manageAvailable ? (
               <Portal variant="secondary">Manage billing</Portal>

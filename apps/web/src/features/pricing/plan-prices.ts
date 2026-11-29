@@ -1,4 +1,4 @@
-import { premiumOfferOnSale } from '../billing/premium-price';
+import { premiumOfferOnSale, premiumPriceNote } from '../billing/premium-price';
 import {
   hostingEntryCap,
   hostingOffers,
@@ -21,6 +21,8 @@ export type HostEventUpgrade = {
 
 export type PlanPrices = {
   readonly premiumMonthlyCents: number;
+  /** The launch price's promise while it is on sale (DEC-514), else null. */
+  readonly premiumPriceNote: string | null;
   readonly clubSeatMonthlyCents: number;
   readonly host: {
     readonly freeEntryLimit: number;
@@ -31,6 +33,7 @@ export type PlanPrices = {
 
 export const planPrices: PlanPrices = {
   premiumMonthlyCents: premiumOfferOnSale.unitAmount,
+  premiumPriceNote,
   clubSeatMonthlyCents: 1000,
   host: {
     freeEntryLimit: hostingEntryCap('free'),

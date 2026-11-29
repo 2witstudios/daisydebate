@@ -1,3 +1,4 @@
+import { casualAiJudgeCostText } from '../../pricing/free-trial-text';
 import type { Article, Collection } from '../article';
 
 export const judgingCollection: Collection = {
@@ -9,7 +10,7 @@ export const judgingCollection: Collection = {
 };
 
 const base = { home: 'guides', collection: 'judging' } as const;
-const updated = '2026-11-23';
+const updated = '2026-11-29';
 
 const roomSources = [
   'docs/domains/rooms.md',
@@ -56,7 +57,7 @@ export const judgingArticles: readonly Article[] = [
       { kind: 'heading', id: 'ai-judges', text: 'AI judges' },
       {
         kind: 'paragraph',
-        text: 'A room can seat an AI judge instead of a person, so a round never waits for one. The AI judge fills in the same ballot you do. It is free on ranked rounds; on casual rounds it is part of Premium.',
+        text: `A room can seat an AI judge instead of a person, so a round never waits for one. The AI judge fills in the same ballot you do. It is free on ranked rounds; ${casualAiJudgeCostText()}.`,
       },
       {
         kind: 'note',

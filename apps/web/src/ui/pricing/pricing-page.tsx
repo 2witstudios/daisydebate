@@ -6,6 +6,7 @@ import {
   monthlyPeriodText,
   perSeatPeriodText,
 } from '../../features/pricing/price-text';
+import { freeTrialLine } from '../../features/pricing/free-trial-text';
 import { PageHeader } from '../components/page-header/page-header';
 import { FreeAlways } from './free-always';
 import { HostTiers } from './host-tiers';
@@ -17,7 +18,7 @@ const freeAlways = [
   'AI judging on every ranked Round',
   'Tournaments, ballots and results',
   'Watch live and public Recordings',
-  'One Round analysis, to try it',
+  `${freeTrialLine()}, to try them`,
 ];
 
 /** The family answer points at Start a Club, so it waits for Club to open. */
@@ -30,6 +31,15 @@ const questionsFor = (
     answer:
       'Use Premium as much as you debate. There are no counters. A fair-use ceiling stops scripts and abuse; nobody debating for real will reach it.',
   },
+  ...(prices.premiumPriceNote
+    ? [
+        {
+          question: 'Will my Premium price go up?',
+          answer:
+            'Not while you stay subscribed. The price you subscribe at is the price you keep for as long as Premium renews.',
+        },
+      ]
+    : []),
   {
     question: 'Who plays ranked?',
     answer:
@@ -80,6 +90,7 @@ export function PricingPage({
           name="Premium"
           price={formatUsd(prices.premiumMonthlyCents)}
           period={monthlyPeriodText}
+          note={prices.premiumPriceNote}
           summary="Feedback on every Round you debate, and your casual Rounds on video."
           features={[
             'Unlimited AI judging on casual Rounds',

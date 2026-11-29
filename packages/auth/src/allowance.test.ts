@@ -295,6 +295,43 @@ test('paid analysis and casual judging are included without a monthly quantity c
   });
 });
 
+test('a beta bot Round carries the free trial judge, each from its own source', () => {
+  const enabled = { ...policy, betaGrantsPremium: true };
+  const state: AllowanceFacts = {
+    ...facts,
+    grants: [{ entitlement: 'ai_rounds', source: 'beta' }],
+  };
+  const bundle = { ...bot, withJudge: true };
+  assert({
+    given:
+      'a beta grant for bot Rounds only, choosing a bot Round with its AI judge, then the same after the trial judge is spent',
+    should:
+      'admit the bot from the beta month and the judge from the free trial, then refuse the bundle whole',
+    actual: [
+      admitAllowance(input.context.account!, state, bundle, enabled),
+      admitAllowance(
+        input.context.account!,
+        {
+          ...state,
+          usage: [{ kind: 'casual_ai_judge', source: free, spent: 1 }],
+        },
+        bundle,
+        enabled,
+      ),
+    ],
+    expected: [
+      {
+        kind: 'admit',
+        reservations: [
+          { kind: 'ai_round', source: beta },
+          { kind: 'casual_ai_judge', source: free },
+        ],
+      },
+      { kind: 'refuse', reason: 'free-limit-reached' },
+    ],
+  });
+});
+
 test('a refunded free judge is the trial again', () => {
   const refunded: AllowanceFacts = {
     ...facts,

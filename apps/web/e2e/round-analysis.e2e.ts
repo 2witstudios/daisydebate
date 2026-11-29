@@ -166,7 +166,7 @@ test('requested Round analysis: requests reuse one identity, retain delivered re
       page.getByRole('heading', { name: 'Daisy Premium', exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByText('Premium · $20/month', { exact: true }).first(),
+      page.getByText('Premium · $10/month', { exact: true }).first(),
     ).toBeVisible();
   } finally {
     await other.close();

@@ -57,7 +57,10 @@ const trialSpent = {
       admitAllowance(account, facts, request, {
         now,
         betaGrantsPremium: true,
-        ceilings: { ...allowanceCeilings, freeLifetime: 0 },
+        ceilings: {
+          ...allowanceCeilings,
+          freeTrial: { ai_round: 0, casual_ai_judge: 0, round_analysis: 0 },
+        },
       }),
   },
 };

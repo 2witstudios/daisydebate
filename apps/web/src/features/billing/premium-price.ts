@@ -33,6 +33,16 @@ export const monthlyPrice = (minor: number) => {
 /** The offer on sale as copy shows it. */
 export const premiumOfferPrice = monthlyPrice(premiumOfferOnSale.unitAmount);
 
+/**
+ * The promise beside the price while the launch offer is on sale (DEC-514):
+ * a subscriber keeps it. It never says why the price is low or what it
+ * becomes, which would name bot debates (ADR 0921). Null at any other offer.
+ */
+export const premiumPriceNote: string | null =
+  premiumOfferOnSale === premiumOffers.launch
+    ? 'Launch price, yours for as long as you stay subscribed.'
+    : null;
+
 /** A licensed USD price billed every month: Premium's and Club's share it. */
 export const monthlyPriceShape = {
   id: z
