@@ -129,6 +129,11 @@ moves as the mover `guard`, which floor latency does not count.
 
 - One small write per web process per second, and one read per second from
   the worker. Credential requests are a few per session every five minutes.
+- A `roomAdmin` token can do more than close: LiveKit lets it update or
+  remove any participant in its room. The guard's code only ever closes. What
+  holding `MEDIA_WORKER_SECRET` newly yields is at most 10 minutes of
+  administration of each live room, against LiveKit's whole API for whoever
+  holds its secret; that secret stays in web alone.
 - The guard is a second, close-only writer of LiveKit permissions outside
   web's vendor-mutation journal. Web's passes already plan from LiveKit's
   listing, so a guard close is observed state, not a contradiction.
