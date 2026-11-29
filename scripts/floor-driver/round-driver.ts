@@ -5,12 +5,7 @@ import { roundViewSchema, type RoundView } from '@daisy/protocol/round-view';
 import { sameSeat, sideSeat, type SideKey } from '@daisy/protocol/seats';
 import { floorSelection } from './format';
 import { newCommandId, type HttpSession } from './http-session';
-import {
-  nextGrantDueAtMs,
-  ownSeatOf,
-  speakerOf,
-  stuckRoomOf,
-} from './round-seats';
+import { nextGrantDueAtMs, ownSeatOf, heldBy, speakerOf } from './round-seats';
 import type { DriverArgs, DriverTarget } from './target';
 
 /**
@@ -30,6 +25,26 @@ const EARLY_WATCH_MS = 250;
 const OPEN_TIMEOUT_MS = 30_000;
 /** A version raced by a tick is read again; past this, the 409 is a refusal. */
 const VERSION_RETRIES = 5;
+/**
+ * How long a read, a press or a forfeit keeps trying through a saturated
+ * lane's 503s. A browser never abandons its Round over a failed read, and a
+ * Round the driver abandons, or cannot forfeit, is load no host would add.
+ */
+const PATIENCE_MS = 60_000;
+const PATIENCE_PAUSE_MS = 2_000;
+const patiently = async <T>(work: () => Promise<T>): Promise<T> => {
+  const until = Date.now() + PATIENCE_MS;
+  for (;;) {
+    try {
+      return await work();
+    } catch (error) {
+      if (Date.now() >= until) throw error;
+      await Bun.sleep(PATIENCE_PAUSE_MS);
+    }
+  }
+};
+/** Each member's actor, once a Room has shown it, so a later attempt can settle. */
+const knownActors = new Map<HttpSession, string>();
 
 const okBody = (
   answer: { readonly status: number; readonly body: unknown },
@@ -116,9 +131,13 @@ async function assembleRound(
     });
   const command = async (seat: Seat, body: object) => {
     let answer = await send(seat, body);
-    const stuck = answer.status === 409 ? stuckRoomOf(answer.body) : null;
-    if (stuck && stuck !== room.id) {
-      await leaveSeat(seat, stuck);
+    const held = answer.status === 409 ? heldBy(answer.body) : null;
+    const actorId = knownActors.get(seat.session);
+    if (held?.kind === 'room' && held.roomId !== room.id) {
+      await leaveSeat(seat, held.roomId);
+      answer = await send(seat, body);
+    } else if (held?.kind === 'round' && actorId) {
+      await settle({ ...seat, actorId }, held.roundId).catch(() => null);
       answer = await send(seat, body);
     }
     room = roomViewSchema.parse(
@@ -147,6 +166,7 @@ async function assembleRound(
     if (!participant || !('consentVersion' in participant))
       throw new Error('Own consent missing');
     members.push({ ...seat, actorId: participant.actorId });
+    knownActors.set(seat.session, participant.actorId);
     await command(seat, {
       type: 'ready',
       expectedConsentVersion: participant.consentVersion,
@@ -157,13 +177,17 @@ async function assembleRound(
   return { roundId: room.roundRef.id, members: members as [Member, Member] };
 }
 
-const readView = async (session: HttpSession, roundId: string) => {
-  const answer = await session.request('round.view', `/api/rounds/${roundId}`);
-  return {
-    view: roundViewSchema.parse(okBody(answer, 'round.view')),
-    serverNowMs: answer.serverNowMs,
-  };
-};
+const readView = (session: HttpSession, roundId: string) =>
+  patiently(async () => {
+    const answer = await session.request(
+      'round.view',
+      `/api/rounds/${roundId}`,
+    );
+    return {
+      view: roundViewSchema.parse(okBody(answer, 'round.view')),
+      serverNowMs: answer.serverNowMs,
+    };
+  });
 /** How far the server's clock is ahead of this process's; the tightest of three. */
 const serverOffset = async (session: HttpSession, roundId: string) => {
   let best = { roundTripMs: Infinity, offsetMs: 0 };
@@ -317,8 +341,8 @@ export async function driveRound(input: {
     if (input.seatsHeldElsewhere)
       held = await input.seatsHeldElsewhere.open(roundId);
     else {
-      joined.push(await joinSeat(first, roundId, target));
-      joined.push(await joinSeat(second, roundId, target));
+      joined.push(await patiently(() => joinSeat(first, roundId, target)));
+      joined.push(await patiently(() => joinSeat(second, roundId, target)));
     }
     const roomName = held ? held.roomName : joined[0]!.roomName;
     const offsetMs = await serverOffset(first.session, roundId);
@@ -362,8 +386,12 @@ export async function driveRound(input: {
           },
         },
       );
-      if (yielded.status === 409 && raced < VERSION_RETRIES) {
-        // A tick moved the version under this read; nothing was written.
+      if (
+        (yielded.status === 409 || yielded.status >= 500) &&
+        raced < VERSION_RETRIES
+      ) {
+        // A tick moved the version under this read, or the lane refused it
+        // past the session's retries: nothing was written, so press again.
         raced += 1;
         view = (await readView(first.session, roundId)).view;
         continue;
@@ -417,7 +445,7 @@ export async function driveRound(input: {
     failure = error instanceof Error ? error.message : 'Round failed';
   } finally {
     if (wasLive) input.live?.closed();
-    await settle(first, roundId).catch(() => null);
+    await patiently(() => settle(first, roundId)).catch(() => null);
     await settle(second, roundId).catch(() => null);
     await Promise.all(joined.map((seat) => seat.close()));
     await held?.close();

@@ -1,7 +1,7 @@
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { instantMs } from '@daisy/clock';
 import { affirmativeSide, negativeSide, sideSeat } from '@daisy/protocol/seats';
-import { nextGrantDueAtMs, speakerOf, stuckRoomOf } from './round-seats';
+import { heldBy, nextGrantDueAtMs, speakerOf } from './round-seats';
 
 setupRitewayBun();
 
@@ -95,24 +95,43 @@ test("the next grant is due at the engine's own boundary, not the clock's start"
   });
 });
 
-test('a claim refused by a Room still assembling names that Room to leave', () => {
-  const refusal = (phase: string) => ({
+test('a claim refused active-room names what holds the member', () => {
+  const roomId = 'r'.repeat(24);
+  const roundId = 'u'.repeat(24);
+  const refusal = (phase: 'assembling' | 'ready' | 'live') => ({
     refusal: 'active-room',
-    activeRoom: { id: 'r'.repeat(24), phase, role: 'host', seated: true },
+    activeRoom: {
+      version: 1,
+      id: roomId,
+      title: 'Floor load',
+      phase,
+      role: 'host',
+      seated: true,
+      href: phase === 'live' ? `/rounds/${roundId}/room` : `/rooms/${roomId}`,
+    },
   });
   assert({
-    given: 'an active-room refusal by a Room assembling or ready',
-    should: 'name it: a failed start left the member seated there',
-    actual: [stuckRoomOf(refusal('assembling')), stuckRoomOf(refusal('ready'))],
-    expected: ['r'.repeat(24), 'r'.repeat(24)],
+    given: 'a Room an earlier failed start left assembling or ready',
+    should: 'name the Room, whose seat the member leaves',
+    actual: [heldBy(refusal('assembling')), heldBy(refusal('ready'))],
+    expected: [
+      { kind: 'room', roomId },
+      { kind: 'room', roomId },
+    ],
   });
   assert({
-    given: 'an active-room refusal by a live Room, or another refusal',
-    should: 'name none: a live Round is settled by forfeit, not left',
+    given: 'a live Round an earlier settle could not forfeit',
+    should: 'name the Round, which the member forfeits',
+    actual: heldBy(refusal('live')),
+    expected: { kind: 'round', roundId },
+  });
+  assert({
+    given: 'another refusal, a malformed one, or none',
+    should: 'name nothing',
     actual: [
-      stuckRoomOf(refusal('live')),
-      stuckRoomOf({ refusal: 'illegal-command' }),
-      stuckRoomOf(null),
+      heldBy({ refusal: 'illegal-command' }),
+      heldBy({ refusal: 'active-room', activeRoom: { id: roomId } }),
+      heldBy(null),
     ],
     expected: [null, null, null],
   });

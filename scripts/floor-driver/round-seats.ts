@@ -3,6 +3,8 @@ import {
   floorBoundaries,
   floorClockOf,
 } from '@daisy/debate-engine/floor-instants';
+import { z } from 'zod';
+import { activeRoomSchema } from '@daisy/protocol/active-room';
 import { leadSeatOf } from '@daisy/protocol/format-seating';
 import type { RoundView } from '@daisy/protocol/round-view';
 import { sameSeat, type SeatRef } from '@daisy/protocol/seats';
@@ -64,20 +66,28 @@ export const nextGrantDueAtMs = (after: Parameters<typeof floorClockOf>[0]) => {
   return ahead.length ? Math.min(...ahead) : endedAtMs;
 };
 
+const refusalSchema = z.object({
+  refusal: z.literal('active-room'),
+  activeRoom: activeRoomSchema,
+});
+const roundOfHref = /^\/rounds\/([a-z0-9]{24})\/room$/;
+
 /**
- * The Room a claim's `active-room` refusal names when a failed start left the
- * member seated in it, still assembling or ready: a host there leaves its seat
- * and starts again. A live Room is not one; its Round is settled by forfeit.
+ * What holds a member when a claim is refused `active-room` by one of the
+ * pair's own earlier attempts: a Room a failed start left assembling or ready,
+ * whose seat the member leaves, or a live Round a failed settle left, which
+ * the member forfeits, as a host in either place would before starting again.
  */
-export const stuckRoomOf = (body: unknown): string | null => {
-  if (typeof body !== 'object' || body === null) return null;
-  const { refusal, activeRoom } = body as {
-    readonly refusal?: unknown;
-    readonly activeRoom?: { readonly id?: unknown; readonly phase?: unknown };
-  };
-  return refusal === 'active-room' &&
-    typeof activeRoom?.id === 'string' &&
-    (activeRoom.phase === 'assembling' || activeRoom.phase === 'ready')
-    ? activeRoom.id
-    : null;
+export const heldBy = (
+  body: unknown,
+):
+  | { readonly kind: 'room'; readonly roomId: string }
+  | { readonly kind: 'round'; readonly roundId: string }
+  | null => {
+  const parsed = refusalSchema.safeParse(body);
+  if (!parsed.success) return null;
+  const room = parsed.data.activeRoom;
+  if (room.phase !== 'live') return { kind: 'room', roomId: room.id };
+  const roundId = roundOfHref.exec(room.href)?.[1];
+  return roundId ? { kind: 'round', roundId } : null;
 };
