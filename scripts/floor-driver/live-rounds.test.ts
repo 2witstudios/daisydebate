@@ -69,3 +69,27 @@ test('a cell that never reaches N measures at the deadline, and says so', async 
     expected: { max: 1, minWhileMeasuring: 1 },
   });
 });
+
+test('a run stopped before N were live releases its waiting Rounds', async () => {
+  const live = createLiveRounds({ n: 2, barrierMs: 60_000, now: () => 0 });
+  live.opened();
+  const released = Promise.race([
+    live.barrier().then(() => 'released'),
+    Bun.sleep(50).then(() => 'still waiting'),
+  ]);
+  live.stop();
+  assert({
+    given: 'one of two Rounds at the barrier when the time limit stops the run',
+    should: 'release it so it can settle, and measure nothing',
+    actual: {
+      released: await released,
+      measuring: live.measuring(),
+      summary: live.summary(),
+    },
+    expected: {
+      released: 'released',
+      measuring: false,
+      summary: { live: { max: 1, minWhileMeasuring: null }, window: null },
+    },
+  });
+});

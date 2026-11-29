@@ -6,7 +6,9 @@ const rows = Bun.argv
   .slice(2)
   .map((path) =>
     summaryRow(
-      JSON.parse(readFileSync(path, 'utf8')) as Parameters<typeof summaryRow>[0],
+      JSON.parse(readFileSync(path, 'utf8')) as Parameters<
+        typeof summaryRow
+      >[0],
     ),
   );
 process.stdout.write(`${SUMMARY_HEADING}\n${rows.join('\n')}\n`);

@@ -40,9 +40,11 @@ export function createLiveRounds(input: {
     /** Resolves when measuring starts. */
     barrier: () => barrier,
     measuring,
+    /** Ends the window; Rounds still at the barrier are let go, unmeasured. */
     stop() {
       clearTimeout(timer);
       if (window && window.toMs === null) window.toMs = input.now();
+      release();
     },
     summary: () => ({
       live: { max, minWhileMeasuring },
