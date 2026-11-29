@@ -1,4 +1,4 @@
-import { scrubUrls, type UrlScrubPolicy } from './url-queries';
+import { EVERYWHERE, scrubUrls, type UrlScrubPolicy } from './url-queries';
 
 /**
  * ADR0037: the pure scrub every vendor adapter runs as `beforeSend`, so a
@@ -158,11 +158,7 @@ const EVENT_RULES: UrlScrubPolicy = {
     ['exception', ENTRY_RULES],
     ['threads', ENTRY_RULES],
   ]),
-  rest: {
-    untouched: new Set(),
-    webOnly: new Set(),
-    beneath: new Map(),
-  },
+  rest: EVERYWHERE,
 };
 
 /** The user shrinks to the application id; no id at all means no user. */

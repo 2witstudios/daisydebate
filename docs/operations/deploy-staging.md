@@ -648,7 +648,9 @@ web configuration refused, so this release rolls out nowhere:
 
 A PR that changes a configuration schema names, in its Operational impact,
 every secret the deploy needs added, changed or removed. Before that PR's
-deploy, stage the change on each app it names; staging restarts nothing:
+deploy, stage the change on each app it names. Staging restarts nothing, but a
+machine that starts before the deploy reads the staged values, so stage just
+before merging:
 
 ```sh
 # New or changed value, generated in the shell, never typed or printed.

@@ -80,7 +80,8 @@ export type UrlScrubPolicy = {
   readonly rest?: UrlScrubPolicy;
 };
 
-const EVERYWHERE: UrlScrubPolicy = {
+/** The ordinary rule, with no exemption anywhere. */
+export const EVERYWHERE: UrlScrubPolicy = {
   untouched: new Set(),
   webOnly: new Set(),
   beneath: new Map(),
