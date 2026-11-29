@@ -9,6 +9,7 @@ import {
   deadlineCell,
   summarizeServerLog,
 } from './floor-driver/report';
+import { hostWaits } from '@daisy/worker/host';
 import { createLiveRounds } from './floor-driver/live-rounds';
 import { driveRound } from './floor-driver/round-driver';
 import { startSystemSampler } from './floor-driver/system-sampler';
@@ -86,12 +87,25 @@ const failures: string[] = [];
 let missed = 0;
 let rounds = 0;
 // Every pair's first Room is created `rampMs` after the one before, as hosts
-// arriving would, and the barrier waits for that ramp plus a margin.
+// arriving would, and the barrier waits for that ramp plus a margin. The
+// window is stamped on the wall clock the server's floor_moved lines carry.
 const live = createLiveRounds({
   n: args.n,
   barrierMs: args.n * args.rampMs + args.barrierMarginMs,
   now: Date.now,
+  waits: hostWaits,
 });
+/**
+ * Past the barrier each Round keeps its arrival phase within one boundary's
+ * cadence, so yields and instants stay spread as the hosts' arrivals were,
+ * not one burst of N; `--ramp-ms 0` measures that burst instead.
+ */
+const cadenceMs = args.holdMs + args.countdownMs;
+const measureFrom = (at: number) => async () => {
+  await live.barrier();
+  if (live.measuring() && cadenceMs > 0)
+    await hostWaits.sleep((at * args.rampMs) % cadenceMs);
+};
 const enough = () => {
   const done =
     samplesMs.length + missed >= args.deadlines || Date.now() >= stopAt;
@@ -101,11 +115,11 @@ const enough = () => {
 const sampler = startSystemSampler(target.databaseUrl);
 const progress = setInterval(() => {
   process.stderr.write(
-    `${Math.round((Date.now() - startedAt) / 1000)}s live=${live.summary().live.max} measuring=${live.measuring()} deadlines=${samplesMs.length} missed=${missed} rounds=${rounds} failures=${failures.length}${failures.length ? ` last=${failures.at(-1)}` : ''}\n`,
+    `${Math.round((Date.now() - startedAt) / 1000)}s live=${live.current()} peak=${live.summary().live.max} measuring=${live.measuring()} deadlines=${samplesMs.length} missed=${missed} rounds=${rounds} failures=${failures.length}${failures.length ? ` last=${failures.at(-1)}` : ''}\n`,
   );
 }, 30_000);
 const loop = async (seats: (typeof pairs)[number], at: number) => {
-  await Bun.sleep(at * args.rampMs);
+  await hostWaits.sleep(at * args.rampMs);
   while (!enough()) {
     rounds += 1;
     const failure = await driveRound({
@@ -117,7 +131,7 @@ const loop = async (seats: (typeof pairs)[number], at: number) => {
       live: {
         opened: live.opened,
         closed: live.closed,
-        measureFrom: live.barrier,
+        measureFrom: measureFrom(at),
       },
       shouldStop: enough,
       deadline: (ms) => {
@@ -151,10 +165,15 @@ const control = controlPair
             seats: controlPair,
           }),
       },
+      // Waits and measures with the cell, so both compare the same load;
+      // it is not one of the N.
+      live: { opened: () => {}, closed: () => {}, measureFrom: live.barrier },
       shouldStop: enough,
-      deadline: (ms) => browserMs.push(ms),
+      deadline: (ms) => {
+        if (live.measuring()) browserMs.push(ms);
+      },
       miss: () => {
-        browserMissed += 1;
+        if (live.measuring()) browserMissed += 1;
       },
     })
   : null;

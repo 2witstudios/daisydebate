@@ -203,10 +203,18 @@ export async function driveRound(input: {
 }): Promise<string | null> {
   const { seats, target, args } = input;
   const liveKit = createMediaService({ config: target.liveKit });
-  const { roundId, members } = await startRound(seats, {
-    countdownMs: args.countdownMs,
-    speeches: input.speeches,
-  });
+  // A start that fails is this Round's failure, returned so the pair's loop
+  // tries again; a thrown one would end the pair and N with it.
+  let started: Awaited<ReturnType<typeof startRound>>;
+  try {
+    started = await startRound(seats, {
+      countdownMs: args.countdownMs,
+      speeches: input.speeches,
+    });
+  } catch (error) {
+    return error instanceof Error ? error.message : 'Round start failed';
+  }
+  const { roundId, members } = started;
   const [first, second] = members;
   const browserless = !input.seatsHeldElsewhere;
   type Joined = Awaited<ReturnType<typeof joinSeat>>;

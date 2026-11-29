@@ -97,12 +97,19 @@ jobs:
           mkdir -p floor-load
           run=0
           for n in $CELLS; do
+            case $n in ''|*[!0-9]*) echo "::error::cell '$n' is not a number"; exit 1;; esac
             run=$((run + 1))
+            out=$(printf 'floor-load/run-%02d-n%s.json' "$run" "$n")
             echo "::group::run $run at n=$n"
             uptime
-            # An invalid cell exits 1; every run still reports.
+            # An invalid cell exits 1 and still reports; a run that exits
+            # before its report (a refused argument, a failed sign-up) gets a
+            # row that says so, so no listed cell drops out of the summary.
+            code=0
             bun floor:local --n "$n" --profile "$PROFILE" --deadlines "$DEADLINES" \
-              --out "floor-load/run-$run-n$n.json" || echo "run $run exited $?"
+              --out "$out" || code=$?
+            [ -f "$out" ] || printf '{"n":%s,"noReport":{"exit":%s}}\n' "$n" "$code" > "$out"
+            echo "run $run exited $code"
             uptime
             echo '::endgroup::'
           done

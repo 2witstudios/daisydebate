@@ -1,4 +1,5 @@
 import { assert, setupRitewayBun, test } from 'riteway/bun';
+import { instantMs } from '@daisy/clock';
 import { affirmativeSide, negativeSide, sideSeat } from '@daisy/protocol/seats';
 import { nextGrantDueAtMs, speakerOf } from './round-seats';
 
@@ -71,7 +72,7 @@ const endedRound = (countdownMs: number) => ({
     },
   ],
 });
-const endedAtMs = Date.parse('2026-11-29T12:00:05.000Z');
+const endedAtMs = instantMs('2026-11-29T12:00:05.000Z');
 
 test("the next grant is due at the engine's own boundary, not the clock's start", () => {
   assert({

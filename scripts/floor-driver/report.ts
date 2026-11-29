@@ -74,14 +74,23 @@ const latencyOf = (samplesMs: readonly number[]) => ({
 });
 
 /**
+ * The driver's measured window, on the wall clock the server stamps its lines
+ * with: one host's clock on the Launch composition. Null when measuring never
+ * started, and then nothing counts.
+ */
+type Window = { readonly fromMs: number; readonly toMs: number } | null;
+const within = (window: Window, atMs: unknown) =>
+  window !== null &&
+  typeof atMs === 'number' &&
+  atMs >= window.fromMs &&
+  atMs <= window.toMs;
+
+/**
  * Server floor_moved latency, applied minus due, by mover (FAST-9). Only moves
  * applied inside `window` count, so a ramp's or a drain's moves, made while
  * fewer than N Rounds were live, never enter the cell.
  */
-export const floorLatency = (
-  lines: readonly LogLine[],
-  window: { readonly fromMs: number; readonly toMs: number } | null,
-) => {
+export const floorLatency = (lines: readonly LogLine[], window: Window) => {
   const moves = lines.flatMap((line) =>
     line.event === 'round.media.floor_moved' &&
     typeof line.dueAtMs === 'number' &&
@@ -95,10 +104,7 @@ export const floorLatency = (
         ]
       : [],
   );
-  const inside = moves.filter(
-    ({ appliedAtMs }) =>
-      !window || (appliedAtMs >= window.fromMs && appliedAtMs <= window.toMs),
-  );
+  const inside = moves.filter(({ appliedAtMs }) => within(window, appliedAtMs));
   const byMover = Object.fromEntries(
     MOVERS.map((mover) => [
       mover,
@@ -140,11 +146,17 @@ export const floorLatency = (
 /** The server's own account of a run, from the events FLOOR-2 and ADR 0088 log. */
 export const summarizeServerLog = (
   lines: readonly LogLine[],
-  window: Parameters<typeof floorLatency>[1] = null,
+  window: Window,
 ) => {
   const named = (event: string) => lines.filter((line) => line.event === event);
-  const moves = named('round.media.floor_moved');
-  const passes = named('round.media.pass');
+  // Floor work is the window's, so its ratios and latency are one population;
+  // refusals, lanes and holds are the whole run's, ramp included.
+  const moves = named('round.media.floor_moved').filter((line) =>
+    within(window, line.appliedAtMs),
+  );
+  const passes = named('round.media.pass').filter((line) =>
+    within(window, line.time),
+  );
   const passMs = total(passes, 'durationMs');
   return {
     refusals: grouped(
@@ -241,8 +253,26 @@ export const SUMMARY_HEADING = [
   '| - | - | - | - | - | - | - | - | - | - |',
 ].join('\n');
 
-/** One driver report as one Markdown row (FAST-9). */
-export const summaryRow = (report: {
+/** A listed cell whose run exited before writing its report. */
+type NoReport = {
+  readonly n: number;
+  readonly noReport: { readonly exit: number };
+};
+
+/** One driver report as one Markdown row (FAST-9); a missing one says so. */
+export const summaryRow = (
+  report: NoReport | Parameters<typeof reportRow>[0],
+) =>
+  'noReport' in report
+    ? `| ${[
+        report.n,
+        `no report (exit ${report.noReport.exit})`,
+        'no',
+        ...Array.from({ length: 7 }, () => '–'),
+      ].join(' | ')} |`
+    : reportRow(report);
+
+const reportRow = (report: {
   readonly cell: Omit<Figures, 'samples'> & {
     readonly n: number;
     readonly valid: boolean;
@@ -278,16 +308,25 @@ export const summaryRow = (report: {
 }) => {
   const { cell, server, system } = report;
   const moved = typeof server === 'string' ? null : server.floorMoved;
-  const verdict = (within: boolean | undefined) =>
-    within === undefined ? '' : within ? ' within' : ' over';
+  const verdict = (
+    figure: Figures | undefined,
+    inBudget: boolean | undefined,
+  ) =>
+    inBudget === undefined || !figure
+      ? ''
+      : figure.samples === 0
+        ? ' no samples'
+        : inBudget
+          ? ' within'
+          : ' over';
   const load = (value: number | null) =>
     value === null ? '–' : value.toFixed(1);
   return `| ${[
     cell.n,
     `${cell.liveAtOnce.max} / ${cell.liveAtOnce.minWhileMeasuring ?? '–'}`,
     cell.valid ? 'yes' : 'no',
-    `${figures(moved?.byMover.command)}${verdict(moved?.budgets.press.within)}`,
-    `${figures(moved?.byMover.instant)}${verdict(moved?.budgets.due.within)}`,
+    `${figures(moved?.byMover.command)}${verdict(moved?.byMover.command, moved?.budgets.press.within)}`,
+    `${figures(moved?.byMover.instant)}${verdict(moved?.byMover.instant, moved?.budgets.due.within)}`,
     figures({ ...cell, samples: cell.deadlines }),
     cell.missed,
     report.roundFailures.length,

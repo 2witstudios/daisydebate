@@ -1,3 +1,5 @@
+import type { Waits } from '@daisy/clock';
+
 /**
  * How many Rounds are live at once (FAST-8, FAST-9). A Round is live from its
  * first open speech until it leaves play. Measuring starts only once all N are
@@ -8,7 +10,9 @@ export function createLiveRounds(input: {
   readonly n: number;
   /** When to measure anyway: a cell that never reached N says so, invalid. */
   readonly barrierMs: number;
+  /** Stamps the window, on the clock the server's floor_moved lines use. */
   readonly now: () => number;
+  readonly waits: Pick<Waits, 'sleep'>;
 }) {
   let live = 0;
   let max = 0;
@@ -18,13 +22,14 @@ export function createLiveRounds(input: {
   const barrier = new Promise<void>((resolve) => {
     release = resolve;
   });
+  const stopped = new AbortController();
   const startMeasuring = () => {
-    if (window) return;
+    if (window || stopped.signal.aborted) return;
     window = { fromMs: input.now(), toMs: null };
     minWhileMeasuring = live;
     release();
   };
-  const timer = setTimeout(startMeasuring, input.barrierMs);
+  void input.waits.sleep(input.barrierMs, stopped.signal).then(startMeasuring);
   const measuring = () => window !== null && window.toMs === null;
   return {
     opened() {
@@ -37,12 +42,14 @@ export function createLiveRounds(input: {
       if (measuring())
         minWhileMeasuring = Math.min(minWhileMeasuring ?? live, live);
     },
-    /** Resolves when measuring starts. */
+    /** Resolves when measuring starts, or when the run stops before it. */
     barrier: () => barrier,
     measuring,
+    /** How many Rounds are live now. */
+    current: () => live,
     /** Ends the window; Rounds still at the barrier are let go, unmeasured. */
     stop() {
-      clearTimeout(timer);
+      stopped.abort();
       if (window && window.toMs === null) window.toMs = input.now();
       release();
     },

@@ -1,34 +1,49 @@
 import { assert, setupRitewayBun, test } from 'riteway/bun';
+import { virtualClock } from '@daisy/clock/testing';
 import { createLiveRounds } from './live-rounds';
 
 setupRitewayBun();
 
-test('measuring starts when N Rounds are live, and records whether N held', async () => {
-  let clock = 1_000;
-  const live = createLiveRounds({ n: 3, barrierMs: 60_000, now: () => clock });
+const setup = (n: number, barrierMs = 60_000) => {
+  const clock = virtualClock(1_000);
+  const live = createLiveRounds({
+    n,
+    barrierMs,
+    now: clock.nowMs,
+    waits: clock,
+  });
   let released = false;
   void live.barrier().then(() => {
     released = true;
   });
+  return { clock, live, released: () => released };
+};
+
+test('measuring starts when N Rounds are live, and records whether N held', async () => {
+  const { clock, live, released } = setup(3);
   live.opened();
   live.opened();
-  await Bun.sleep(0);
+  await clock.settle();
   assert({
     given: 'two of three Rounds live',
     should: 'hold the barrier',
-    actual: { released, measuring: live.measuring() },
+    actual: { released: released(), measuring: live.measuring() },
     expected: { released: false, measuring: false },
   });
-  clock = 2_000;
+  await clock.advance(1_000);
   live.opened();
-  await Bun.sleep(0);
+  await clock.settle();
   assert({
     given: 'the third Round live',
     should: 'release the barrier and start the window then',
-    actual: { released, measuring: live.measuring() },
-    expected: { released: true, measuring: true },
+    actual: {
+      released: released(),
+      measuring: live.measuring(),
+      current: live.current(),
+    },
+    expected: { released: true, measuring: true, current: 3 },
   });
-  clock = 9_000;
+  await clock.advance(7_000);
   live.stop();
   live.closed();
   assert({
@@ -43,7 +58,7 @@ test('measuring starts when N Rounds are live, and records whether N held', asyn
 });
 
 test('a Round that leaves play while measuring breaks N', () => {
-  const live = createLiveRounds({ n: 2, barrierMs: 60_000, now: () => 0 });
+  const { live } = setup(2);
   live.opened();
   live.opened();
   live.closed();
@@ -58,37 +73,43 @@ test('a Round that leaves play while measuring breaks N', () => {
 });
 
 test('a cell that never reaches N measures at the deadline, and says so', async () => {
-  const live = createLiveRounds({ n: 50, barrierMs: 5, now: () => 0 });
+  const { clock, live, released } = setup(50, 5_000);
   live.opened();
-  await live.barrier();
+  await clock.advance(4_999);
+  const early = released();
+  await clock.advance(1);
   live.stop();
   assert({
     given: 'one of fifty Rounds live when the barrier deadline passes',
-    should: 'measure anyway with the shortfall on record',
-    actual: live.summary().live,
-    expected: { max: 1, minWhileMeasuring: 1 },
+    should:
+      'hold until the deadline, then measure with the shortfall on record',
+    actual: { early, late: released(), live: live.summary().live },
+    expected: {
+      early: false,
+      late: true,
+      live: { max: 1, minWhileMeasuring: 1 },
+    },
   });
 });
 
 test('a run stopped before N were live releases its waiting Rounds', async () => {
-  const live = createLiveRounds({ n: 2, barrierMs: 60_000, now: () => 0 });
+  const { clock, live, released } = setup(2);
   live.opened();
-  const released = Promise.race([
-    live.barrier().then(() => 'released'),
-    Bun.sleep(50).then(() => 'still waiting'),
-  ]);
   live.stop();
+  await clock.settle();
   assert({
     given: 'one of two Rounds at the barrier when the time limit stops the run',
     should: 'release it so it can settle, and measure nothing',
     actual: {
-      released: await released,
+      released: released(),
       measuring: live.measuring(),
+      sleepers: clock.sleepers(),
       summary: live.summary(),
     },
     expected: {
-      released: 'released',
+      released: true,
       measuring: false,
+      sleepers: 0,
       summary: { live: { max: 1, minWhileMeasuring: null }, window: null },
     },
   });

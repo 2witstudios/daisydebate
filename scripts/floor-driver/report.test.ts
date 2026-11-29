@@ -107,6 +107,8 @@ test('a cell under its deadline floor says so', () => {
   });
 });
 
+/** A window wide enough for every fixture. */
+const ALL = { fromMs: 0, toMs: Number.MAX_SAFE_INTEGER };
 const moved = (mover: string, dueAtMs: number, appliedAtMs: number) => ({
   event: 'round.media.floor_moved',
   mover,
@@ -123,7 +125,7 @@ test('floor_moved latency is applied minus due, by mover, against the budgets', 
   );
   const latency = floorLatency(
     [...commands, ...instants, moved('tick', 3_000, 3_500)],
-    null,
+    ALL,
   );
   assert({
     given: 'command moves 4–400 ms late, instant moves 10–200 ms, one tick',
@@ -183,15 +185,25 @@ test('floor_moved latency is applied minus due, by mover, against the budgets', 
         moved('instant', 0, 700),
         moved('instant', 0, 700),
       ],
-      null,
+      ALL,
     ).budgets.due.within,
     expected: false,
   });
   assert({
     given: 'no command moves at all',
     should: 'not claim the press budget',
-    actual: floorLatency(instants, null).budgets.press.within,
+    actual: floorLatency(instants, ALL).budgets.press.within,
     expected: false,
+  });
+});
+
+test('a cell that never started measuring counts no floor move', () => {
+  assert({
+    given: 'moves in the log but no measured window',
+    should: 'count none of them, rather than the ramp and the drain',
+    actual: floorLatency([moved('command', 0, 100)], null).byMover.command
+      .samples,
+    expected: 0,
   });
 });
 
@@ -222,7 +234,8 @@ test('floor_moved latency counts only the measured window', () => {
 });
 
 test('a server log gives refusals, cost per floor change and lane use', () => {
-  const summary = summarizeServerLog([
+  const window = { fromMs: 0, toMs: 1_000 };
+  const lines = [
     {
       event: 'db.capacity.refused',
       operation: 'media.capture',
@@ -248,6 +261,7 @@ test('a server log gives refusals, cost per floor change and lane use', () => {
     {
       event: 'round.media.pass',
       mover: 'tick',
+      time: 40,
       durationMs: 100,
       vendorCalls: 3,
       vendorMs: 40,
@@ -256,10 +270,27 @@ test('a server log gives refusals, cost per floor change and lane use', () => {
     {
       event: 'round.media.pass',
       mover: 'tick',
+      time: 70,
       durationMs: 300,
       vendorCalls: 2,
       vendorMs: 40,
       vendorCallsOutsidePasses: 0,
+    },
+    // The ramp's: before the window, so in neither the ratios nor the latency.
+    {
+      event: 'round.media.floor_moved',
+      mover: 'command',
+      dueAtMs: 4_000,
+      appliedAtMs: 5_000,
+    },
+    {
+      event: 'round.media.pass',
+      mover: 'command',
+      time: 5_000,
+      durationMs: 900,
+      vendorCalls: 9,
+      vendorMs: 900,
+      vendorCallsOutsidePasses: 9,
     },
     {
       event: 'db.lane.window',
@@ -281,9 +312,10 @@ test('a server log gives refusals, cost per floor change and lane use', () => {
       p95Ms: 80,
     },
     { event: 'http.request.completed' },
-  ]);
+  ];
+  const summary = summarizeServerLog(lines, window);
   assert({
-    given: 'one window of server events',
+    given: 'one window of server events, and floor work outside it',
     should: 'report each measure, labelling the bound on hold p95',
     actual: summary,
     expected: {
@@ -295,23 +327,7 @@ test('a server log gives refusals, cost per floor change and lane use', () => {
           count: 2,
         },
       ],
-      floorMoved: floorLatency(
-        [
-          {
-            event: 'round.media.floor_moved',
-            mover: 'tick',
-            dueAtMs: 10,
-            appliedAtMs: 60,
-          },
-          {
-            event: 'round.media.floor_moved',
-            mover: 'browser',
-            dueAtMs: 10,
-            appliedAtMs: 30,
-          },
-        ],
-        null,
-      ),
+      floorMoved: floorLatency(lines, window),
       passes: 2,
       passesPerFloorChange: 1,
       vendorCallsPerFloorChange: 3,
@@ -414,5 +430,49 @@ test('a run reads as one summary row', () => {
     }),
     expected:
       '| 50 | 50 / 50 | yes | 180 / 320 / 450 (900) within | 90 / 160 / 240 (480) over | 120 / 210 / 300 (500) | 0 | 0 | 3 | 4 CPU, 16 GB; load 3.3 mean, 5.5 max |',
+  });
+});
+
+test('a listed cell with no report, or a budget with no samples, says so', () => {
+  assert({
+    given: 'a run that exited before writing its report',
+    should: 'still have its row, naming the exit',
+    actual: summaryRow({ n: 10, noReport: { exit: 1 } }),
+    expected: '| 10 | no report (exit 1) | no | – | – | – | – | – | – | – |',
+  });
+  const none = {
+    samples: 0,
+    p50Ms: null,
+    p95Ms: null,
+    p99Ms: null,
+    maxMs: null,
+  };
+  assert({
+    given: 'a budget whose mover had no samples',
+    should: 'read no samples, not over',
+    actual: summaryRow({
+      cell: {
+        n: 2,
+        valid: false,
+        missed: 0,
+        deadlines: 0,
+        p50Ms: null,
+        p95Ms: null,
+        p99Ms: null,
+        liveAtOnce: { required: 2, max: 2, minWhileMeasuring: 2 },
+      },
+      roundFailures: [],
+      server: {
+        refusals: [],
+        floorMoved: {
+          byMover: { command: none, instant: none },
+          budgets: { press: { within: false }, due: { within: false } },
+        },
+      },
+      system: {
+        host: { cpus: 4, memoryGb: 16, load1mMean: null, load1mMax: null },
+      },
+    }).includes('– / – / – (0) no samples'),
+    expected: true,
   });
 });
