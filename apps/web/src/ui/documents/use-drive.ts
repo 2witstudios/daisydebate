@@ -36,6 +36,8 @@ export type DriveActions = {
   readonly folderProblem: string | null;
   readonly folders: readonly FolderRow[];
   readonly loadFolders: () => void;
+  /** Lists the drive again: something outside this manager changed it. */
+  readonly refresh: () => void;
   readonly open: (id: string, title: string, origin?: 'link') => void;
   /** What was edited last, when the frame shows it. */
   readonly recent: readonly RecentDocument[];
@@ -145,5 +147,6 @@ export function useDrive({
     more: (folderId: string | null, after: DriveCursor) =>
       drive?.more(folderId, after),
     change: (path: DriveChange, fields) => drive?.change(path, fields),
+    refresh: () => drive?.focused(),
   };
 }

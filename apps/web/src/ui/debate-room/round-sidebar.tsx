@@ -9,7 +9,7 @@ import {
   type SidebarTab,
 } from '../../features/debate-room/workspace';
 import { cn } from '../cn';
-import { AgentPanel, Badge, ChatPanel } from './sidebar-panels';
+import { Badge, ChatPanel } from './sidebar-panels';
 import type { RoomAction, RoomState } from './room-state';
 import type { RoundSnapshot } from './round';
 import { FloorChat, type FloorChatProps } from '../round-floor/floor-chat';
@@ -47,6 +47,7 @@ export function RoundSidebar({
   state,
   dispatch,
   transcript,
+  assistant,
   phoneClass,
   clock = systemClock,
   floor,
@@ -58,6 +59,8 @@ export function RoundSidebar({
   readonly state: RoomState;
   readonly dispatch: Dispatch<RoomAction>;
   readonly transcript: ReactNode;
+  /** The Assistant's panel, when this Round's page offers one. */
+  readonly assistant?: ReactNode;
   /** Hides the sidebar on a phone unless one of its tabs is showing. */
   readonly phoneClass: string | false;
   readonly clock?: Clock;
@@ -159,12 +162,11 @@ export function RoundSidebar({
       {panel(
         'ai',
         true,
-        <AgentPanel
-          round={round}
-          state={state}
-          dispatch={dispatch}
-          clock={clock}
-        />,
+        assistant ?? (
+          <p className="p-4 text-sm text-ink-muted">
+            The Assistant is coming soon.
+          </p>
+        ),
       )}
     </aside>
   );

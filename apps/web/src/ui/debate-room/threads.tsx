@@ -4,8 +4,6 @@ import { Button } from '../components/button/button';
 import type { ChatMessage } from '../../features/debate-room/chat';
 import { cn } from '../cn';
 import { Icon } from '../components/icon/icon';
-import type { EditOutcome } from './room-state';
-import type { AgentTurn } from './round';
 
 const roleInk: Readonly<Record<ChatMessage['author']['role'], string>> = {
   judge: 'text-gold',
@@ -41,113 +39,14 @@ export function ChatThread({
   );
 }
 
-type EditCardProps = {
-  readonly turn: AgentTurn;
-  readonly outcome: EditOutcome | undefined;
-  readonly documentTitle: string;
-  readonly onDecide: (outcome: EditOutcome) => void;
-};
-
-function EditCard({ turn, outcome, documentTitle, onDecide }: EditCardProps) {
-  const edit = turn.edit;
-  if (!edit || outcome === 'discarded') return null;
-  return (
-    <div className="flex flex-col gap-1 rounded-sm border border-border-strong bg-background p-3 text-sm">
-      <span className="text-xs font-strong tracking-wider text-hue-plum uppercase">
-        Edit to {documentTitle}
-      </span>
-      {edit.removed.map((line) => (
-        <del key={line} className="text-ink-faint">
-          {line}
-        </del>
-      ))}
-      {edit.added.map((line) => (
-        <ins key={line} className="text-hue-teal no-underline">
-          {line}
-        </ins>
-      ))}
-      {outcome === 'applied' ? (
-        <span className="pt-1 text-xs font-strong text-hue-teal">Applied</span>
-      ) : (
-        <div className="flex gap-2 pt-1">
-          <Button
-            variant="ai"
-            size="room"
-            type="button"
-            onClick={() => onDecide('applied')}
-          >
-            Apply
-          </Button>
-          <Button
-            variant="secondary"
-            size="room"
-            type="button"
-            onClick={() => onDecide('discarded')}
-          >
-            Discard
-          </Button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-type AgentThreadProps = {
-  readonly turns: readonly AgentTurn[];
-  readonly agentName: string;
-  readonly edits: Readonly<Record<string, EditOutcome>>;
-  readonly titleOf: (documentId: string) => string;
-  readonly onDecide: (turn: AgentTurn, outcome: EditOutcome) => void;
-};
-
-/** An agent conversation; proposed edits wait for Apply or Discard. */
-export function AgentThread({
-  turns,
-  agentName,
-  edits,
-  titleOf,
-  onDecide,
-}: AgentThreadProps) {
-  return (
-    <ol className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
-      {turns.map((turn) =>
-        turn.from === 'you' ? (
-          <li
-            key={turn.id}
-            className="ml-8 self-end rounded-md rounded-br-sm bg-surface-overlay px-3 py-2 text-sm"
-          >
-            {turn.text}
-          </li>
-        ) : (
-          <li key={turn.id} className="flex flex-col gap-2 text-sm">
-            <span className="inline-flex items-center gap-1 text-xs font-strong text-hue-plum">
-              <Icon name="sparkle" size={13} />
-              {agentName}
-            </span>
-            <span className="leading-normal">{turn.text}</span>
-            <EditCard
-              turn={turn}
-              outcome={edits[turn.id]}
-              documentTitle={turn.edit ? titleOf(turn.edit.documentId) : ''}
-              onDecide={(outcome) => onDecide(turn, outcome)}
-            />
-          </li>
-        ),
-      )}
-    </ol>
-  );
-}
-
 type ComposerProps = {
   readonly label: string;
-  readonly tone: 'chat' | 'ai';
 };
 
 /**
- * The message box. Nothing delivers a round message or answers an ask yet
- * (CHAT-1, ISSUE-420), so the field and Send are shown disabled.
+ * The message box. Nothing delivers a round message yet (CHAT-1, ISSUE-420), so the field and Send are shown disabled.
  */
-export function Composer({ label, tone }: ComposerProps) {
+export function Composer({ label }: ComposerProps) {
   return (
     <div className="flex gap-2 border-t border-border p-2">
       <input
@@ -156,7 +55,7 @@ export function Composer({ label, tone }: ComposerProps) {
         className="h-room-target min-w-0 flex-1 rounded-sm border border-border-strong bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-60"
       />
       <Button
-        variant={tone === 'ai' ? 'icon-ai' : 'icon-primary'}
+        variant="icon-primary"
         size="room"
         type="button"
         aria-label="Send"

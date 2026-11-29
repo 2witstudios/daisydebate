@@ -63,7 +63,7 @@ export const assistantComposition = defineComposition('assistant', (app) => {
   return createTurnHandlers({
     ...memberHttpBoundary(app),
     policy,
-    released: (userId) => released('assistant', userId),
+    released: (userId) => released('prep-assistant', userId),
     store: redisConversationStore(
       app.redis,
       policy?.conversationTtlSeconds ?? 1,

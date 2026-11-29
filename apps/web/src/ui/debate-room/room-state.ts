@@ -1,13 +1,4 @@
 import { markRead, type ChatMessage } from '../../features/debate-room/chat';
-import { applyProposal } from '../../features/documents/document-edits';
-import {
-  updateDocumentHtml,
-  type MemberDocument,
-} from '../../features/documents/document';
-import {
-  openTab,
-  type OpenDocument,
-} from '../../features/documents/open-documents';
 import {
   initialManagerState,
   isManagerAction,
@@ -24,8 +15,6 @@ import {
 } from '../../features/debate-room/workspace';
 import type { RoundSnapshot } from './round';
 
-export type EditOutcome = 'applied' | 'discarded';
-
 export type RoomState = ManagerState & {
   /** The right sidebar's tab; it never closes on its own. */
   readonly sidebar: SidebarTab;
@@ -35,10 +24,8 @@ export type RoomState = ManagerState & {
   readonly phone: PhoneView;
   /** The channel open in the sidebar; null shows the list. */
   readonly openChannelId: string | null;
-  readonly agentId: string;
   readonly messages: readonly ChatMessage[];
   readonly readMarkers: Readonly<Record<string, string>>;
-  readonly edits: Readonly<Record<string, EditOutcome>>;
 };
 
 export type RoomAction =
@@ -51,17 +38,7 @@ export type RoomAction =
       readonly channelId: string;
       readonly now: string;
     }
-  | { readonly type: 'channel/list' }
-  | { readonly type: 'agent/select'; readonly agentId: string }
-  | {
-      readonly type: 'agent/edit';
-      readonly turnId: string;
-      readonly outcome: EditOutcome;
-      readonly documentId: string;
-      readonly removed: readonly string[];
-      readonly added: readonly string[];
-      readonly now: string;
-    };
+  | { readonly type: 'channel/list' };
 
 export function initialRoomState(round: RoundSnapshot): RoomState {
   return {
@@ -70,10 +47,8 @@ export function initialRoomState(round: RoundSnapshot): RoomState {
     filesOpen: true,
     phone: 'doc',
     openChannelId: null,
-    agentId: round.agents[0]?.id ?? '',
     messages: round.messages,
     readMarkers: {},
-    edits: {},
   };
 }
 
@@ -90,19 +65,6 @@ export const pageToneOf = (
 /** Opening a file from a phone's Files panel shows the file. */
 const fromFiles = (phone: PhoneView): PhoneView =>
   phone === 'files' ? 'doc' : phone;
-
-const withDocument = (
-  state: RoomState,
-  id: string,
-  change: (doc: MemberDocument) => MemberDocument,
-): RoomState => ({
-  ...state,
-  opened: state.opened.map((open): OpenDocument =>
-    open.kind === 'loaded' && open.document.id === id
-      ? { kind: 'loaded', document: change(open.document) }
-      : open,
-  ),
-});
 
 type Reducer<T extends RoomAction['type']> = (
   state: RoomState,
@@ -125,16 +87,6 @@ const reducers: { readonly [T in RoundAction['type']]: Reducer<T> } = {
     readMarkers: markRead(s.readMarkers, a.channelId, a.now),
   }),
   'channel/list': (s) => ({ ...s, openChannelId: null }),
-  'agent/select': (s, a) => ({ ...s, agentId: a.agentId }),
-  'agent/edit': (s, a) => {
-    if (s.edits[a.turnId]) return s;
-    const marked = { ...s, edits: { ...s.edits, [a.turnId]: a.outcome } };
-    if (a.outcome === 'discarded') return marked;
-    const applied = withDocument(marked, a.documentId, (doc) =>
-      updateDocumentHtml(doc, applyProposal(doc.html, a), a.now),
-    );
-    return { ...applied, tabs: openTab(applied.tabs, a.documentId) };
-  },
 };
 
 /** The room's one transition: every change a debater makes goes through it. */

@@ -46,14 +46,14 @@ describe('DebateRoom', () => {
     const ranked = render('prep', 'ranked');
     const rankedTabs = ranked.names('tab');
     const rankedFacts = [
-      ranked.has('textbox', 'Ask Assistant'),
+      ranked.textContent().includes('The Assistant is coming soon'),
       ranked.within('banner').textContent().startsWith('Ranked'),
     ];
     const casualTabs = render('prep', 'casual').names('tab');
     assert({
       given: 'a ranked Round and a casual one',
       should:
-        'offer both the same tabs and the AI panel, and mark only the rank',
+        'offer both the same tabs, with the Assistant’s place held where its page gives none, and mark only the rank',
       actual: [
         rankedTabs,
         rankedTabs.join() === casualTabs.join(),

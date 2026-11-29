@@ -87,7 +87,7 @@ export const flagCatalogue = [
   {
     // The Assistant: the AI chat panel in Prep and in a Round, and its turn
     // route. Off, the panel says it is coming soon and the route is absent.
-    key: 'assistant',
+    key: 'prep-assistant',
     kind: 'release',
     owner: 'Assistant (@2witstudios)',
     taskCode: 'ASST-12',

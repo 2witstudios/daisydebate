@@ -1,14 +1,13 @@
 'use client';
 
 import { Button } from '../components/button/button';
-import { loadedDocuments } from '../../features/documents/open-documents';
 import type { Dispatch } from 'react';
 import type { Clock } from '@daisy/clock';
 import { unreadByChannel } from '../../features/debate-room/chat';
 import { Icon } from '../components/icon/icon';
 import type { RoomAction, RoomState } from './room-state';
 import type { RoundSnapshot } from './round';
-import { AgentThread, ChatThread, Composer } from './threads';
+import { ChatThread, Composer } from './threads';
 
 /** What a sidebar panel reads and writes. */
 export type PanelProps = {
@@ -24,64 +23,6 @@ export function Badge({ count }: { readonly count: number }) {
     <span className="min-w-4 rounded-round bg-live px-1 text-center text-xs font-bold text-background tabular-nums">
       {count}
     </span>
-  );
-}
-
-export function AgentPanel({ round, state, dispatch, clock }: PanelProps) {
-  const agents = round.agents;
-  const agent = agents.find((a) => a.id === state.agentId) ?? agents[0];
-  if (!agent) return null;
-  return (
-    <>
-      {agents.length > 1 ? (
-        <div
-          role="group"
-          aria-label="Agents"
-          className="flex flex-wrap gap-1 border-b border-border p-2"
-        >
-          {agents.map((a) => (
-            <Button
-              variant="chip"
-              size="room"
-              key={a.id}
-              type="button"
-              aria-pressed={a.id === agent.id}
-              onClick={() => dispatch({ type: 'agent/select', agentId: a.id })}
-            >
-              {a.title}
-            </Button>
-          ))}
-        </div>
-      ) : null}
-      <AgentThread
-        turns={round.agentThreads[agent.id] ?? []}
-        agentName={agent.title}
-        edits={state.edits}
-        titleOf={(id) =>
-          loadedDocuments(state.opened).find((d) => d.id === id)?.title ?? ''
-        }
-        onDecide={(turn, outcome) =>
-          turn.edit &&
-          dispatch({
-            type: 'agent/edit',
-            turnId: turn.id,
-            outcome,
-            documentId: turn.edit.documentId,
-            removed: turn.edit.removed,
-            added: turn.edit.added,
-            now: clock.now(),
-          })
-        }
-      />
-      <div className="flex flex-wrap gap-1 px-2 pb-2">
-        {(round.agentPrompts[agent.id] ?? []).map((prompt) => (
-          <Button variant="pill" key={prompt} type="button" disabled>
-            {prompt}
-          </Button>
-        ))}
-      </div>
-      <Composer label={`Ask ${agent.title}`} tone="ai" />
-    </>
   );
 }
 
@@ -113,7 +54,7 @@ export function ChatPanel({ round, state, dispatch, clock }: PanelProps) {
           messages={state.messages.filter((m) => m.channelId === channel.id)}
           selfId={round.self.id}
         />
-        <Composer label={`Message # ${channel.title}`} tone="chat" />
+        <Composer label={`Message # ${channel.title}`} />
       </>
     );
   return (

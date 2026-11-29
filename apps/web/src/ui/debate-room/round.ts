@@ -5,7 +5,7 @@ import type { SideTone, SpeechSlot } from '../../features/debate-room/speeches';
 import type { RoundWaitingOn } from '@daisy/protocol/round-view';
 import type { JudgingBallots } from '../../features/debate-room/judging';
 import type { RoundPhase } from '../../features/debate-room/layout';
-import type { Agent, Channel } from '../../features/debate-room/workspace';
+import type { Channel } from '../../features/debate-room/workspace';
 
 /** A competitor seat in the room: whose it is, and how its side reads. */
 export type Debater = {
@@ -49,18 +49,6 @@ type SidePrep = {
   readonly remainingMs: number;
   /** The budget died at its expiry segment: what is left can never be spent (INTX-6). */
   readonly ended: boolean;
-};
-
-/** One line in an agent conversation; `edit` proposes a document change. */
-export type AgentTurn = {
-  readonly id: string;
-  readonly from: 'you' | 'agent';
-  readonly text: string;
-  readonly edit?: {
-    readonly documentId: string;
-    readonly removed: readonly string[];
-    readonly added: readonly string[];
-  };
 };
 
 /** What the room renders: one debater's view of one round. */
@@ -127,7 +115,4 @@ export type RoundSnapshot = {
   } | null;
   readonly channels: readonly Channel[];
   readonly messages: readonly ChatMessage[];
-  readonly agents: readonly Agent[];
-  readonly agentThreads: Readonly<Record<string, readonly AgentTurn[]>>;
-  readonly agentPrompts: Readonly<Record<string, readonly string[]>>;
 };

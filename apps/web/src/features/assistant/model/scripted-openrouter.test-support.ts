@@ -79,7 +79,7 @@ export type ScriptedStep = ScriptedAnswer | (() => ScriptedAnswer);
 export function scriptedOpenRouter(script: readonly ScriptedStep[]) {
   const requests: Record<string, unknown>[] = [];
   const fetch = async (_url: string, init: RequestInit): Promise<Response> => {
-    requests.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+    requests.push(JSON.parse(init.body as string) as Record<string, unknown>);
     const step = script[requests.length - 1] ?? { text: 'Done.' };
     const answer = typeof step === 'function' ? step() : step;
     return new Response(
