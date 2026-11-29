@@ -173,4 +173,238 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
       });
     });
   });
+
+  test('counts activity, money, feature use and reports', async () => {
+    // A second quiet period, clear of the first test's rows.
+    const at = (day: number, hour = 12) =>
+      `2004-02-${String(day).padStart(2, '0')}T${String(hour).padStart(2, '0')}:00:00.000Z`;
+    const readAt = () =>
+      withDatabase(url, (database) =>
+        database.readBusinessOverview({
+          now: '2004-03-01T00:00:00.000Z',
+          days: 28,
+        }),
+      );
+    await withFixture(url, async (fixture) => {
+      const before = await readAt();
+      const [ada, bo] = [await fixture.user(), await fixture.user()];
+      const [adaActor, boActor] = [
+        await fixture.actor(ada),
+        await fixture.actor(bo),
+      ];
+      const botActor = createId();
+      await fixture.insert('actors', { id: botActor, kind: 'bot' });
+      const formatId = await fixture.format();
+
+      const played = await fixture.roundWithCast(
+        {
+          format_id: formatId,
+          status: 'completed',
+          started_at: at(10, 10),
+          completed_at: at(10, 11),
+        },
+        [
+          { seat: 'speaker', actorId: adaActor },
+          { seat: 'speaker', slot: 1, actorId: botActor },
+        ],
+      );
+      const lost = await fixture.roundWithCast(
+        {
+          format_id: formatId,
+          status: 'abandoned',
+          started_at: at(11, 10),
+          completed_at: at(11, 11),
+        },
+        [{ seat: 'speaker', actorId: boActor }],
+      );
+      // Set once the Round is abandoned: the ending needs that status.
+      await fixture.sql`update rounds set platform_ending = 'recovery_bound' where id = ${lost.id}`;
+      await fixture.insert('round_incidents', {
+        id: createId(),
+        round_id: lost.id,
+        cause: 'vendor_unreachable',
+        detected_at: at(11, 10),
+        ended_at: at(11, 11),
+      });
+      await fixture.room(adaActor, formatId, {
+        created_at: at(5),
+        status: 'closed',
+      });
+      await fixture.room(boActor, formatId, { created_at: at(6) });
+      await fixture.sql`insert into watch_history (user_id, round_id, watched_at)
+        values (${bo}, ${played.id}, ${at(12)})`;
+      await fixture.sql`insert into recordings (id, round_id, recording_class, eligibility, status, lifecycle, created_at)
+        values (${createId()}, ${played.id}, 'casual', ${{ kind: 'casual_opted_in', hostActorId: adaActor }}, 'ready', ${{ status: 'ready' }}, ${at(10, 12)})`;
+      await fixture.sql`insert into audience_reactions (id, round_id, user_id, kind, spaced_at, created_at)
+        values (${createId()}, ${played.id}, ${bo}, 'sharp_point', ${at(10, 10)}, ${at(10, 10)})`;
+      await fixture.sql`insert into debater_follows (follower_user_id, debater_actor_id, created_at)
+        values (${bo}, ${adaActor}, ${at(13)})`;
+      await fixture.insert('usage_reservations', {
+        id: createId(),
+        actor_id: adaActor,
+        round_id: played.id,
+        kind: 'ai_round',
+        source: { kind: 'lifetime' },
+        state: {
+          kind: 'delivered',
+          countedAt: at(10, 10),
+          countBasis: 'dispatch_record',
+        },
+        reserved_at: at(10, 10),
+      });
+
+      const subscriptionId = createId();
+      const evidence = {
+        lifecycle: 'active',
+        settlement: {
+          kind: 'paid',
+          invoiceId: 'in_business_overview',
+          period: { subscriptionId, startsAt: at(3), endsAt: at(28) },
+        },
+      };
+      await fixture.sql`insert into billing_subscriptions
+        (id, user_id, vendor_subscription_id, evidence, current, renewal_off, amount_minor, observed_at, created_at)
+        values (${subscriptionId}, ${ada}, ${`sub_${subscriptionId}`}, ${evidence}, true, true, 1200, ${at(3)}, ${at(3)})`;
+      // One open checkout at a time per account.
+      for (const [day, buyer] of [
+        [4, ada],
+        [5, bo],
+      ] as const) {
+        const purchaseId = createId();
+        await fixture.sql`insert into billing_purchases (id, user_id, mode, price_id, return_origin, admitted_at, state)
+          values (${purchaseId}, ${buyer}, 'test', 'price_overview', 'https://daisy.example', ${at(day)}, '{"kind":"admitted"}'::jsonb)`;
+      }
+
+      await fixture.sql`insert into reports (id, reporter_actor_id, subject_actor_id, reason, surface, created_at, closed_at, outcome, operator_ref, purge_after)
+        values (${createId()}, ${adaActor}, ${boActor}, 'spam', 'people', ${at(2, 0)}, ${at(2, 12)}, 'dismissed', ${'o'.repeat(24)}, ${at(28)}),
+          (${createId()}, ${boActor}, ${adaActor}, 'harassment', 'people', ${at(20)}, null, null, null, null)`;
+      const messageId = createId();
+      await fixture.sql`insert into support_messages (id, form_id, fields_digest, topic, message, reply_email, member_user_id, next_attempt_at, created_at)
+        values (${messageId}, ${messageId}, ${'a'.repeat(64)}, 'problem', 'It froze.', 'sam@example.test', ${ada}, ${at(8)}, ${at(8)})`;
+
+      const after = await readAt();
+      // Rows written past the fixture go before its purge: several restrict
+      // the Rounds and accounts it deletes.
+      await fixture.sql`delete from recordings where round_id = ${played.id}`;
+      await fixture.sql`delete from reports where reporter_actor_id in (${adaActor}, ${boActor})`;
+      await fixture.sql`delete from billing_purchases where user_id in (${ada}, ${bo})`;
+      await fixture.sql`delete from billing_subscriptions where id = ${subscriptionId}`;
+      await fixture.sql`delete from support_messages where id = ${messageId}`;
+      assert({
+        given: 'two members and a bot debating, and a member who watched',
+        should: 'count the humans by what they did and leave the bot out',
+        actual: [
+          after.people.debaters,
+          after.people.judges,
+          after.people.spectators,
+        ],
+        expected: [
+          { current: 2, previous: 0 },
+          { current: 0, previous: 0 },
+          { current: 1, previous: 0 },
+        ],
+      });
+      assert({
+        given:
+          'a Round with a bot seated, and one the platform ended after an incident',
+        should: 'count each of them once',
+        actual: [
+          after.rounds.withBot,
+          after.rounds.platformEnded,
+          after.rounds.incidents,
+          after.rounds.abandoned,
+        ],
+        expected: [
+          { current: 1, previous: 0 },
+          { current: 1, previous: 0 },
+          { current: 1, previous: 0 },
+          { current: 1, previous: 0 },
+        ],
+      });
+      assert({
+        given: 'two new Rooms, one closed and neither with a Round',
+        should: 'count both created, none started and one closed unstarted',
+        actual: after.rounds.rooms,
+        expected: {
+          created: { current: 2, previous: 0 },
+          started: 0,
+          closedUnstarted: 1,
+        },
+      });
+      assert({
+        given:
+          'one paid Premium subscription with renewal off, and two open checkouts',
+        should:
+          'add its price and its standing, and count the checkouts as not completed',
+        actual: [
+          after.revenue.mrrMinor - before.revenue.mrrMinor,
+          after.revenue.premium.active - before.revenue.premium.active,
+          after.revenue.premium.renewalOff - before.revenue.premium.renewalOff,
+          after.revenue.newSubscriptions,
+          after.revenue.checkoutsStarted,
+          after.revenue.checkoutsCompleted,
+        ],
+        expected: [
+          1200,
+          1,
+          1,
+          { current: 1, previous: 0 },
+          { current: 2, previous: 0 },
+          { current: 0, previous: 0 },
+        ],
+      });
+      assert({
+        given:
+          'one bot practice Round, a ready recording, a follow and a reaction',
+        should: 'count each feature once and the unused ones as zero',
+        actual: [
+          after.features.usage,
+          after.features.recordingsReady,
+          after.features.follows,
+          after.features.reactions,
+        ],
+        expected: [
+          [
+            { kind: 'ai_round', reservations: { current: 1, previous: 0 } },
+            {
+              kind: 'casual_ai_judge',
+              reservations: { current: 0, previous: 0 },
+            },
+            {
+              kind: 'round_analysis',
+              reservations: { current: 0, previous: 0 },
+            },
+          ],
+          { current: 1, previous: 0 },
+          { current: 1, previous: 0 },
+          { current: 1, previous: 0 },
+        ],
+      });
+      assert({
+        given:
+          'a report closed twelve hours after filing, one still open, and a support problem',
+        should:
+          'count them, the median close time, the reasons and the message',
+        actual: [
+          after.trust.opened,
+          after.trust.closed,
+          after.trust.medianCloseHours,
+          after.trust.openNow - before.trust.openNow,
+          after.trust.reasons.filter((row) => row.reports > 0),
+          after.demand.support.find((row) => row.topic === 'problem')?.messages,
+        ],
+        expected: [
+          { current: 2, previous: 0 },
+          { current: 1, previous: 0 },
+          12,
+          1,
+          [
+            { reason: 'harassment', reports: 1 },
+            { reason: 'spam', reports: 1 },
+          ],
+          { current: 1, previous: 0 },
+        ],
+      });
+    });
+  });
 });
