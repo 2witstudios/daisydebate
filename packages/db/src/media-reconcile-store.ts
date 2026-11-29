@@ -451,10 +451,9 @@ export function reconcileClaim(
     };
   const earliest = floorUnserved(session)
     ? -Infinity
-    :
-    (session.reconcileStartedAt?.getTime() ?? -Infinity) +
-    MIN_RECONCILE_MS +
-    CLOCK_PRECISION_MS;
+    : (session.reconcileStartedAt?.getTime() ?? -Infinity) +
+      MIN_RECONCILE_MS +
+      CLOCK_PRECISION_MS;
   if (now.getTime() < earliest)
     return {
       kind: 'wait' as const,

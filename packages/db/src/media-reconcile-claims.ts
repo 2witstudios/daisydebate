@@ -1,7 +1,7 @@
+import { instantMs } from '@daisy/clock';
 import { z } from 'zod';
 import { roundSourceVoided } from './round-source-state';
 import { createAppError } from '@daisy/errors';
-import { floorClockFrom } from '@daisy/debate-engine/floor-instants';
 import {
   roundStatusSchema,
   runtimeCheckpointSchema,
@@ -53,7 +53,32 @@ const activeSessionRow = z.object({
   now: z.date(),
 });
 type ActiveSessionRow = z.output<typeof activeSessionRow>;
-const activeSession = (row: ActiveSessionRow) => {
+/** What a floor clock is built from, as the tick's row holds it. */
+export type FloorClockRow = ReturnType<typeof clockFactsOf>;
+const clockFactsOf = (row: ActiveSessionRow) => ({
+  startedAt: row.started_at?.toISOString() ?? null,
+  countdownMs: row.countdown_ms,
+  segmentTotal: row.segment_total,
+  prepBudgetMs: row.prep_budget_ms,
+  pointMaxMs: row.poi_max_ms,
+  checkpoint: row.runtime_state,
+  segmentCount: row.last_sequence === null ? 0 : row.last_sequence + 1,
+  lastSegment:
+    row.last_started_at &&
+    row.last_duration_ms !== null &&
+    row.last_returned_ms !== null
+      ? {
+          startedAt: row.last_started_at.toISOString(),
+          endedAt: row.last_ended_at?.toISOString() ?? null,
+          durationMs: row.last_duration_ms,
+          returnedMs: row.last_returned_ms,
+        }
+      : null,
+});
+const activeSession = <C>(
+  row: ActiveSessionRow,
+  floorClock: (facts: FloorClockRow) => C,
+) => {
   return {
     roundId: row.round_id,
     now: row.now.toISOString(),
@@ -88,26 +113,8 @@ const activeSession = (row: ActiveSessionRow) => {
         false,
       ),
     ),
-    clock: floorClockFrom({
-      startedAt: row.started_at?.toISOString() ?? null,
-      countdownMs: row.countdown_ms,
-      segmentTotal: row.segment_total,
-      prepBudgetMs: row.prep_budget_ms,
-      pointMaxMs: row.poi_max_ms,
-      checkpoint: row.runtime_state,
-      segmentCount: row.last_sequence === null ? 0 : row.last_sequence + 1,
-      lastSegment:
-        row.last_started_at &&
-        row.last_duration_ms !== null &&
-        row.last_returned_ms !== null
-          ? {
-              startedAt: row.last_started_at.toISOString(),
-              endedAt: row.last_ended_at?.toISOString() ?? null,
-              durationMs: row.last_duration_ms,
-              returnedMs: row.last_returned_ms,
-            }
-          : null,
-    }),
+    /** The engine builds the clock (`floorClockFrom`); the row holds its facts. */
+    clock: floorClock(clockFactsOf(row)),
   };
 };
 export function createMediaReconcileClaims(deps: {
@@ -147,7 +154,8 @@ export function createMediaReconcileClaims(deps: {
     /**
      * The floor moved, or is due to move at `at`: asks for a pass that the
      * minimum interval does not hold back. Never before `at` by the database
-     * clock: an early request stamps nothing and says how long is left. Only
+     * clock: an early request stamps nothing and says how long is left, and
+     * one a pass has started since stamps nothing either. Only
      * server callers ask; a browser read never stamps a floor request.
      */
     async requestMediaFloor(request: {
@@ -161,6 +169,8 @@ export function createMediaReconcileClaims(deps: {
           readonly requestedAt: string;
         }
       | { readonly kind: 'early'; readonly inMs: number }
+      /** A pass has started since the instant, so it already read the floor then. */
+      | { readonly kind: 'served' }
       | { readonly kind: 'none' }
     > {
       mediaId(request.roundId);
@@ -172,11 +182,18 @@ export function createMediaReconcileClaims(deps: {
           .for('update');
         if (!session || session.endedAt) return { kind: 'none' as const };
         const now = new Date(await sampleRoundExecutionTime(tx));
+        const nowMs = instantMs(now.toISOString());
         const inMs =
-          request.at === undefined
-            ? 0
-            : new Date(request.at).getTime() - now.getTime();
+          request.at === undefined ? 0 : instantMs(request.at) - nowMs;
         if (inMs > 0) return { kind: 'early' as const, inMs };
+        // Another process's timer, or the tick, got there first.
+        if (
+          request.at !== undefined &&
+          session.reconcileStartedAt !== null &&
+          instantMs(session.reconcileStartedAt.toISOString()) >=
+            instantMs(request.at)
+        )
+          return { kind: 'served' as const };
         const version = session.reconcileRequestVersion + 1;
         await tx
           .update(mediaSessions)
@@ -246,7 +263,9 @@ export function createMediaReconcileClaims(deps: {
      * The recovery tick's one read: every active session and the facts that say
      * whether it needs a pass, longest since a pass first, at one sampled clock.
      */
-    async activeMediaSessions() {
+    async activeMediaSessions<C>(input: {
+      readonly floorClock: (facts: FloorClockRow) => C;
+    }) {
       const rows = await query(
         deps.database,
         activeSessionRow,
@@ -297,7 +316,7 @@ export function createMediaReconcileClaims(deps: {
         order by s.reconcile_started_at asc nulls first
       `,
       );
-      return rows.map(activeSession);
+      return rows.map((row) => activeSession(row, input.floorClock));
     },
   };
 }

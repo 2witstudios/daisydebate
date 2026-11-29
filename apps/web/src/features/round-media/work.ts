@@ -17,6 +17,8 @@ const startRoundMediaWork = ({
       ? startRoundMediaRecovery({
           recover: (listed) =>
             mediaRuntime.operations().recoverActiveSessions(listed),
+          floorAt: (roundId, at) =>
+            mediaRuntime.operations().floorMoved(roundId, at),
           failed: (error) =>
             app.logger.log(
               'round.media.recovery_failed',

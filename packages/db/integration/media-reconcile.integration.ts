@@ -356,6 +356,16 @@ test('a floor request is never early, and a claim it leaves unserved skips the m
     const floor = await claimNow();
     if (floor.kind === 'claimed') await finish(floor.fence);
     const served = await claimNow();
+    const already = await store.requestMediaFloor({
+      roundId,
+      at: new Date(Date.now() - 60_000).toISOString(),
+    });
+    assert({
+      given: 'an instant a minute ago, with a pass started since',
+      should: 'say a pass already served it, and stamp nothing',
+      actual: already.kind,
+      expected: 'served',
+    });
     assert({
       given:
         'a pass just finished, a floor request a minute early, then one now',

@@ -77,7 +77,8 @@ test('a floor request no pass has started since skips the minimum interval, neve
   assert({
     given:
       'a pass 100 ms ago, with a floor request after it, at its start, and before it',
-    should: 'claim for a request at or after that start, else wait the interval',
+    should:
+      'claim for a request at or after that start, else wait the interval',
     actual: [
       reconcileClaim({ ...recent, floorRequestedAt: at(-50) }, now, false).kind,
       reconcileClaim({ ...recent, floorRequestedAt: at(-100) }, now, false)

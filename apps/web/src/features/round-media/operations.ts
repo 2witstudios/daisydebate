@@ -23,6 +23,8 @@ import { listenIdentity } from './listen-identity';
 import { cancelMediaWork } from './cancel-media-work';
 import { createMediaReconcileRun } from './reconcile-run';
 import { floorDue, recoveryDue, waitingFloors } from './recovery-due';
+import { floorInstants, type FloorInstant } from './floor-timers';
+import { floorClockFrom } from '@daisy/debate-engine/floor-instants';
 import { recoveryFailureFields } from './recovery-failure';
 import type {
   Store,
@@ -434,12 +436,21 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
      * `listed` hears the live sessions' Rounds before any recovery runs.
      */
     async recoverActiveSessions(
-      listed?: (roundIds: readonly string[]) => void,
+      listed?: (
+        roundIds: readonly string[],
+        instants: readonly FloorInstant[],
+      ) => void,
     ) {
       const tickedAt = input.now();
-      const sessions = await input.store.activeMediaSessions();
-      listed?.(sessions.map(({ roundId }) => roundId));
+      // The row holds the clock's facts; the engine alone reads its checkpoint.
+      const sessions = await input.store.activeMediaSessions({
+        floorClock: floorClockFrom,
+      });
       const listMs = input.now() - tickedAt;
+      listed?.(
+        sessions.map(({ roundId }) => roundId),
+        floorInstants(sessions, listMs),
+      );
       const due = recoveryDue(sessions, recovering, input.recoveryHeartbeatMs);
       if (sessions.some(floorDue))
         input.logger.log(

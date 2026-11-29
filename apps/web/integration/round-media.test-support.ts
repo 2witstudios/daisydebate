@@ -37,11 +37,10 @@ export const mediaDependencies = (
   // waits for its pass; recovery-due tests pass the real read.
   store: {
     ...fixture.store.mediaSessions,
-    activeMediaSessions: async () =>
-      (await fixture.store.mediaSessions.activeMediaSessions()).map((row) => ({
-        ...row,
-        claimWait: null,
-      })),
+    activeMediaSessions: (async (input) =>
+      (await fixture.store.mediaSessions.activeMediaSessions(input)).map(
+        (row) => ({ ...row, claimWait: null }),
+      )) as typeof fixture.store.mediaSessions.activeMediaSessions,
   },
   media,
   readCaptureHeard: fixture.redis.readCaptureHeard,
