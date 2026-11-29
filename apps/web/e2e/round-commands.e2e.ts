@@ -2,7 +2,10 @@ import {
   closeSettledLaunchContexts,
   controlLaunch,
 } from './support/room-launch-settled';
-import { pointsOfInformationChoice } from './support/human-round-selection';
+import {
+  benchQuestionsChoice,
+  pointsOfInformationChoice,
+} from './support/human-round-selection';
 import {
   expectConnected,
   grantedDebaters,
@@ -16,6 +19,7 @@ import {
 } from './support/human-ballot-round';
 import {
   affirmativeSide,
+  isJudgeSeat,
   negativeSide,
   sideOfSeat,
 } from '@daisy/protocol/seats';
@@ -372,6 +376,80 @@ test('a point of information is offered and declined, lapses, then is accepted a
       .filter(isNamedSeat)
       .find((p) => sideOfSeat(p.seat) === affirmativeSide)!;
     await currentRoundForfeit(speaker.context.request, round.id, own.id);
+  } finally {
+    await closeSettledLaunchContexts(accounts);
+  }
+});
+
+test('a judge on a moot bench asks from the judge room, is heard while asking, and says Done (INTJ-9, INTJ-14)', async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const accounts = await createRoomLaunchAccounts(browser, 4);
+  try {
+    const round = await createHumanBallotRound(
+      accounts.members,
+      2,
+      0,
+      benchQuestionsChoice,
+    );
+    const [speaker, , judge] = accounts.members;
+    const read = () => readBallotRound(speaker!.context.request, round.id);
+    const interjection = async () => (await read()).checkpoint?.interjection;
+    const [speakerPage, judgePage] = await Promise.all(
+      [
+        [speaker!, 'Bench speaker'],
+        [judge!, 'Bench judge'],
+      ].map(async ([member, label]) => {
+        const page = await openPage(
+          (member as typeof speaker)!.context,
+          label as string,
+        );
+        await page.goto(`/rounds/${round.id}/room`);
+        return page;
+      }),
+    );
+    await expectConnected(speakerPage!);
+    // The bench grants at once: the judge's Ask is the only press it needs.
+    const ask = judgePage!.getByRole('button', { name: 'Ask', exact: true });
+    await expect(ask).toBeEnabled({ timeout: 30_000 });
+    // Between questions a bench judge is seen, never heard.
+    await expect
+      .poll(async () => (await readMediaState(judge!, round.id)).grants)
+      .toMatchObject({ publish: ['camera'], hidden: false });
+    await ask.click();
+    await expect
+      .poll(async () => (await interjection())?.phase)
+      .toBe('speaking');
+    const seats = (await read()).participants.filter(isNamedSeat);
+    const judges = seats.filter((p) => isJudgeSeat(p.seat)).map((p) => p.id);
+    const asked = await interjection();
+    expect(asked).toMatchObject({ phase: 'speaking', kind: 'bench' });
+    expect(
+      asked?.phase === 'speaking' &&
+        judges.includes(asked.holder_participant_id),
+    ).toBe(true);
+    await expect
+      .poll(async () => (await readMediaState(judge!, round.id)).grants.publish)
+      .toContain('microphone');
+    // The speaker reads the bench's words and may take the floor back.
+    await expect(
+      speakerPage!.getByRole('button', {
+        name: 'Resume argument',
+        exact: true,
+      }),
+    ).toBeVisible();
+    await judgePage!.getByRole('button', { name: 'Done', exact: true }).click();
+    await expect.poll(async () => (await interjection())?.phase).toBe('none');
+    await expect
+      .poll(async () => (await readMediaState(judge!, round.id)).grants.publish)
+      .not.toContain('microphone');
+    // The clock ran through the question: the constructive is still open.
+    expect(
+      (await read()).segments.find((s) => s.rulesSegmentKey === 'AC')?.endedAt,
+    ).toBeNull();
+    const own = seats.find((p) => sideOfSeat(p.seat) === affirmativeSide)!;
+    await currentRoundForfeit(speaker!.context.request, round.id, own.id);
   } finally {
     await closeSettledLaunchContexts(accounts);
   }

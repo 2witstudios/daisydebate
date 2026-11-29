@@ -101,6 +101,41 @@ export const pointsOfInformationChoice: ProofChoice = {
  * journey can play it out. Cross-examination has no floor to yield, so it runs its shortest
  * allowed clock.
  */
+/**
+ * The proof format with a moot bench (INTJ-9): its judges ask during any
+ * speech, granted at once, for at most 10 s, the clock running, so a journey
+ * sees a whole question in seconds.
+ */
+export const benchQuestionsChoice: ProofChoice = {
+  definition: {
+    ...foundationDefinition,
+    configurable: {
+      ...foundationDefinition.configurable,
+      interaction: {
+        ...foundationDefinition.configurable.interaction,
+        interjections: [defaultOfferOf('bench', foundationDefinition)],
+      },
+    },
+  },
+  preset: {
+    config: {
+      ...foundationChoice.preset.config,
+      interjections: [
+        {
+          kind: 'bench',
+          enabled: true,
+          maxDurationMs: 10_000,
+          protectedStartMs: 0,
+          protectedEndMs: 0,
+          requestLapseMs: null,
+          requestCooldownMs: 0,
+        },
+      ],
+    },
+  },
+  segmentDurationOverrides: { AC: 120_000 },
+};
+
 export const oneOnOneChoice: ProofChoice = {
   definition: oneOnOneDefinition,
   preset: { config: oneOnOneSettings },
