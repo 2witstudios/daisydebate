@@ -1,6 +1,6 @@
 import { instantMs } from '@daisy/clock';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { floorClockOf, floorDueAt } from './floor-clock';
+import { floorClockOf, floorDueAt } from '@daisy/debate-engine/floor-instants';
 import type { MediaOperationInput } from './operation-context';
 
 /** Whose call ran a pass. */

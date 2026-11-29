@@ -1,5 +1,5 @@
-import { instantMs } from '@daisy/clock';
-import { mediaWindowEndsAt } from '@daisy/debate-engine/media-window';
+import { instantMs } from '@daisy/clock/instant';
+import { mediaWindowEndsAt } from './media-window';
 import { dueAfterStops, type ClockStop } from '@daisy/protocol/clock-stops';
 import {
   roundStartPolicy,
@@ -185,4 +185,56 @@ export function floorDueAt(clock: FloorClock, nowMs: number): number | null {
     ...(clock.prepEndedAt ? [instantMs(clock.prepEndedAt)] : []),
   ].filter((at) => at <= nowMs);
   return passed.length ? Math.max(...passed) : null;
+}
+/** When running prep runs out, through the clock's closed stops. */
+const prepDueAt = (clock: FloorClock) =>
+  clock.activePrep && clock.prepBudgetMs !== null
+    ? dueThroughStops(
+        clock,
+        instantMs(clock.activePrep.startedAt),
+        clock.prepBudgetMs - clock.activePrep.consumedMs,
+      )
+    : null;
+/**
+ * The clock as time alone has moved it by `nowMs`: an open speech past its end
+ * has ended then, and prep past its budget has ended then, though nothing was
+ * committed. A held clock moves nothing.
+ */
+const settledAt = (clock: FloorClock, nowMs: number): FloorClock => {
+  if (clock.hold) return clock;
+  const last = clock.lastSegment;
+  if (last?.endedAt === null && dueAt(last) <= nowMs)
+    return settledAt(
+      {
+        ...clock,
+        pointEndsAt: null,
+        lastSegment: { ...last, endedAt: new Date(dueAt(last)).toISOString() },
+      },
+      nowMs,
+    );
+  const prepEnds = prepDueAt(clock);
+  if (prepEnds !== null && prepEnds <= nowMs)
+    return settledAt(
+      {
+        ...clock,
+        activePrep: null,
+        prepEndedAt: new Date(prepEnds).toISOString(),
+      },
+      nowMs,
+    );
+  return clock;
+};
+/**
+ * The one answer to "when does who may speak next change": the first floor
+ * boundary after `nowMs`, read from the clock as time alone has moved it.
+ * Null when nothing ahead moves the floor without a command.
+ */
+export function nextFloorInstant(
+  clock: FloorClock,
+  nowMs: number,
+): number | null {
+  const ahead = floorBoundaries(settledAt(clock, nowMs)).filter(
+    (at) => at > nowMs,
+  );
+  return ahead.length ? Math.min(...ahead) : null;
 }

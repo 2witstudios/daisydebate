@@ -2,7 +2,7 @@ import { instantMs } from '@daisy/clock';
 import { mediaPhase } from '@daisy/debate-engine/media-window';
 import type { PostRoundCallFacts } from '@daisy/protocol/post-round-call';
 import type { RoundStatus } from '@daisy/protocol/round';
-import { dueAt, floorBoundaries, type FloorClock } from './floor-clock';
+import { dueAt, floorBoundaries, type FloorClock } from '@daisy/debate-engine/floor-instants';
 
 /**
  * How many Rounds one process recovers at once. A pass runs its transactions one
