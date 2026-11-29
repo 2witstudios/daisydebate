@@ -14,6 +14,7 @@ import {
   closeClockSegment,
   type ClockTransition,
 } from './round-clock-transition';
+import { clearInterjectionAt } from './round-interjection';
 
 /**
  * A platform incident (ADR 0110): the server saw the media platform fail and
@@ -72,23 +73,20 @@ const pause = (
     return stay(state);
   const pointMs = resumePointOf(state, event);
   const open = openRow(state);
-  // The hold ends any offer or point of information: the speech resumes as
-  // its speaker's alone, and nobody's wait spans the stop.
-  const held = withIncident(state, {
+  // The hold ends every request and interjection: the segment resumes as its
+  // owner's alone, and nobody's wait spans the stop. A stopped clock is
+  // settled at the resume point, which the incident then hands back.
+  const cleared = clearInterjectionAt(state, rules, pointMs ?? event.atMs);
+  const held = withIncident(cleared.state, {
     phase: 'paused',
     since: iso(event.atMs),
     cause: event.cause,
     resume_point: pointMs === null ? null : iso(pointMs),
   });
   return {
-    state: {
-      ...held,
-      checkpoint: {
-        ...held.checkpoint,
-        point_of_information: { phase: 'none' },
-      },
-    },
+    state: held,
     changes: [
+      ...cleared.changes,
       ...(open !== undefined && pointMs !== null
         ? [{ kind: 'stop' as const, sequence: open.sequence, atMs: pointMs }]
         : []),
@@ -136,6 +134,7 @@ const pauseAgain = (state: ClockState): ClockTransition => {
 
 const end = (
   state: ClockState,
+  rules: RoundRules,
   event: Extract<IncidentEvent, { kind: 'end' }>,
 ): ClockTransition => {
   const { incident } = state.checkpoint;
@@ -145,6 +144,7 @@ const end = (
     open !== undefined && incident.resume_point !== null
       ? closeClockSegment(
           state,
+          rules,
           open.sequence,
           instantMs(incident.resume_point),
         )
@@ -156,7 +156,7 @@ const end = (
       checkpoint: {
         ...closed.state.checkpoint,
         prep: { phase: 'idle' },
-        point_of_information: { phase: 'none' },
+        interjection: { phase: 'none' },
         incident: { phase: 'none' },
         clock_stops: [
           ...state.checkpoint.clock_stops,
@@ -190,12 +190,12 @@ const transitions: Readonly<
   paused: {
     pause: stay,
     begin_resume: (state, _rules, event) => beginResume(state, event),
-    end: (state, _rules, event) => end(state, event),
+    end,
   },
   resuming: {
     pause: pauseAgain,
     begin_resume: stay,
-    end: (state, _rules, event) => end(state, event),
+    end,
   },
 };
 
