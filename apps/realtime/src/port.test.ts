@@ -35,9 +35,10 @@ describe('parsePort', () => {
   });
 
   test('rejects an out-of-range or non-integer value', () => {
-    expect(() => parsePort('0', 3001)).toThrow('Invalid REALTIME_PORT');
-    expect(() => parsePort('70000', 3001)).toThrow('Invalid REALTIME_PORT');
-    expect(() => parsePort('abc', 3001)).toThrow('Invalid REALTIME_PORT');
+    const refusal = 'Invalid realtime listener configuration: REALTIME_PORT';
+    expect(() => parsePort('0', 3001)).toThrow(refusal);
+    expect(() => parsePort('70000', 3001)).toThrow(refusal);
+    expect(() => parsePort('abc', 3001)).toThrow(refusal);
   });
 });
 
@@ -70,6 +71,8 @@ describe('parseHostname', () => {
   });
 
   test('rejects a name that is not an IP literal', () => {
-    expect(() => parseHostname('localhost')).toThrow('Invalid REALTIME_HOST');
+    expect(() => parseHostname('localhost')).toThrow(
+      'Invalid realtime listener configuration: REALTIME_HOST',
+    );
   });
 });
