@@ -11,7 +11,7 @@ import {
   credentialIssued,
   floorGuardStep,
   initialFloorGuard,
-  microphonesClosed,
+  publishingClosed,
   type FloorGuardEffect,
   type GovernanceRead,
   type GuardedSession,
@@ -96,16 +96,16 @@ export function createFloorGuard(input: {
             .roomGuard(effect.credential)
             .closePublishing();
           if (closed > 0) {
-            state = microphonesClosed(state, effect.sessionId);
+            state = publishingClosed(state, effect.sessionId);
             input.logger.log(
               'media.floor.closed',
               { sessionId: effect.sessionId, permissionWrites: closed },
-              'The floor guard closed microphones',
+              'The floor guard closed publishing in a room',
             );
           }
         } catch (error) {
           // A write may still have landed: web is told, and replans the floor.
-          state = microphonesClosed(state, effect.sessionId);
+          state = publishingClosed(state, effect.sessionId);
           input.logger.log(
             'media.floor.close_failed',
             {
@@ -141,7 +141,7 @@ export function createFloorGuard(input: {
         {
           roundId: effect.roundId,
           sessionId: effect.sessionId,
-          closed: effect.closed,
+          closed: effect.closes > 0,
         },
         bound.signal,
       );

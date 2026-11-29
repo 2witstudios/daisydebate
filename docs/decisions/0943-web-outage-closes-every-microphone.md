@@ -94,9 +94,28 @@ Round's floor (ADR 0937), off the request's path, and its next pass plans
 from the checkpoint and LiveKit's own listing, so it reopens exactly what
 the engine grants. The guard reports only after its closes have settled and
 only while web governs, so no close lands after the pass that reopened the
-floor, and a web that is up but not renewing is not drawn into reopening a
-floor the guard keeps closing. The Round's competitive state is never
-touched: it resumes or ends by its own rules.
+floor. The Round's competitive state is never touched: it resumes or ends by
+its own rules.
+
+### One writer opens: web, only while it governs
+
+Web holds its governance on its own clock too (`createFloorGovernance` in
+round-media): each successful renewal governs for the 5 s lapse from before
+it was sent, so this view ends no later than the database's. While it does
+not hold, web opens no publishing anywhere: a pass makes its closes as ever
+but holds back every change that adds a source, and stays unsettled so it is
+asked again; a join token publishes nothing. So a web that is up but cannot
+renew never fights the guard: the guard closes and the floor stays closed
+until web governs again and the guard's report asks for it.
+
+The other side of the same fault is a guard that cannot read the database
+while web can. It does not take that as web's lapse on its own word: on
+every pass without a read it asks web, through one room's credential
+request, and web's answer says how long it still governs by its own
+renewals (`governedForMs`). That extends the guard's estimate and never
+shortens it. A web that answers keeps every floor open; a web that does not
+answer, or answers zero, lets the estimate run out and the guard close, as
+the outage it most likely is.
 
 ### The bound (DEC-534)
 
@@ -115,6 +134,16 @@ outage this decision exists for.
   logs each close it could not make.
 - The media worker down as well as web: there is then no guard. Redundancy
   for each single machine is ISSUE-1309 (LAUNCH-8).
+- A guard that can reach neither the database nor web while web is in fact
+  governing closes every floor. Web reopens nothing until the guard can
+  report, so those Rounds stay silent until the guard's own connectivity
+  returns. That is the safe side of an outage the guard cannot tell apart
+  from web's own.
+- More than 1,024 live media sessions at once: the guard's read takes the
+  oldest 1,024, and the rest are unguarded. That is far above any machine's
+  Rounds (the concurrent target is 50).
+- A web process that never runs its round-media work (no renewals) opens no
+  publishing at all, by the same rule.
 - A participant's subscription or hiding that web changes between the
   guard's read and its write is written back as read. Only web changes them
   (a leave, a bench judge's turn), and only while web governs, so the window

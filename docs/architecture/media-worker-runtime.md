@@ -53,7 +53,11 @@ minutes, at most 16 requests a pass. Once governance lapses, 5 s after web's
 last renewal or on the last estimate while the database cannot be read, every
 pass takes publishing away from every participant who may publish,
 microphone and camera both, on every node at once, never naming a source
-(`@daisy/media/room-guard`). When governance is back it tells web of each
+(`@daisy/media/room-guard`). A pass with no database read also asks web,
+through one room's credential request, how long it still governs, and web's
+answer extends the guard's estimate, so the worker losing the database alone
+does not close a floor web still governs. Web, for its part, opens nothing
+while its own renewals do not hold. When governance is back it tells web of each
 room it closed, and web asks for that floor, so only the engine reopens a
 microphone. Every microphone grant closes within 11 s of web's last renewal
 while LiveKit answers. The guard holds no LiveKit secret and writes nothing to

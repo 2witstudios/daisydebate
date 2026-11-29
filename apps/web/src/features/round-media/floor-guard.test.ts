@@ -34,6 +34,7 @@ const brokerWith = (
       apiUrls: ['http://127.0.0.1:7880'],
     },
     deadline: (work) => work,
+    governedForMs: () => 4_000,
     resumeFloor: (id) => void calls.push(['resume', id]),
   });
 
@@ -55,6 +56,7 @@ describe('createFloorGuardBroker', () => {
           room: roomName,
           urls: ['http://127.0.0.1:7880'],
           token: 'room-token',
+          governedForMs: 4_000,
         },
         [['token', roomName, FLOOR_GUARD_CREDENTIAL_MS / 1_000]],
       ],
@@ -119,6 +121,7 @@ describe('createFloorGuardHandlers', () => {
             room: roomName,
             urls: ['http://127.0.0.1:7880'],
             token: 'room-token',
+            governedForMs: 4_000,
           };
         },
       }),

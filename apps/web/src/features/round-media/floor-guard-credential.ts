@@ -18,6 +18,8 @@ export function createFloorGuardBroker(input: {
   readonly rooms: FloorGovernanceStore['floorGovernance'];
   readonly media: Pick<MediaNodes, 'guardToken' | 'apiUrls'>;
   readonly deadline: <T>(work: Promise<T>) => Promise<T>;
+  /** How much longer this process governs, by its own last renewal. */
+  readonly governedForMs: () => number;
   /**
    * The guard closed this Round's microphones in a lapse now over: ask for its
    * floor, off this request's path, so the engine reopens what it grants.
@@ -48,6 +50,7 @@ export function createFloorGuardBroker(input: {
         room: room.roomName,
         urls: [...input.media.apiUrls],
         token,
+        governedForMs: input.governedForMs(),
       };
     },
   };

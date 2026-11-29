@@ -383,12 +383,24 @@ export function createMediaReconcileRun(
     planned?: MediaSnapshot,
   ) => {
     const state = planned ?? (await snapshot(claim.roundId));
-    const changes: Planned[] = known.flatMap((entry) => {
+    const wanted: Planned[] = known.flatMap((entry) => {
       const grants = seatGrants(state, entry.participantId, input.nextId);
       return entry.restricted && !differs(entry.identity, entry.grants, grants)
         ? []
         : [{ entry, grants }];
     });
+    // Without floor governance this process opens no publishing (ADR 0943):
+    // the floor guard may be closing it, and only a governing web reopens.
+    // A held-back open leaves the pass unsettled, so it is asked again.
+    const governs = input.governs();
+    const changes = governs
+      ? wanted
+      : wanted.filter(
+          ({ entry, grants }) =>
+            !grants.publish.some(
+              (source) => !entry.grants.publish.includes(source),
+            ),
+        );
     const result = await mutateAll(
       claim,
       changes.map(({ entry, grants }) =>
@@ -398,7 +410,7 @@ export function createMediaReconcileRun(
     );
     if (!result.acknowledged) return false;
     for (const change of changes) change.entry.grants = change.grants;
-    return true;
+    return changes.length === wanted.length;
   };
   /**
    * Reconciles the room. The admission's own refusal, if met, is returned;

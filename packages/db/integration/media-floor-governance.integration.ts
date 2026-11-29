@@ -13,9 +13,10 @@ test('web renews floor governance by the database clock and never moves it back 
     const governance = floorGovernanceOperations({
       database: drizzle({ client: fixture.sql }),
     });
-    const [{ now }] = await fixture.sql<
+    const [clock] = await fixture.sql<
       { now: Date }[]
     >`select clock_timestamp() as now`;
+    const now = clock!.now;
     const long = await governance.renewFloorGovernance(60_000);
     const short = await governance.renewFloorGovernance(1);
     assert({

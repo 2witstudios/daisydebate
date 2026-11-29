@@ -69,5 +69,10 @@ export const floorGuardCredentialSchema = z.strictObject({
     .max(8),
   /** Lives FLOOR_GUARD_CREDENTIAL_MS; the guard counts from before it asked. */
   token: z.string().min(1).max(16384),
+  /**
+   * How much longer web governs by its own last renewal, zero once it does
+   * not: the guard's second witness when it cannot read the database.
+   */
+  governedForMs: z.int().min(0).max(FLOOR_GOVERNANCE_LAPSE_MS),
 });
 export type FloorGuardCredential = z.infer<typeof floorGuardCredentialSchema>;

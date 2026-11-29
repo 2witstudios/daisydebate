@@ -4,7 +4,7 @@ import { startRoundMediaRecovery } from './recovery-worker';
 import { startFloorGovernance } from './floor-governance';
 import { errorCodeOf } from '@daisy/errors';
 import { readPublicCheckInProbe } from '../availability/configuration';
-import { stopRoundMedia } from './composition';
+import { floorGovernanceOf, stopRoundMedia } from './composition';
 import { recoveryFailureFields } from './recovery-failure';
 
 /** Round media's background work: session recovery and the node probes. */
@@ -44,8 +44,7 @@ const startRoundMediaWork = ({
     // open microphone (LAUNCH-7.1).
     floorGovernance: mediaRuntime
       ? startFloorGovernance({
-          renew: (lapseMs) =>
-            app.database.floorGovernance.renewFloorGovernance(lapseMs),
+          governance: floorGovernanceOf(app),
           waits,
           failed: (error) =>
             app.logger.log(

@@ -110,7 +110,9 @@ test('a web outage closes every open microphone through the floor guard, and web
     await withRoomRuntime(
       async (f) => {
         const roundId = await runningConversation(f, [f.host, f.guest]);
-        const deps = mediaDependencies(f);
+        // Whether web's own last renewal still governs (ADR 0943).
+        let governing = true;
+        const deps = { ...mediaDependencies(f), governs: () => governing };
         const media = createRoundMediaOperations(deps);
         const vendor = createMediaService({ config: localMediaConfig });
         const connected: Room[] = [];
@@ -145,6 +147,7 @@ test('a web outage closes every open microphone through the floor guard, and web
               apiUrls: [localMediaConfig.url],
             },
             deadline: (work) => work,
+            governedForMs: () => (governing ? FLOOR_GOVERNANCE_LAPSE_MS : 0),
             resumeFloor: (id) => void resumed.push(id),
           });
           const worker = createMediaWorkerDatabase({
@@ -171,6 +174,7 @@ test('a web outage closes every open microphone through the floor guard, and web
             const untouched = await publishGrants(vendor, roomName);
             // Web stops renewing: by the database clock its governance runs out.
             await f.sql`update media_floor_governance set governed_until=clock_timestamp()-interval '1 millisecond'`;
+            governing = false;
             const startedMs = performance.now();
             const lapse = await lapsed();
             const read = await worker.readFloorGuard();
@@ -237,7 +241,19 @@ test('a web outage closes every open microphone through the floor guard, and web
             code: 'AUTHORIZATION',
           });
 
+          // A web pass while web itself does not govern opens nothing back.
+          await media.reconcile(roundId);
+          assert({
+            given: 'a web pass while web’s own governance has lapsed',
+            should: 'reopen nothing the guard closed',
+            actual: await publishGrants(vendor, roomName),
+            expected: Object.fromEntries(
+              Object.keys(before).map((identity) => [identity, [] as string[]]),
+            ),
+          });
+
           // Web governs again, and the guard tells it of the close.
+          governing = true;
           await f.store.floorGovernance.renewFloorGovernance(
             FLOOR_GOVERNANCE_LAPSE_MS,
           );

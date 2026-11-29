@@ -23,6 +23,10 @@ import { createRoundIncidentObserver } from '../round-incidents/observe';
 import { createMediaWorkerTokenBroker } from './worker-token';
 import { createFloorGuardBroker } from './floor-guard-credential';
 import { createFloorGuardHandlers } from './floor-guard-handlers';
+import {
+  createFloorGovernance,
+  type FloorGovernance,
+} from './floor-governance';
 import { createMediaWorkerAuthentication } from '@daisy/media/internal';
 import { mediaRuntime } from './projection';
 import type { MediaOperationInput } from './operation-context';
@@ -42,6 +46,21 @@ type RoundMediaStop = { readonly stop: () => Promise<void> };
 const RUNTIMES = heldKey<Set<RoundMediaStop>>('round-media/runtimes');
 const composedFor = (app: App) =>
   app.held(RUNTIMES, () => new Set<RoundMediaStop>());
+/**
+ * This process's floor governance (LAUNCH-7.1): renewed by its round-media
+ * work, read by every pass and admission before they open publishing, and
+ * vouched to the floor guard.
+ */
+const GOVERNANCE = heldKey<FloorGovernance>('round-media/floor-governance');
+export const floorGovernanceOf = (app: App) =>
+  app.held(GOVERNANCE, () =>
+    createFloorGovernance({
+      waits: app.waits,
+      renew: (lapseMs) =>
+        app.database.floorGovernance.renewFloorGovernance(lapseMs),
+    }),
+  );
+
 /** Whether the app's round media was stopped: a runtime composed after starts no probe. */
 const STOPPED = heldKey<{ stopped: boolean }>('round-media/stopped');
 const stoppedFor = (app: App) => app.held(STOPPED, () => ({ stopped: false }));
@@ -146,6 +165,7 @@ export function createRoundMediaRuntime(
       wait: () => waits.sleep(25),
       now: () => nowMs(app.clock),
       recoveryHeartbeatMs: MEDIA_RECOVERY_HEARTBEAT_MS,
+      governs: floorGovernanceOf(app).governs,
     };
     const floor = observeFloor(resources);
     const passes = createRoundMediaOperations(floor.input);
@@ -198,6 +218,7 @@ export function createRoundMediaRuntime(
         rooms: app.database.floorGovernance,
         media: nodes,
         deadline: resources.deadline,
+        governedForMs: floorGovernanceOf(app).governedForMs,
         resumeFloor: resumes.follow,
       }),
     };

@@ -61,6 +61,7 @@ const world = (sessions = [session]) => {
         room: session.room,
         urls: ['http://127.0.0.1:7880'],
         token: 'token',
+        governedForMs: web.up ? 5_000 : 0,
       };
     },
     roomGuard: () => ({
@@ -163,6 +164,19 @@ describe('createFloorGuard', () => {
     });
     await w.waits.advance(5_000);
     await w.guard.settled();
+  });
+
+  test('a database the worker alone cannot read closes nothing while web vouches', async () => {
+    const w = world();
+    await w.run(3);
+    w.db.up = false;
+    await w.run(15);
+    assert({
+      given: 'the worker losing the database while web still governs',
+      should: 'take web’s word, and never close the microphone',
+      actual: [w.room.closes, w.room.open],
+      expected: [0, true],
+    });
   });
 
   test('a governed floor is left alone', async () => {

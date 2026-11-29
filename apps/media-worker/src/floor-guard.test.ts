@@ -11,7 +11,7 @@ import {
   credentialIssued,
   floorGuardStep,
   initialFloorGuard,
-  microphonesClosed,
+  publishingClosed,
   type FloorGuardState,
   type GovernanceRead,
 } from './floor-guard';
@@ -27,6 +27,7 @@ const credential = {
   room: session.room,
   urls: ['http://127.0.0.1:7880'],
   token: 'token',
+  governedForMs: 0,
 };
 /** A read sent at `sentAtMs`, with the database `governedForMs` short of the lapse. */
 const read = (
@@ -71,7 +72,6 @@ describe('floorGuardStep', () => {
           kind: 'credential',
           roundId: session.roundId,
           sessionId: session.sessionId,
-          closed: false,
           closes: 0,
         },
       ],
@@ -103,19 +103,62 @@ describe('floorGuardStep', () => {
     });
   });
 
-  test('an unreadable database counts the last estimate down', () => {
+  test('an unreadable database counts the last estimate down, and asks web', () => {
     const state = guarded(5_000);
     assert({
       given: 'no read before the estimated lapse',
-      should: 'still trust the estimate and do nothing',
+      should: 'close nothing, and ask web through one room whether it governs',
       actual: floorGuardStep(state, null, 4_999).effects,
-      expected: [],
+      expected: [
+        {
+          kind: 'credential',
+          roundId: session.roundId,
+          sessionId: session.sessionId,
+          closes: 0,
+        },
+      ],
     });
     assert({
       given: 'no read once the estimate has passed',
-      should: 'close every room from what it last read',
+      should: 'close every room from what it last read, and still ask web',
       actual: kinds(floorGuardStep(state, null, 5_000).effects),
-      expected: ['lapsed', 'close'],
+      expected: ['lapsed', 'close', 'credential'],
+    });
+  });
+
+  test('web’s own word that it governs keeps a worker-only fault from closing anything', () => {
+    const lapsed = floorGuardStep(guarded(5_000), null, 5_000);
+    const vouched = credentialIssued(lapsed.state, {
+      askedAtMs: 5_000,
+      reportedCloses: 0,
+      credential: { ...credential, governedForMs: 4_000 },
+    });
+    assert({
+      given:
+        'the database unreadable but web answering that it governs 4 s more',
+      should: 'read web as governing again, and close nothing',
+      actual: kinds(floorGuardStep(vouched, null, 6_000).effects),
+      expected: ['restored', 'credential'],
+    });
+    assert({
+      given: 'web answering that it no longer governs',
+      should: 'leave the lapse as it was',
+      actual: credentialIssued(lapsed.state, {
+        askedAtMs: 5_000,
+        reportedCloses: 0,
+        credential,
+      }).governance,
+      expected: lapsed.state.governance,
+    });
+    assert({
+      given: 'web vouching for less than the database already showed',
+      should: 'never shorten the estimate',
+      actual: credentialIssued(guarded(9_000), {
+        askedAtMs: 1_000,
+        reportedCloses: 0,
+        credential: { ...credential, governedForMs: 1_000 },
+      }).governance,
+      expected: { kind: 'governed', lapsesAtMs: 9_000 },
     });
   });
 
@@ -124,15 +167,15 @@ describe('floorGuardStep', () => {
       given: 'a read sent at 10 s that saw 5 s of governance left',
       should: 'lapse at 15 s on this clock, however long the read took',
       actual: floorGuardStep(initialFloorGuard, read(10_000, 5_000), 12_000)
-        .state.lapsesAtMs,
-      expected: 15_000,
+        .state.governance,
+      expected: { kind: 'governed', lapsesAtMs: 15_000 },
     });
     assert({
       given: 'no web process ever having renewed governance',
       should: 'count as lapsed from the read',
       actual: floorGuardStep(initialFloorGuard, read(10_000, null), 10_000)
-        .state.lapsedAtMs,
-      expected: 10_000,
+        .state.governance,
+      expected: { kind: 'lapsed', lapsesAtMs: 10_000, sinceMs: 10_000 },
     });
   });
 
@@ -145,7 +188,7 @@ describe('floorGuardStep', () => {
     assert({
       given: 'a lapse after the credential stopped being usable',
       should: 'report the room as uncovered and send no close',
-      actual: expired.effects,
+      actual: expired.effects.filter((effect) => effect.kind !== 'credential'),
       expected: [
         {
           kind: 'lapsed',
@@ -159,12 +202,16 @@ describe('floorGuardStep', () => {
 
   test('when web governs again it is told of the close, and only then', () => {
     const lapsed = floorGuardStep(guarded(5_000), read(6_000, -1_000), 6_000);
-    const closed = microphonesClosed(lapsed.state, session.sessionId);
+    const closed = publishingClosed(lapsed.state, session.sessionId);
     assert({
       given: 'a closed room while the lapse lasts',
       should: 'not tell web, which could not reopen it yet',
-      actual: kinds(floorGuardStep(closed, null, 7_000).effects),
-      expected: ['close'],
+      actual: floorGuardStep(closed, null, 7_000).effects.map((effect) =>
+        effect.kind === 'credential'
+          ? ['credential', effect.closes]
+          : [effect.kind],
+      ),
+      expected: [['close'], ['credential', 0]],
     });
     const back = floorGuardStep(closed, read(8_000, 5_000), 8_000);
     assert({
@@ -177,7 +224,6 @@ describe('floorGuardStep', () => {
           kind: 'credential',
           roundId: session.roundId,
           sessionId: session.sessionId,
-          closed: true,
           closes: 1,
         },
       ],
@@ -239,7 +285,7 @@ describe('floorGuardStep', () => {
       }),
     );
     const first = floorGuardStep(initialFloorGuard, read(0, 5_000, many), 0);
-    const closedLast = microphonesClosed(
+    const closedLast = publishingClosed(
       first.state,
       many[many.length - 1]!.sessionId,
     );
@@ -254,7 +300,7 @@ describe('floorGuardStep', () => {
       actual: [
         first.effects.length,
         asks.length,
-        asks[0]?.kind === 'credential' && asks[0].closed,
+        asks[0]?.kind === 'credential' && asks[0].closes > 0,
       ],
       expected: [FLOOR_GUARD_ASKS_PER_PASS, FLOOR_GUARD_ASKS_PER_PASS, true],
     });

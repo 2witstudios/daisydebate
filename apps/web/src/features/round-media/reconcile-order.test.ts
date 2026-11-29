@@ -237,3 +237,52 @@ test('a pass that asked capture to hold the clock plans its opens from a fresh r
     expected: [true, true],
   });
 });
+
+test('without floor governance a pass closes as ever and opens nothing (ADR 0943)', async () => {
+  const { world, negative, judge, writes } = await floorChange();
+  let governing = false;
+  const gated = createRoundMediaOperations({
+    ...world.input,
+    governs: () => governing,
+  });
+  await gated.reconcile(world.roundId);
+  const ungoverned = writes();
+  const heldBack = world.connected.get(world.identity(negative.id))?.publish;
+  world.journal.length = 0;
+  governing = true;
+  await gated.reconcile(world.roundId);
+  assert({
+    given:
+      'a stale judge microphone and a debater due to open, while this process does not govern',
+    should:
+      'close the judge and leave the debater closed; once it governs, open the debater',
+    actual: [ungoverned, heldBack, writes()],
+    expected: [
+      [`permissions:${world.identity(judge.id)}:-`],
+      [],
+      [`permissions:${world.identity(negative.id)}:camera+microphone`],
+    ],
+  });
+});
+
+test('without floor governance a join token publishes nothing (ADR 0943)', async () => {
+  const world = createMediaWorld();
+  const operations = createRoundMediaOperations({
+    ...world.input,
+    governs: () => false,
+  });
+  const [affirmative] = world.seats;
+  const admission = await operations.session(
+    world.roundId,
+    affirmative.actorId,
+  );
+  const claims = JSON.parse(
+    Buffer.from(admission.token.split('.')[1]!, 'base64url').toString(),
+  ) as { video: { canPublish: boolean; canPublishSources?: unknown[] } };
+  assert({
+    given: 'a debater joining while this process does not govern',
+    should: 'be admitted with a token that can publish nothing',
+    actual: [claims.video.canPublish, claims.video.canPublishSources ?? []],
+    expected: [false, []],
+  });
+});

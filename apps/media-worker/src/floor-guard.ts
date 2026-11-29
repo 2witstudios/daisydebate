@@ -35,17 +35,28 @@ type GuardedRoom = GuardedSession & {
   readonly unreportedCloses: number;
 };
 
+/**
+ * Whether web governs, as this process can tell. Until anything has been
+ * read nothing is known, and nothing is guarded either. Instants are on this
+ * process's monotonic clock.
+ */
+type Governance =
+  | { readonly kind: 'unread' }
+  | { readonly kind: 'governed'; readonly lapsesAtMs: number }
+  | {
+      readonly kind: 'lapsed';
+      readonly lapsesAtMs: number;
+      /** When this guard first saw the lapse. */
+      readonly sinceMs: number;
+    };
+
 export type FloorGuardState = {
-  /** When governance lapses on this process's clock; null before any read. */
-  readonly lapsesAtMs: number | null;
-  /** When the lapse in progress began; null while web governs. */
-  readonly lapsedAtMs: number | null;
+  readonly governance: Governance;
   readonly rooms: readonly GuardedRoom[];
 };
 
 export const initialFloorGuard: FloorGuardState = {
-  lapsesAtMs: null,
-  lapsedAtMs: null,
+  governance: { kind: 'unread' },
   rooms: [],
 };
 
@@ -78,10 +89,13 @@ export type FloorGuardEffect =
       readonly kind: 'credential';
       readonly roundId: string;
       readonly sessionId: string;
-      /** Whether this request tells web of a close, and of how many. */
-      readonly closed: boolean;
+      /** The closes this request tells web of; zero tells of none. */
       readonly closes: number;
     };
+
+/** When governance lapses, by what is known so far; null when nothing is. */
+const lapsesAtOf = (governance: Governance) =>
+  governance.kind === 'unread' ? null : governance.lapsesAtMs;
 
 /**
  * When governance lapses, from a read. The database's clock and governance
@@ -91,10 +105,26 @@ export type FloorGuardEffect =
  */
 const lapsesAt = (state: FloorGuardState, read: GovernanceRead | null) =>
   read === null
-    ? state.lapsesAtMs
+    ? lapsesAtOf(state.governance)
     : read.governedUntilMs === null
       ? read.sentAtMs
       : read.sentAtMs + Math.max(0, read.governedUntilMs - read.dbNowMs);
+
+/** Governance at `nowMs`, given when it lapses: a lapse keeps when it was first seen. */
+const governanceAt = (
+  previous: Governance,
+  lapsesAtMs: number | null,
+  nowMs: number,
+): Governance =>
+  lapsesAtMs === null
+    ? { kind: 'unread' }
+    : nowMs < lapsesAtMs
+      ? { kind: 'governed', lapsesAtMs }
+      : {
+          kind: 'lapsed',
+          lapsesAtMs,
+          sinceMs: previous.kind === 'lapsed' ? previous.sinceMs : nowMs,
+        };
 
 /** The live rooms a read lists, keeping each one's credential while its room stays. */
 const roomsFrom = (
@@ -118,8 +148,33 @@ const roomsFrom = (
 /** The most credentials one pass asks web for. */
 export const FLOOR_GUARD_ASKS_PER_PASS = 16;
 
-const usable = (room: GuardedRoom, nowMs: number) =>
-  room.credential !== null && room.credential.usableUntilMs > nowMs;
+/** Which rooms need a credential request while web governs, most urgent first. */
+const credentialAsks = (rooms: readonly GuardedRoom[], nowMs: number) => {
+  // A report of a close first, then a room with no credential, then a renewal;
+  // a few each pass, so a restart among many sessions never floods web.
+  const due = (room: GuardedRoom) =>
+    room.unreportedCloses > 0
+      ? 0
+      : room.credential === null
+        ? 1
+        : room.credential.usableUntilMs - nowMs <
+            FLOOR_GUARD_CREDENTIAL_RENEW_MS
+          ? 2
+          : null;
+  return rooms
+    .flatMap((room) => {
+      const order = due(room);
+      return order === null ? [] : [{ room, order }];
+    })
+    .sort((a, b) => a.order - b.order)
+    .slice(0, FLOOR_GUARD_ASKS_PER_PASS)
+    .map(({ room }): FloorGuardEffect => ({
+      kind: 'credential',
+      roundId: room.roundId,
+      sessionId: room.sessionId,
+      closes: room.unreportedCloses,
+    }));
+};
 
 /** One pass: the next state and what to do. */
 export function floorGuardStep(
@@ -127,73 +182,77 @@ export function floorGuardStep(
   read: GovernanceRead | null,
   nowMs: number,
 ): { readonly state: FloorGuardState; readonly effects: FloorGuardEffect[] } {
-  const lapsesAtMs = lapsesAt(state, read);
   const rooms = roomsFrom(state.rooms, read);
-  const lapsed = lapsesAtMs !== null && nowMs >= lapsesAtMs;
+  const governance = governanceAt(
+    state.governance,
+    lapsesAt(state, read),
+    nowMs,
+  );
   const effects: FloorGuardEffect[] = [];
-  if (lapsed) {
-    if (state.lapsedAtMs === null)
-      effects.push({
-        kind: 'lapsed',
-        lateMs: nowMs - lapsesAtMs,
-        rooms: rooms.length,
-        uncovered: rooms
-          .filter((room) => !usable(room, nowMs))
-          .map((room) => room.sessionId),
-      });
-    // Every pass while the lapse lasts: a participant can rejoin on a token
-    // LiveKit refreshed before the close, and nothing else will close it.
-    for (const room of rooms)
-      if (room.credential !== null && room.credential.usableUntilMs > nowMs)
+  switch (governance.kind) {
+    case 'unread':
+      break;
+    case 'lapsed': {
+      if (state.governance.kind !== 'lapsed')
         effects.push({
-          kind: 'close',
-          sessionId: room.sessionId,
-          credential: room.credential,
+          kind: 'lapsed',
+          lateMs: nowMs - governance.lapsesAtMs,
+          rooms: rooms.length,
+          uncovered: rooms
+            .filter(
+              (room) =>
+                room.credential === null ||
+                room.credential.usableUntilMs <= nowMs,
+            )
+            .map((room) => room.sessionId),
         });
-  } else {
-    if (state.lapsedAtMs !== null)
-      effects.push({ kind: 'restored', durationMs: nowMs - state.lapsedAtMs });
-    // A report of a close first, then a room with no credential, then a renewal;
-    // a few each pass, so a restart among many sessions never floods web.
-    const due = (room: GuardedRoom) =>
-      room.unreportedCloses > 0
-        ? 0
-        : room.credential === null
-          ? 1
-          : room.credential.usableUntilMs - nowMs <
-              FLOOR_GUARD_CREDENTIAL_RENEW_MS
-            ? 2
-            : null;
-    const asks = rooms
-      .flatMap((room) => {
-        const order = due(room);
-        return order === null ? [] : [{ room, order }];
-      })
-      .sort((a, b) => a.order - b.order)
-      .slice(0, FLOOR_GUARD_ASKS_PER_PASS);
-    for (const { room } of asks)
-      effects.push({
-        kind: 'credential',
-        roundId: room.roundId,
-        sessionId: room.sessionId,
-        closed: room.unreportedCloses > 0,
-        closes: room.unreportedCloses,
-      });
+      // Every pass while the lapse lasts: a participant can rejoin on a token
+      // LiveKit refreshed before the close, and nothing else will close it.
+      for (const room of rooms)
+        if (room.credential !== null && room.credential.usableUntilMs > nowMs)
+          effects.push({
+            kind: 'close',
+            sessionId: room.sessionId,
+            credential: room.credential,
+          });
+      break;
+    }
+    case 'governed':
+      if (state.governance.kind === 'lapsed')
+        effects.push({
+          kind: 'restored',
+          durationMs: nowMs - state.governance.sinceMs,
+        });
+      effects.push(...credentialAsks(rooms, nowMs));
+      break;
   }
-  return {
-    state: {
-      lapsesAtMs,
-      lapsedAtMs: lapsed ? (state.lapsedAtMs ?? nowMs) : null,
-      rooms,
-    },
-    effects,
-  };
+  // The database unreadable: ask web itself, through one room's credential,
+  // whether it still governs, so a fault of the worker's alone is not read as
+  // web's (ADR 0943). It tells of no close while the lapse lasts.
+  const [probe] = rooms;
+  if (
+    read === null &&
+    probe &&
+    !effects.some(
+      (effect) =>
+        effect.kind === 'credential' && effect.sessionId === probe.sessionId,
+    )
+  )
+    effects.push({
+      kind: 'credential',
+      roundId: probe.roundId,
+      sessionId: probe.sessionId,
+      closes: governance.kind === 'lapsed' ? 0 : probe.unreportedCloses,
+    });
+  return { state: { governance, rooms }, effects };
 }
 
 /**
  * Web answered a credential asked for at `askedAtMs`. It is kept only for the
  * room the session is still in, and counted from before it was asked. Web
- * has been told of the closes the request reported, and no later ones.
+ * has been told of the closes the request reported, and no later ones. Web's
+ * own word on how long it still governs, counted from the same instant,
+ * extends the estimate and never shortens it; the guard's next pass reads it.
  */
 export function credentialIssued(
   state: FloorGuardState,
@@ -204,8 +263,16 @@ export function credentialIssued(
     readonly credential: FloorGuardCredential;
   },
 ): FloorGuardState {
+  const vouched = answer.askedAtMs + answer.credential.governedForMs;
+  const known = lapsesAtOf(state.governance);
+  const governance: Governance =
+    answer.credential.governedForMs > 0 && (known === null || vouched > known)
+      ? state.governance.kind === 'lapsed'
+        ? { ...state.governance, lapsesAtMs: vouched }
+        : { kind: 'governed', lapsesAtMs: vouched }
+      : state.governance;
   return {
-    ...state,
+    governance,
     rooms: state.rooms.map((room) =>
       room.sessionId !== answer.credential.sessionId ||
       room.room !== answer.credential.room
@@ -230,8 +297,8 @@ export function credentialIssued(
   };
 }
 
-/** The guard closed this session's microphones; web is told once it governs again. */
-export function microphonesClosed(
+/** The guard closed this session's publishing; web is told once it governs again. */
+export function publishingClosed(
   state: FloorGuardState,
   sessionId: string,
 ): FloorGuardState {
