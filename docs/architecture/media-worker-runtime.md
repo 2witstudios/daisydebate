@@ -13,8 +13,9 @@ non-system schema, UPDATE on a sequence, CREATE on the database or a schema,
 or SELECT outside the six tables below).
 
 That role (VIDEO-3.13) has SELECT on `rounds`, `round_participants`,
-`round_segments`, `media_sessions`, `media_participants` and
-`media_worker_leases`, and no write privilege. Leases, utterances,
+`round_segments`, `media_sessions`, `media_participants`,
+`media_worker_leases` and `media_floor_governance` (LAUNCH-7), and no write
+privilege. Leases, utterances,
 observations and seals move only through the signed web path, under the
 Round -> lease -> stream lock order. Locally `bun slot:up` provisions the
 `daisy_media_worker_local` loopback login and writes the slot's
@@ -37,8 +38,26 @@ lease is still pending. A failing session backs off exponentially from 1 s to
 30 s starts that pace again. This bounds the retry only, not detection or reconnection. SIGTERM stops discovery, sends SIGTERM
 to every capture process, kills any that are still running after 20 s, and
 exits once all have exited. The supervisor logs only `server.ready`,
-`server.shutdown`, `media.discovery.failed` (`errorCode`) and
-`media.capture.failed` (`status`, `cause`, `errorCode`).
+`server.shutdown`, `media.discovery.failed` (`errorCode`),
+`media.capture.failed` (`status`, `cause`, `errorCode`) and the floor guard's
+`media.floor.*` events.
+
+The supervisor also runs the floor guard
+([ADR 0943](../decisions/0943-web-outage-closes-every-microphone.md)), once a
+second and apart from capture. It reads the database clock, web's floor
+governance and every media session not yet ended in one statement, and
+decides with a pure step (`src/floor-guard.ts`). While web governs, it asks
+web's signed guard route (`/api/internal/media/:roundId/guard`) for each
+room's credential: a token with `roomAdmin` for that room alone, for 10
+minutes, at most 16 requests a pass. Once governance lapses, 5 s after web's
+last renewal or on the last estimate while the database cannot be read, every
+pass sets each participant that may publish a microphone to the same
+permission without it, on every node at once, cameras untouched
+(`@daisy/media/room-guard`). When governance is back it tells web of each
+room it closed, and web asks for that floor, so only the engine reopens a
+microphone. Every microphone grant closes within 11 s of web's last renewal
+while LiveKit answers. The guard holds no LiveKit secret and writes nothing to
+the database.
 
 A capture process reports a failure only through its exit status
 (`src/capture-exit.ts`, ISSUE-571). Each status from 8 to 127 is one
