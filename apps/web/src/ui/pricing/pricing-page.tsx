@@ -18,8 +18,9 @@ const freeAlways = [
   'AI judging on every ranked Round',
   'Tournaments, ballots and results',
   'Watch live and public Recordings',
-  `${freeTrialLine()}, to try them`,
 ];
+/** The free trial's line, left out when the trial holds nothing to name (DEC-515). */
+const trialLine = freeTrialLine();
 
 /** The family answer points at Start a Club, so it waits for Club to open. */
 const questionsFor = (
@@ -142,7 +143,7 @@ export function PricingPage({
           action={actions.league}
         />
       </div>
-      <FreeAlways items={freeAlways} />
+      <FreeAlways items={trialLine ? [...freeAlways, trialLine] : freeAlways} />
       <PricingFaq questions={questionsFor(prices, actions)} />
       <p className="text-sm text-ink-muted">
         Prices in US dollars. Taxes may apply where you live.

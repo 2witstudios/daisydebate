@@ -7,6 +7,9 @@ import {
   freeTrialText,
 } from '../pricing/free-trial-text';
 
+/** The free trial in words; null leaves it out of the answer (DEC-515). */
+const trial = freeTrialText();
+
 type Link = { readonly label: string; readonly href: string };
 
 export type HelpTopic = {
@@ -111,7 +114,7 @@ export const helpTopics: readonly HelpTopic[] = [
   {
     id: pricingTopicId,
     question: 'What does Daisy cost?',
-    answer: `Debating people is free, and every account can try ${freeTrialText()}. Premium, Club, Host and League pay for Round analysis, the AI judge on casual Rounds, video and running events.`,
+    answer: `Debating people is free${trial ? `, and every account can try ${trial}` : ''}. Premium, Club, Host and League pay for Round analysis, the AI judge on casual Rounds, video and running events.`,
     links: [{ label: 'Plans and pricing', href: '/pricing' }],
   },
   {

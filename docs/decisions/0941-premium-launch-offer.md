@@ -58,7 +58,10 @@ owner, so each must be one value to change.
    releases its reserved use as before, so that trial is the trial again.
 7. **Each kind in a bundle takes its own source.** A bot Round with its AI
    judge admits whole or not at all, as before. The bot may come from a beta
-   month while the judge comes from the free trial.
+   month while the judge comes from the free trial, when the host seats it.
+   Train practice seats an AI judge by itself only when the account includes
+   AI judging (the catalog's `botDebateAiJudge` never counts the trial), so a
+   practice Round never spends the trial unasked.
 8. **The offer appears the moment the trial is used up.** The delivered
    Round analysis that was its reader's free one (its `round_analysis`
    reservation on this Round is held from the free tier), read while the

@@ -73,7 +73,7 @@ test('the first free bot debate includes its optional judge through actual Room 
       given:
         'an admitted member with no Premium grant choosing the first bot debate plus judge',
       should:
-        'offer the free bundle, admit both atomically on launch, and spend neither at claim time',
+        'offer the free judge in the Room, admit both atomically on launch, and spend neither at claim time',
       actual: [
         catalog.botDebateAiJudge,
         offered,
@@ -85,7 +85,8 @@ test('the first free bot debate includes its optional judge through actual Room 
         (await f.operations.catalog(f.host)).botDebateAiJudge,
       ],
       expected: [
-        true,
+        // The catalog counts only included AI judging, never the trial.
+        false,
         'free',
         [
           ['ai_round', { kind: 'lifetime' }, { kind: 'reserved' }],

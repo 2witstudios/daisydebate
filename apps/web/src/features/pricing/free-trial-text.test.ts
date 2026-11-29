@@ -15,18 +15,27 @@ test('the free trial in words comes from its one configuration (DEC-515)', () =>
     actual: [freeTrialText(), freeTrialLine()],
     expected: [
       'one AI-judged casual Round and one Round analysis',
-      'One AI-judged casual Round and one Round analysis',
+      'One AI-judged casual Round and one Round analysis, to try them',
     ],
   });
   assert({
-    given: 'an overruled trial: no AI judge, two analyses',
-    should: 'say only what the trial holds',
-    actual: freeTrialText({
-      ai_round: 1,
-      casual_ai_judge: 0,
-      round_analysis: 2,
-    }),
-    expected: 'two Round analyses',
+    given:
+      'overruled trials: no AI judge and two analyses, one analysis alone, and nothing a page may name',
+    should: 'say only what the trial holds, with the right pronoun, or nothing',
+    actual: [
+      freeTrialText({ ai_round: 1, casual_ai_judge: 0, round_analysis: 2 }),
+      freeTrialLine({ ai_round: 1, casual_ai_judge: 0, round_analysis: 2 }),
+      freeTrialLine({ ai_round: 0, casual_ai_judge: 0, round_analysis: 1 }),
+      freeTrialText({ ai_round: 1, casual_ai_judge: 0, round_analysis: 0 }),
+      freeTrialLine({ ai_round: 1, casual_ai_judge: 0, round_analysis: 0 }),
+    ],
+    expected: [
+      'two Round analyses',
+      'Two Round analyses, to try them',
+      'One Round analysis, to try it',
+      null,
+      null,
+    ],
   });
 });
 

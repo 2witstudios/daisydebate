@@ -346,10 +346,17 @@ export function createRoomRuntimeOperations({
         rankedEligible: source.preset.rankedEligible,
       },
     }));
+    // Practice seats an AI judge only when the account includes AI judging:
+    // the free trial's judge is the member's to choose (DEC-515), never spent
+    // by a practice Round without asking.
+    const judging = await store.readOwnCasualJudgeAllowance(caller);
     return {
       choices,
       botDebateAiJudge:
-        (await store.readOwnCasualJudgeAllowance(caller)).kind === 'admit',
+        judging.kind === 'admit' &&
+        judging.reservations.every(
+          (reservation) => reservation.source.kind !== 'lifetime',
+        ),
     };
   };
   const create = async (

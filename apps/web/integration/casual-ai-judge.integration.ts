@@ -200,14 +200,16 @@ test('a casual create casting the AI judge refuses whole past the free trial, an
   }, trialSpent);
 });
 
-test('the catalog tells a member whether they hold the casual AI judge, the free trial included', async () => {
+test('the catalog tells a member whether their account includes the casual AI judge, never counting the free trial', async () => {
   await withRoomRuntime(async (f) => {
     const member = await f.member();
     const held = (await f.operations.catalog(member)).botDebateAiJudge;
     await f.sql`delete from account_entitlement_grants where user_id=${member.userId} and entitlement='casual_ai_judge'`;
     assert({
-      given: 'an approved member, then the same member without the grant',
-      should: 'say held, then not held',
+      given:
+        'an approved member, then the same member without the grant and the trial unspent',
+      should:
+        'say included, then not: practice never spends the free trial without asking (DEC-515)',
       actual: [held, (await f.operations.catalog(member)).botDebateAiJudge],
       expected: [true, false],
     });

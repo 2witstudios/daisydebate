@@ -50,7 +50,7 @@ export function AiJudgeNotice({
         >
           {view.competitionType === 'ranked'
             ? 'An AI judge is free on ranked rounds.'
-            : 'Your first AI-judged casual Round is free. Seat the AI judge to try it.'}
+            : 'Your first AI-judged casual Round is free.'}
         </Announcement>
       );
     case 'premium':

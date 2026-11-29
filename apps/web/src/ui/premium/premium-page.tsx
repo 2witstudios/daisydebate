@@ -20,6 +20,9 @@ const secondary = `${buttonClass('secondary')} min-h-nav-target self-start white
  * which holds checkout; a viewer who already has Premium is told so and sent
  * to the same page to manage it, instead of being offered it.
  */
+/** The free trial in words; null leaves its sentence out (DEC-515). */
+const trial = freeTrialText();
+
 export function PremiumPage({
   comparePlans = false,
   holdsPremium = false,
@@ -94,7 +97,7 @@ export function PremiumPage({
             Play against other people for free. Ranked AI judging and access to
             existing ballots stay free under their normal permissions.
           </p>
-          <p>Each free account can try {freeTrialText()}, once each.</p>
+          {trial ? <p>Each free account can try {trial}, once each.</p> : null}
           <Link href="/play" className={secondary}>
             Play a debate
           </Link>

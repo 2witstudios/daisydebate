@@ -76,12 +76,7 @@ test('the host is told plainly what judging is available', () => {
         .includes('fair-use ceiling'),
       /\d/.test(text('fair-use', 1, 'casual')),
     ],
-    expected: [
-      true,
-      'Your first AI-judged casual Round is free. Seat the AI judge to try it.',
-      true,
-      false,
-    ],
+    expected: [true, 'Your first AI-judged casual Round is free.', true, false],
   });
   assert({
     given: 'an entitled casual host, a non-host, and a Room with no judge seat',
