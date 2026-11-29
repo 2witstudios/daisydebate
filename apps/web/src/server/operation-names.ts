@@ -100,6 +100,7 @@ const OPERATION_NAMES = [
   'health.readiness',
   'mail.webhook',
   'media.capture',
+  'media.floor_guard',
   'messaging.changes',
   'messaging.channel.entry',
   'messaging.decide',

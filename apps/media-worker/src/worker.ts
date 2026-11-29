@@ -9,6 +9,15 @@ import { createLogger } from '@daisy/logger';
 import { createCaptureSupervisor } from './supervisor';
 import { describeCaptureExit } from './capture-exit';
 import { capturePendingBytes } from './capture-memory';
+import { createFloorGuard } from './floor-guard-run';
+import { deadlineSignal } from '@daisy/clock';
+import { createMediaWorkerAuthentication } from '@daisy/media/internal';
+import { createFloorGuardClient } from '@daisy/media/guard-client';
+import { createRoomGuard } from '@daisy/media/room-guard';
+import {
+  FLOOR_GUARD_CALL_MS,
+  FLOOR_GUARD_EVERY_MS,
+} from '@daisy/protocol/floor-guard';
 
 /** The worker's logger, stamped with the release from validated config (ISSUE-554). */
 export const createWorkerLogger = (
@@ -124,11 +133,40 @@ export async function startMediaWorker(input: {
         'Capture session discovery failed',
       ),
   });
+  // The floor guard (LAUNCH-7.3, ADR 0943): when web's floor governance
+  // lapses, it closes every open microphone. It needs nothing from web then.
+  const guardClient = createFloorGuardClient({
+    url: config.PUBLIC_APP_URL,
+    guardId: systemId.next(),
+    authentication: createMediaWorkerAuthentication({
+      secret: config.MEDIA_WORKER_SECRET,
+      now: Date.now,
+    }),
+    fetch,
+    deadlineSignal: () => deadlineSignal(hostWaits, FLOOR_GUARD_CALL_MS).signal,
+  });
+  const floorGuard = createFloorGuard({
+    read: database.readFloorGuard,
+    credential: (request, signal) => guardClient.credential(request, signal),
+    roomGuard: (credential) =>
+      createRoomGuard({ ...credential, callMs: FLOOR_GUARD_CALL_MS }),
+    waits: hostWaits,
+    logger,
+  });
+  const guarding = repeatEvery({
+    waits: hostWaits,
+    everyMs: FLOOR_GUARD_EVERY_MS,
+    runOnStart: true,
+    run: () => floorGuard.tick(),
+    // A pass reports its own failures; only a throwing log reaches here.
+    failed: () => {},
+  });
   logger.log('server.ready', {}, 'Capture worker ready');
   let stopping: Promise<void> | undefined;
   const stop = () => {
     stopping ??= (async () => {
       await scanning.stop();
+      await guarding.stop();
       await supervisor.stop();
       await database.close();
       logger.log('server.shutdown', {}, 'Capture worker stopped');

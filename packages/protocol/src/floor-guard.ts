@@ -22,6 +22,11 @@ export const FLOOR_GUARD_READ_MS = 1_000;
 export const FLOOR_GUARD_CALL_MS = 2_000;
 /** How long a guard credential lets the guard administer its one room. */
 export const FLOOR_GUARD_CREDENTIAL_MS = 600_000;
+/**
+ * How much sooner than its token the guard stops trusting a credential, for
+ * the clocks between web, which signs it, and LiveKit, which checks it.
+ */
+export const FLOOR_GUARD_CREDENTIAL_MARGIN_MS = 30_000;
 /** A credential is asked for again once this little of it is left. */
 export const FLOOR_GUARD_CREDENTIAL_RENEW_MS = 300_000;
 
@@ -57,11 +62,12 @@ export const floorGuardCredentialSchema = z.strictObject({
     .array(
       z
         .url({ protocol: /^https?$/ })
-        .refine((value) => !new URL(value).username),
+        // No credentials in the address: the token is the only authority.
+        .refine((value) => /^https?:\/\/[^/?#@\\]+(?:[/?#]|$)/.test(value)),
     )
     .min(1)
     .max(8),
+  /** Lives FLOOR_GUARD_CREDENTIAL_MS; the guard counts from before it asked. */
   token: z.string().min(1).max(16384),
-  expiresAt: z.iso.datetime({ precision: 3 }),
 });
 export type FloorGuardCredential = z.infer<typeof floorGuardCredentialSchema>;

@@ -21,6 +21,9 @@ import {
 } from '@daisy/observability';
 import { createRoundIncidentObserver } from '../round-incidents/observe';
 import { createMediaWorkerTokenBroker } from './worker-token';
+import { createFloorGuardBroker } from './floor-guard-credential';
+import { createFloorGuardHandlers } from './floor-guard-handlers';
+import { createMediaWorkerAuthentication } from '@daisy/media/internal';
 import { mediaRuntime } from './projection';
 import type { MediaOperationInput } from './operation-context';
 import { observeFloor } from './floor-telemetry';
@@ -70,6 +73,7 @@ export function createRoundMediaRuntime(
   let runtime: {
     operations: ReturnType<typeof createRoundMediaOperations>;
     workerTokens: ReturnType<typeof createMediaWorkerTokenBroker>;
+    floorGuard: ReturnType<typeof createFloorGuardBroker>;
   } | null = null;
   const get = () => {
     if (runtime) return runtime;
@@ -157,6 +161,15 @@ export function createRoundMediaRuntime(
           passes.floorMoved(roundId, at),
         ),
     };
+    // The floor guard closed microphones in a lapse now over (LAUNCH-7.4):
+    // ask for that floor off the guard's request, as a commit's is.
+    const resumes = createFloorFollower({
+      floorMoved: (roundId) =>
+        floor.asMover('guard', () => passes.floorMoved(roundId)),
+      logger: app.logger,
+      stopped: () => stoppedFor(app).stopped,
+    });
+    composedFor(app).add({ stop: resumes.settled });
     runtime = {
       operations,
       workerTokens: createMediaWorkerTokenBroker({
@@ -181,6 +194,12 @@ export function createRoundMediaRuntime(
         deadline: resources.deadline,
         hold: operations.holdForCapture,
       }),
+      floorGuard: createFloorGuardBroker({
+        rooms: app.database.floorGovernance,
+        media: nodes,
+        deadline: resources.deadline,
+        resumeFloor: resumes.follow,
+      }),
     };
     return runtime;
   };
@@ -196,6 +215,7 @@ export function createRoundMediaRuntime(
   return {
     operations: () => get().operations,
     workerTokens: () => get().workerTokens,
+    floorGuard: () => get().floorGuard,
     stop: stoppable.stop,
   };
 }
@@ -228,6 +248,32 @@ export const followFloorOf = (app: App) => {
   composedFor(app).add({ stop: follower.settled });
   return follower.follow;
 };
+
+/**
+ * The floor guard's signed route (LAUNCH-7.2): inert until media and the
+ * worker secret are configured.
+ */
+export const floorGuardComposition = defineComposition(
+  'round-media/floor-guard',
+  (app) => {
+    let authentication:
+      ReturnType<typeof createMediaWorkerAuthentication> | undefined;
+    const media = roundMediaRuntimeOf(app);
+    return createFloorGuardHandlers({
+      logger: app.logger,
+      reporter: app.reporter,
+      authentication: () => {
+        const secret = app.config.MEDIA_WORKER_SECRET;
+        if (!secret) throw createAppError('INFRASTRUCTURE');
+        return (authentication ??= createMediaWorkerAuthentication({
+          secret,
+          now: () => nowMs(app.clock),
+        }));
+      },
+      broker: media.floorGuard,
+    });
+  },
+);
 
 /** round-media: its route files bind here (`processRoute`). */
 export const roundMediaComposition = defineComposition('round-media', (app) =>

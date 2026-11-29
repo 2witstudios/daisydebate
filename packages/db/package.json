@@ -79,6 +79,7 @@
     "./stores/media-capture": "./src/stores/media-capture.ts",
     "./stores/media-releases": "./src/stores/media-releases.ts",
     "./stores/media-sessions": "./src/stores/media-sessions.ts",
+    "./stores/floor-governance": "./src/stores/floor-governance.ts",
     "./stores/member-division": "./src/stores/member-division.ts",
     "./stores/messaging": "./src/stores/messaging.ts",
     "./stores/moderation": "./src/stores/moderation.ts",
