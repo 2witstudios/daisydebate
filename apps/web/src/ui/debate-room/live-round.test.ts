@@ -3,7 +3,9 @@ import { emptyRuntimeCheckpointFor } from '@daisy/protocol/round';
 import { twoSides } from '@daisy/protocol/seats';
 import { type RoundView } from '@daisy/protocol/round-view';
 import { postRoundCallPolicy } from '@daisy/protocol/post-round-call';
+import { instantMs } from '@daisy/clock';
 import {
+  floorHoldersAt,
   isCallDebater,
   isLiveDebater,
   liveRoundOf,
@@ -588,5 +590,20 @@ describe('liveRoundOf over the format’s own seats (TAB-6.17)', () => {
         prep: ['Government', 'Opposition'],
       },
     });
+  });
+});
+
+test('who holds the floor is read from the view, and an unreadable checkpoint names nobody (FAST-6)', () => {
+  const speaking = ran(1);
+  const atMs = instantMs(at(startOf(0) + 1000));
+  assert({
+    given:
+      'an own speech under way, and the same view with no readable checkpoint',
+    should: 'name the speaker, then nobody',
+    actual: [
+      floorHoldersAt(speaking, atMs).length,
+      floorHoldersAt({ ...speaking, checkpoint: null }, atMs),
+    ],
+    expected: [1, []],
   });
 });

@@ -1,7 +1,7 @@
 'use client';
 import { useNavigation } from '../edge/use-navigation';
 import { Button } from '../components/button/button';
-import { useId, useMemo, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { isLiveDebater } from './live-round';
 import { UnacknowledgedCommand } from './unacknowledged-command';
@@ -35,6 +35,8 @@ export function CommandForm({
   post,
   answer,
   pending,
+  pressed = false,
+  onPress,
   control,
 }: {
   readonly intent: RoundControlIntent;
@@ -45,6 +47,9 @@ export function CommandForm({
   readonly post: (form: FormData) => void;
   readonly answer: RoundFormState;
   readonly pending: boolean;
+  /** This control sent the command now on its way: it says so at once (FAST-6). */
+  readonly pressed?: boolean;
+  readonly onPress?: () => void;
   readonly control: string;
 }) {
   // A confirmation belongs to the segment it was asked in: once another
@@ -58,7 +63,12 @@ export function CommandForm({
   const preserved = asked ? values : {};
   const confirmation = confirming && asked;
   return (
-    <form action={post} aria-busy={pending} className="flex flex-col gap-1">
+    <form
+      action={post}
+      onSubmit={onPress}
+      aria-busy={pending}
+      className="flex flex-col gap-1"
+    >
       <input type="hidden" name="version" value="1" />
       <input
         type="hidden"
@@ -113,7 +123,11 @@ export function CommandForm({
           intent.hint ? `${control}-${intent.key}-hint` : undefined
         }
       >
-        {confirmation ? `Confirm ${intent.label.toLowerCase()}` : intent.label}
+        {pending && pressed
+          ? intent.pending
+          : confirmation
+            ? `Confirm ${intent.label.toLowerCase()}`
+            : intent.label}
       </Button>
       {intent.hint ? (
         <span
@@ -185,6 +199,8 @@ export function RoundCommandActions({
   readonly action: FormAction<RoundFormState>;
   readonly onAnswer: (answer: RoundFormState) => void;
 }) {
+  /** The control whose press is on its way; read only while one is. */
+  const [pressedKey, setPressedKey] = useState<string | null>(null);
   const [answer, post, pending] = useFormAction(
     action,
     unanswered,
@@ -225,6 +241,8 @@ export function RoundCommandActions({
           post={post}
           answer={answer}
           pending={pending}
+          pressed={pressedKey === intent.key}
+          onPress={() => setPressedKey(intent.key)}
           control={control}
         />
       ))}

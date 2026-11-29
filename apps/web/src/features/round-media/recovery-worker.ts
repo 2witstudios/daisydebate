@@ -1,6 +1,7 @@
 import type { Waits } from '@daisy/clock';
 import { pollWork, type LoopPass, type WorkWake } from '@daisy/worker';
 import { LIVE_IDLE_MAX_MS } from '../../lib/worker-idle';
+import { createFloorTimers, type FloorInstant } from './floor-timers';
 
 /** The busy cadence of media recovery while any media session is live. */
 const MEDIA_RECOVERY_MS = 500;
@@ -10,13 +11,19 @@ const MEDIA_RECOVERY_MS = 500;
  * behind generation or control. A pass waits only for the session list: the
  * recovery it starts runs on, so a slow Round holds only itself and the
  * next pass still starts on time (ISSUE-972). It is busy while any session
- * is live, the probe's aside, and backs off when none is.
+ * is live, the probe's aside, and backs off when none is. Between passes, a
+ * timer per Round asks for its floor at the instant it moves (FAST-3).
  */
 export function startRoundMediaRecovery(input: {
-  /** Calls `listed` with the live sessions' Rounds before recovering them. */
+  /** Calls `listed` with the live sessions' Rounds, and their next floor instants, before recovering them. */
   readonly recover: (
-    listed: (roundIds: readonly string[]) => void,
+    listed: (
+      roundIds: readonly string[],
+      instants?: readonly FloorInstant[],
+    ) => void,
   ) => Promise<unknown>;
+  /** Asks for a Round's floor at its instant (FAST-3); absent, only the tick moves it. */
+  readonly floorAt?: Parameters<typeof createFloorTimers>[0]['fire'];
   /** The availability probe's synthetic Round: live forever, never work. */
   readonly probeRoundId?: string | null;
   readonly failed: (error: unknown) => void;
@@ -24,6 +31,13 @@ export function startRoundMediaRecovery(input: {
   readonly wake?: WorkWake | undefined;
 }) {
   const running = new Set<Promise<void>>();
+  const timers = input.floorAt
+    ? createFloorTimers({
+        waits: input.waits,
+        fire: input.floorAt,
+        failed: input.failed,
+      })
+    : null;
   /**
    * Resolves once the session list is in: `worked` or `idle` from it. A list
    * that fails rejects, so the loop reports it and backs off as `failed`
@@ -34,8 +48,11 @@ export function startRoundMediaRecovery(input: {
       let listed = false;
       const tick: Promise<void> = Promise.resolve()
         .then(() =>
-          input.recover((roundIds) => {
+          input.recover((roundIds, instants = []) => {
             listed = true;
+            timers?.follow(
+              instants.filter(({ roundId }) => roundId !== input.probeRoundId),
+            );
             settle(
               roundIds.some((id) => id !== input.probeRoundId)
                 ? 'worked'
@@ -65,7 +82,9 @@ export function startRoundMediaRecovery(input: {
   return {
     started: loop.started,
     async stop() {
+      const firing = timers?.stop();
       await loop.stop();
+      await firing;
       await Promise.all(running);
     },
   };

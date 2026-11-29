@@ -23,6 +23,8 @@ export type RoundControlIntent = {
   /** The command exactly as it posts, with the segment it names (INTX-7). */
   readonly command: RoundCommand;
   readonly label: string;
+  /** What the control says once pressed, until its command is answered (FAST-6). */
+  readonly pending: string;
   readonly participantId?: string;
   readonly enabled: boolean;
   readonly confirm?: boolean;
@@ -202,6 +204,46 @@ const wording = (
   }
 };
 
+/** What each command is doing while it is on its way, in the control's own words. */
+const pendingWording = (
+  command: RoundCommandOption['command'],
+  position: RoundPosition,
+  selfId: string,
+): string => {
+  switch (command.type) {
+    case 'start_prep':
+      return 'Calling prep…';
+    case 'cancel_prep':
+      return 'Cancelling prep…';
+    case 'start_speech':
+      return 'Starting speech…';
+    case 'yield':
+      return position.openSegment?.type === 'cross_ex'
+        ? 'Ending cross-examination…'
+        : 'Ending speech…';
+    case 'request_floor':
+      return interjectionWords[command.kind].pending.request;
+    case 'withdraw_request':
+      return interjectionWords[ownRequestKind(position, selfId)].pending
+        .withdraw;
+    case 'grant_floor':
+      return interjectionWords[
+        standingKind(position, command.requesterParticipantId)
+      ].pending.grant;
+    case 'decline_requests':
+      return interjectionWords[standingKind(position)].pending.decline;
+    case 'end_interjection': {
+      const holder = position.interjection?.holder;
+      const words = interjectionWords[holder?.kind ?? 'poi'].pending;
+      return holder?.participantId === selfId ? words.done : words.resume;
+    }
+    case 'forfeit':
+      return 'Forfeiting…';
+    case 'leave':
+      return 'Leaving…';
+  }
+};
+
 /**
  * What the engine offers this actor's seat now, or null: no such seat, a
  * Round that is over, or a checkpoint this view could not read (no live
@@ -268,6 +310,7 @@ export function roundControlIntents(
     participantId: self.id,
     enabled: current && option.legal,
     ...wording(view, option, position, nowMs, self.id),
+    pending: pendingWording(option.command, position, self.id),
   }));
 }
 

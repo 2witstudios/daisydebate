@@ -54,6 +54,15 @@ export const interjectionWords: Readonly<
       readonly done: string;
       /** The floor's owner, or the granter, takes it back. */
       readonly resume: string;
+      /** Each control's words while its press is on its way (FAST-6). */
+      readonly pending: {
+        readonly request: string;
+        readonly withdraw: string;
+        readonly grant: string;
+        readonly decline: string;
+        readonly done: string;
+        readonly resume: string;
+      };
     }
   >
 > = {
@@ -67,6 +76,14 @@ export const interjectionWords: Readonly<
     decline: 'Decline',
     done: 'End POI',
     resume: 'Resume speech',
+    pending: {
+      request: 'Offering POI…',
+      withdraw: 'Withdrawing POI…',
+      grant: 'Accepting…',
+      decline: 'Declining POI…',
+      done: 'Ending POI…',
+      resume: 'Resuming speech…',
+    },
   },
   bench: {
     name: 'Bench questions',
@@ -78,6 +95,14 @@ export const interjectionWords: Readonly<
     decline: 'Decline',
     done: 'Done',
     resume: 'Resume argument',
+    pending: {
+      request: 'Asking…',
+      withdraw: 'Withdrawing…',
+      grant: 'Taking the question…',
+      decline: 'Declining…',
+      done: 'Finishing…',
+      resume: 'Resuming argument…',
+    },
   },
   hand: {
     name: 'Raised hands',
@@ -89,6 +114,14 @@ export const interjectionWords: Readonly<
     decline: 'Decline',
     done: 'Done',
     resume: 'Take the floor back',
+    pending: {
+      request: 'Raising hand…',
+      withdraw: 'Lowering hand…',
+      grant: 'Giving the floor…',
+      decline: 'Declining…',
+      done: 'Finishing…',
+      resume: 'Taking the floor back…',
+    },
   },
 };
 

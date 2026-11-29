@@ -20,7 +20,21 @@ import {
 export function createRoundRuntimeOperations(input: {
   readonly store: Pick<RoundStore, 'executeRoundCommand' | 'executeRoundTick'>;
   readonly nextSegmentId: () => string;
+  /**
+   * Told after every accepted command has committed, so media can move the
+   * floor at once (FAST-1). It decides whether any grant changed; it must not
+   * throw into the command, which has already committed.
+   */
+  readonly floorMoved?: ((roundId: string) => void) | undefined;
 }) {
+  const followFloor = (receipt: { roundId: string; replayed: boolean }) => {
+    if (receipt.replayed || !input.floorMoved) return;
+    try {
+      input.floorMoved(receipt.roundId);
+    } catch {
+      // The tick is the backstop: a floor nobody asked for still moves within 500 ms.
+    }
+  };
   return {
     tick: (roundId: string) =>
       input.store.executeRoundTick({
@@ -45,7 +59,7 @@ export function createRoundRuntimeOperations(input: {
         if (!result.ok) throw createRefusal('AUTHORIZATION', result.refusal);
         return result;
       };
-      return input.store.executeRoundCommand({
+      const receipt = await input.store.executeRoundCommand({
         roundId,
         principal,
         envelope,
@@ -115,6 +129,8 @@ export function createRoundRuntimeOperations(input: {
           }
         },
       });
+      followFloor(receipt);
+      return receipt;
     },
   };
 }

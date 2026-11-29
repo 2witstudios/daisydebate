@@ -254,3 +254,46 @@ test('the moderator answers each raised hand, telling anonymous judges apart by 
     },
   });
 });
+
+test('a pressed control says what it is doing while its command is on its way (FAST-6)', () => {
+  const pending = (
+    round: RoundView,
+    actorId: string,
+    atMs: number,
+    type: string,
+  ) =>
+    roundControlIntents(round, actorId, atMs).find((c) => c.type === type)
+      ?.pending;
+  assert({
+    given: 'an own speech, its end pressed',
+    should: 'say the speech is ending',
+    actual: pending(
+      ran(1),
+      aff.actorId,
+      instantMs(at(startOf(0) + 1000)),
+      'yield',
+    ),
+    expected: 'Ending speech…',
+  });
+  assert({
+    given: 'a cross-examination, its end pressed',
+    should: 'say cross-examination is ending',
+    actual: pending(
+      ran(2),
+      aff.actorId,
+      instantMs(at(startOf(1) + 1000)),
+      'yield',
+    ),
+    expected: 'Ending cross-examination…',
+  });
+  assert({
+    given: 'any control a seat is offered',
+    should: 'have pending words that end in an ellipsis',
+    actual: roundControlIntents(
+      ran(1),
+      aff.actorId,
+      instantMs(at(startOf(0) + 1000)),
+    ).every((c) => c.pending.endsWith('…')),
+    expected: true,
+  });
+});

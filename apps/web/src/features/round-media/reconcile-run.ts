@@ -31,6 +31,7 @@ import { isRoundRunning } from '@daisy/protocol/round';
 import { roundStartPolicy } from '@daisy/protocol/round-start-policy';
 import { type MediaRoomRead } from '@daisy/protocol/media-room-fate';
 import { createMediaMutations } from './mutation';
+import { closeContradicted } from './reconciliation/model/close-authority';
 import {
   initialMediaPass,
   nextMediaPass,
@@ -44,7 +45,7 @@ import {
 
 /** What a vendor mutation's authorization reads, under its locks. */
 type AuthorizeContext = Parameters<
-  Parameters<Store['beginMediaMutation']>[0]['authorize']
+  Parameters<Store['beginMediaMutations']>[0]['authorize']
 >[0];
 type KnownPublisher = {
   identity: string;
@@ -106,8 +107,6 @@ const vacancyDue = (state: MediaSnapshot, claim: Claim) =>
     ...state.mediaWindow,
     postRoundCall: { ...state.mediaWindow.postRoundCall, vacantSince: null },
   }) === 'post-round-call';
-const uncertain = (state: MediaSnapshot) =>
-  Boolean(state.session.unsafeAt || state.unresolved);
 /** The room as this pass read it, for the platform-incident hook. */
 const roomObservation = (
   listed: readonly {
@@ -176,7 +175,10 @@ export function createMediaReconcileRun(
     }
     return state;
   };
-  const { deferred, mutate } = createMediaMutations(input, buildProjection);
+  const { deferred, mutate, mutateAll } = createMediaMutations(
+    input,
+    buildProjection,
+  );
   /** Tells the incident hook what this pass saw of the room. */
   const reportToIncident = (
     state: MediaSnapshot,
@@ -254,10 +256,13 @@ export function createMediaReconcileRun(
       throw error;
     }
   };
-  const knownPublishers = async (claim: Claim): Promise<KnownPublishers> => {
-    const current = await input.deadline(
-      input.media.publicationPermissions(claim.roomName),
-    );
+  /** `listing` is a participant list already under way, read with the room. */
+  const knownPublishers = async (
+    claim: Claim,
+    listing?: Promise<KnownPublishers['current']>,
+  ): Promise<KnownPublishers> => {
+    const current = await (listing ??
+      input.deadline(input.media.publicationPermissions(claim.roomName)));
     const state = await snapshot(claim.roundId);
     const known = current.flatMap((entry) => {
       const binding = state.bindings.find(
@@ -269,50 +274,88 @@ export function createMediaReconcileRun(
     });
     return { known, state, current };
   };
+  /** One permissions write for `identity`, as LiveKit takes it. */
+  const permissionsIntent = (identity: string, grants: RoundMediaGrants) => ({
+    kind: 'permissions' as const,
+    identity,
+    payload: { ...grants, publish: [...grants.publish] },
+  });
+  /** Each change as the write it is, and the identity it was planned for. */
+  type Planned = { readonly entry: KnownPublisher; grants: RoundMediaGrants };
+  const plannedFor = (planned: readonly Planned[], identity: string | null) => {
+    const found = planned.find(({ entry }) => entry.identity === identity);
+    if (!found) throw createAppError('INVARIANT');
+    return found;
+  };
+  /**
+   * A close is checked under the Round lock too (FAST-2): one that takes away
+   * what the freshest checkpoint grants was planned from an older one, so it
+   * is refused before it is sent and the pass that follows plans afresh.
+   */
+  const authorizeClose =
+    (planned: readonly Planned[]) =>
+    (
+      context: AuthorizeContext,
+      intent: { readonly identity: string | null },
+    ) => {
+      const { entry, grants } = plannedFor(planned, intent.identity);
+      if (
+        closeContradicted({
+          current: entry.grants,
+          planned: grants,
+          fresh: seatGrants(context, entry.participantId, input.nextId),
+        })
+      )
+        throw createAppError('CONFLICT', 'Media authority changed');
+    };
   /**
    * Closes against the snapshot the publishers were read with: nothing was
-   * written in between, and each close is authorized under its own lock, so
-   * a second read would only delay the floor change (ISSUE-572).
+   * written in between, and each close is authorized under the lock, so a
+   * second read would only delay the floor change (ISSUE-572). Every close is
+   * one batch, sent together (FAST-4).
    */
   const closeStale = async (
     claim: Claim,
     known: KnownPublisher[],
     state: MediaSnapshot,
   ) => {
-    for (const entry of known) {
+    const closes: Planned[] = known.flatMap((entry) => {
       const desired = seatGrants(state, entry.participantId, input.nextId);
       if (
         entry.grants.publish.every((source) => desired.publish.includes(source))
       )
-        continue;
-      const grants = {
-        ...desired,
-        publish: entry.grants.publish.filter((source) =>
-          desired.publish.includes(source),
-        ),
-        subscribe: entry.grants.subscribe && desired.subscribe,
-      };
-      const result = await mutate(
-        claim,
+        return [];
+      return [
         {
-          kind: 'permissions',
-          identity: entry.identity,
-          payload: { ...grants, publish: [...grants.publish] },
+          entry,
+          grants: {
+            ...desired,
+            publish: entry.grants.publish.filter((source) =>
+              desired.publish.includes(source),
+            ),
+            subscribe: entry.grants.subscribe && desired.subscribe,
+          },
         },
-        () => undefined,
-      );
-      if (!result.acknowledged) return false;
-      entry.grants = grants;
-    }
-    return true;
+      ];
+    });
+    const result = await mutateAll(
+      claim,
+      closes.map(({ entry, grants }) =>
+        permissionsIntent(entry.identity, grants),
+      ),
+      authorizeClose(closes),
+    );
+    if (!result.acknowledged) return 'failed' as const;
+    for (const close of closes) close.entry.grants = close.grants;
+    return closes.length > 0 ? ('closed' as const) : ('none' as const);
   };
   const authorizePermissions =
+    (known: KnownPublisher[], planned: readonly Planned[]) =>
     (
-      known: KnownPublisher[],
-      entry: KnownPublisher,
-      grants: RoundMediaGrants,
-    ) =>
-    (context: AuthorizeContext) => {
+      context: AuthorizeContext,
+      intent: { readonly identity: string | null },
+    ) => {
+      const { entry, grants } = plannedFor(planned, intent.identity);
       const fresh = seatGrants(context, entry.participantId, input.nextId);
       if (differs(entry.identity, fresh, grants))
         throw createAppError('CONFLICT', 'Media authority changed');
@@ -328,25 +371,33 @@ export function createMediaReconcileRun(
       if (grants.publish.includes('microphone') && staleMicrophone)
         throw createAppError('CONFLICT', 'Microphone closure required');
     };
-  const applyPermissions = async (claim: Claim, known: KnownPublisher[]) => {
-    // Rehydrate after every stale microphone has closed, before allowing any opening.
-    const state = await snapshot(claim.roundId);
-    for (const entry of known) {
+  /** Every open and change is one batch, after every stale microphone has closed. */
+  /**
+   * `planned` is the snapshot the room was read with, when nothing closed since:
+   * every open is checked against the locked checkpoint anyway, so a second read
+   * would only delay the floor (FAST-4). After a close, rehydrate first.
+   */
+  const applyPermissions = async (
+    claim: Claim,
+    known: KnownPublisher[],
+    planned?: MediaSnapshot,
+  ) => {
+    const state = planned ?? (await snapshot(claim.roundId));
+    const changes: Planned[] = known.flatMap((entry) => {
       const grants = seatGrants(state, entry.participantId, input.nextId);
-      if (entry.restricted && !differs(entry.identity, entry.grants, grants))
-        continue;
-      const result = await mutate(
-        claim,
-        {
-          kind: 'permissions',
-          identity: entry.identity,
-          payload: { ...grants, publish: [...grants.publish] },
-        },
-        authorizePermissions(known, entry, grants),
-      );
-      if (!result.acknowledged) return false;
-      entry.grants = grants;
-    }
+      return entry.restricted && !differs(entry.identity, entry.grants, grants)
+        ? []
+        : [{ entry, grants }];
+    });
+    const result = await mutateAll(
+      claim,
+      changes.map(({ entry, grants }) =>
+        permissionsIntent(entry.identity, grants),
+      ),
+      authorizePermissions(known, changes),
+    );
+    if (!result.acknowledged) return false;
+    for (const change of changes) change.entry.grants = change.grants;
     return true;
   };
   /**
@@ -401,10 +452,11 @@ export function createMediaReconcileRun(
    * Before opening the next speaker's microphone, say capture is awaited for them, so its
    * report can never arrive first. A failure here only means the clock does not wait.
    */
+  /** Whether it asked capture to hold the clock, which may commit a start gate. */
   const awaitCapture = async (
     current: Parameters<typeof speakersHeard>[0],
     state: MediaSnapshot,
-  ) => {
+  ): Promise<boolean> => {
     const position = mediaRuntime(state, input.nextId).position(state.now);
     if (
       position.nextSegment === null ||
@@ -414,13 +466,14 @@ export function createMediaReconcileRun(
       state.round.checkpoint.start_gate?.sequence ===
         position.nextSegment.sequence
     )
-      return;
+      return false;
     const seats = (await speakersHeard(current, state))
       .filter(({ heard }) => !heard)
       .map(({ seatId }) => seatId);
     // Everyone heard, or a bot speaks: nothing to wait for, so the Round's lock stays free.
-    if (seats.length === 0) return;
+    if (seats.length === 0) return false;
     await input.awaitCapture(state.round.id, seats).catch(() => undefined);
+    return true;
   };
   /** Whether the room's node answers; only its own answer or its silence says it is gone. */
   const roomAnswers = (room: string) =>
@@ -434,6 +487,12 @@ export function createMediaReconcileRun(
     claim: Claim,
     before: MediaSnapshot,
   ): Promise<RoomRead> => {
+    // The room and its participants are read together (FAST-4). An absent
+    // room's listing is dropped, and no snapshot is taken for it.
+    const listing = input.deadline(
+      input.media.publicationPermissions(claim.roomName),
+    );
+    listing.catch(() => undefined);
     const sid = await input.deadline(input.media.roomSid(claim.roomName));
     if (sid === null)
       return {
@@ -441,7 +500,7 @@ export function createMediaReconcileRun(
         observation: roomObservation([], before),
         publishers: null,
       };
-    const publishers = await knownPublishers(claim);
+    const publishers = await knownPublishers(claim, listing);
     const { current, state } = publishers;
     const observation = roomObservation(
       current,
@@ -485,11 +544,18 @@ export function createMediaReconcileRun(
     const { known, state, current } =
       read.publishers ?? (await knownPublishers(claim));
     // Capture is the Round's: a post-round call has none to wait for.
-    if (mediaPhaseOf(state) === 'round') await awaitCapture(current, state);
+    const gated =
+      mediaPhaseOf(state) === 'round' && (await awaitCapture(current, state));
+    const closed = await closeStale(claim, known, state);
+    if (closed === 'failed') return { settled: false };
+    // The room's snapshot plans the opens only if nothing has moved since:
+    // no close written, and no start gate the capture wait may have committed.
     return {
-      settled:
-        (await closeStale(claim, known, state)) &&
-        (await applyPermissions(claim, known)),
+      settled: await applyPermissions(
+        claim,
+        known,
+        closed === 'none' && !gated ? state : undefined,
+      ),
     };
   };
   /** The caller's step under the lease; its failure is returned, not thrown. */
@@ -571,8 +637,11 @@ export function createMediaReconcileRun(
       });
     } finally {
       try {
-        const state = await snapshot(claim.roundId);
-        if (!initiallyCleaned(outcome) && uncertain(state)) {
+        // Only the two facts cleanup decides on, not a locked snapshot (FAST-4).
+        if (
+          !initiallyCleaned(outcome) &&
+          (await input.store.mediaSessionUncertain(claim.fence.sessionId))
+        ) {
           outcome = nextMediaPass(outcome, {
             type: 'cleanup-started',
             phase: 'closing',

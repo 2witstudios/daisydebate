@@ -74,6 +74,21 @@ does not retry. An older read is aborted as usual, and a read let finish is abor
 once it passes that age, so a stall cannot hold the fresh read. A pass's failure is
 not its readers' answer: each gets the retryable 503.
 
+The floor does not wait for a read ([ADR 0937](../decisions/0937-floor-requests.md)).
+An accepted command asks for the floor from the process that committed it,
+and the recovery worker arms one timer per live Round at its next floor
+instant (`nextFloorInstant`). Either one stamps a floor request, which a claim
+serves without the 500 ms minimum but never without the lease. A request
+before its instant by the database clock stamps nothing. A pass sends its
+closes, then its opens, each as one batch: journaled under one Round lock,
+sent to LiveKit together and settled once. Every close and open is checked
+against the freshest checkpoint before it is sent. While a command is on its
+way, the pressed control shows its pending words, and a seat the view says
+holds the floor reads "Opening mic…" until LiveKit grants it. CI's room-launch
+journey asserts that a press reaches LiveKit's permission inside 1 s, with or
+without a full pass in flight, and that a point's own end lands inside 1 s of
+its instant.
+
 The grant moves before the reply. A pass sets LiveKit's permission as part of
 serving a read, and the browser follows LiveKit's permission without waiting for
 the reply. So the bar a debater feels is commit to permission set, under 2 seconds

@@ -123,21 +123,36 @@ const speaksIn = (
  * seat a shared segment names, and never a seat that has left. A partner's
  * speech is not their microphone.
  */
-const micGranted = (
+const floorHoldersIn = (
   view: RoundView,
   position: RoundPosition,
-  seat: Seat,
-): boolean => {
+): readonly string[] => {
   const open = position.openSegment;
-  if (position.stage !== 'live' || !open) return false;
+  if (position.stage !== 'live' || !open) return [];
   return microphoneHolders(
     view.rules,
     view.participants.filter(isNamedSeat),
     open.sequence,
     position.interjection?.holder?.participantId ?? null,
     view.checkpoint?.absent_participant_ids ?? [],
-  ).includes(seat.id);
+  );
 };
+const micGranted = (
+  view: RoundView,
+  position: RoundPosition,
+  seat: Seat,
+): boolean => floorHoldersIn(view, position).includes(seat.id);
+/**
+ * Every seat whose microphone the server's rule grants at `nowMs`, read from
+ * this view (FAST-6). It names who is about to be heard; LiveKit's permission
+ * alone opens a microphone.
+ */
+export const floorHoldersAt = (
+  view: RoundView,
+  nowMs: number,
+): readonly string[] =>
+  // An unreadable checkpoint names nobody, as the controls read it.
+  view.checkpoint === null ? [] : floorHoldersIn(view, positionOf(view, nowMs));
 
 /** The phase of a live segment: your own floor, a floor you share, or someone else's. */
 const livePhaseOf = (

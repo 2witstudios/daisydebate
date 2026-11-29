@@ -10,6 +10,7 @@ import type {
 } from '../../features/round-media/model/media-state';
 import type { MediaConnectionLabel } from '../../features/round-media/model/media-status';
 import { seatMicrophoneCaption } from '../../features/round-media/model/seat-caption';
+import { floorHoldersAt } from '../debate-room/live-round';
 
 function TrackElement({
   observed,
@@ -57,8 +58,11 @@ export function MediaStage({
   ownIdentity,
   ownMuted,
   remotePeers,
+  nowMs,
 }: {
   readonly view: RoundView;
+  /** The Round's clock now: who the view says holds the floor at this instant. */
+  readonly nowMs: number;
   readonly connection: MediaConnectionLabel;
   readonly media: RoundMediaState | null;
   /** False from a supersession until the next answer is applied. */
@@ -82,6 +86,7 @@ export function MediaStage({
     );
     return handle ? <TrackElement observed={observed} handle={handle} /> : null;
   };
+  const holders = floorHoldersAt(view, nowMs);
   return (
     <div
       data-room-media="grid"
@@ -137,6 +142,7 @@ export function MediaStage({
                         : remotePeers.find(
                             (remote) => remote.identity === identity,
                           ),
+                    holdsFloor: holders.includes(seat.id),
                   })}
                 </span>
               </figcaption>
