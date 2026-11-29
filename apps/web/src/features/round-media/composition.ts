@@ -208,7 +208,7 @@ const ROUTES_RUNTIME = heldKey<ReturnType<typeof createRoundMediaRuntime>>(
  * Round commands that ask it to follow the floor (ADR 0937), so a session's
  * reads and floor requests join one polling loop in this process.
  */
-export const roundMediaRuntimeOf = (app: App) =>
+const roundMediaRuntimeOf = (app: App) =>
   app.held(ROUTES_RUNTIME, () => createRoundMediaRuntime(app, app.waits));
 
 /**
