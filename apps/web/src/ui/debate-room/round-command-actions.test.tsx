@@ -6,6 +6,7 @@ setupRitewayBun();
 mockNextRouter();
 const { answerFocusTarget, CommandForm, shownError } =
   await import('./round-command-actions');
+const { idle } = await import('../../features/forms/form-state');
 const { roundCommandUnavailable, submitRoundForm } =
   await import('../../features/round-runtime/command-form');
 
@@ -14,6 +15,7 @@ const intent = {
   type: 'yield' as const,
   command: { type: 'yield' as const, sequence: 1 },
   label: 'End speech',
+  pending: 'Ending speech…',
   participantId: 'p'.repeat(24),
   enabled: true,
   confirm: true,
@@ -166,5 +168,34 @@ test('a confirmation asked in one segment never ends the next (ISSUE-838)', () =
       'offer a fresh End speech for the stale one and Confirm for the current one',
     actual: [confirming('1'), confirming('2')],
     expected: [false, true],
+  });
+});
+
+const inFlight = (pressed: boolean) =>
+  renderAccessible(
+    <CommandForm
+      intent={intent}
+      commandId={'n'.repeat(24)}
+      version={7}
+      segment="2"
+      post={() => undefined}
+      answer={idle()}
+      pending
+      pressed={pressed}
+      onPress={() => undefined}
+      control="control"
+    />,
+  );
+
+test('the pressed control says what it is doing at once; the others only wait (FAST-6)', () => {
+  assert({
+    given: 'a command on its way, from this control and from another',
+    should:
+      'show the pending words on the pressed one, and keep the label on the other',
+    actual: [
+      inFlight(true).has('button', 'Ending speech…'),
+      inFlight(false).has('button', 'End speech'),
+    ],
+    expected: [true, true],
   });
 });

@@ -26,6 +26,8 @@ export function seatMicrophoneCaption(input: {
   readonly granted: boolean | undefined;
   /** Null when this seat has no media identity to observe, such as an AI seat. */
   readonly remote: { readonly microphonePublished: boolean } | undefined | null;
+  /** The Round view says this seat holds the floor now (FAST-6). */
+  readonly holdsFloor?: boolean;
 }) {
   if (input.track && !input.track.muted)
     return input.track.speaking ? 'Speaking' : 'Microphone open';
@@ -34,6 +36,8 @@ export function seatMicrophoneCaption(input: {
   if (caption !== null) return caption;
   if (!input.mine && input.remote === undefined)
     return 'Disconnected from media';
+  // The floor moved and LiveKit's permission is on its way: the seat is about to be heard.
+  if (input.holdsFloor && input.granted !== true) return 'Opening mic…';
   if (!input.confirmed) return 'Checking microphone…';
   if (input.granted === false) return 'Microphone closed';
   if (input.mine && input.ownMuted) return 'You muted your microphone';

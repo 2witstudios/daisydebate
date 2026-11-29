@@ -239,6 +239,7 @@ function RoundMediaSession({
         ownIdentity={stage.ownIdentity}
         ownMuted={stage.ownMuted}
         remotePeers={stage.remotePeers}
+        nowMs={clock.now()}
       />
       <MediaBar
         state={state}

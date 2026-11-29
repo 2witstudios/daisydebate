@@ -18,6 +18,8 @@ export type RoundControlIntent = {
   /** The command exactly as it posts, with the segment it names (INTX-7). */
   readonly command: RoundCommand;
   readonly label: string;
+  /** What the control says once pressed, until its command is answered (FAST-6). */
+  readonly pending: string;
   readonly participantId?: string;
   readonly enabled: boolean;
   readonly confirm?: boolean;
@@ -133,6 +135,42 @@ const wording = (
   }
 };
 
+/** What each command is doing while it is on its way, in the control's own words. */
+const pendingWording = (
+  command: RoundCommandOption['command'],
+  position: RoundPosition,
+  selfId: string,
+): string => {
+  switch (command.type) {
+    case 'start_prep':
+      return 'Calling prep…';
+    case 'cancel_prep':
+      return 'Cancelling prep…';
+    case 'start_speech':
+      return 'Starting speech…';
+    case 'yield':
+      return position.openSegment?.type === 'cross_ex'
+        ? 'Ending cross-examination…'
+        : 'Ending speech…';
+    case 'offer_poi':
+      return 'Offering POI…';
+    case 'withdraw_poi':
+      return 'Withdrawing POI…';
+    case 'accept_poi':
+      return 'Accepting…';
+    case 'decline_poi':
+      return 'Declining POI…';
+    case 'end_poi':
+      return position.pointOfInformation?.holder?.participantId === selfId
+        ? 'Ending POI…'
+        : 'Resuming speech…';
+    case 'forfeit':
+      return 'Forfeiting…';
+    case 'leave':
+      return 'Leaving…';
+  }
+};
+
 /**
  * What the engine offers this actor's debater seat now, or null: no such seat,
  * a Round that is over, or a checkpoint this view could not read (no live
@@ -201,6 +239,7 @@ export function roundControlIntents(
     participantId: self.id,
     enabled: current && option.legal,
     ...wording(view, option, position, nowMs, self.id),
+    pending: pendingWording(option.command, position, self.id),
   }));
 }
 

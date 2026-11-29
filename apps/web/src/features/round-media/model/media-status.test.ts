@@ -183,3 +183,39 @@ test('a connection resuming after a blip says so, and offers no Retry', () => {
     ],
   });
 });
+
+test('a seat the floor just moved to says its microphone is opening until LiveKit grants it (FAST-6)', () => {
+  const caption = (
+    overrides: Partial<Parameters<typeof seatMicrophoneCaption>[0]>,
+  ) =>
+    seatMicrophoneCaption({
+      connection: 'live',
+      confirmed: true,
+      track: undefined,
+      mine: true,
+      ownMuted: false,
+      granted: false,
+      remote: null,
+      holdsFloor: true,
+      ...overrides,
+    });
+  assert({
+    given:
+      'a seat holding the floor by the view, before LiveKit grants it, while unconfirmed, and once granted',
+    should: 'read as opening, then no longer once the grant is there',
+    actual: [
+      caption({}),
+      caption({ confirmed: false, granted: undefined }),
+      caption({ granted: true }),
+      caption({ holdsFloor: false }),
+      caption({ track: { muted: false, speaking: true } }),
+    ],
+    expected: [
+      'Opening mic…',
+      'Opening mic…',
+      'Microphone not publishing',
+      'Microphone closed',
+      'Speaking',
+    ],
+  });
+});

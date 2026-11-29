@@ -48,6 +48,7 @@ test('an assigned judge watches debaters without competitive controls or attenda
   ];
   const stage = renderAccessible(
     <MediaStage
+      nowMs={0}
       view={assignedView}
       media={null}
       connection="live"
