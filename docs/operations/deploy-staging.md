@@ -661,10 +661,17 @@ fly secrets list -a daisy-debate-staging   # names and digests only
 
 Then merge. The deploy's release check reads the staged values. If the
 deploy failed on its check first, stage the named keys the same way and
-re-run the failed run (`gh run rerun <run id> --failed`, not a manual
-dispatch, which always redeploys LiveKit). The refused app rolled nothing
-out, so there is nothing to roll back. A value in `[env]` changes in the
-fly config file, in the same PR.
+re-run the whole run (`gh run rerun <run id>`). Its `ready` job then checks
+again that the commit is still main's tip (`scripts/staging-gate.ts`), so a
+newer deploy is never rolled back. Never use `--failed`, which reuses the old
+`ready` answer, and never a manual dispatch, which always redeploys LiveKit.
+
+The refused app rolled out no image, but staged secrets stay staged: Fly
+applies them to the next machine that starts or updates, the running release
+included. If the retry will not follow at once, put the app back to a
+configuration its running release accepts. Re-stage the old values, unset any
+key it refuses, and check with `fly secrets list` before you leave it. A
+value in `[env]` changes in the fly config file, in the same PR.
 
 ## 6a. Move an existing owner credential off the web app (ISSUE-102)
 

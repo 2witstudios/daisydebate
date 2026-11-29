@@ -831,7 +831,9 @@ Production never deploys from a merge. A human promotes one exact candidate.
    machine. Stage the named secrets with `fly secrets import --stage`, as
    [deploy-staging](deploy-staging.md#changing-configuration) describes,
    and deploy that app again. Stage every secret the candidate's PRs name
-   before you start.
+   before you start. A refused release leaves its staged secrets staged, and
+   Fly applies them to the next machine that starts. If you stop there,
+   restore a configuration the running release accepts first.
 5. **Verify** as [step 14](#14-verify), then post the promoted SHA on the
    Delivery channel (the SHA only, nothing else from production).
 
