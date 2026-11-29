@@ -6,7 +6,7 @@ import {
   TokenVerifier,
   TrackSource,
 } from 'livekit-server-sdk';
-import { createRoomGuard, microphoneCloses } from './room-guard';
+import { createRoomGuard, publishingCloses } from './room-guard';
 import { createMediaService } from './service';
 setupRitewayBun();
 
@@ -42,42 +42,41 @@ const participants = () => [
   }),
 ];
 
-describe('microphoneCloses', () => {
-  test('only an open microphone closes, and nothing else changes', () => {
+describe('publishingCloses', () => {
+  test('anyone who may publish is closed, and only publishing changes', () => {
     assert({
       given: 'a speaker, a camera-only listener and a hidden capture seat',
-      should: 'close the speaker alone, keeping its camera and subscription',
-      actual: microphoneCloses(participants().slice(0, 3)),
-      expected: [
-        {
-          identity: speaker,
-          permission: {
-            canPublish: true,
-            canSubscribe: true,
-            canPublishData: false,
-            canPublishSources: [TrackSource.CAMERA],
-            hidden: false,
-            canUpdateMetadata: false,
-          },
+      should:
+        'close the speaker’s microphone and camera and the listener’s camera, keeping subscriptions',
+      actual: publishingCloses(participants().slice(0, 3)),
+      expected: [speaker, listener].map((identity) => ({
+        identity,
+        permission: {
+          canPublish: false,
+          canSubscribe: true,
+          canPublishData: false,
+          canPublishSources: [],
+          hidden: false,
+          canUpdateMetadata: false,
         },
-      ],
+      })),
     });
     assert({
       given:
         'a publisher with no source list, which LiveKit reads as every source',
-      should: 'name the camera alone rather than leave the microphone allowed',
-      actual: microphoneCloses([
+      should: 'be closed, never left with a default',
+      actual: publishingCloses([
         new ParticipantInfo({
           identity: speaker,
           permission: { canPublish: true, canSubscribe: true },
         }),
-      ]).map(({ permission }) => permission.canPublishSources),
-      expected: [[TrackSource.CAMERA]],
+      ]).map(({ permission }) => permission.canPublish),
+      expected: [false],
     });
     assert({
       given: 'a hidden judge holding a microphone',
       should: 'stay hidden and subscribed once it is closed',
-      actual: microphoneCloses([
+      actual: publishingCloses([
         new ParticipantInfo({
           identity: speaker,
           permission: {
@@ -124,18 +123,19 @@ describe('createRoomGuard', () => {
   const guard = (clients: never[]) =>
     createRoomGuard({ room, urls: [], token: 't', callMs: 2_000, clients });
 
-  test('it closes every open microphone in its room', async () => {
+  test('it closes everyone who publishes in its room', async () => {
     const calls: unknown[] = [];
-    const closed = await guard([node(calls)]).closeMicrophones();
+    const closed = await guard([node(calls)]).closePublishing();
     assert({
-      given: 'a room with one open microphone',
-      should: 'list the room, then close that microphone alone',
+      given: 'a room with a speaker and a camera-only listener',
+      should: 'list the room, then close those two alone',
       actual: [closed, calls.map((call) => (call as unknown[]).slice(0, 3))],
       expected: [
-        1,
+        2,
         [
           ['list', room],
           ['update', room, speaker],
+          ['update', room, listener],
         ],
       ],
     });
@@ -149,16 +149,18 @@ describe('createRoomGuard', () => {
     });
     assert({
       given: 'one node down and one answering',
-      should: 'close the microphone through the node that answers',
-      actual: await guard([dead, node(calls)]).closeMicrophones(),
-      expected: 1,
+      should: 'close both publishers through the node that answers',
+      actual: await guard([dead, node(calls)]).closePublishing(),
+      expected: 2,
     });
   });
 
   test('a close settles only once every node’s write has', async () => {
     const order: string[] = [];
     let releaseSlow: () => void = () => {};
+    const onlySpeaker = async () => participants().slice(0, 1);
     const slow = node([], {
+      list: onlySpeaker,
       update: () =>
         new Promise<ParticipantInfo>((accept) => {
           releaseSlow = () => {
@@ -167,8 +169,8 @@ describe('createRoomGuard', () => {
           };
         }),
     });
-    const closing = guard([node([]), slow])
-      .closeMicrophones()
+    const closing = guard([node([], { list: onlySpeaker }), slow])
+      .closePublishing()
       .then(() => order.push('close reported'));
     await Bun.sleep(0);
     releaseSlow();
@@ -187,14 +189,14 @@ describe('createRoomGuard', () => {
     assert({
       given: 'a room LiveKit no longer has',
       should: 'close nothing and succeed',
-      actual: await guard([node([], { list: missing })]).closeMicrophones(),
+      actual: await guard([node([], { list: missing })]).closePublishing(),
       expected: 0,
     });
     assert({
       given: 'a speaker who left between the list and the close',
       should: 'count it as closed',
-      actual: await guard([node([], { update: missing })]).closeMicrophones(),
-      expected: 1,
+      actual: await guard([node([], { update: missing })]).closePublishing(),
+      expected: 2,
     });
   });
 
@@ -204,7 +206,7 @@ describe('createRoomGuard', () => {
     await assertRejects({
       given: 'every node failing the close',
       should: 'reject as an infrastructure failure',
-      actual: () => guard([node([], { update: down })]).closeMicrophones(),
+      actual: () => guard([node([], { update: down })]).closePublishing(),
       code: 'INFRASTRUCTURE',
     });
     await assertRejects({
@@ -216,7 +218,7 @@ describe('createRoomGuard', () => {
             list: () =>
               Promise.reject(new ServerError('unauthorized', 'no', 401)),
           }),
-        ]).closeMicrophones(),
+        ]).closePublishing(),
       code: 'AUTHORIZATION',
     });
   });

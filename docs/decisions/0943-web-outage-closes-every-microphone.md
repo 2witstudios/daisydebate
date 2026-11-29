@@ -57,11 +57,14 @@ post-round call included). It decides with a pure step
   down: an unreachable database is no governance.
 - While governance lasts, it asks web for each room's credential (below) and
   closes nothing.
-- Once it lapses, every pass lists each guarded room and sets every
-  participant that may publish a microphone to the same permission without
-  it. Cameras, subscriptions and hiding stay as granted, and nothing is ever
-  opened. It closes again on every pass of the lapse, since a participant
-  can rejoin on a token LiveKit refreshed before the close.
+- Once it lapses, every pass lists each guarded room and takes publishing
+  away from every participant who may publish: microphone and camera both
+  (DEC-536, amending DEC-534). The write never names a source, so it can
+  never grant back a camera web took away after the guard read the room, as
+  a private phase under a Broadcast does (ADR 0099). Subscription and hiding
+  are written as read, and nothing is ever opened. It closes again on every
+  pass of the lapse, since a participant can rejoin on a token LiveKit
+  refreshed before the close.
 - A pass ends only once its closes have settled, every node's write
   included, so no duplicate write is in flight when it later tells web of the
   close. Credential requests run apart from the pass, one at a time per room,
@@ -112,8 +115,11 @@ outage this decision exists for.
   logs each close it could not make.
 - The media worker down as well as web: there is then no guard. Redundancy
   for each single machine is ISSUE-1309 (LAUNCH-8).
-- Cameras: they stay as granted. Closing them too would be one line in the
-  guard's close.
+- A participant's subscription or hiding that web changes between the
+  guard's read and its write is written back as read. Only web changes them
+  (a leave, a bench judge's turn), and only while web governs, so the window
+  is a web that is up but not renewing. LiveKit has no conditional update to
+  close it.
 
 ### Telemetry
 

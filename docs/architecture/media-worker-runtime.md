@@ -51,8 +51,8 @@ web's signed guard route (`/api/internal/media/:roundId/guard`) for each
 room's credential: a token with `roomAdmin` for that room alone, for 10
 minutes, at most 16 requests a pass. Once governance lapses, 5 s after web's
 last renewal or on the last estimate while the database cannot be read, every
-pass sets each participant that may publish a microphone to the same
-permission without it, on every node at once, cameras untouched
+pass takes publishing away from every participant who may publish,
+microphone and camera both, on every node at once, never naming a source
 (`@daisy/media/room-guard`). When governance is back it tells web of each
 room it closed, and web asks for that floor, so only the engine reopens a
 microphone. Every microphone grant closes within 11 s of web's last renewal

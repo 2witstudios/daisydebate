@@ -177,7 +177,7 @@ test('a web outage closes every open microphone through the floor guard, and web
             const closed = await createRoomGuard({
               ...credential,
               callMs: FLOOR_GUARD_CALL_MS,
-            }).closeMicrophones();
+            }).closePublishing();
             const passMs = performance.now() - startedMs;
             return {
               governed,
@@ -193,7 +193,7 @@ test('a web outage closes every open microphone through the floor guard, and web
             given:
               'web’s governance lapsed by the database clock with both microphones open',
             should:
-              'be read as lapsed under the worker’s read, and close both in one pass inside its read and two LiveKit calls, cameras kept',
+              'be read as lapsed under the worker’s read, and close both speakers’ publishing (microphone and camera) in one pass inside its read and two LiveKit calls',
             actual: {
               governed: closedMicrophones.governed,
               untouched: closedMicrophones.untouched,
@@ -214,9 +214,9 @@ test('a web outage closes every open microphone through the floor guard, and web
               closed: 2,
               inBound: true,
               grants: Object.fromEntries(
-                Object.entries(before).map(([identity, grants]) => [
+                Object.entries(before).map(([identity]) => [
                   identity,
-                  grants.filter((source) => source !== 'microphone'),
+                  [] as string[],
                 ]),
               ),
               told: [],
@@ -233,7 +233,7 @@ test('a web outage closes every open microphone through the floor guard, and web
                 urls: closedMicrophones.credential.urls,
                 token: closedMicrophones.credential.token,
                 callMs: FLOOR_GUARD_CALL_MS,
-              }).closeMicrophones(),
+              }).closePublishing(),
             code: 'AUTHORIZATION',
           });
 
@@ -257,9 +257,9 @@ test('a web outage closes every open microphone through the floor guard, and web
               lapse: false,
               told: [roundId],
               grants: Object.fromEntries(
-                Object.entries(before).map(([identity, grants]) => [
+                Object.entries(before).map(([identity]) => [
                   identity,
-                  grants.filter((source) => source !== 'microphone'),
+                  [] as string[],
                 ]),
               ),
             },

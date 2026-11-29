@@ -59,7 +59,7 @@ export function createFloorGuard(input: {
     readonly room: string;
     readonly urls: readonly string[];
     readonly token: string;
-  }) => Pick<RoomGuard, 'closeMicrophones'>;
+  }) => Pick<RoomGuard, 'closePublishing'>;
   readonly waits: Waits;
   readonly logger: Pick<Logger, 'log'>;
 }) {
@@ -94,7 +94,7 @@ export function createFloorGuard(input: {
         try {
           const closed = await input
             .roomGuard(effect.credential)
-            .closeMicrophones();
+            .closePublishing();
           if (closed > 0) {
             state = microphonesClosed(state, effect.sessionId);
             input.logger.log(

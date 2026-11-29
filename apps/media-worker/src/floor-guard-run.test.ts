@@ -1,6 +1,10 @@
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { virtualClock } from '@daisy/clock/testing';
 import { createAppError } from '@daisy/errors';
+import {
+  FLOOR_GOVERNANCE_LAPSE_MS,
+  FLOOR_OUTAGE_BOUND_MS,
+} from '@daisy/protocol/floor-guard';
 import { createFloorGuard } from './floor-guard-run';
 setupRitewayBun();
 
@@ -60,7 +64,7 @@ const world = (sessions = [session]) => {
       };
     },
     roomGuard: () => ({
-      closeMicrophones: async () => {
+      closePublishing: async () => {
         const wasOpen = room.open;
         room.open = false;
         room.closes++;
@@ -85,8 +89,9 @@ describe('createFloorGuard', () => {
   test('a web outage closes the open microphone within the bound', async () => {
     const w = world();
     await w.run(3);
+    // The bound runs from web's last renewal, not from when it was noticed.
+    const lastRenewalMs = w.web.governedUntilMs - FLOOR_GOVERNANCE_LAPSE_MS;
     w.web.up = false;
-    const stoppedAtMs = w.waits.nowMs();
     let closedAtMs: number | null = null;
     for (let i = 0; i < 15 && closedAtMs === null; i++) {
       await w.run(1);
@@ -95,7 +100,9 @@ describe('createFloorGuard', () => {
     assert({
       given: 'web stopping mid-speech with the speaker’s microphone open',
       should: 'close it no later than 11 s after web’s last renewal',
-      actual: closedAtMs !== null && closedAtMs - stoppedAtMs <= 11_000,
+      actual:
+        closedAtMs !== null &&
+        closedAtMs - lastRenewalMs <= FLOOR_OUTAGE_BOUND_MS,
       expected: true,
     });
     assert({
@@ -137,8 +144,9 @@ describe('createFloorGuard', () => {
   test('a credential request web never answers does not hold back the lapse', async () => {
     const w = world([session, stalled]);
     await w.run(3);
+    // The bound runs from web's last renewal, not from when it was noticed.
+    const lastRenewalMs = w.web.governedUntilMs - FLOOR_GOVERNANCE_LAPSE_MS;
     w.web.up = false;
-    const stoppedAtMs = w.waits.nowMs();
     let closedAtMs: number | null = null;
     for (let i = 0; i < 15 && closedAtMs === null; i++) {
       await w.run(1);
@@ -148,7 +156,9 @@ describe('createFloorGuard', () => {
       given:
         'another room’s credential request in flight on every pass as governance lapses',
       should: 'still close the open microphone inside the bound',
-      actual: closedAtMs !== null && closedAtMs - stoppedAtMs <= 11_000,
+      actual:
+        closedAtMs !== null &&
+        closedAtMs - lastRenewalMs <= FLOOR_OUTAGE_BOUND_MS,
       expected: true,
     });
     await w.waits.advance(5_000);

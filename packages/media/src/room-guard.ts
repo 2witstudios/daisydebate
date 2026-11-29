@@ -10,23 +10,19 @@ type GuardRooms = Pick<
 >;
 
 /**
- * Each participant that may publish a microphone, with the same permission
- * less the microphone: cameras, subscriptions and hiding stay as granted.
- * Nothing here ever adds a source.
+ * Each participant that may publish anything, with publishing taken away:
+ * microphone and camera both. The write never names a source, so it can never
+ * grant back a camera web took away after the guard read the room (a private
+ * phase under a Broadcast, ADR 0099). Subscription and hiding are kept as read.
  */
-export function microphoneCloses(participants: readonly unknown[]) {
+export function publishingCloses(participants: readonly unknown[]) {
   return participants.flatMap((raw) => {
     const read = publicationPermission(parseMedia(participantSchema, raw));
-    if (!read.grants.publish.includes('microphone')) return [];
+    if (read.grants.publish.length === 0) return [];
     return [
       {
         identity: read.identity,
-        permission: roomPermissions({
-          ...read.grants,
-          publish: read.grants.publish.filter(
-            (source) => source !== 'microphone',
-          ),
-        }),
+        permission: roomPermissions({ ...read.grants, publish: [] }),
       },
     ];
   });
@@ -67,8 +63,9 @@ async function onEveryNode<T>(
 }
 
 /**
- * The floor guard's one power over one room (LAUNCH-7): close every open
- * microphone. It holds a token for that room alone, never LiveKit's secret.
+ * The floor guard's one power over one room (LAUNCH-7): close all publishing,
+ * every microphone and camera. It holds a token for that room alone, never
+ * LiveKit's secret.
  */
 export function createRoomGuard(input: {
   readonly room: string;
@@ -93,13 +90,13 @@ export function createRoomGuard(input: {
     );
   if (!clients.length) throw createAppError('VALIDATION');
   return {
-    /** How many microphones it closed; it throws unless every one is closed. */
-    async closeMicrophones() {
+    /** How many participants it closed; it throws unless every one is closed. */
+    async closePublishing() {
       const listed = await onEveryNode(clients, (client) =>
         client.listParticipants(room),
       );
       if (listed === 'gone') return 0;
-      const closes = microphoneCloses(
+      const closes = publishingCloses(
         listed.filter(({ identity }) => identity !== OBSERVER_IDENTITY),
       );
       const settled = await Promise.allSettled(
@@ -112,7 +109,7 @@ export function createRoomGuard(input: {
       if (settled.some((result) => result.status === 'rejected'))
         throw createAppError(
           'INFRASTRUCTURE',
-          'A microphone could not be closed',
+          'A participant could not be closed',
         );
       return closes.length;
     },
