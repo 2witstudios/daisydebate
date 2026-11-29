@@ -8,7 +8,7 @@ type Env = Readonly<Record<string, string | undefined>>;
  * (absent or blank); any other refusal of it is malformed, cross-field
  * refinements included.
  */
-export type ConfigurationProblems = {
+type ConfigurationProblems = {
   readonly missing: readonly string[];
   readonly malformed: readonly string[];
 };
@@ -62,8 +62,7 @@ export function configurationProblems(
  * crash, and a release check reads the problems themselves. Its `name` stays
  * `Error`: a boot crash reads exactly as it did.
  */
-export class InvalidConfigurationError extends Error {
-  readonly scope: string;
+class InvalidConfigurationError extends Error {
   readonly problems: ConfigurationProblems;
 
   constructor(
@@ -72,7 +71,6 @@ export class InvalidConfigurationError extends Error {
     listed: readonly string[] = [...problems.missing, ...problems.malformed],
   ) {
     super(`Invalid ${scope} configuration: ${listed.join(', ')}`);
-    this.scope = scope;
     this.problems = problems;
   }
 }
@@ -124,14 +122,14 @@ export function parseConfiguration<S extends z.ZodType>(
 }
 
 /** One reader the release check runs, by the name its output uses. */
-export type ConfigurationReader = (env: Env) => unknown;
+type ConfigurationReader = (env: Env) => unknown;
 
 /**
  * One reader's refusal: its problems by name, or `failed` when it threw
  * something other than a configuration refusal, whose message is never shown
  * because it might hold a value.
  */
-export type ReaderRefusal =
+type ReaderRefusal =
   | {
       readonly kind: 'refused';
       readonly reader: string;

@@ -1,7 +1,7 @@
 import { tableBody, uncommented } from './deploy-config-text';
 
 /** ISSUE-620 (ADR 0940): the release command of an app built from apps/web/Dockerfile. */
-export const releaseCheckCommand = (app: string) =>
+const releaseCheckCommand = (app: string) =>
   `bun /app/${app}/src/release-check.ts`;
 
 /**
