@@ -96,6 +96,7 @@
     "./authored-speech": "./src/authored-speech.ts",
     "./ballot-definition": "./src/ballot-definition.ts",
     "./ballot-schema": "./src/ballot-schema.ts",
+    "./assistant-turn": "./src/assistant-turn.ts",
     "./ballot": "./src/ballot.ts",
     "./beta-access": "./src/beta-access.ts",
     "./broadcast-hold": "./src/broadcast-hold.ts",
