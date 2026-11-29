@@ -586,15 +586,19 @@ jobs:
           # Playwright cuts shards by test count, in file order, and never
           # splits a file unless it runs in parallel mode, as round-journeys
           # does (five whole Rounds, about 11 test minutes). These shares are
-          # the test counts of each shard's cut, 149 tests in all: attendance
+          # the test counts of each shard's cut, 150 tests in all: attendance
           # and ballot; debate-room and document-draft-recovery;
           # document-file-actions to round-journeys' first journey; its other
-          # four; round-media-lifecycle on. Shard minutes include hooks:
+          # four; round-media-lifecycle on. They must add up to the suite's
+          # count (scripts/browser-gates.test.ts): shares one short moved
+          # every boundary by a test after #937 added FAST-7's, so the bot
+          # journey ran first on its shard and paid the cold start (FAST-11).
+          # Shard minutes include hooks:
           # ballot's beforeAll holds about two minutes no test reports.
           # Modeled from main runs 45248111105, 45262325239, 45264455752 and
           # 45277614907 and PR run 45289341431: 8.8, 9.2, 9.5, 9.1, 8.2.
           # Re-measure when a Launch file or test is added.
-          PWTEST_SHARD_WEIGHTS: '29:44:43:4:29'
+          PWTEST_SHARD_WEIGHTS: '29:44:43:4:30'
           # Above a shard's measured run and below the job's own timeout.
           DAISY_HEAVY_TIMEOUT_MINUTES: '35'
       - name: Run authenticated generic realtime browser proof
