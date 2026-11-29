@@ -18,6 +18,7 @@ const held = () => {
           roundId,
           now: '2026-01-01T00:00:00.000Z',
           lastPassAt: null,
+          lastPassClean: true,
           claimWait: null,
         })),
       requestMediaReconcile: async ({ roundId }: { roundId: string }) => {
@@ -87,7 +88,8 @@ const logged = async (pass: () => Promise<unknown>) => {
         { ...floor, roundId: 'free', claimWait: null },
         { ...floor, roundId: 'held', claimWait: 'lease' },
       ],
-      requestMediaReconcile: pass,
+      // The floor moved: the tick asks for the floor, not a plain reconcile.
+      requestMediaFloor: pass,
     },
     reporter: { capture: () => undefined },
     nextId: () => 'id',

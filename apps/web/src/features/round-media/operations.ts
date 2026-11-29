@@ -202,6 +202,22 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
     return answer(state);
   };
   /**
+   * The floor moved, or is due to at `at`: asks for a pass the minimum interval
+   * does not hold back and waits until one has served it. A pass already
+   * running holds the lease; the session's one polling loop claims as soon as
+   * it is released. An instant the database clock has not reached starts
+   * nothing and says how long is left, so no grant is asked for early.
+   */
+  const floorMoved = async (roundId: string, at?: string) => {
+    const request = await input.store.requestMediaFloor({
+      roundId,
+      ...(at === undefined ? {} : { at }),
+    });
+    if (request.kind === 'requested')
+      await serve(request.sessionId, request.version);
+    return request;
+  };
+  /**
    * `listen` (ISSUE-764) signs the bot seat's own listen-only identity: a
    * hidden identity that subscribes and cannot publish or send data, bound
    * to no seat, so reconciliation never grants it a floor. It is derived
@@ -410,6 +426,7 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
           }));
     },
     reconcile,
+    floorMoved,
     /**
      * Starts the Rounds that need a pass and are not already recovering here,
      * and resolves when those finish. A tick does not wait for the last one, so
@@ -442,7 +459,10 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
           const startedAt = input.now();
           let failure: ReturnType<typeof recoveryFailureFields> | null = null;
           try {
-            await reconcile(session.roundId);
+            // A moved floor, or a pass that failed, must not wait out the interval.
+            if (floorDue(session) || !session.lastPassClean)
+              await floorMoved(session.roundId);
+            else await reconcile(session.roundId);
           } catch (error) {
             failure = recoveryFailureFields(error);
             input.reporter.capture(error, {
