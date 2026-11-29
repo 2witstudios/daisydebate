@@ -53,7 +53,9 @@ owner, so each must be one value to change.
    DEC-367) is removed outright: `freeBotRoundId`, the `free-judge-unbound`
    refusal, the Room's `with-bot` seating, the binding-release policy, and
    `usage_reservations.binds_free_judge` and `binding_released_at` with their
-   CHECK and partial unique index. A free host's first casual AI judge is free
+   CHECK and partial unique index, and the attribution trigger's binding terms
+   (`guard_usage_attribution()` no longer compares the binding column or guards
+   its release). A free host's first casual AI judge is free
    on any Round, with or without a bot. Abandoning an undispatched Round
    releases its reserved use as before, so that trial is the trial again.
 7. **Each kind in a bundle takes its own source.** A bot Round with its AI
