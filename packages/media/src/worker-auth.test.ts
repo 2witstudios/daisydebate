@@ -172,7 +172,11 @@ test('the floor guard signs its own route and gains no capture authority', async
       actual: () => auth.verifyGuard(signed(guardPath, forged)),
       code: 'AUTHORIZATION',
     });
-  const headers = auth.sign({ method: 'POST', path: guardPath, body: guardBody });
+  const headers = auth.sign({
+    method: 'POST',
+    path: guardPath,
+    body: guardBody,
+  });
   await assertRejects({
     given: 'a guard request signed for another Round',
     should: 'refuse it',
