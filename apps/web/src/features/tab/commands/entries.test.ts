@@ -223,57 +223,6 @@ describe('submit-entry', () => {
     });
   });
 
-  test('tab staff enter an adult who answers for themself, never a minor', () => {
-    const staff = facts({
-      sender: { userId: coach, host: true },
-      responsible: { kind: 'self' },
-    });
-    const alone = (actorId: string) =>
-      submit({ memberActorIds: [actorId], responsible: { kind: 'self' } });
-    const entered = decideEntry(staff, alone(ada.actorId));
-    assert({
-      given:
-        'tab staff entering an adult alone, a minor alone, and someone who is not staff entering another adult',
-      should:
-        'accept the adult at once under the staff maker and refuse the other two',
-      actual: [
-        refusalOf(entered),
-        insertedEntry(entered),
-        refusalOf(decideEntry(staff, alone(minor.actorId))),
-        refusalOf(
-          decideEntry(
-            facts({
-              sender: { userId: coach, host: false },
-              responsible: { kind: 'self' },
-            }),
-            alone(ada.actorId),
-          ),
-        ),
-      ],
-      expected: [
-        'accepted',
-        {
-          table: 'entries',
-          op: 'insert',
-          row: {
-            id: id('newentry'),
-            lobbyId,
-            eventId,
-            name: 'Lincoln AB',
-            submittedByUserId: coach,
-            status: 'accepted',
-            division: 'Novice',
-            responsibleKind: 'self',
-            schoolOrganizationId: null,
-            guardianLinkId: null,
-          },
-        },
-        'no-responsible-adult',
-        'no-responsible-adult',
-      ],
-    });
-  });
-
   test('members enter themselves and guardians enter their wards', () => {
     const self = facts({
       sender: { userId: ada.userId, host: false },

@@ -1,6 +1,5 @@
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { entryDecisionEnvelope } from './entry-decision-form';
-import { hostEntryEnvelope, hostEntryIntent } from './host-entry-form';
 import {
   judgeInvitationEnvelope,
   judgeInvitationIntent,
@@ -135,55 +134,6 @@ describe('entry decision', () => {
         entryDecisionEnvelope({ ...context, entryId: 'entry; drop' }),
       ),
       expected: true,
-    });
-  });
-});
-
-describe('host entry', () => {
-  const context = {
-    lobbyId,
-    handle,
-    eventId,
-    entriesVersion: 7,
-    commandId,
-    divisions: ['novice'],
-  };
-
-  test('tab staff enter one account that answers for itself', () => {
-    const intent = hostEntryIntent(
-      context,
-      form({ username: ' Ada_L ', name: '', division: 'novice' }),
-    );
-    assert({
-      given: 'a username with no entry name and a listed division',
-      should:
-        'canonicalize the username, name the entry after it and enter that actor alone',
-      actual: hostEntryEnvelope(intent, id('actor')),
-      expected: {
-        version: 1,
-        commandId,
-        expected: { entries: 7 },
-        command: {
-          type: 'submit-entry',
-          eventId,
-          name: 'ada_l',
-          memberActorIds: [id('actor')],
-          responsible: { kind: 'self' },
-          division: 'novice',
-        },
-      },
-    });
-  });
-
-  test('only a displayed division and a well-formed username are read', () => {
-    assert({
-      given: 'a division the form never offered, and a malformed username',
-      should: 'refuse both',
-      actual: [
-        { username: 'ada_l', name: '', division: 'varsity' },
-        { username: 'not a username', name: '', division: '' },
-      ].map((fields) => thrown(() => hostEntryIntent(context, form(fields)))),
-      expected: [true, true],
     });
   });
 });

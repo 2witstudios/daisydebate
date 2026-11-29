@@ -232,7 +232,7 @@ describe('the audience pages', () => {
         'name the intake steps the host area has, say what it lacks, and make no in-person claim',
       actual: [
         words.includes(
-          'open registration, accept entries or enter a debater yourself, and invite judges',
+          'open registration, accept the entries debaters send, and invite judges',
         ),
         words.includes(
           'Daisy does not yet remind people who have not answered',

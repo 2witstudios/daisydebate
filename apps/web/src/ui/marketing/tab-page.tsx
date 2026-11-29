@@ -91,10 +91,10 @@ export function TabPage({
       <Story id="today" title="Where Daisy Tab is today">
         <p>
           Daisy Tab is new. In the host area you can create a tournament and add
-          its events, open registration, accept entries or enter a debater
-          yourself, and invite judges; the controls to pair and publish a round
-          are there too. Daisy does not yet remind people who have not answered,
-          so talk to us before you set a date.
+          its events, open registration, accept the entries debaters send, and
+          invite judges; the controls to pair and publish a round are there too.
+          Daisy does not yet remind people who have not answered, so talk to us
+          before you set a date.
         </p>
       </Story>
 

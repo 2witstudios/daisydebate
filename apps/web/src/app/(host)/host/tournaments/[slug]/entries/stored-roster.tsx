@@ -7,7 +7,6 @@ import { JudgeObligationForm } from '../../../../../../ui/tab/host-entries/judge
 import { GET as settingsGET } from '../../../../../api/tab/tournament-event-settings/route';
 import {
   entryDecisionAction,
-  hostEntryAction,
   judgeObligationAction,
   registrationAction,
 } from './actions';
@@ -19,7 +18,6 @@ import {
 } from '../../../../../../features/tab/registration-form';
 import { entryDecisionLabels } from '../../../../../../features/tab/entry-decision-form';
 import { CommandControl } from '../../../../../../ui/tab/action-control/command-control';
-import { HostEntryFields } from '../../../../../../ui/tab/host-entries/host-entry-fields';
 import { JudgeInvitationFields } from '../../../../../../ui/tab/host-entries/judge-invitation-fields';
 import {
   ListCard,
@@ -150,14 +148,6 @@ export async function StoredRoster({
   const registration = registrationEntry
     ? settingValueSchemas['entry.registration'].parse(registrationEntry.value)
     : null;
-  const divisionsEntry = settings
-    ? resolvedEntry(settings, 'entry.divisions')
-    : null;
-  const divisions = divisionsEntry
-    ? settingValueSchemas['entry.divisions']
-        .parse(divisionsEntry.value)
-        .items.map(({ key, label }) => ({ key, label }))
-    : [];
   const decisions =
     manage && shownEventId && entriesVersion
       ? Object.fromEntries(
@@ -245,32 +235,6 @@ export async function StoredRoster({
                   here.
                 </p>
               )}
-            </div>
-          </ListCard>
-        ) : null
-      }
-      enter={
-        manage && shownEventId && entriesVersion ? (
-          <ListCard label="Enter a debater">
-            <ListHeading>Enter a debater</ListHeading>
-            <div className="p-4">
-              <CommandControl
-                action={commandAction(
-                  'Enter debater',
-                  {
-                    lobbyId: navigation.id,
-                    handle,
-                    eventId: shownEventId,
-                    entriesVersion,
-                    commandId: createId(),
-                    divisions: divisions.map((division) => division.key),
-                  },
-                  true,
-                )}
-                bind={(command) => hostEntryAction.bind(null, command)}
-              >
-                <HostEntryFields divisions={divisions} />
-              </CommandControl>
             </div>
           </ListCard>
         ) : null

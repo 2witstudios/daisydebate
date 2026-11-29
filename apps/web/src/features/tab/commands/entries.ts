@@ -253,13 +253,7 @@ const hasResponsibleParty = (
         members.some((member) => member.userId === responsible.minorUserId)
       );
     case 'self':
-      // The person entered answers for themself. Tab staff may enter an
-      // adult; a minor's entry still needs its own responsible party.
-      return (
-        members.length === 1 &&
-        (members[0]!.userId === facts.sender.userId ||
-          (facts.sender.host && members[0]!.ageBand === 'adult'))
-      );
+      return members.length === 1 && members[0]!.userId === facts.sender.userId;
   }
 };
 

@@ -22,7 +22,6 @@ export function HostEntries({
   obligationEditor,
   notice,
   registration,
-  enter,
   decisions = {},
 }: {
   readonly rail: TimelineRail;
@@ -34,8 +33,6 @@ export function HostEntries({
   readonly notice?: ReactNode;
   /** Whether the event takes entries, and the control that opens or closes it. */
   readonly registration?: ReactNode;
-  /** The form that enters someone on their behalf. */
-  readonly enter?: ReactNode;
   /** The accept and decline controls of each pending entry, by entry id. */
   readonly decisions?: Readonly<Record<string, ReactNode>>;
 }) {
@@ -106,7 +103,6 @@ export function HostEntries({
         </ListCard>
       )}
       <p className="text-sm text-ink-muted">{entries.note}</p>
-      {enter}
       {obligationEditor}
     </HostShell>
   );

@@ -28,13 +28,6 @@ import {
   entryDecisionEnvelope,
   type EntryDecisionContext,
 } from '../../../../../../features/tab/entry-decision-form';
-import {
-  hostEntryAnswer,
-  hostEntryEnvelope,
-  hostEntryIntent,
-  type HostEntryContext,
-} from '../../../../../../features/tab/host-entry-form';
-import { requestRosterTarget } from '../../../../../../features/tab/page-reads';
 import type { ReplayCommandAction } from '../../../../../../ui/form-action/replay-command-form';
 import type { SettledCommandForm } from '../../../../../../features/tab/command-form-answer';
 import { POST } from '../../../../../api/tab/settings-command/route';
@@ -110,47 +103,6 @@ export async function entryDecisionAction(
   return state.kind === 'accepted'
     ? settled(incoming, context.handle, context.eventId)
     : state;
-}
-
-/** Enter one adult, named by username, in the event. */
-export async function hostEntryAction(
-  context: HostEntryContext,
-  _previous: Answer,
-  form: FormData,
-): Promise<Answer | Done> {
-  let intent;
-  try {
-    intent = hostEntryIntent(context, form);
-  } catch {
-    return refused(form, 'Enter a username and choose a listed division.');
-  }
-  try {
-    const actorId = await requestRosterTarget({
-      lobbyId: intent.context.lobbyId,
-      username: intent.username,
-    });
-    if (actorId === null)
-      return refused(
-        form,
-        'That account was not found, or you can no longer manage these entries.',
-      );
-    const incoming = new Headers(await headers());
-    const state = await runTabCommandForm<SettledCommandForm>({
-      post: entriesPOST,
-      incoming,
-      path: `/api/tab/entries-command?${new URLSearchParams({ lobbyId: intent.context.lobbyId })}`,
-      body: hostEntryEnvelope(intent, actorId),
-      answer: (response) => hostEntryAnswer(form, response),
-      refused: () =>
-        refused(form, 'You cannot enter this person. Reload this page.'),
-      unacknowledged: () => unacknowledged(form),
-    });
-    return state.kind === 'accepted'
-      ? settled(incoming, intent.context.handle, intent.context.eventId)
-      : state;
-  } catch {
-    return unacknowledged(form);
-  }
 }
 
 export async function judgeObligationAction(
