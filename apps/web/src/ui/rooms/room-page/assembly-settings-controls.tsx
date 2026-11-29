@@ -7,8 +7,15 @@ import {
   yieldChoiceOf,
   yieldChoices,
 } from '../../../features/rooms/yield-choice';
-import { yieldLabel } from '../../../features/debate-room/vocabulary';
-import { parliamentaryPointsOfInformation } from '@daisy/protocol/format-settings';
+import {
+  interjectionWords,
+  yieldLabel,
+} from '../../../features/debate-room/vocabulary';
+import { defaultSettingFor } from '@daisy/protocol/interjection';
+import {
+  interjectionField,
+  interjectionTimings,
+} from '../../../features/rooms/prepare-settings';
 
 /** One m:ss field; the bounds come from the format and the server checks them again. */
 export function DurationField({
@@ -215,7 +222,33 @@ export function PreparationFields({
   );
 }
 
-/** Points of information and ending early: the advanced rules. */
+/** What each kind of interjection is, said once beside its switch. */
+const interjectionHints = {
+  poi: 'During a speech the other side may offer a short question; the speaker accepts or declines.',
+  bench:
+    'A judge may question the speaker during any argument; the floor is theirs at once.',
+  hand: 'A seated judge may raise a hand; the moderator gives them the floor or declines.',
+} as const;
+
+/** Each timing's label and what it means, in the room's words. */
+const timingWords = {
+  maxDurationMs: ['Longest turn', 'The floor returns after this.'],
+  protectedStartMs: ['Protected start', 'No requests this early in a speech.'],
+  protectedEndMs: [
+    'Protected end',
+    'No requests once this little time is left.',
+  ],
+  requestLapseMs: [
+    'A request stands for',
+    'A request nobody answers sits down after this.',
+  ],
+  requestCooldownMs: [
+    'Wait before asking again',
+    'After a decline, a withdrawal or a lapse, the same seat waits this long.',
+  ],
+} as const;
+
+/** Interjections and ending early: the advanced rules. */
 export function InteractionFields({
   view,
   state,
@@ -226,63 +259,44 @@ export function InteractionFields({
   readonly disabled: boolean;
 }) {
   const capability = view.definition.configurable.interaction;
-  const poi = capability.pointsOfInformation;
-  const saved = view.config.pointsOfInformation;
-  // Off, the fields show what turning them on would start from.
-  const timing = saved?.enabled ? saved : parliamentaryPointsOfInformation;
   return (
     <>
-      {poi ? (
-        <PrepToggle
-          name="pointsOfInformation"
-          label="Points of information"
-          hint="During a speech the other side may offer a short question; the speaker accepts or declines."
-          checked={saved?.enabled === true}
-          state={state}
-          disabled={disabled}
-        >
-          <DurationField
-            name="poi.start"
-            label="Protected start"
-            hint="No offers this early in a speech."
-            ms={timing.protectedStartMs}
-            min={poi.protectedStartMs.min}
-            max={poi.protectedStartMs.max}
+      {capability.interjections.map((offer) => {
+        const saved = view.config.interjections.find(
+          (setting) => setting.kind === offer.kind,
+        );
+        // Off, the fields show what turning them on would start from.
+        const timing = saved?.enabled ? saved : defaultSettingFor(offer);
+        return (
+          <PrepToggle
+            key={offer.kind}
+            name={interjectionField(offer.kind)}
+            label={interjectionWords[offer.kind].name}
+            hint={interjectionHints[offer.kind]}
+            checked={saved?.enabled === true}
             state={state}
             disabled={disabled}
-          />
-          <DurationField
-            name="poi.end"
-            label="Protected end"
-            hint="No offers once this little time is left."
-            ms={timing.protectedEndMs}
-            min={poi.protectedEndMs.min}
-            max={poi.protectedEndMs.max}
-            state={state}
-            disabled={disabled}
-          />
-          <DurationField
-            name="poi.length"
-            label="Longest point"
-            hint="The floor returns to the speaker after this."
-            ms={timing.maxDurationMs}
-            min={poi.maxDurationMs.min}
-            max={poi.maxDurationMs.max}
-            state={state}
-            disabled={disabled}
-          />
-          <DurationField
-            name="poi.lapse"
-            label="An offer stands for"
-            hint="An offer the speaker does not answer sits down after this."
-            ms={timing.offerLapseMs}
-            min={poi.offerLapseMs.min}
-            max={poi.offerLapseMs.max}
-            state={state}
-            disabled={disabled}
-          />
-        </PrepToggle>
-      ) : null}
+          >
+            {interjectionTimings(offer).map((field) => {
+              const bound = offer[field];
+              const [label, hint] = timingWords[field];
+              return bound === null ? null : (
+                <DurationField
+                  key={field}
+                  name={interjectionField(offer.kind, field)}
+                  label={label}
+                  hint={hint}
+                  ms={timing[field] ?? bound.min}
+                  min={bound.min}
+                  max={bound.max}
+                  state={state}
+                  disabled={disabled}
+                />
+              );
+            })}
+          </PrepToggle>
+        );
+      })}
       {capability.yield ? (
         <ChoiceField
           name="yield"

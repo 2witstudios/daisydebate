@@ -142,7 +142,7 @@ export const eventRoomPins = (
       ...loaded.configuration.preset.config.speechTiming,
       countdownMs: timing.countdownMs,
     },
-    pointsOfInformation: floor.pointsOfInformation,
+    interjections: floor.interjections,
     yielding: floor.yielding,
     resolutionDraw: resolution.draw,
   });
