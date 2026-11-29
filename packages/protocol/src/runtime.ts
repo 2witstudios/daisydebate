@@ -4,6 +4,7 @@ import type { SeatRef, SideKey } from './seats';
 import type { SpeakRights } from './format-seating';
 import type { RoundLifecycle } from './round-lifecycle';
 import type { SegmentType } from './format';
+import type { InterjectionKind } from './interjection';
 import type {
   PlatformIncidentCause,
   RoundIncident,
@@ -61,15 +62,16 @@ export type RoundCommand =
   | FloorCommand<'start_speech'>
   /** The scheduled seat ends its own speech or cross-examination early. */
   | FloorCommand<'yield'>
-  /** Stand to offer a point of information in the named speech. */
-  | FloorCommand<'offer_poi'>
-  | FloorCommand<'withdraw_poi'>
-  /** The speaker takes this seat's standing offer. */
-  | (FloorCommand<'accept_poi'> & { readonly offererParticipantId: string })
-  /** The speaker declines every standing offer. */
-  | FloorCommand<'decline_poi'>
-  /** The holder or the speaker gives the speech back before the point's limit. */
-  | FloorCommand<'end_poi'>
+  /** Ask for the floor in the named segment, as this kind of interjection (INTJ-3). */
+  | (FloorCommand<'request_floor'> & { readonly kind: InterjectionKind })
+  /** The asker sits back down. */
+  | FloorCommand<'withdraw_request'>
+  /** The granter gives this seat's standing request the floor. */
+  | (FloorCommand<'grant_floor'> & { readonly requesterParticipantId: string })
+  /** The granter declines every request they answer. */
+  | FloorCommand<'decline_requests'>
+  /** The holder, or the floor's owner, ends the interjection before its maximum. */
+  | FloorCommand<'end_interjection'>
   | { readonly type: 'forfeit' }
   /** A competitor leaves a Round no forfeit ends: absent, and the Round goes on (TAB-6.8). */
   | { readonly type: 'leave' };
@@ -214,8 +216,8 @@ export type RoundPosition = RoundLifecycle & {
         readonly remainingMs: number;
       }
     | null;
-  /** The open speech's points of information; null when it takes none. */
-  readonly pointOfInformation: PointOfInformationPosition | null;
+  /** The open segment's interjections; null when it takes none of any kind. */
+  readonly interjection: InterjectionPosition | null;
   /** Remaining budget per side key; null when the format has no in-round prep. */
   readonly prepBudgetRemainingMs: Readonly<Record<SideKey, number>> | null;
   /** The budget died at its expiry segment: no prep is spendable from the coming segment on. */
@@ -224,23 +226,46 @@ export type RoundPosition = RoundLifecycle & {
   readonly incident: RoundIncident;
 };
 
-/** Where a speech's points of information stand at one instant (INTX-13..15). */
-type PointOfInformationPosition = {
-  /** When the protected start ends and offers open. */
-  readonly offersOpenAt: string;
-  /** When the protected end begins: no offer or acceptance after it. */
-  readonly offersCloseAt: string;
-  /** Standing offers, oldest first. */
-  readonly offers: readonly {
-    readonly participantId: string;
-    readonly lapsesAt: string;
+/**
+ * Where the open segment's interjections stand at one instant (INTJ-2,
+ * INTJ-14): every instant a seat counts down to, for every seat alike.
+ */
+export type InterjectionPosition = {
+  /** Each kind this segment takes, and when its requests open and close. */
+  readonly windows: readonly {
+    readonly kind: InterjectionKind;
+    /** When the protected start ends and requests open. */
+    readonly opensAt: string;
+    /** When the protected end begins: no request or grant after it. */
+    readonly closesAt: string;
   }[];
-  /** The accepted point being given, if any. */
+  /** Standing requests in their total order: database time, then seat. */
+  readonly requests: readonly {
+    readonly participantId: string;
+    readonly kind: InterjectionKind;
+    /** Null where nobody answers it (auto grant): it never lapses. */
+    readonly lapsesAt: string | null;
+  }[];
+  /** The seat holding the floor beside its owner, if any. */
   readonly holder: {
     readonly participantId: string;
+    readonly kind: InterjectionKind;
     readonly endsAt: string;
     readonly remainingMs: number;
+    /** The speech clock is stopped while this interjection speaks (a bench's choice). */
+    readonly clockStopped: boolean;
   } | null;
+  /** Auto-granted requests waiting behind the holder, in order. */
+  readonly queue: readonly {
+    readonly participantId: string;
+    readonly kind: InterjectionKind;
+  }[];
+  /** Seats that may not ask for a kind again until a moment. */
+  readonly cooldowns: readonly {
+    readonly participantId: string;
+    readonly kind: InterjectionKind;
+    readonly until: string;
+  }[];
 };
 
 /** Conversation microphones may open: before the first segment or awaiting a ballot. */
