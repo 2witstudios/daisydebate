@@ -27,8 +27,12 @@ const QUERY_KEYS = new Set([
   'query_string',
 ]);
 
-/** A run of text no URL can span: quotes, angle brackets, backticks and spaces bound it. */
-const TOKEN = /[^\s"'<>`]+/g;
+/**
+ * A run of text no URL can span. Whitespace, `"`, `<`, `>` and backticks bound
+ * it, because a URL holds each only percent-encoded. An apostrophe may stand
+ * unencoded in a URL path (`/o'brien?token=…`), so it never bounds a token.
+ */
+const TOKEN = /[^\s"<>`]+/g;
 
 /**
  * One token, cut at the first `?` or `#` that follows a `/`: whatever precedes
@@ -43,10 +47,14 @@ const cutToken = (token: string): string => {
     const character = token[index];
     if (character === '/') slash = true;
     else if (slash && (character === '?' || character === '#'))
-      return token.slice(0, index);
+      return token.slice(0, index) + closingQuote(token);
   }
   return token;
 };
+
+/** A single-quoted token keeps its closing quote once its query is cut. */
+const closingQuote = (token: string) =>
+  token.length > 1 && token.startsWith("'") && token.endsWith("'") ? "'" : '';
 
 /** Every URL or path in the text, without its query or fragment. */
 export const withoutUrlQueries = (text: string): string =>

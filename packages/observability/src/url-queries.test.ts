@@ -36,6 +36,9 @@ describe('withoutUrlQueries (LAUNCH-3)', () => {
       `;/auth/confirm${token}`,
       `auth/confirm${token}`,
       `GET /auth/confirm${token}#top`,
+      `opened https://daisy.example/o'brien${token}`,
+      `'/auth/confirm${token}'`,
+      `"https://daisy.example/auth/confirm${token}"`,
     ];
     assert({
       given:
@@ -74,6 +77,24 @@ describe('withoutUrlQueries (LAUNCH-3)', () => {
       should: 'scrub each, text and span, in under 10 ms',
       actual: slowest < 10,
       expected: true,
+    });
+  });
+
+  test('a quoted URL keeps its quotes; an apostrophe in a path stays in the URL', () => {
+    assert({
+      given:
+        'single- and double-quoted confirmation URLs, and a path with an apostrophe',
+      should: 'cut each query and keep the quoting around what is left',
+      actual: [
+        withoutUrlQueries("see '/auth/confirm?token=abc' now"),
+        withoutUrlQueries('see "/auth/confirm?token=abc" now'),
+        withoutUrlQueries("opened https://daisy.example/o'brien?token=abc"),
+      ],
+      expected: [
+        "see '/auth/confirm' now",
+        'see "/auth/confirm" now',
+        "opened https://daisy.example/o'brien",
+      ],
     });
   });
 
