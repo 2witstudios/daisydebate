@@ -1,6 +1,8 @@
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { requireTestServices } from '@daisy/config';
+import { resolveRoomConfiguration } from '@daisy/debate-engine';
 import { createId } from '@paralleldrive/cuid2';
+import { oneOnOneDefinition, oneOnOneSettings } from '../src/reference-formats';
 import { withDatabase, withFixture, type Fixture } from './constraint-helpers';
 
 setupRitewayBun();
@@ -518,7 +520,44 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
         ],
       );
       await fixture.pinRanked(rankedRound.id);
+      // A judge takes a slot the Round froze for one.
+      const cy = await fixture.user();
+      const cyActor = await fixture.actor(cy);
+      const judged = resolveRoomConfiguration(
+        oneOnOneDefinition,
+        oneOnOneSettings,
+      );
+      if (!judged.ok) throw new Error('The judged format did not compile');
+      await fixture.roundWithCast(
+        {
+          format_id: 'one-on-one',
+          format_version: 2,
+          rules_snapshot: judged.rules,
+          // Abandoned after its start: a judged Round completes only on a ruling.
+          status: 'abandoned',
+          started_at: at(13, 10),
+          completed_at: at(13, 11),
+        },
+        [
+          { seat: 'affirmative', actorId: adaActor },
+          { seat: 'negative', actorId: boActor },
+          { seat: 'judge', actorId: cyActor },
+        ],
+        { rules: judged.rules },
+      );
+      // A member-owned tournament that bought an event upgrade.
+      const lobbyId = createId();
+      await fixture.sql`insert into lobbies (id, kind, owner_user_id, name, handle, age_rule)
+        values (${lobbyId}, 'tournament', ${ada}, 'Overview Open', ${`t-${lobbyId}`}, 'adults')`;
+      await fixture.sql`insert into tournaments (lobby_id) values (${lobbyId})`;
+      const hostingId = createId();
+      await fixture.sql`insert into tournament_hosting_purchases
+        (id, lobby_id, payer_user_id, tier, amount, mode, state, vendor_session_id, vendor_payment_intent_id, created_at, paid_at)
+        values (${hostingId}, ${lobbyId}, ${ada}, 'event_64', 4900, 'test', 'paid', ${`cs_test_${hostingId}`}, ${`pi_${hostingId}`}, ${at(14)}, ${at(14)})`;
       const after = await readAt();
+      await fixture.sql`delete from tournament_hosting_purchases where id = ${hostingId}`;
+      await fixture.sql`delete from tournaments where lobby_id = ${lobbyId}`;
+      await fixture.sql`delete from lobbies where id = ${lobbyId}`;
       await fixture.sql`delete from league_requests where id = ${requestId}`;
       await fixture.sql`delete from friendships where low_actor_id = ${low} and high_actor_id = ${high}`;
       await fixture.sql`delete from contact_pairs where low_actor_id = ${low} and high_actor_id = ${high}`;
@@ -546,6 +585,24 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
         expected: [
           { current: 1, previous: 0 },
           { current: 0, previous: 0 },
+        ],
+      });
+      assert({
+        given: 'a member judging a Round two others debated',
+        should: 'count the judge apart from the debaters',
+        actual: [after.people.judges, after.people.debaters],
+        expected: [
+          { current: 1, previous: 0 },
+          { current: 2, previous: 0 },
+        ],
+      });
+      assert({
+        given: 'one tournament that paid $49 for an event upgrade',
+        should: 'count the sale and sum its amount',
+        actual: [after.revenue.hostingPaid, after.revenue.hostingPaidMinor],
+        expected: [
+          { current: 1, previous: 0 },
+          { current: 4900, previous: 0 },
         ],
       });
       assert({
