@@ -188,3 +188,31 @@ test('stopping waits for a pass a fired timer already started', async () => {
     expected: [false, true],
   });
 });
+
+test('an early answer for a Round the next read dropped re-arms nothing', async () => {
+  const { tasks, waits } = manualWaits();
+  const fired = Promise.withResolvers<void>();
+  const answered = Promise.withResolvers<{ kind: 'early'; inMs: number }>();
+  const timers = createFloorTimers({
+    waits,
+    fire: () => {
+      fired.resolve();
+      return answered.promise;
+    },
+    failed: () => undefined,
+  });
+  timers.follow([{ roundId: 'a', at: at(15_000), inMs: 5_000 }]);
+  const firing = tasks.get(5_000)!();
+  await fired.promise;
+  // The Round's session ended while the database answered: the next read lists nothing.
+  timers.follow([]);
+  answered.resolve({ kind: 'early', inMs: 3 });
+  await firing;
+  assert({
+    given:
+      'an instant answered early for a Round the next read no longer lists',
+    should: 'arm no timer for it',
+    actual: [tasks.has(3), tasks.size],
+    expected: [false, 0],
+  });
+});

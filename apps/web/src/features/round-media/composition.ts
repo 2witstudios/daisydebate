@@ -24,7 +24,7 @@ import { createMediaWorkerTokenBroker } from './worker-token';
 import { mediaRuntime } from './projection';
 import type { MediaOperationInput } from './operation-context';
 import { observeFloor } from './floor-telemetry';
-import { recoveryFailureFields } from './recovery-failure';
+import { createFloorFollower } from './floor-follower';
 import { mediaConfigured } from '../round-runtime/worker-policy';
 import { createRoundMediaOperations } from './operations';
 import { MEDIA_RECOVERY_HEARTBEAT_MS } from './recovery-due';
@@ -219,28 +219,14 @@ const roundMediaRuntimeOf = (app: App) =>
 export const followFloorOf = (app: App) => {
   if (!mediaConfigured(app.config)) return undefined;
   const media = roundMediaRuntimeOf(app);
-  /** Floor passes commits started: the app's media shutdown waits for them. */
-  const following = new Set<Promise<void>>();
-  composedFor(app).add({
-    stop: async () => void (await Promise.all(following)),
+  const follower = createFloorFollower({
+    floorMoved: (roundId) => media.operations().floorMoved(roundId),
+    logger: app.logger,
+    stopped: () => stoppedFor(app).stopped,
   });
-  return (roundId: string) => {
-    if (stoppedFor(app).stopped) return;
-    const followed: Promise<void> = media
-      .operations()
-      .floorMoved(roundId)
-      .then(
-        () => undefined,
-        (error: unknown) =>
-          app.logger.log(
-            'round.media.floor_request_failed',
-            { roundId, ...recoveryFailureFields(error) },
-            'A committed floor waits for the recovery tick',
-          ),
-      )
-      .finally(() => following.delete(followed));
-    following.add(followed);
-  };
+  // The app's media shutdown waits for the floor passes commits started.
+  composedFor(app).add({ stop: follower.settled });
+  return follower.follow;
 };
 
 /** round-media: its route files bind here (`processRoute`). */

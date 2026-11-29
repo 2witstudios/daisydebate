@@ -474,9 +474,9 @@ export function createMediaWorld(
     identity: (participantId: string) => binding(participantId).identity,
     revoke: (participantId: string, value = false) =>
       void eligible.set(participantId, value),
-    /** An operator's beta revoke of the seat's account; membership stays (ISSUE-714). */
     /** The seat's account is approved again (a withdrawal undone). */
     readmit: (participantId: string) => void access.delete(participantId),
+    /** An operator's beta revoke of the seat's account; membership stays (ISSUE-714). */
     withdraw: (participantId: string) =>
       void access.set(participantId, {
         beta: 'revoked',
