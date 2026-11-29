@@ -78,7 +78,7 @@ export async function lockRoundBallotScreening(tx: Tx, roundId: string) {
         countdownMs: config.speechTiming.countdownMs,
       },
       'room.floor': {
-        pointsOfInformation: config.pointsOfInformation,
+        interjections: config.interjections,
         yielding: config.yielding,
       },
     },

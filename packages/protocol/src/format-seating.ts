@@ -11,7 +11,10 @@ export const MAX_FORMAT_SEATS = 256;
  * carry it, so every reader asks these questions of either.
  */
 export type FormatSeating = {
-  readonly sides: readonly { readonly key: SideKey }[];
+  readonly sides: readonly {
+    readonly key: SideKey;
+    readonly bench?: string | undefined;
+  }[];
   readonly seats: {
     readonly sides: Readonly<Record<SideKey, number>>;
     readonly speakers: number;

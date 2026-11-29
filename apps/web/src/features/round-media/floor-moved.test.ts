@@ -102,7 +102,7 @@ test('the tick asks for the floor where it moved, and reconciles plainly elsewhe
       activePrep: null,
       stops: [],
       prepEndedAt: null,
-      point: null,
+      interjection: null,
       startGateAt: null,
       hold: null,
       segmentCount: 0,

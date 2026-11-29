@@ -1,7 +1,10 @@
 import { z } from 'zod';
+import {
+  interjectionKindSchema,
+  interjectionPolicySchema,
+} from './interjection';
 import type { FormatDefinition } from './format';
 import type { FormatSettings } from './format-settings';
-import { pointsOfInformationRuleSchema } from './format';
 import { sideKeySchema } from './seats';
 import { frozenResolutionDrawSchema } from './resolution-draw';
 
@@ -55,10 +58,12 @@ const formatChangeSchema = z.discriminatedUnion('kind', [
     fromMs: msSchema.nullable(),
     toMs: msSchema.nullable(),
   }),
+  /** One interjection kind's frozen policy changed; null where the Round takes none of it. */
   z.strictObject({
-    kind: z.literal('points-of-information'),
-    from: pointsOfInformationRuleSchema,
-    to: pointsOfInformationRuleSchema,
+    kind: z.literal('interjection'),
+    interjection: interjectionKindSchema,
+    from: interjectionPolicySchema.nullable(),
+    to: interjectionPolicySchema.nullable(),
   }),
   z.strictObject({
     kind: z.literal('yield'),

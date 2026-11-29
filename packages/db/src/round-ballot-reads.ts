@@ -1,4 +1,6 @@
 import { currentRoundParticipant } from './round-current-participant';
+import type { SpeechPoints } from '@daisy/protocol/round-ballot-read';
+import { pointsOfInformationBySpeech } from './round-points-of-information';
 import { roundOutcomeForAudience } from '@daisy/protocol/round-outcome-audience';
 import type { RoundBallotAccess } from '@daisy/protocol/ballot-audience';
 import { ballotScreenings } from './schema/ballot-screenings';
@@ -274,6 +276,9 @@ export const roundBallotReads = ({
                 },
           status: round.status,
           ownSeatId: ownSeat?.id,
+          ownPoints: ownSeat
+            ? await pointsOfInformationBySpeech(tx, input.roundId)
+            : [],
           viewerSubject,
           aiJudgeSeatIds,
           definition: frozenJudging?.judging?.ballot ?? null,
@@ -396,6 +401,8 @@ export function ballotReadView(input: {
       };
   readonly status: string;
   readonly ownSeatId: string | undefined;
+  /** The judge's per-speech points of information; read only for a judge's own seat. */
+  readonly ownPoints?: readonly SpeechPoints[];
   /** The subject the reader's feedback is written under (`feedbackSubjectOf`). */
   readonly viewerSubject: string | undefined;
   readonly aiJudgeSeatIds: ReadonlySet<string>;
@@ -419,6 +426,7 @@ export function ballotReadView(input: {
           participantId: input.ownSeatId,
           ballot: own ? body(own) : null,
           freezeRevision: own?.freezeRevision ?? null,
+          pointsOfInformation: input.ownPoints ?? [],
         }
       : null,
     freeze: frozen

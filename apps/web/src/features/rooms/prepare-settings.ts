@@ -1,4 +1,9 @@
 import { resolveRoomConfiguration } from '@daisy/debate-engine';
+import type {
+  InterjectionKind,
+  InterjectionOffer,
+  InterjectionSetting,
+} from '@daisy/protocol/interjection';
 import {
   roomCommandSchema,
   type RoomCommand,
@@ -30,19 +35,48 @@ function allowedFields(view: RoomView) {
     ...(capability.inRoundPrep
       ? ['inRoundPrep', ...durationFields('budget')]
       : []),
-    ...(capability.interaction.pointsOfInformation
-      ? [
-          'pointsOfInformation',
-          ...durationFields('poi.start'),
-          ...durationFields('poi.end'),
-          ...durationFields('poi.length'),
-          ...durationFields('poi.lapse'),
-        ]
-      : []),
+    ...capability.interaction.interjections.flatMap((offer) => [
+      interjectionField(offer.kind),
+      ...interjectionTimings(offer).flatMap((timing) =>
+        durationFields(interjectionField(offer.kind, timing)),
+      ),
+    ]),
     ...(capability.interaction.yield ? ['yield'] : []),
     ...(capability.resolutionDraw ? drawFieldNames : []),
   ]);
 }
+/** The timings a Room may choose for an offered kind: those whose bound is a range. */
+export type InterjectionTiming =
+  | 'maxDurationMs'
+  | 'protectedStartMs'
+  | 'protectedEndMs'
+  | 'requestLapseMs'
+  | 'requestCooldownMs';
+export const interjectionTimings = (
+  offer: InterjectionOffer,
+): readonly InterjectionTiming[] =>
+  (
+    [
+      'maxDurationMs',
+      'protectedStartMs',
+      'protectedEndMs',
+      'requestLapseMs',
+      'requestCooldownMs',
+    ] as const
+  ).filter((timing) => {
+    const bound = offer[timing];
+    return bound !== null && bound.max > bound.min;
+  });
+
+/** A kind's form field, or one of its timings': `interjection.poi.maxDurationMs`. */
+export const interjectionField = (
+  kind: InterjectionKind,
+  timing?: InterjectionTiming,
+): string =>
+  timing === undefined
+    ? `interjection.${kind}`
+    : `interjection.${kind}.${timing}`;
+
 function configFields(view: RoomView, form: FormData) {
   const capability = view.definition.configurable;
   return {
@@ -64,17 +98,27 @@ function configFields(view: RoomView, form: FormData) {
         ]),
       ),
     },
-    pointsOfInformation: capability.interaction.pointsOfInformation
-      ? form.get('pointsOfInformation') === 'on'
-        ? {
-            enabled: true,
-            protectedStartMs: readDuration(form, 'poi.start'),
-            protectedEndMs: readDuration(form, 'poi.end'),
-            maxDurationMs: readDuration(form, 'poi.length'),
-            offerLapseMs: readDuration(form, 'poi.lapse'),
-          }
-        : { enabled: false }
-      : null,
+    interjections: capability.interaction.interjections.map(
+      (offer): InterjectionSetting => {
+        if (form.get(interjectionField(offer.kind)) !== 'on')
+          return { kind: offer.kind, enabled: false };
+        // A timing the form does not offer is the offer's only value.
+        const timed = (timing: InterjectionTiming) =>
+          interjectionTimings(offer).includes(timing)
+            ? readDuration(form, interjectionField(offer.kind, timing))
+            : (offer[timing]?.min ?? 0);
+        return {
+          kind: offer.kind,
+          enabled: true,
+          maxDurationMs: timed('maxDurationMs'),
+          protectedStartMs: timed('protectedStartMs'),
+          protectedEndMs: timed('protectedEndMs'),
+          requestLapseMs:
+            offer.requestLapseMs === null ? null : timed('requestLapseMs'),
+          requestCooldownMs: timed('requestCooldownMs'),
+        };
+      },
+    ),
     yielding: capability.interaction.yield
       ? (yieldChoices(capability.interaction.yield, view.config.yielding).find(
           ([choice]) => choice === form.get('yield'),

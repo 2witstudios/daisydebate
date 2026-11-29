@@ -63,7 +63,7 @@ test('Round command form confirms yield and preserves its principal-free envelop
   });
 });
 test('Round form accepts only its own receipt and current canonical view', async () => {
-  const form = formOf('offer_poi');
+  const form = formOf('withdraw_request');
   const response = (changes: Record<string, unknown> = {}) =>
     Response.json({
       receipt: {
@@ -117,7 +117,7 @@ test('Round form accepts only its own receipt and current canonical view', async
   });
 });
 test('flat command fields reject duplicates, claimed actors and fractional versions', () => {
-  const entries = [...formOf('offer_poi')];
+  const entries = [...formOf('withdraw_request')];
   const bad = [
     [...entries, ['actorId', aff.actorId]],
     [...entries, ['type', 'yield']],
@@ -133,7 +133,7 @@ test('flat command fields reject duplicates, claimed actors and fractional versi
   });
 });
 test('the segment a control acts on is form state, never part of the command (ISSUE-838)', () => {
-  const entries = [...formOf('offer_poi')];
+  const entries = [...formOf('withdraw_request')];
   assert({
     given: 'a command form carrying the open segment it was rendered for',
     should: 'parse the same envelope as without it',

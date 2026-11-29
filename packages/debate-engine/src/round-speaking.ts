@@ -9,9 +9,10 @@ import { type RoundRules } from '@daisy/protocol/format';
 import type { ClockChange } from './round-clock-transition';
 
 /**
- * Who speaks in a segment now. In a segment several seats speak in (cross-
+ * Who speaks for the record in a segment now: the speaking intervals and the
+ * ballot's evidence. In a segment several seats speak in (cross-
  * examination, an open floor), the seats its speak rights grant; in a speech,
- * its one scheduled seat, joined by the seat giving an accepted point of
+ * its one scheduled seat, joined by the debater giving a granted point of
  * information. Never a judge, and never a seat that has left (INTX-12).
  */
 export const speakingParticipants = (
@@ -40,6 +41,28 @@ export const speakingParticipants = (
         (poiHolder !== null && p.id === poiHolder),
     )
     .map((p) => p.id);
+};
+
+/**
+ * Whose microphone is open in a segment now (INTJ-9, INTJ-10, DEC-521): the
+ * record's speakers, joined by a judge holding a bench question or a raised
+ * hand. A judge is heard live but never enters the record.
+ */
+export const microphoneHolders = (
+  rules: RoundRules,
+  seats: readonly RoundParticipantSeat[],
+  sequence: number,
+  holder: string | null,
+  absent: readonly string[] = [],
+): readonly string[] => {
+  const speakers = speakingParticipants(rules, seats, sequence, holder, absent);
+  const judgeHolder = seats.find(
+    (seat) =>
+      seat.id === holder && isJudgeSeat(seat.seat) && !absent.includes(seat.id),
+  );
+  return judgeHolder === undefined || rules.segments[sequence] === undefined
+    ? speakers
+    : [...speakers, judgeHolder.id];
 };
 
 /** Materialize the engine's accepted clock and speaker changes, never a second timetable. */
@@ -95,6 +118,7 @@ export function speakingChangesOf(input: {
       case 'stop':
         return [closed(change.sequence, change.atMs)];
       case 'incident':
+      case 'returned':
         return [];
     }
   });

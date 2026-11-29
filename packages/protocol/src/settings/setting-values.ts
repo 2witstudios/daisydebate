@@ -232,11 +232,12 @@ export const settingValueSchemas = {
     countdownMs: count,
   }),
   /**
-   * The format's own two schemas: null exactly where the format forbids
-   * points of information or yielding, so no value is invented for it.
+   * The format's own two schemas: one choice per interjection kind the
+   * format offers, and null exactly where it forbids yielding, so no value
+   * is invented for either.
    */
   'room.floor': z.strictObject({
-    pointsOfInformation: formatSettingsFields.pointsOfInformation,
+    interjections: formatSettingsFields.interjections,
     yielding: formatSettingsFields.yielding,
   }),
   'staff.minimum_band': choice(['adult', '16-17']),

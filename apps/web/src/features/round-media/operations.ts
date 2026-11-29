@@ -398,7 +398,7 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
         mediaRoomName: response.mediaRoomName,
         grants: response.grants,
         peers: response.peers,
-        ...(response.callJudges ? { callJudges: response.callJudges } : {}),
+        ...(response.seenJudges ? { seenJudges: response.seenJudges } : {}),
         identity: response.identity,
         token: response.token,
         url: response.url,

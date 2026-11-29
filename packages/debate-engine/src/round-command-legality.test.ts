@@ -114,22 +114,22 @@ const pressed = (facts: RoundCommandFacts) =>
     option.legal,
   ]);
 
-test('a speech without points of information offers no POI command', async () => {
+test('a speech without interjections offers no interjection command', async () => {
   const world = runtimeWorld();
   world.activate({ at: at(0), now: at(0) });
   world.tick(at(20_000));
   const before = world.checkpoint();
   await assertRejects({
     given: 'an opponent offering under rules that take no POIs',
-    should: 'refuse with the POI-rule invariant',
+    should: 'refuse with the interjection-policy invariant',
     actual: () =>
       world.execute({
-        command: { type: 'offer_poi', sequence: 0 },
+        command: { type: 'request_floor', sequence: 0, kind: 'poi' },
         actorId: opponent,
         now: at(21_000),
       }),
     code: 'INVARIANT',
-    invariantId: 'round.poi.requires-rule',
+    invariantId: 'round.interjection.requires-policy',
   });
   assert({
     given: 'the refused offer',
@@ -152,7 +152,7 @@ test('every seat gets its options from one derivation (ISSUE-1013, INTX-13)', ()
     actual: pressed(teamFacts('neg1', 100_000)),
     expected: [
       ['start_prep', true],
-      ['offer_poi', true],
+      ['request_floor', true],
       ['forfeit', true],
     ],
   });
@@ -160,7 +160,7 @@ test('every seat gets its options from one derivation (ISSUE-1013, INTX-13)', ()
     given: 'the same opponent inside the protected start',
     should: 'keep the POI offered and mark it illegal',
     actual: pressed(teamFacts('neg1', 30_000))[1],
-    expected: ['offer_poi', false],
+    expected: ['request_floor', false],
   });
   assert({
     given: 'the speaker’s partner',
@@ -185,9 +185,15 @@ test('every seat gets its options from one derivation (ISSUE-1013, INTX-13)', ()
   });
   const offered: RuntimeCheckpoint = {
     ...emptyRuntimeCheckpointFor(teamRules()),
-    point_of_information: {
-      phase: 'offered',
-      offers: [{ participant_id: teamSeatIds.neg1, offered_at: at(99_000) }],
+    interjection: {
+      phase: 'requested',
+      requests: [
+        {
+          participant_id: teamSeatIds.neg1,
+          kind: 'poi',
+          requested_at: at(99_000),
+        },
+      ],
     },
   };
   assert({
@@ -203,14 +209,14 @@ test('every seat gets its options from one derivation (ISSUE-1013, INTX-13)', ()
       [
         { type: 'yield', sequence: 0 },
         {
-          type: 'accept_poi',
+          type: 'grant_floor',
           sequence: 0,
-          offererParticipantId: teamSeatIds.neg1,
+          requesterParticipantId: teamSeatIds.neg1,
         },
-        { type: 'decline_poi', sequence: 0 },
+        { type: 'decline_requests', sequence: 0 },
         { type: 'forfeit' },
       ],
-      ['withdraw_poi', true],
+      ['withdraw_request', true],
     ],
   });
 });

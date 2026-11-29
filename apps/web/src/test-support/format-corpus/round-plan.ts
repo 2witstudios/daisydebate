@@ -114,16 +114,18 @@ const refusedYield: Move = (state, open) =>
 
 /** The opponent offering a point of information in the first speech that takes one. */
 const offer: Move = (state, open, position) => {
-  const window = position.pointOfInformation;
-  const atMs = window ? instantMs(window.offersOpenAt) + 5_000 : 0;
+  const window = position.interjection?.windows.find(
+    (one) => one.kind === 'poi',
+  );
+  const atMs = window ? instantMs(window.opensAt) + 5_000 : 0;
   return state.offering &&
     !state.done.has('poi_offer') &&
-    window !== null &&
-    atMs + 20_000 < instantMs(window.offersCloseAt)
+    window !== undefined &&
+    atMs + 20_000 < instantMs(window.closesAt)
     ? {
         atMs: Math.max(state.nowMs, atMs),
         action: command(
-          { type: 'offer_poi', sequence: open.sequence },
+          { type: 'request_floor', sequence: open.sequence, kind: 'poi' },
           opponentOf(state, open.sequence),
         ),
         exercises: 'poi_offer',
@@ -133,16 +135,16 @@ const offer: Move = (state, open, position) => {
 
 /** The speaker taking the standing offer; its point gives the speech back by itself. */
 const accept: Move = (state, open, position) => {
-  const standing = position.pointOfInformation?.offers[0];
+  const standing = position.interjection?.requests[0];
   return standing === undefined || state.done.has('poi_accept')
     ? null
     : {
         atMs: state.nowMs + 2_000,
         action: command(
           {
-            type: 'accept_poi',
+            type: 'grant_floor',
             sequence: open.sequence,
-            offererParticipantId: standing.participantId,
+            requesterParticipantId: standing.participantId,
           },
           speakerOf(state, open.sequence),
         ),
@@ -178,7 +180,7 @@ const duringSegment = (
     const planned = move(state, open, position);
     if (planned) return planned;
   }
-  const holder = position.pointOfInformation?.holder;
+  const holder = position.interjection?.holder;
   return tickAt(holder ? instantMs(holder.endsAt) : instantMs(open.endsAt));
 };
 

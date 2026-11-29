@@ -118,10 +118,12 @@ test('a point of information and live-to-live catchup signal revisions, no-op an
         ...base,
         checkpoint: {
           ...base.checkpoint,
-          point_of_information: {
+          interjection: {
             phase: 'speaking' as const,
             holder_participant_id: participant.id,
-            accepted_at: instant,
+            kind: 'poi' as const,
+            granted_at: instant,
+            queue: [],
           },
         },
       };

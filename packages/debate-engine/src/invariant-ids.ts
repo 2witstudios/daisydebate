@@ -28,7 +28,7 @@ export const debateInvariantIds = {
   prepRequiresBudget: 'round.prep.requires-budget',
   startSpeechRequiresPrep: 'round.speech.requires-prep',
   yieldRequiresFloor: 'round.yield.requires-floor',
-  pointOfInformationRequiresRule: 'round.poi.requires-rule',
+  interjectionRequiresPolicy: 'round.interjection.requires-policy',
   ratingStateBounded: 'debate.rating.state-bounded',
   ratingVolatilityConverges: 'debate.rating.volatility-converges',
 } as const;
