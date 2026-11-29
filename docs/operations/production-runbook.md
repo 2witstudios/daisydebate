@@ -828,10 +828,14 @@ Production never deploys from a merge. A human promotes one exact candidate.
    live call. Admin deploys use the single-target preflight. Each built
    app's release runs its configuration check first. A refusal fails that
    deploy, names only the missing or malformed keys, and replaces no
-   machine. Stage the named secrets with `fly secrets import --stage`, as
+   machine. If a named key is a Fly secret, stage it with
+   `fly secrets import --stage`, as
    [deploy-staging](deploy-staging.md#changing-configuration) describes,
-   and deploy that app again. Stage every secret the candidate's PRs name
-   before you start. A refused release leaves its staged secrets staged, and
+   and deploy that app again. If it is set in the app's fly config `[env]`,
+   the candidate itself is wrong. Never mask it with a secret of the same
+   name. Fix the value in a new commit on main and promote that new
+   candidate once it qualifies (step 1). Stage every secret the candidate's
+   PRs name before you start. A refused release leaves its staged secrets staged, and
    Fly applies them to the next machine that starts. If you stop there,
    restore a configuration the running release accepts first.
 5. **Verify** as [step 14](#14-verify), then post the promoted SHA on the
