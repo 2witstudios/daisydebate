@@ -4,7 +4,7 @@ import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { renderAccessible } from '../../../test-support/rendered/accessible';
 import { BotSelectorPage } from './bot-selector';
-import { portraitLook } from './looks';
+import { portraitLook } from '../../components/bot-portrait/looks';
 
 setupRitewayBun();
 

@@ -8,8 +8,13 @@ export type BotPortraitProps = {
   readonly look: PortraitLook;
   /** `bust` is head and shoulders; `face` crops to the head for small sizes. */
   readonly framing?: 'bust' | 'face';
-  /** The mouth moves while true. Pointing at the portrait also does it. */
+  /** The mouth moves while true. */
   readonly speaking?: boolean;
+  /**
+   * Pointing at the portrait moves its mouth too: for a picture to choose
+   * from. Leave it off where a moving mouth must mean the bot is heard.
+   */
+  readonly pointable?: boolean;
   /** What the portrait shows; omit when the name is already beside it. */
   readonly label?: string;
 };
@@ -46,6 +51,7 @@ export function BotPortrait({
   look,
   framing = 'bust',
   speaking = false,
+  pointable = false,
   label,
 }: BotPortraitProps) {
   return (
@@ -56,7 +62,11 @@ export function BotPortrait({
       viewBox={viewBoxes[framing]}
       data-bot={id}
       data-speaking={speaking}
-      className="block h-full w-full portrait"
+      className={
+        pointable
+          ? 'block h-full w-full portrait portrait-pointable'
+          : 'block h-full w-full portrait'
+      }
     >
       <rect width="200" height="240" fill={look.backdrop} />
       <circle cx="100" cy="112" r="82" fill="#ffffff" opacity="0.4" />
