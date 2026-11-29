@@ -55,7 +55,7 @@ const scenario: DebateScenario = {
       // Cross-examination is questioning: it takes no points of information.
       operation: {
         type: 'command',
-        command: { type: 'offer_poi', sequence: 1 },
+        command: { type: 'request_floor', sequence: 1, kind: 'poi' },
         actor: 1,
       },
       invariantId: 'round.interjection.requires-policy',

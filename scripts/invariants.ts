@@ -282,7 +282,7 @@ const fixtures: Readonly<Record<string, Fixture>> = {
         },
       ],
     }).execute({
-      command: { type: 'offer_poi', sequence: 1 },
+      command: { type: 'request_floor', sequence: 1, kind: 'poi' },
       actorId: person,
       now: '2026-01-01T00:05:10.000Z',
     }),

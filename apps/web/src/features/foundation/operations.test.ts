@@ -20,7 +20,7 @@ const proofConfig = {
   resolutionDraw: { enabled: false },
   inRoundPrep: { enabled: true, budgetMsPerSide: 120_000 },
   speechTiming: { countdownMs: 10_000, segmentDurationOverrides: {} },
-  pointsOfInformation: null,
+  interjections: [],
   yielding: null,
 } as const;
 
@@ -53,7 +53,8 @@ const storedRound: RoundHydration = {
     version: 2,
     prep_consumed_ms: { affirmative: 0, negative: 0 },
     prep: { phase: 'idle' },
-    point_of_information: { phase: 'none' },
+    interjection: { phase: 'none' },
+ request_cooldowns: [],
     incident: { phase: 'none' },
     start_gate: null,
     clock_stops: [],
