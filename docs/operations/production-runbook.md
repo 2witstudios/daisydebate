@@ -790,23 +790,34 @@ go/no-go item.
 
 For a production restore:
 
-1. Restore into an isolated database whose name contains `restore`, never over
-   `daisy_debate_production`, on a cluster where the runtime roles exist, so
-   ownership and grants restore with the data. The rehearsal's
+1. Create the target as an isolated database whose name contains `restore`,
+   never over `daisy_debate_production`, on a cluster where the runtime roles
+   exist: `createdb -O daisy_migrator <restored db>`, so the migration owner
+   owns it as it owns the original. A single-database dump carries no
+   database-level grant, so grant `CONNECT` on it to the six runtime roles as
+   [step 3](#3-participant-postgres-and-roles) does. Then `pg_restore` into it
+   with ownership and privileges kept: the rehearsal's
    `--no-owner --no-privileges` is only for a copy with no roles.
 2. Check row counts and foreign-key joins against the source, as the
    rehearsal does.
 3. **Before it takes traffic**, invalidate pre-restore authentication: delete
    every `session` and `verification` row in one transaction behind a
-   `current_database()` guard (the rehearsal's "On staging" procedure, with the
-   production database name), and clear the auth rate-limit keys
+   `current_database()` guard naming the restored database (the rehearsal's
+   "On staging" procedure), and clear the auth rate-limit keys
    (`SCAN MATCH <namespace>:v1:rl:*`, then `UNLINK`) on the Redis it will use.
    Use `DELETE`, never `TRUNCATE`: the session delete trigger closes connected
    sockets ([database operations](database.md#session-deletes-and-the-revocation-trigger)).
-4. Repoint web's and realtime's `DATABASE_URL` and the media worker's
-   `MEDIA_WORKER_DATABASE_URL` to it by `fly secrets import`, then verify as
-   step 14. The admin database is separate and is restored the same way only
-   if it was lost.
+4. Repoint **every** credential that names the database, in one session, by
+   `fly secrets import` with only the database name changed: the migrator's
+   `MIGRATION_DATABASE_URL` first, then web's and realtime's `DATABASE_URL`
+   and the media worker's `MEDIA_WORKER_DATABASE_URL`. The migrator reads its
+   own URL (`readMigrationConfig` in `packages/db/scripts/migrate.ts`), so a
+   migrator left on the old database would migrate it while the next release
+   runs against the unmigrated restored copy. Verify with
+   `fly secrets list` on each app (digests change), then as step 14.
+5. If the admin database was lost too, restore it the same way on its own
+   cluster and repoint both `ADMIN_MIGRATION_DATABASE_URL` (admin-migrate) and
+   `ADMIN_DATABASE_URL` (admin).
 
 Every restore is a production data action under the owner's sign-off.
 
