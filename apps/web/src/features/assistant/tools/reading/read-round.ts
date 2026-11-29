@@ -8,7 +8,6 @@ const input = z.strictObject({});
 export const roundFactsText = (roundId: string, facts: RoundFacts): string =>
   [
     `Resolution: ${facts.resolution ?? 'not yet revealed'}`,
-    `Format: ${facts.format}`,
     `The member’s seat: ${facts.seat ?? 'none'}`,
     'Speeches, in order:',
     ...facts.speeches.map(
@@ -27,7 +26,7 @@ export const roundFactsText = (roundId: string, facts: RoundFacts): string =>
 export const readRound: Tool<z.infer<typeof input>> = {
   name: 'read_round',
   description:
-    'Reads the Round this conversation is in as it stands right now: the resolution, the format, the member’s side and seat, every speech in order with which is live, and prep time left. It also gives the transcript’s reference. Use it when the round has moved on since you last looked.',
+    'Reads the Round this conversation is in as it stands right now: the resolution, the member’s side and seat, every speech in order with which is live, and prep time left. It also gives the transcript’s reference. Use it when the round has moved on since you last looked.',
   input,
   effect: 'read',
   summary: () => 'Checking the round',

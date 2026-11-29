@@ -1,7 +1,6 @@
 /** A Round's facts as the Assistant tells them: sides and seats, never names. */
 export type RoundFacts = {
   readonly resolution: string | null;
-  readonly format: string;
   /** The member's own seat, or null when they hold none. */
   readonly seat: string | null;
   readonly speeches: readonly {

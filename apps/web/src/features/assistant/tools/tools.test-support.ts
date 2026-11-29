@@ -28,7 +28,6 @@ export const ROUND = `round${'0'.repeat(19)}`;
 
 export const facts: RoundFacts = {
   resolution: 'Cities should make public transit free',
-  format: 'Lincoln-Douglas',
   seat: 'Negative',
   speeches: [
     {

@@ -75,6 +75,8 @@ const OPERATION_NAMES = [
   'challenges.send',
   'contacts.block',
   'contacts.block.username',
+  'assistant.turn',
+  'assistant.conversation',
   'documents.create',
   'documents.delete',
   'documents.folder_count',
