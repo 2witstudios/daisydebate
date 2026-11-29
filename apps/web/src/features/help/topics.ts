@@ -31,8 +31,7 @@ export const helpTopics: readonly HelpTopic[] = [
   {
     id: 'start-a-debate',
     question: 'How do I start a debate?',
-    answer:
-      `Open a room in the lobby or play from the Play page. Take a seat, wait for an opponent and a judge, and ready up. The host can invite a person to judge. An AI judge is free on ranked rounds; ${casualAiJudgeCostText()}.`,
+    answer: `Open a room in the lobby or play from the Play page. Take a seat, wait for an opponent and a judge, and ready up. The host can invite a person to judge. An AI judge is free on ranked rounds; ${casualAiJudgeCostText()}.`,
     links: [
       { label: 'Play', href: '/play' },
       { label: 'Lobby', href: '/lobby' },
@@ -64,8 +63,7 @@ export const helpTopics: readonly HelpTopic[] = [
   {
     id: 'judging',
     question: 'Who judges debates?',
-    answer:
-      `Every round has a judge, who scores each side and gives a decision with a written reason. Both debaters can read it once the ballot is submitted. A room’s host can invite a person to judge, or seat an AI judge so the round never waits for one. An AI judge is free on ranked rounds; ${casualAiJudgeCostText()}.`,
+    answer: `Every round has a judge, who scores each side and gives a decision with a written reason. Both debaters can read it once the ballot is submitted. A room’s host can invite a person to judge, or seat an AI judge so the round never waits for one. An AI judge is free on ranked rounds; ${casualAiJudgeCostText()}.`,
     links: [
       { label: 'Judge', href: '/judge' },
       { label: 'Judging guides', href: guideEntryLinks.judging },
@@ -113,8 +111,7 @@ export const helpTopics: readonly HelpTopic[] = [
   {
     id: pricingTopicId,
     question: 'What does Daisy cost?',
-    answer:
-      `Debating people is free, and every account can try ${freeTrialText()}. Premium, Club, Host and League pay for Round analysis, the AI judge on casual Rounds, video and running events.`,
+    answer: `Debating people is free, and every account can try ${freeTrialText()}. Premium, Club, Host and League pay for Round analysis, the AI judge on casual Rounds, video and running events.`,
     links: [{ label: 'Plans and pricing', href: '/pricing' }],
   },
   {

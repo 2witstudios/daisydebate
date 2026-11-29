@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** A price Daisy sells Premium at: its monthly amount and Stripe lookup key. */
-export type PremiumOffer = {
+type PremiumOffer = {
   readonly unitAmount: number;
   readonly lookupKey: string;
 };

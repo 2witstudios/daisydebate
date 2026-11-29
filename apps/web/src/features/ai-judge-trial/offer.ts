@@ -1,15 +1,10 @@
-import type { AllowanceDecision } from '@daisy/protocol/billing';
+import type { RoomStore } from '@daisy/db/stores/rooms';
 import type { AiJudgeTrialView } from '@daisy/protocol/ai-judge-trial';
 
-/** The host's facts about a Round's AI judge, as the store reads them. */
-export type AiJudgeTrialRead = {
-  readonly casual: boolean;
-  readonly completed: boolean;
-  readonly youth: boolean;
-  readonly spentHere: boolean;
-  /** The host's casual AI judging now. */
-  readonly allowance: AllowanceDecision;
-} | null;
+/** The host's facts about a Round's AI judge, as the store reads them; null for anyone else. */
+export type AiJudgeTrialRead = Awaited<
+  ReturnType<RoomStore['readOwnAiJudgeTrial']>
+>;
 
 /**
  * The moment the AI judge trial is used up (DEC-515): beside the result of

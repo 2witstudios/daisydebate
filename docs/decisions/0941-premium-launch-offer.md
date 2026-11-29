@@ -59,10 +59,12 @@ owner, so each must be one value to change.
 7. **Each kind in a bundle takes its own source.** A bot Round with its AI
    judge admits whole or not at all, as before. The bot may come from a beta
    month while the judge comes from the free trial.
-8. **The offer appears the moment the trial is used up.** A delivered Round
-   analysis whose reader has spent the free one carries
-   `premiumOffer: 'trial-used'`, and the page shows the Premium panel under
-   the report. The host of a completed casual Round whose AI judge was their
+8. **The offer appears the moment the trial is used up.** The delivered
+   Round analysis that was its reader's free one (its `round_analysis`
+   reservation on this Round is held from the free tier), read while the
+   reader still has no analysis left, carries `premiumOffer: 'trial-used'`,
+   and the page shows the Premium panel under the report. A paid report read
+   after Premium lapses carries none. The host of a completed casual Round whose AI judge was their
    free trial, and who holds no AI judging now, reads the same offer beside
    the result from its own read (`/api/rounds/[roundId]/ai-judge-trial`),
    never from the ballot read, which stays identical with or without

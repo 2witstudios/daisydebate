@@ -126,7 +126,11 @@ test('a requestable analysis renders a native mutation form with no authority in
 });
 
 test('the free analysis offers Premium under the report, the moment the trial is used up (DEC-515)', () => {
-  const offered = render({ status: 'ready', report, premiumOffer: 'trial-used' });
+  const offered = render({
+    status: 'ready',
+    report,
+    premiumOffer: 'trial-used',
+  });
   const plain = render({ status: 'ready', report, premiumOffer: null });
   assert({
     given: 'the delivered free analysis, then a report with no offer',

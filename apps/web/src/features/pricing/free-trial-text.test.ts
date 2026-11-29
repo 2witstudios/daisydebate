@@ -10,7 +10,8 @@ setupRitewayBun();
 test('the free trial in words comes from its one configuration (DEC-515)', () => {
   assert({
     given: 'the configured trial',
-    should: 'name one AI-judged casual Round and one Round analysis, never a bot',
+    should:
+      'name one AI-judged casual Round and one Round analysis, never a bot',
     actual: [freeTrialText(), freeTrialLine()],
     expected: [
       'one AI-judged casual Round and one Round analysis',
@@ -20,7 +21,11 @@ test('the free trial in words comes from its one configuration (DEC-515)', () =>
   assert({
     given: 'an overruled trial: no AI judge, two analyses',
     should: 'say only what the trial holds',
-    actual: freeTrialText({ ai_round: 1, casual_ai_judge: 0, round_analysis: 2 }),
+    actual: freeTrialText({
+      ai_round: 1,
+      casual_ai_judge: 0,
+      round_analysis: 2,
+    }),
     expected: 'two Round analyses',
   });
 });
@@ -31,7 +36,11 @@ test('help says who pays for a casual AI judge, from the same trial', () => {
     should: 'name the free first, then only Premium',
     actual: [
       casualAiJudgeCostText(),
-      casualAiJudgeCostText({ ai_round: 1, casual_ai_judge: 0, round_analysis: 1 }),
+      casualAiJudgeCostText({
+        ai_round: 1,
+        casual_ai_judge: 0,
+        round_analysis: 1,
+      }),
     ],
     expected: [
       'on casual rounds, an account’s first is free and the rest are part of Premium',

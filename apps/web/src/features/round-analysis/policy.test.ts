@@ -15,6 +15,7 @@ const facts = (
   lines: 4,
   analysis: null,
   youth: false,
+  freeTrial: false,
   ...overrides,
 });
 const view = (
@@ -132,20 +133,29 @@ test('a delivered report offers Premium only when the free analysis is spent (DE
     historical: { ...historical, completedAt: '2025-01-01T00:01:00.000Z' },
     report,
   };
-  const offer = (allowance: 'free' | 'included' | 'used', youth = false) => {
-    const read = view(facts({ analysis: retained, youth }), allowance);
+  const offer = (
+    allowance: 'free' | 'included' | 'used',
+    youth = false,
+    freeTrial = true,
+  ) => {
+    const read = view(
+      facts({ analysis: retained, youth, freeTrial }),
+      allowance,
+    );
     return read.status === 'ready' ? read.premiumOffer : 'not ready';
   };
   assert({
     given:
-      'the report of a member whose free analysis is spent, one with it unspent, a Premium member, and a spent trial on a Youth Round',
-    should: 'offer Premium only to the first, never on a Youth Round',
+      'the free report of a member whose trial is spent, one with it unspent, a Premium member, a spent trial on a Youth Round, and a paid report read after a lapse with the trial spent elsewhere',
+    should:
+      'offer Premium only under the report that was the free one, never on a Youth Round',
     actual: [
       offer('used'),
       offer('free'),
       offer('included'),
       offer('used', true),
+      offer('used', false, false),
     ],
-    expected: ['trial-used', null, null, null],
+    expected: ['trial-used', null, null, null, null],
   });
 });
