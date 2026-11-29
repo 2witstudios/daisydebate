@@ -726,8 +726,12 @@ td.mono {
   .signal-link {
     justify-self: start;
   }
+  .funnel {
+    gap: 18px;
+  }
   .funnel li {
     grid-template-columns: minmax(0, 1fr) 5.5em;
+    gap: 4px 12px;
   }
   .funnel .bar-track {
     grid-column: 1 / -1;
