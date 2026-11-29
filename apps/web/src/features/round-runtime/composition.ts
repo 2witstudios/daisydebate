@@ -10,7 +10,7 @@ import {
 import { canReadTranscript, roundViewReader } from './reads';
 import { createRoundHandlers } from './handlers';
 import { createRoundRuntimeOperations } from './operations';
-import { createRoundMediaRuntime } from '../round-media/composition';
+import { roundMediaRuntimeOf } from '../round-media/composition';
 import { recoveryFailureFields } from '../round-media/recovery-failure';
 import { mediaConfigured } from './worker-policy';
 
@@ -20,7 +20,7 @@ import { mediaConfigured } from './worker-policy';
  */
 const followFloor = (app: App) => {
   if (!mediaConfigured(app.config)) return undefined;
-  const media = createRoundMediaRuntime(app, app.waits);
+  const media = roundMediaRuntimeOf(app);
   return (roundId: string) => {
     void media
       .operations()

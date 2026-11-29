@@ -198,10 +198,21 @@ export function createRoundMediaRuntime(
   };
 }
 
+const ROUTES_RUNTIME = heldKey<ReturnType<typeof createRoundMediaRuntime>>(
+  'round-media/routes-runtime',
+);
+/**
+ * The one runtime an app's request handlers share: the media routes and the
+ * Round commands that ask it to follow the floor (ADR 0937), so a session's
+ * reads and floor requests join one polling loop in this process.
+ */
+export const roundMediaRuntimeOf = (app: App) =>
+  app.held(ROUTES_RUNTIME, () => createRoundMediaRuntime(app, app.waits));
+
 /** round-media: its route files bind here (`processRoute`). */
 export const roundMediaComposition = defineComposition('round-media', (app) =>
   createRoundMediaHandlers({
     ...memberHttpBoundary(app),
-    operations: createRoundMediaRuntime(app, app.waits).operations,
+    operations: roundMediaRuntimeOf(app).operations,
   }),
 );
