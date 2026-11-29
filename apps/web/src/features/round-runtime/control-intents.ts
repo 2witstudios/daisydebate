@@ -14,7 +14,7 @@ import {
   speechInSentence,
   startSpeechLabel,
 } from '../debate-room/vocabulary';
-import { requestWindowAt, seatedLabel } from './round-reading';
+import { askerLabel, askersOf, requestWindowAt } from './round-reading';
 
 export type RoundControlIntent = {
   /** Unique among one seat's controls: the type, and the request a grant takes. */
@@ -164,7 +164,11 @@ const wording = (
       );
       return {
         label: words.grant(
-          seatedLabel(view, command.requesterParticipantId, 'them'),
+          askerLabel(
+            view,
+            askersOf(position.interjection),
+            command.requesterParticipantId,
+          ),
         ),
         emphasis: 'point',
         // The lapse, counted down for the one who answers (INTJ-14).

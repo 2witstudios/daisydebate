@@ -2,6 +2,8 @@ import { instantMs } from '@daisy/clock';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import type { RoundView } from '@daisy/protocol/round-view';
 import { roundControlIntents } from './control-intents';
+import { interjectionDefaults } from '@daisy/protocol/interjection';
+import { isLiveDebater } from '../../ui/debate-room/live-round';
 import {
   view,
   aff,
@@ -181,5 +183,66 @@ test('controls act only once the persisted Round reaches the phase the clock sho
         .length,
     ],
     expected: [[], ['yield', 'forfeit'], 0],
+  });
+});
+
+test('the moderator answers each raised hand, telling anonymous judges apart by the order they asked (INTJ-10)', () => {
+  const active = ran(1);
+  const moderator = {
+    id: 'm4n6p8r2t4v6x8z1k3b5c7d9',
+    actorId: 'q4n6p8r2t4v6x8z1k3b5c7d9',
+    kind: 'human',
+    label: 'Morgan Moderator',
+    seat: { kind: 'moderator', slot: 0 },
+  } as const;
+  const [first, second] = ['a', 'b'].map((c) => `${c}4n6p8r2t4v6x8z1k3b5c7d9`);
+  const hands = {
+    ...active,
+    rules: {
+      ...active.rules,
+      seats: { ...active.rules.seats, judges: 2, moderators: 1 as const },
+      interaction: {
+        ...active.rules.interaction,
+        interjections: [interjectionDefaults.hand],
+      },
+    },
+    participants: [
+      ...active.participants.filter((p) => p.seat.kind !== 'judge'),
+      moderator,
+      { seat: { kind: 'judge', slot: 0 }, kind: 'human', anonymous: true },
+      { seat: { kind: 'judge', slot: 1 }, kind: 'human', anonymous: true },
+    ],
+    checkpoint: {
+      ...active.checkpoint!,
+      interjection: {
+        phase: 'requested',
+        requests: [
+          { participant_id: second!, kind: 'hand', requested_at: at(startOf(0) + 500) },
+          { participant_id: first!, kind: 'hand', requested_at: at(startOf(0) + 900) },
+        ],
+      },
+    },
+  } as unknown as RoundView;
+  assert({
+    given:
+      'a moderator in the round room while two judges this viewer may not know raise their hands',
+    should:
+      'be admitted to the room and offered a distinct Give floor for each judge, in the order they asked, and one Decline',
+    actual: {
+      room: isLiveDebater(hands, moderator.actorId),
+      controls: roundControlIntents(
+        hands,
+        moderator.actorId,
+        instantMs(at(startOf(0) + 1_000)),
+      ).map((c) => [c.type, c.label]),
+    },
+    expected: {
+      room: true,
+      controls: [
+        ['grant_floor', 'Give floor to Judge 1'],
+        ['grant_floor', 'Give floor to Judge 2'],
+        ['decline_requests', 'Decline'],
+      ],
+    },
   });
 });

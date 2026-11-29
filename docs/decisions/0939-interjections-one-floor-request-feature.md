@@ -225,7 +225,9 @@ Two casual templates ship:
   the defaults. The judge ranks the teams.
 - **Moot court.** Appellant and Respondent with two counsel each, four 10:00
   arguments and a fixed 3:00 appellant rebuttal. The bench policy runs at the
-  defaults, with the clock running.
+  defaults, with the clock running. It seats one judge; a host seats up to
+  three through a custom format until the Room can choose its bench size
+  (DEC-527, ISSUE-1560).
 
 No WSDC template ships until a reply-seat choice exists (DEC-508).
 
@@ -260,6 +262,16 @@ cooldown after a later decline, withdrawal or lapse.
   against a bot speaker. Bot interjections are the bot-interjections slice
   (DEC-510 to DEC-512).
 - **Moot-court rebuttal reserved from opening time** is not built; the
-  rebuttal is a fixed 3:00.
-- **A bench's spoken question is not in the transcript** (DEC-521).
+  rebuttal is a fixed 3:00 (ISSUE-1562).
+- **A bench's spoken question is not in the transcript** (DEC-521,
+  ISSUE-1561).
+- **WSDC** waits on the reply-seat choice (ISSUE-1563), and spectators' hands
+  on audience seats (ISSUE-1564).
+- **Anonymous judges** are told apart by the order they asked ("Judge 1",
+  "Judge 2"): a viewer who may not know the judges (DEC-98, DEC-174) has no
+  name or seat id to tell them apart by.
+- **Browser and concurrency proofs still to write:** a moderator-granted hand,
+  British Parliamentary's same-bench refusal in the browser, and concurrent
+  requests ordered by database time in integration (ISSUE-1565). The engine
+  tests prove the same rules today.
 - **The checkpoint keeps version 2**: the migration selects rows by key.

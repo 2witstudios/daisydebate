@@ -62,14 +62,40 @@ export const requestWindowAt = (
   };
 };
 
-/** Anyone seated by seat id, a judge or the moderator included, or the sentence's words. */
-export const seatedLabel = (
+/**
+ * Whoever asks for the floor or holds it, as this viewer may know them
+ * (INTJ-10). A judge this viewer may not know (DEC-98) has no name and no
+ * seat id here, so judges asking are told apart by the order they asked:
+ * "Judge 1", "Judge 2", or "The judge" when only one judge sits.
+ */
+export const askerLabel = (
   view: Pick<RoundView, 'participants'>,
+  askers: readonly string[],
   participantId: string,
-  fallback: string,
-): string =>
-  view.participants.filter(isNamedSeat).find((p) => p.id === participantId)
-    ?.label ?? fallback;
+): string => {
+  const named = view.participants
+    .filter(isNamedSeat)
+    .find((p) => p.id === participantId);
+  if (named) return named.label;
+  const judges = view.participants.filter((p) => isJudgeSeat(p.seat)).length;
+  const unnamed = askers.filter(
+    (id) => !view.participants.some((p) => isNamedSeat(p) && p.id === id),
+  );
+  const place = unnamed.indexOf(participantId);
+  return judges > 1 && place >= 0 ? `Judge ${place + 1}` : 'The judge';
+};
+
+/** The seats asking or holding the floor now, in the order the stage lists them. */
+export const askersOf = (
+  interjection: RoundPosition['interjection'],
+): readonly string[] =>
+  interjection === null
+    ? []
+    : [
+        ...(interjection.holder ? [interjection.holder.participantId] : []),
+        ...interjection.queue.map((one) => one.participantId),
+        ...interjection.requests.map((one) => one.participantId),
+      ];
 
 /** Every competitor seat, in the format's display order. */
 export const seatsOf = (view: Pick<RoundView, 'participants' | 'rules'>) =>

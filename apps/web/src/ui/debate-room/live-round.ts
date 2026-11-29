@@ -32,7 +32,8 @@ import {
   judgeKindOf,
   requestWindowAt,
   sameTeam,
-  seatedLabel,
+  askerLabel,
+  askersOf,
   seatsOf,
   type Seat,
 } from '../../features/round-runtime/round-reading';
@@ -347,39 +348,47 @@ function interjectionOf(
   const lapsesInMs = (lapsesAt: string | null) =>
     lapsesAt === null ? null : Math.max(0, instantMs(lapsesAt) - nowMs);
   const owner = open.lead !== null && sameSeat(open.lead, seat.seat);
-  // A seat that asks reads its own kind; one that answers reads what is asked.
-  const asks = ownKindOf(view, seat, nowMs);
-  const answering = !owner && asks === null && interjection.requests.length > 0;
+  // A seat that asks reads its own kind; one that answers reads only the
+  // requests the engine lets it grant.
+  const { asks, grants } = ownFloorOf(view, seat, nowMs);
+  const answering = !owner && grants.length > 0;
   const role: NonNullable<RoundSnapshot['interjection']>['role'] = owner
     ? 'owner'
     : holder?.participantId === seat.id
       ? 'holder'
       : own
         ? 'requesting'
-        : answering && seat.seat.kind === 'moderator'
+        : answering
           ? 'granter'
           : 'audience';
+  const answerable = interjection.requests.filter((request) =>
+    grants.includes(request.participantId),
+  );
   const kind: InterjectionKind =
     holder?.kind ??
     own?.kind ??
     asks ??
-    interjection.requests[0]?.kind ??
+    answerable[0]?.kind ??
     interjection.windows[0]?.kind ??
     'poi';
   const window =
     asks === null ? null : requestWindowAt(interjection, asks, nowMs);
-  const name = (id: string) => seatedLabel(view, id, 'Someone');
+  const askers = askersOf(interjection);
+  const name = (id: string) => askerLabel(view, askers, id);
   return {
     role,
     kind,
     window: window?.window ?? null,
     opensInMs: window?.opensInMs ?? 0,
-    requests: interjection.requests.map((request) => ({
+    // The owner and a granter read only what they may answer (INTJ-10).
+    requests: (owner || answering ? answerable : interjection.requests).map(
+      (request) => ({
       participantId: request.participantId,
       name: name(request.participantId),
       kind: request.kind,
       lapsesInMs: lapsesInMs(request.lapsesAt),
-    })),
+    }),
+    ),
     ownRequestLapsesInMs: own ? lapsesInMs(own.lapsesAt) : null,
     holder: holder
       ? {
@@ -394,16 +403,19 @@ function interjectionOf(
 }
 
 /**
- * The kind this seat may ask for in the open segment, if any: the one the
- * engine offers it a request for, so the notice and the control agree
- * (another bench, an excluded speech, a bot speaker).
+ * What this seat may do about the floor now, from the engine's own options,
+ * so the notice and the controls agree: the kind it may ask for (another
+ * bench, an excluded speech, a bot speaker), and the requests it may grant.
  */
-function ownKindOf(
+function ownFloorOf(
   view: RoundView,
   seat: Seat,
   nowMs: number,
-): InterjectionKind | null {
-  if (view.checkpoint === null) return null;
+): {
+  readonly asks: InterjectionKind | null;
+  readonly grants: readonly string[];
+} {
+  if (view.checkpoint === null) return { asks: null, grants: [] };
   const { options } = roundControlsAt({
     round: view,
     rules: view.rules,
@@ -413,9 +425,15 @@ function ownKindOf(
     participants: view.participants.filter(isNamedSeat),
     seat,
   });
-  for (const { command } of options)
-    if (command.type === 'request_floor') return command.kind;
-  return null;
+  return {
+    asks:
+      options.flatMap(({ command }) =>
+        command.type === 'request_floor' ? [command.kind] : [],
+      )[0] ?? null,
+    grants: options.flatMap(({ command }) =>
+      command.type === 'grant_floor' ? [command.requesterParticipantId] : [],
+    ),
+  };
 }
 
 /** Prep called during the live segment, for the segment after it (INTX-2). */

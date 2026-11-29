@@ -42,7 +42,10 @@ export function JudgeInterjections({
   const intents = roundControlIntents(view, actorId, nowMs);
   if (intents.length === 0) return null;
   return (
-    <section aria-label="Your questions" className="flex flex-wrap gap-3">
+    <section
+      aria-label="Your floor requests"
+      className="flex flex-wrap gap-3"
+    >
       {intents.map((intent) => (
         <CommandForm
           key={intent.key}
