@@ -18,6 +18,7 @@ import { competitionTypes, roundStatus } from '@daisy/protocol/round';
 import { seatKinds } from '@daisy/protocol/seats';
 import { supportTopics } from '@daisy/protocol/support-message';
 import { addMs } from '@daisy/clock';
+import { createAppError } from '@daisy/errors';
 import { sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { instrumented, type DatabaseEventSink } from './instrumented';
@@ -29,7 +30,7 @@ import { inTransaction, type Tx, type TxSource } from './tx';
 const DAY_MS = 86_400_000;
 
 /** The chosen window and the equal one before it, ending at `now`. */
-export function businessWindow(now: string, days: BusinessWindowDays) {
+function businessWindow(now: string, days: BusinessWindowDays) {
   const to = addMs(now, 0);
   return {
     days,
@@ -41,7 +42,7 @@ export function businessWindow(now: string, days: BusinessWindowDays) {
 type Window = ReturnType<typeof businessWindow>;
 
 /** Each choice of a closed list with its count, absent choices as zero. */
-export function tallyOf<Choice extends string>(
+function tallyOf<Choice extends string>(
   choices: readonly Choice[],
   rows: readonly { readonly choice: string; readonly accounts: number }[],
 ) {
@@ -53,7 +54,7 @@ export function tallyOf<Choice extends string>(
 
 const zero = { current: 0, previous: 0 } as const;
 const comparedRow = z.object({ current: z.number(), previous: z.number() });
-const dataRow = <Data extends z.ZodType>(data: Data) => z.object({ data });
+const dataRow = z.object({ data: z.unknown() });
 const tallyRows = z.array(
   z.object({ choice: z.string(), accounts: z.number() }),
 );
@@ -98,9 +99,14 @@ const one = async <Data extends z.ZodType>(
   data: Data,
   statement: SQL,
 ): Promise<z.output<Data>> => {
-  const [row] = await query(tx, dataRow(data), statement);
-  if (!row) throw new Error('An aggregate statement returned no row');
-  return row.data;
+  const [row] = await query(tx, dataRow, statement);
+  const parsed = data.safeParse(row?.data);
+  if (!parsed.success)
+    throw createAppError(
+      'INVARIANT',
+      'An aggregate read returned a value its schema refuses',
+    );
+  return parsed.data;
 };
 
 const accountsRead = (tx: Tx, f: Fragments) =>

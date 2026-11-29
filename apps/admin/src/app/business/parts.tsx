@@ -13,7 +13,7 @@ const arrows = { up: '↑', down: '↓', flat: '→' } as const;
 const directionWords = { up: 'Up', down: 'Down', flat: 'Unchanged' } as const;
 
 /** How a measure moved: an arrow, the amount and what it is measured against. */
-export function ChangeMark({
+function ChangeMark({
   change,
   previous,
 }: {
@@ -92,6 +92,22 @@ export function Section({
   );
 }
 
+/** One bar on its track; the width is an SVG attribute, never inline style. */
+function Bar({ percent }: { readonly percent: number }) {
+  return (
+    <svg className="bar-track" aria-hidden="true">
+      {percent > 0 ? (
+        <rect
+          className="bar-fill"
+          width={`${Math.max(1, Math.min(100, percent))}%`}
+          height="100%"
+          rx="4"
+        />
+      ) : null}
+    </svg>
+  );
+}
+
 /** Ranked horizontal bars: one hue, the value written beside each bar. */
 export function BarList({
   rows,
@@ -111,14 +127,7 @@ export function BarList({
       {rows.map((row) => (
         <li key={row.label}>
           <span className="bar-label">{row.label}</span>
-          <span className="bar-track" aria-hidden="true">
-            {row.value === 0 ? null : (
-              <span
-                className="bar-fill"
-                style={{ width: `${(row.value / largest) * 100}%` }}
-              />
-            )}
-          </span>
+          <Bar percent={(row.value / largest) * 100} />
           <span className="bar-value">
             {countText(row.value)}
             <span className="visually-hidden"> {unit}</span>
@@ -139,12 +148,7 @@ export function Funnel({ steps }: { readonly steps: readonly FunnelStep[] }) {
       {steps.map((step, index) => (
         <li key={step.key}>
           <span className="funnel-label">{step.label}</span>
-          <span className="bar-track" aria-hidden="true">
-            <span
-              className="bar-fill"
-              style={{ width: `${step.ofCohort ?? 0}%` }}
-            />
-          </span>
+          <Bar percent={step.ofCohort ?? 0} />
           <span className="funnel-value">
             <strong>{countText(step.accounts)}</strong>
             <span className="muted"> {step.ofCohort}%</span>
