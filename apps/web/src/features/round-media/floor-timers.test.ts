@@ -17,7 +17,7 @@ const speaking = (roundId: string, endsAtMs: number) =>
       activePrep: null,
       stops: [],
       prepEndedAt: null,
-      pointEndsAt: null,
+      point: null,
       startGateAt: null,
       hold: null,
       segmentCount: 1,
@@ -131,4 +131,33 @@ test('a stopped set of timers arms nothing, even for a read that lands after', (
     actual: tasks.size,
     expected: 0,
   });
+});
+
+test('an early answer re-arms only while the latest read still wants that instant', async () => {
+  const { tasks, waits } = manualWaits();
+  const fired = Promise.withResolvers<void>();
+  const answered = Promise.withResolvers<{ kind: 'early'; inMs: number }>();
+  const timers = createFloorTimers({
+    waits,
+    fire: () => {
+      fired.resolve();
+      return answered.promise;
+    },
+    failed: () => undefined,
+  });
+  timers.follow([{ roundId: 'a', at: at(15_000), inMs: 5_000 }]);
+  const firing = tasks.get(5_000)!();
+  await fired.promise;
+  // The Round's floor moved while the database answered: the next read wants another instant.
+  timers.follow([{ roundId: 'a', at: at(16_000), inMs: 900 }]);
+  answered.resolve({ kind: 'early', inMs: 3 });
+  await firing;
+  assert({
+    given:
+      'an instant the next read replaced while its request was answered early',
+    should: 'keep the new timer and not re-arm the replaced one',
+    actual: [tasks.has(900), tasks.has(3), tasks.size],
+    expected: [true, false, 1],
+  });
+  timers.stop();
 });

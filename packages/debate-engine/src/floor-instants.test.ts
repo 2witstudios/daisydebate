@@ -15,7 +15,7 @@ const clock = (lastSegment: FloorClock['lastSegment']): FloorClock => ({
   countdownMs: 1_000,
   segmentTotal: 3,
   prepBudgetMs: null,
-  pointEndsAt: null,
+  point: null,
   activePrep: null,
   stops: [],
   prepEndedAt: null,
@@ -160,7 +160,10 @@ test('the next floor instant is the first one after now, as time alone has moved
   assert({
     given: 'an open speech with an accepted point ending sooner',
     should: "be the point's end",
-    actual: nextFloorInstant({ ...speaking, pointEndsAt: 20_000 }, 6_000),
+    actual: nextFloorInstant(
+      { ...speaking, point: { acceptedAt: at(5_500), endsAtMs: 20_000 } },
+      6_000,
+    ),
     expected: 20_000,
   });
   assert({
@@ -218,5 +221,25 @@ test('the next floor instant is the first one after now, as time alone has moved
       10_000_000,
     ),
     expected: null,
+  });
+});
+
+test("a point's acceptance moves the floor, so its lag is not counted from the speech's start", () => {
+  assert({
+    given: 'a point accepted at 20 s inside a speech that started at 5 s',
+    should: 'read the floor change at the acceptance',
+    actual: floorDueAt(
+      {
+        ...clock({
+          startedAt: at(5_000),
+          endedAt: null,
+          durationMs: 60_000,
+          returnedMs: 0,
+        }),
+        point: { acceptedAt: at(20_000), endsAtMs: 35_000 },
+      },
+      20_100,
+    ),
+    expected: 20_000,
   });
 });

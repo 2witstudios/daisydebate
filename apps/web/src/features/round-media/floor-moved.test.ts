@@ -102,7 +102,7 @@ test('the tick asks for the floor where it moved or the last pass failed, and pl
       activePrep: null,
       stops: [],
       prepEndedAt: null,
-      pointEndsAt: null,
+      point: null,
       startGateAt: null,
       hold: null,
       segmentCount: 0,

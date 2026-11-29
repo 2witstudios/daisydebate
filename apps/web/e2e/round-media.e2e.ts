@@ -630,6 +630,8 @@ test('a press moves the microphone at LiveKit inside 1 s, a full pass in flight 
 }) => {
   test.setTimeout(240_000);
   const FLOOR_BAR_MS = 1_000;
+  // How far the measured server offset may be off; a close before it is early.
+  const CLOCK_TOLERANCE_MS = 100;
   const accounts = await createRoomLaunchAccounts(browser, 2);
   const { round, speaker, listener } = await grantedDebaters(
     accounts.members,
@@ -774,7 +776,11 @@ test('a press moves the microphone at LiveKit inside 1 s, a full pass in flight 
       true,
     );
     for (const { ms } of presses) expect(ms).toBeLessThan(FLOOR_BAR_MS);
-    for (const late of instants) expect(late).toBeLessThan(FLOOR_BAR_MS);
+    // Never early: the browser's estimate of the server clock is the only slack.
+    for (const late of instants) {
+      expect(late).toBeGreaterThan(-CLOCK_TOLERANCE_MS);
+      expect(late).toBeLessThan(FLOOR_BAR_MS);
+    }
     await currentRoundForfeit(speaker.context.request, round.id, own.id);
   } finally {
     lease.stop();

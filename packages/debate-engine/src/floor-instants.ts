@@ -22,8 +22,14 @@ export type FloorClock = {
   readonly stops: readonly ClockStop[];
   /** When prep ended: the next clock is one microphone lead after it. */
   readonly prepEndedAt: string | null;
-  /** When an accepted point of information gives the speech back by itself (INTX-15). */
-  readonly pointEndsAt: number | null;
+  /**
+   * An accepted point of information: when it took the floor, and when it gives
+   * the speech back by itself (INTX-15). Null when no point is being given.
+   */
+  readonly point: {
+    readonly acceptedAt: string;
+    readonly endsAtMs: number;
+  } | null;
   /** A start gate's own instant for the coming segment; null when none holds it. */
   readonly startGateAt: string | null;
   /** A platform incident holds the clock: only its countdown's end moves anything. */
@@ -84,6 +90,15 @@ export type FloorClockFacts = {
   readonly segmentCount: number;
   readonly lastSegment: FloorClock['lastSegment'];
 };
+const pointOf = (
+  checkpoint: FloorClockFacts['checkpoint'],
+  pointMaxMs: number | null,
+): FloorClock['point'] => {
+  const point = checkpoint?.point_of_information;
+  if (point?.phase !== 'speaking' || pointMaxMs === null) return null;
+  const endsAtMs = pointEndsAtMs(point, pointMaxMs);
+  return endsAtMs === null ? null : { acceptedAt: point.accepted_at, endsAtMs };
+};
 export const floorClockFrom = (facts: FloorClockFacts): FloorClock => {
   const { checkpoint } = facts;
   const prep = checkpoint?.prep;
@@ -102,10 +117,7 @@ export const floorClockFrom = (facts: FloorClockFacts): FloorClock => {
         : null,
     stops: checkpoint?.clock_stops ?? [],
     prepEndedAt: prep?.phase === 'lead' ? prep.ended_at : null,
-    pointEndsAt:
-      checkpoint && facts.pointMaxMs !== null
-        ? pointEndsAtMs(checkpoint.point_of_information, facts.pointMaxMs)
-        : null,
+    point: pointOf(checkpoint, facts.pointMaxMs),
     startGateAt: checkpoint?.start_gate
       ? startGateInstant(checkpoint.start_gate)
       : null,
@@ -178,8 +190,8 @@ export function floorBoundaries(clock: FloorClock): number[] {
     ...gapBoundaries(clock),
     ...(last?.endedAt === null ? [dueAt(last)] : []),
     // The holder's microphone closes when the point gives the speech back.
-    ...(last?.endedAt === null && clock.pointEndsAt !== null
-      ? [clock.pointEndsAt]
+    ...(last?.endedAt === null && clock.point !== null
+      ? [clock.point.endsAtMs]
       : []),
     ...(prep && clock.prepBudgetMs !== null
       ? [
@@ -196,7 +208,8 @@ export function floorBoundaries(clock: FloorClock): number[] {
 /**
  * The committed instant the floor last changed, at or before `nowMs`: a clock
  * boundary that has passed, the last segment's own start or end (a yield
- * commits an end ahead of its boundary), or prep ending, which opens the microphone. Null before anything has happened.
+ * commits an end ahead of its boundary), prep ending, which opens the
+ * microphone, or a point's acceptance. Null before anything has happened.
  */
 export function floorDueAt(clock: FloorClock, nowMs: number): number | null {
   const last = clock.lastSegment;
@@ -209,6 +222,8 @@ export function floorDueAt(clock: FloorClock, nowMs: number): number | null {
         ]
       : []),
     ...(clock.prepEndedAt ? [instantMs(clock.prepEndedAt)] : []),
+    // Accepting a point opens its holder's microphone.
+    ...(clock.point ? [instantMs(clock.point.acceptedAt)] : []),
   ].filter((at) => at <= nowMs);
   return passed.length ? Math.max(...passed) : null;
 }
@@ -233,7 +248,7 @@ const settledAt = (clock: FloorClock, nowMs: number): FloorClock => {
     return settledAt(
       {
         ...clock,
-        pointEndsAt: null,
+        point: null,
         lastSegment: { ...last, endedAt: new Date(dueAt(last)).toISOString() },
       },
       nowMs,

@@ -50,6 +50,8 @@ export function createFloorTimers(input: {
   readonly failed: (error: unknown) => void;
 }) {
   const timers = new Map<string, Timer>();
+  /** The instant the latest read wants for each Round; a re-arm must match it. */
+  let wanted = new Map<string, string>();
   /** Stopped for good: a read or an answer arriving after arms nothing. */
   let stopped = false;
   const arm = ({ roundId, at, inMs }: FloorInstant) => {
@@ -61,9 +63,11 @@ export function createFloorTimers(input: {
       timers.delete(roundId);
       try {
         const answer = await input.fire(roundId, at);
+        // Re-armed only while the latest read still wants this very instant.
         if (
           answer.kind === 'early' &&
           answer.inMs !== undefined &&
+          wanted.get(roundId) === at &&
           !timers.has(roundId)
         )
           arm({ roundId, at, inMs: answer.inMs });
@@ -79,11 +83,9 @@ export function createFloorTimers(input: {
   return {
     follow(instants: readonly FloorInstant[]) {
       if (stopped) return;
-      const wanted = new Map(
-        instants.map((instant) => [instant.roundId, instant]),
-      );
+      wanted = new Map(instants.map(({ roundId, at }) => [roundId, at]));
       for (const [roundId, timer] of timers)
-        if (wanted.get(roundId)?.at !== timer.at) cancel(roundId);
+        if (wanted.get(roundId) !== timer.at) cancel(roundId);
       for (const instant of instants)
         if (!timers.has(instant.roundId)) arm(instant);
     },

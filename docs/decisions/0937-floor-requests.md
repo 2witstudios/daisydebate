@@ -1,10 +1,12 @@
 # 0937: Floor requests: grants reach LiveKit on commit and at their instant
 
 Status: accepted (epic "Interjections and a fast floor", slice floor-fast-path,
-tasks FAST-1 to FAST-7; builder decisions DEC-516 to DEC-520, accepted by the
-epic owner on 2026-11-29). Amends §3 of
-[ADR 0053](0053-live-video-self-hosted-livekit.md): passes are now asked for
-by commits and by timers, not only by browser reads and a 500 ms tick.
+tasks FAST-1 to FAST-7). The epic owner accepted the replan and its builder
+decisions DEC-516 to DEC-520 on the Delivery channel on 2026-11-29. The five
+DECs stay open in Pending decisions until the owner confirms them there.
+Amends §3 of [ADR 0053](0053-live-video-self-hosted-livekit.md): passes are
+now asked for by commits and by timers, not only by browser reads and a
+500 ms tick.
 
 ## Context
 
@@ -83,6 +85,11 @@ before `at` by database time stamps nothing and re-arms for what is left, so
 no grant opens early. A request that a pass has already served since `at`
 stamps nothing either, so several web instances do not double the passes.
 
+The browser's refresh deadline (`nextMediaRefreshAt`) answers a different
+question: when to ask for a fresh view. A boundary that has already passed
+means "read now" for a stale view, so it reads the same boundaries without
+settling them. The microphone never waits for it.
+
 The 500 ms tick stays the backstop. It asks for the floor for a Round whose
 floor moved or whose last pass failed.
 
@@ -105,8 +112,9 @@ it would be a second stored copy of what the checkpoint already implies.
 
 ### Failure (FAST-5)
 
-A batch not acknowledged ends the pass unclean. The next tick asks for that
-Round's floor, so its retry is not held by the interval. Closes always settle
+A batch not acknowledged ends the pass unclean, and an unclean finish stamps
+`floor_requested_at`, so the next claim is not held by the interval. The next
+tick (within 500 ms) asks for that Round's floor. Closes always settle
 before any open begins, and an open is refused while a stale microphone
 remains.
 

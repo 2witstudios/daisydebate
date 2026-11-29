@@ -41,8 +41,16 @@ export function observeFloor(input: MediaOperationInput) {
   /** Open passes by lease owner, which each fence names. */
   const passes = new Map<string, OpenPass>();
   let outsidePasses = 0;
-  /** Each session's latest floor request no pass has claimed yet. */
-  const asked = new Map<string, number>();
+  /**
+   * Each session's latest floor request no pass here has claimed yet, with when
+   * it was recorded. Another process may serve it, so an entry older than a
+   * minute is dropped rather than kept for the process's life.
+   */
+  const asked = new Map<
+    string,
+    { readonly atMs: number; readonly recordedMs: number }
+  >();
+  const ASKED_TTL_MS = 60_000;
   const onRoom = (room: string) =>
     [...passes.values()].find((pass) => pass.roomName === room);
   const timed = async <T>(room: string, call: () => Promise<T>) => {
@@ -124,16 +132,21 @@ export function observeFloor(input: MediaOperationInput) {
       beginMediaMutations,
       requestMediaFloor: async (request) => {
         const floor = await input.store.requestMediaFloor(request);
-        if (floor.kind === 'requested')
-          asked.set(
-            floor.sessionId,
-            instantMs(request.at ?? floor.requestedAt),
-          );
+        if (floor.kind === 'requested') {
+          const recordedMs = input.now();
+          for (const [sessionId, entry] of asked)
+            if (recordedMs - entry.recordedMs > ASKED_TTL_MS)
+              asked.delete(sessionId);
+          asked.set(floor.sessionId, {
+            atMs: instantMs(request.at ?? floor.requestedAt),
+            recordedMs,
+          });
+        }
         return floor;
       },
       claimMediaReconcile: async (request) => {
         const claim = await input.store.claimMediaReconcile(request);
-        const askedAtMs = asked.get(request.sessionId) ?? null;
+        const askedAtMs = asked.get(request.sessionId)?.atMs ?? null;
         if (claim.kind === 'claimed') asked.delete(request.sessionId);
         if (claim.kind === 'claimed')
           passes.set(claim.fence.owner, {

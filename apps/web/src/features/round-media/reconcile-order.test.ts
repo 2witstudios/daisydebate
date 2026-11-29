@@ -127,3 +127,49 @@ test('a pass reads the room and lists its participants at once', async () => {
     expected: true,
   });
 });
+
+test('a close the freshest checkpoint contradicts is refused under the lock, before it reaches LiveKit, and the next pass plans afresh (FAST-2)', async () => {
+  const world = createMediaWorld();
+  const operations = createRoundMediaOperations(world.input);
+  const [affirmative, negative] = world.seats;
+  await operations.session(world.roundId, affirmative.actorId);
+  const open = {
+    publish: ['camera', 'microphone'] as ('camera' | 'microphone')[],
+    subscribe: true,
+    hidden: false,
+  };
+  world.connect(affirmative.id, open);
+  world.connect(negative.id, open);
+  // Planned from a checkpoint that withdrew the seat; restored as the close takes its lock.
+  world.withdraw(negative.id);
+  const begin = world.input.store.beginMediaMutations;
+  const refused: unknown[] = [];
+  world.input.store.beginMediaMutations = (async (request) => {
+    world.readmit(negative.id);
+    return begin(request).catch((error: unknown) => {
+      refused.push((error as { code?: string }).code);
+      throw error;
+    });
+  }) as typeof begin;
+  world.journal.length = 0;
+  await operations.reconcile(world.roundId).catch(() => undefined);
+  const negativeWrites = () =>
+    world.journal.filter((entry) =>
+      entry.startsWith(`permissions:${world.identity(negative.id)}`),
+    );
+  const firstPass = negativeWrites();
+  await operations.reconcile(world.roundId);
+  assert({
+    given:
+      'a close planned from an older floor, contradicted by the checkpoint locked at its write',
+    should:
+      'refuse it with a conflict before any write reaches LiveKit, and leave the seat open on the next pass',
+    actual: [
+      refused,
+      firstPass,
+      negativeWrites(),
+      world.connected.get(world.identity(negative.id))?.publish,
+    ],
+    expected: [['CONFLICT'], [], [], ['camera', 'microphone']],
+  });
+});

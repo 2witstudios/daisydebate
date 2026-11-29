@@ -345,3 +345,44 @@ test('a completion records whether the pass finished its work', () => {
     expected: [false, true],
   });
 });
+
+test('a pass that did not finish its work leaves the floor unserved, so its retry is not held by the interval (FAST-5)', () => {
+  const session = {
+    reconcileRunningVersion: 4,
+    endedAt: null,
+    deletionRequestedAt: null,
+    unsafeAt: null,
+  };
+  const finish = (clean: boolean) =>
+    reconcileCompletion(session, now, {
+      terminal: false,
+      unresolved: false,
+      fate: { kind: 'keep' },
+      clean,
+    }).fields;
+  assert({
+    given: 'a pass that finished clean, and one that did not',
+    should:
+      'leave the floor request alone for the first, and stamp it at the finish for the second',
+    actual: [
+      'floorRequestedAt' in finish(true),
+      finish(false).floorRequestedAt,
+    ],
+    expected: [false, now],
+  });
+  assert({
+    given:
+      'a claim 100 ms after that unclean pass, which itself started 200 ms ago',
+    should: 'claim at once rather than wait out the 500 ms minimum',
+    actual: reconcileClaim(
+      {
+        ...idle,
+        reconcileStartedAt: at(-200),
+        floorRequestedAt: at(-100),
+      },
+      now,
+      false,
+    ).kind,
+    expected: 'claim',
+  });
+});

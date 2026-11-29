@@ -37,7 +37,9 @@ export function seatMicrophoneCaption(input: {
   if (!input.mine && input.remote === undefined)
     return 'Disconnected from media';
   // The floor moved and LiveKit's permission is on its way: the seat is about to be heard.
-  if (input.holdsFloor && input.granted !== true) return 'Opening mic…';
+  // A seat with no media identity (an AI seat) has no grant to wait for.
+  if (input.holdsFloor && input.remote !== null && input.granted !== true)
+    return 'Opening mic…';
   if (!input.confirmed) return 'Checking microphone…';
   if (input.granted === false) return 'Microphone closed';
   if (input.mine && input.ownMuted) return 'You muted your microphone';

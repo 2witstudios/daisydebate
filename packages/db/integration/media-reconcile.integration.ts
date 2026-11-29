@@ -383,6 +383,29 @@ test('a floor request is never early, and a claim it leaves unserved skips the m
       ],
       expected: [true, 'interval', true, true, 'interval'],
     });
+    await store.requestMediaFloor({ roundId });
+    const failing = await claimNow();
+    if (failing.kind !== 'claimed') throw new Error('Failing pass not claimed');
+    await store.finishMediaReconcile({
+      roomFate: mediaRoomFate(6_000),
+      roomVacancy: nextRoomVacancy,
+      seen: null,
+      mediaPhase,
+      ...failing.fence,
+      absenceProof: null,
+      clean: false,
+    });
+    const retry = await claimNow();
+    const tickRead = (
+      await store.activeMediaSessions({ floorClock: (facts) => facts })
+    ).find((session) => session.roundId === roundId);
+    assert({
+      given: 'a pass that finished unclean an instant after it started',
+      should:
+        'let the next claim through at once, and read as claimable on the tick',
+      actual: [retry.kind, tickRead?.lastPassClean],
+      expected: ['claimed', false],
+    });
     assert({
       given: 'a Round with no media session',
       should: 'ask for nothing',

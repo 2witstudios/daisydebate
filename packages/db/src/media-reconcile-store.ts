@@ -571,6 +571,8 @@ export function reconcileCompletion(
       reconcileCompletedAt: now,
       reconcileLastPassClean: clean,
       reconcileServedVersion: session.reconcileRunningVersion,
+      // Work left undone is a floor still to move: the retry claims without the interval (FAST-5).
+      ...(clean ? {} : { floorRequestedAt: now }),
       ...(settled ? { unsafeAt: null } : {}),
       ...(fate.kind === 'end' ? { endedAt: session.endedAt ?? now } : {}),
       ...(fate.kind === 'rotate' ||

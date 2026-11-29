@@ -141,7 +141,9 @@ const micGranted = (
 export const floorHoldersAt = (
   view: RoundView,
   nowMs: number,
-): readonly string[] => floorHoldersIn(view, positionOf(view, nowMs));
+): readonly string[] =>
+  // An unreadable checkpoint names nobody, as the controls read it.
+  view.checkpoint === null ? [] : floorHoldersIn(view, positionOf(view, nowMs));
 
 /** The phase of a live segment: your own floor, a floor you share, or someone else's. */
 const livePhaseOf = (

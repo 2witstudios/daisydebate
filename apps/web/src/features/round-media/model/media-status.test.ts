@@ -195,13 +195,13 @@ test('a seat the floor just moved to says its microphone is opening until LiveKi
       mine: true,
       ownMuted: false,
       granted: false,
-      remote: null,
+      remote: undefined,
       holdsFloor: true,
       ...overrides,
     });
   assert({
     given:
-      'a seat holding the floor by the view, before LiveKit grants it, while unconfirmed, and once granted',
+      'a seat holding the floor by the view, before LiveKit grants it, while unconfirmed, once granted, not holding it, speaking, and an AI seat with no media identity holding it',
     should: 'read as opening, then no longer once the grant is there',
     actual: [
       caption({}),
@@ -209,6 +209,7 @@ test('a seat the floor just moved to says its microphone is opening until LiveKi
       caption({ granted: true }),
       caption({ holdsFloor: false }),
       caption({ track: { muted: false, speaking: true } }),
+      caption({ mine: false, remote: null, granted: undefined }),
     ],
     expected: [
       'Opening mic…',
@@ -216,6 +217,7 @@ test('a seat the floor just moved to says its microphone is opening until LiveKi
       'Microphone not publishing',
       'Microphone closed',
       'Speaking',
+      'Microphone not publishing',
     ],
   });
 });
