@@ -31,12 +31,15 @@ const world = (sessions = [session]) => {
     governedUntilMs: 5_000,
     reported: [] as boolean[],
   };
-  const db = { up: true };
+  const db = { up: true, readsWhileDown: 0 };
   const room = { open: true, closes: 0 };
   const logs: string[] = [];
   const guard = createFloorGuard({
     read: async () => {
-      if (!db.up) return new Promise<never>(() => {});
+      if (!db.up) {
+        db.readsWhileDown++;
+        return new Promise<never>(() => {});
+      }
       if (web.up) web.governedUntilMs = waits.nowMs() + 5_000;
       return {
         nowMs: waits.nowMs(),
@@ -173,9 +176,10 @@ describe('createFloorGuard', () => {
     await w.run(15);
     assert({
       given: 'the worker losing the database while web still governs',
-      should: 'take web’s word, and never close the microphone',
-      actual: [w.room.closes, w.room.open],
-      expected: [0, true],
+      should:
+        'take web’s word, never close the microphone, and keep one hung read at most',
+      actual: [w.room.closes, w.room.open, w.db.readsWhileDown],
+      expected: [0, true, 1],
     });
   });
 

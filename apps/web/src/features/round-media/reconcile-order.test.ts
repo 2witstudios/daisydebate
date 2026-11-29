@@ -255,10 +255,13 @@ test('without floor governance a pass closes as ever and opens nothing (ADR 0943
     given:
       'a stale judge microphone and a debater due to open, while this process does not govern',
     should:
-      'close the judge and leave the debater closed; once it governs, open the debater',
+      'close the judge, move the debater’s subscription but publish nothing; once it governs, open the debater',
     actual: [ungoverned, heldBack, writes()],
     expected: [
-      [`permissions:${world.identity(judge.id)}:-`],
+      [
+        `permissions:${world.identity(judge.id)}:-`,
+        `permissions:${world.identity(negative.id)}:-`,
+      ],
       [],
       [`permissions:${world.identity(negative.id)}:camera+microphone`],
     ],

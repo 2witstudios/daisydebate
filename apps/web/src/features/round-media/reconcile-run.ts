@@ -282,6 +282,16 @@ export function createMediaReconcileRun(
   });
   /** Each change as the write it is, and the identity it was planned for. */
   type Planned = { readonly entry: KnownPublisher; grants: RoundMediaGrants };
+  /** `grants` less any source `entry` does not publish already: no open. */
+  const heldBack = (
+    entry: KnownPublisher,
+    grants: RoundMediaGrants,
+  ): RoundMediaGrants => ({
+    ...grants,
+    publish: grants.publish.filter((source) =>
+      entry.grants.publish.includes(source),
+    ),
+  });
   const plannedFor = (planned: readonly Planned[], identity: string | null) => {
     const found = planned.find(({ entry }) => entry.identity === identity);
     if (!found) throw createAppError('INVARIANT');
@@ -357,17 +367,11 @@ export function createMediaReconcileRun(
     ) => {
       const { entry, grants } = plannedFor(planned, intent.identity);
       const fresh = seatGrants(context, entry.participantId, input.nextId);
-      if (differs(entry.identity, fresh, grants))
+      // Governance is read again here, just before the write: a change
+      // planned while it held must not open once it has run short (ADR 0943).
+      const expected = input.governs() ? fresh : heldBack(entry, fresh);
+      if (differs(entry.identity, expected, grants))
         throw createAppError('CONFLICT', 'Media authority changed');
-      // Checked again here, just before the write: governance planned with
-      // may have run short since (ADR 0943).
-      if (
-        grants.publish.some(
-          (source) => !entry.grants.publish.includes(source),
-        ) &&
-        !input.governs()
-      )
-        throw createAppError('CONFLICT', 'Floor governance lapsed');
       const staleMicrophone = known.some(
         (other) =>
           other.grants.publish.includes('microphone') &&
@@ -400,17 +404,17 @@ export function createMediaReconcileRun(
     });
     // Without floor governance this process opens no publishing (ADR 0943):
     // the floor guard may be closing it, and only a governing web reopens.
-    // A held-back open is not a failed pass: the heartbeat's next pass, or
-    // the guard's report, opens it once web governs, at the normal pace.
+    // A change is narrowed to what its participant already publishes, so its
+    // subscription and hiding still move. What is held back is not a failed
+    // pass: the heartbeat's next pass, or the guard's report, opens it once
+    // web governs, at the normal pace.
     const governs = input.governs();
-    const changes = governs
-      ? wanted
-      : wanted.filter(
-          ({ entry, grants }) =>
-            !grants.publish.some(
-              (source) => !entry.grants.publish.includes(source),
-            ),
-        );
+    const changes = wanted.flatMap(({ entry, grants }) => {
+      const allowed = governs ? grants : heldBack(entry, grants);
+      return governs || differs(entry.identity, entry.grants, allowed)
+        ? [{ entry, grants: allowed }]
+        : [];
+    });
     const result = await mutateAll(
       claim,
       changes.map(({ entry, grants }) =>

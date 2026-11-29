@@ -168,15 +168,22 @@ export function createFloorGuard(input: {
     }
   };
   /** One pass: read, decide, then close and ask; its closes settle before it ends. */
+  /** The read still out, if one outlived its deadline: never two at once. */
+  let reading: Promise<unknown> | null = null;
   const pass = async () => {
     const sentAtMs = input.waits.nowMs();
     let read: GovernanceRead | null = null;
     try {
-      const found = await within(
-        input.waits,
-        FLOOR_GUARD_READ_MS,
-        input.read(),
+      // A read still out from an earlier pass counts as no read: a stalled
+      // database never gathers a queue of them on the worker's small pool.
+      if (reading) throw new Error('A read is still out');
+      const started = input.read();
+      reading = started;
+      void started.then(
+        () => (reading = null),
+        () => (reading = null),
       );
+      const found = await within(input.waits, FLOOR_GUARD_READ_MS, started);
       read = {
         sentAtMs,
         dbNowMs: found.nowMs,
