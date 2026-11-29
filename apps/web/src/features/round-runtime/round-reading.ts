@@ -86,13 +86,29 @@ export const askerLabel = (
   const opened = position.openSegment?.startedAt;
   if (judges <= 1 || request === undefined || opened === undefined)
     return 'the judge';
-  const sinceMs = Math.max(
-    0,
-    instantMs(request.requestedAt) - instantMs(opened),
-  );
   // Elapsed time reads whole seconds passed, never rounded up as a countdown is.
-  return `the judge who asked at ${formatCountdown(Math.floor(sinceMs / 1000) * 1000)}`;
+  const askedAt = (requestedAt: string) =>
+    formatCountdown(
+      Math.floor(
+        Math.max(0, instantMs(requestedAt) - instantMs(opened)) / 1000,
+      ) * 1000,
+    );
+  const label = `the judge who asked at ${askedAt(request.requestedAt)}`;
+  // Two unnamed judges asking within one second are told apart by their order.
+  const sameSecond = (position.interjection?.requests ?? []).filter(
+    (one) =>
+      !view.participants.some(
+        (p) => isNamedSeat(p) && p.id === one.participantId,
+      ) && askedAt(one.requestedAt) === askedAt(request.requestedAt),
+  );
+  if (sameSecond.length < 2) return label;
+  const place = sameSecond.findIndex(
+    (one) => one.participantId === participantId,
+  );
+  return `${label} (${ordinals[place] ?? `#${place + 1}`})`;
 };
+
+const ordinals = ['first', 'second', 'third'] as const;
 
 /** Every competitor seat, in the format's display order. */
 export const seatsOf = (view: Pick<RoundView, 'participants' | 'rules'>) =>

@@ -352,3 +352,65 @@ test('a judge offered a bench question and a raised hand gets two distinct contr
     expected: { labels: ['Ask', 'Raise hand'], keys: 2, ids: 2 },
   });
 });
+
+test('two anonymous judges who ask within one second are still told apart (INTJ-10)', () => {
+  const active = ran(1);
+  const moderator = {
+    id: 'm4n6p8r2t4v6x8z1k3b5c7d9',
+    actorId: 'q4n6p8r2t4v6x8z1k3b5c7d9',
+    kind: 'human',
+    label: 'Morgan Moderator',
+    seat: { kind: 'moderator', slot: 0 },
+  } as const;
+  const [first, second] = ['a', 'b'].map((c) => `${c}4n6p8r2t4v6x8z1k3b5c7d9`);
+  const hands = {
+    ...active,
+    rules: {
+      ...active.rules,
+      seats: { ...active.rules.seats, judges: 2, moderators: 1 as const },
+      interaction: {
+        ...active.rules.interaction,
+        interjections: [interjectionDefaults.hand],
+      },
+    },
+    participants: [
+      ...active.participants.filter((p) => p.seat.kind !== 'judge'),
+      moderator,
+      { seat: { kind: 'judge', slot: 0 }, kind: 'human', anonymous: true },
+      { seat: { kind: 'judge', slot: 1 }, kind: 'human', anonymous: true },
+    ],
+    checkpoint: {
+      ...active.checkpoint!,
+      interjection: {
+        phase: 'requested',
+        requests: [
+          {
+            participant_id: first!,
+            kind: 'hand',
+            requested_at: at(startOf(0) + 12_100),
+          },
+          {
+            participant_id: second!,
+            kind: 'hand',
+            requested_at: at(startOf(0) + 12_800),
+          },
+        ],
+      },
+    },
+  } as unknown as RoundView;
+  assert({
+    given: 'two judges this viewer may not know raising hands 0.7 s apart',
+    should: 'give each Give floor a distinct name, in the order they asked',
+    actual: roundControlIntents(
+      hands,
+      moderator.actorId,
+      instantMs(at(startOf(0) + 13_000)),
+    )
+      .filter((c) => c.type === 'grant_floor')
+      .map((c) => c.label),
+    expected: [
+      'Give floor to the judge who asked at 0:12 (first)',
+      'Give floor to the judge who asked at 0:12 (second)',
+    ],
+  });
+});

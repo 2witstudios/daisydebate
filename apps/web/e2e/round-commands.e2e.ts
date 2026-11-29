@@ -420,6 +420,13 @@ test('a judge on a moot bench asks from the judge room, is heard while asking, a
     await expect
       .poll(async () => (await readMediaState(judge!, round.id)).grants)
       .toMatchObject({ publish: ['camera'], hidden: false });
+    // The speaker's stage shows that judge, unnamed, its microphone closed.
+    const seenBySpeaker = async () =>
+      ((await readMediaState(speaker!, round.id)).seenJudges ?? []).map(
+        (seen) => seen.microphone,
+      );
+    await expect.poll(seenBySpeaker).toContain(false);
+    expect(await seenBySpeaker()).not.toContain(true);
     await ask.click();
     await expect
       .poll(async () => (await interjection())?.phase)
@@ -438,6 +445,8 @@ test('a judge on a moot bench asks from the judge room, is heard while asking, a
     await expect
       .poll(async () => (await readMediaState(judge!, round.id)).grants.publish)
       .toContain('microphone');
+    // The speaker's stage hears the asking judge.
+    await expect.poll(seenBySpeaker).toContain(true);
     // The speaker reads the bench's words and may take the floor back.
     await expect(
       speakerPage!.getByRole('button', {
