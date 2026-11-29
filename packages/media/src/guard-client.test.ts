@@ -1,3 +1,4 @@
+import { instantMs } from '@daisy/clock';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { assertRejects } from '@daisy/errors/testing';
 import { createFloorGuardClient } from './guard-client';
@@ -10,7 +11,7 @@ const guardId = 'g'.repeat(24);
 const secret = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString(
   'base64url',
 );
-const now = Date.parse('2026-11-29T12:00:00.000Z');
+const now = instantMs('2026-11-29T12:00:00.000Z');
 const authentication = createMediaWorkerAuthentication({
   secret,
   now: () => now,

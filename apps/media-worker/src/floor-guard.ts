@@ -26,7 +26,7 @@ type Credential = {
   readonly usableUntilMs: number;
 };
 
-export type GuardedRoom = GuardedSession & {
+type GuardedRoom = GuardedSession & {
   readonly credential: Credential | null;
   /** Closed in a lapse and not yet told to web, which then asks for the floor. */
   readonly closed: boolean;
@@ -136,11 +136,11 @@ export function floorGuardStep(
     // Every pass while the lapse lasts: a participant can rejoin on a token
     // LiveKit refreshed before the close, and nothing else will close it.
     for (const room of rooms)
-      if (usable(room, nowMs))
+      if (room.credential !== null && room.credential.usableUntilMs > nowMs)
         effects.push({
           kind: 'close',
           sessionId: room.sessionId,
-          credential: room.credential!,
+          credential: room.credential,
         });
   } else {
     if (state.lapsedAtMs !== null)

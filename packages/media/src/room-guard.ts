@@ -104,8 +104,11 @@ export function createRoomGuard(input: {
           ),
         ),
       );
-      const failure = settled.find((result) => result.status === 'rejected');
-      if (failure) throw failure.reason;
+      if (settled.some((result) => result.status === 'rejected'))
+        throw createAppError(
+          'INFRASTRUCTURE',
+          'A microphone could not be closed',
+        );
       return closes.length;
     },
   };

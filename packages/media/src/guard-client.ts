@@ -85,4 +85,3 @@ export function createFloorGuardClient(input: {
     },
   };
 }
-export type FloorGuardClient = ReturnType<typeof createFloorGuardClient>;
