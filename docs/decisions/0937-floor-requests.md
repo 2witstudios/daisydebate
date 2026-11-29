@@ -139,5 +139,11 @@ reports p50, p95 and p99 for each case. The staging budgets are read from
   (batched writes and concurrent reads), and the binding condition is that
   this case stays inside budget. If it does not, the pass is shortened
   further; the guarantees are not loosened.
+- Commit and timer passes are not held to the tick's four passes at a time.
+  Like browser reads, they are bounded by the competitive lane, which queues
+  a burst and refuses only past its queue. Many Rounds sharing an instant, as
+  a tournament started all at once can, therefore queue on the lane rather
+  than wait for a tick. A refused floor pass falls back to the tick. The
+  staging run at 50 live Rounds measures this.
 - Each web instance arms timers for every live Round. The served check keeps
   duplicates to one extra request transaction per instance, not a pass.
