@@ -18,6 +18,7 @@ import {
   findRunnerBuildProblem,
 } from './verify-image-build';
 import { findSourceMapSecretProblem } from './verify-source-map-secret';
+import { findReleaseCheckProblem } from './release-check-config';
 
 /** Pure check: does the Dockerfile's base image pin exactly `.bun-version`? */
 export function findDockerfileBunVersionProblem(input: {
@@ -62,17 +63,6 @@ export function findFlyReleaseCommandProblem(
   if (value !== EXPECTED_RELEASE_COMMAND)
     return `fly.migrate.toml release_command is "${value}", expected "${EXPECTED_RELEASE_COMMAND}"`;
   return null;
-}
-
-/**
- * ISSUE-102: Fly secrets are app-wide, and a release command inherits them,
- * so the web app migrating in its own release would need the owner
- * credential on every web machine. Only the migrator app releases.
- */
-export function findWebReleaseCommandProblem(flyToml: string): string | null {
-  return /^\s*release_command\s*=/m.test(uncommented(flyToml))
-    ? 'fly.toml runs a release_command; migrations run only from fly.migrate.toml, so the web app never holds the owner credential'
-    : null;
 }
 
 /**
@@ -333,7 +323,12 @@ export function verifyDeployConfig(input: {
     findRunnerBuildProblem(input.workflow),
     findSourceMapSecretProblem(input),
     findFlyReleaseCommandProblem(input.migratorToml),
-    findWebReleaseCommandProblem(input.flyToml),
+    findReleaseCheckProblem({
+      file: 'fly.toml',
+      toml: input.flyToml,
+      app: 'apps/web',
+      read: input.readRepoFile,
+    }),
     findMigratorAppProblem(input.migratorToml),
     findWorkflowMigrationOrderProblem(input.workflow),
     findFlyDatabaseSecretProblem(input.flyToml),
@@ -379,7 +374,7 @@ if (import.meta.main) {
     process.exitCode = 1;
   } else {
     process.stdout.write(
-      'Deploy config matches .bun-version, migrates only from the migrator app, first, keeps the database role split, keeps staging always on, outlasts the shutdown drain, deploys every service app with its own token, hands the Sentry source-map token only to the web image build as a BuildKit secret and runs the alert probe with nothing installed.\n',
+      "Deploy config matches .bun-version, migrates only from the migrator app, first, checks each built app's configuration in its release, keeps the database role split, keeps staging always on, outlasts the shutdown drain, deploys every service app with its own token, hands the Sentry source-map token only to the web image build as a BuildKit secret and runs the alert probe with nothing installed.\n",
     );
   }
 }
