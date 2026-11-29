@@ -546,6 +546,10 @@ td.mono {
 .change-neutral {
   color: var(--text-muted);
 }
+.change-idle {
+  font-weight: 400;
+  color: var(--text-muted);
+}
 .stat-previous {
   font-weight: 400;
   color: var(--text-muted);

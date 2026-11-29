@@ -15,7 +15,8 @@ owner role may read it.
 - **What needs a decision.** A short list derived from the numbers below it.
   `Act` waits on the owner or is losing people now. `Watch` is a trend.
   `Going well` is a result that held. Nothing is listed until there are at
-  least five cases behind it.
+  least five cases behind it. The funnel and returning-debater signals speak
+  only on the 28 and 90 day windows: a week is too short to judge either.
 - **Changes.** An arrow, then a percentage. Where the earlier window held
   fewer than five, the change is a plain difference (`+3`), because a
   percentage of a tiny base misleads. `new` means the earlier window had

@@ -97,8 +97,14 @@ const emptyRooms: Rule = ({ rounds: { rooms } }) => {
   };
 };
 
-const activationDrop: Rule = ({ activation }) => {
-  if (activation.signedUp < minimumBase) return null;
+/**
+ * A week is too short to judge a cohort's progress or whether debaters
+ * return: both rules wait for a window long enough to mean something.
+ */
+const settled = (window: BusinessOverview['window']) => window.days >= 28;
+
+const activationDrop: Rule = ({ activation, window }) => {
+  if (!settled(window) || activation.signedUp < minimumBase) return null;
   const drop = steepestDrop(funnelOf(activation));
   if (!drop) return null;
   const share = shareOf(drop.step.lost, drop.before.accounts);
@@ -128,9 +134,14 @@ const stepPast = {
   completedSecondRound: 'completed a second Round',
 } as const;
 
-const returningDebaters: Rule = ({ people: { returning } }) => {
+const returningDebaters: Rule = ({ people: { returning }, window }) => {
   const share = shareOf(returning.returned, returning.previousDebaters);
-  if (returning.previousDebaters < minimumBase || share === null) return null;
+  if (
+    !settled(window) ||
+    returning.previousDebaters < minimumBase ||
+    share === null
+  )
+    return null;
   const detail = `${countText(returning.returned)} of the ${countText(returning.previousDebaters)} members who debated in the window before debated again in this one.`;
   if (share < 30)
     return {

@@ -12,6 +12,10 @@ import {
 const arrows = { up: '↑', down: '↓', flat: '→' } as const;
 const directionWords = { up: 'Up', down: 'Down', flat: 'Unchanged' } as const;
 
+/** Nothing happened in either window: there is no change worth an arrow. */
+const idle = ({ current, previous }: Compared) =>
+  current === 0 && previous === 0;
+
 /** How a measure moved: an arrow, the amount and what it is measured against. */
 function ChangeMark({
   change,
@@ -60,12 +64,14 @@ export function Stat({
       <p className="stat-value">
         {value ?? (compared ? format(compared.current) : '—')}
       </p>
-      {compared ? (
+      {compared === undefined ? null : idle(compared) ? (
+        <p className="stat-change change-idle">None in either window</p>
+      ) : (
         <ChangeMark
           change={changeOf(compared, better)}
           previous={format(compared.previous)}
         />
-      ) : null}
+      )}
       {note ? <p className="stat-note">{note}</p> : null}
     </div>
   );
@@ -305,7 +311,11 @@ export function CompareTable({
                 {countText(row.compared.previous)}
               </td>
               <td>
-                <ChangeMark change={changeOf(row.compared, row.better)} />
+                {idle(row.compared) ? (
+                  <span className="muted">—</span>
+                ) : (
+                  <ChangeMark change={changeOf(row.compared, row.better)} />
+                )}
               </td>
             </tr>
           ))}

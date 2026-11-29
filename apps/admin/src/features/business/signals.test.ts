@@ -111,6 +111,19 @@ describe('what the business overview says needs a decision', () => {
     });
   });
 
+  test('a week is too short to judge progress or return', () => {
+    const week = { ...busyBusinessOverview.window, days: 7 as const };
+    const raised = titles({ ...busyBusinessOverview, window: week }).map(
+      ([, title]) => title,
+    );
+    assert({
+      given: 'the busy beta read over seven days',
+      should: 'say nothing about the funnel or returning debaters',
+      actual: raised.filter((title) => /lost|came back/.test(title ?? '')),
+      expected: [],
+    });
+  });
+
   test('a fall in sign-ups is raised', () => {
     assert({
       given: 'sign-ups down from forty to twenty',
