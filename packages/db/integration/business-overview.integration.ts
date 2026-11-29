@@ -407,4 +407,176 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
       });
     });
   });
+
+  test('counts plans, failed renewals, paid checkouts and the social loop', async () => {
+    const at = (day: number, hour = 12) =>
+      `2005-02-${String(day).padStart(2, '0')}T${String(hour).padStart(2, '0')}:00:00.000Z`;
+    const readAt = () =>
+      withDatabase(url, (database) =>
+        database.readBusinessOverview({
+          now: '2005-03-01T00:00:00.000Z',
+          days: 28,
+        }),
+      );
+    await withFixture(url, async (fixture) => {
+      const before = await readAt();
+      const [ada, bo] = [await fixture.user(), await fixture.user()];
+      const [adaActor, boActor] = [
+        await fixture.actor(ada),
+        await fixture.actor(bo),
+      ];
+      const [low, high] = [adaActor, boActor].sort();
+      const period = (subscriptionId: string, from: number, to: number) => ({
+        subscriptionId,
+        startsAt: at(from),
+        endsAt: at(to),
+      });
+
+      // A Club plan of six seats at $10 a seat.
+      const clubId = createId();
+      await fixture.sql`insert into organizations (id, kind, name, handle, owner_user_id)
+        values (${clubId}, 'school', 'Northside Debate', ${`club-${clubId}`}, ${ada})`;
+      const clubPlan = createId();
+      await fixture.sql`insert into billing_subscriptions
+        (id, organization_id, vendor_subscription_id, evidence, current, amount_minor, seat_count, observed_at, created_at)
+        values (${clubPlan}, ${clubId}, ${`sub_${clubPlan}`}, ${{
+          lifecycle: 'active',
+          settlement: {
+            kind: 'paid',
+            invoiceId: 'in_overview_club',
+            period: period(clubPlan, 3, 28),
+          },
+        }}, true, 1000, 6, ${at(3)}, ${at(3)})`;
+      // A Premium subscription whose renewal payment failed.
+      const pastDue = createId();
+      await fixture.sql`insert into billing_subscriptions
+        (id, user_id, vendor_subscription_id, evidence, current, amount_minor, observed_at, created_at)
+        values (${pastDue}, ${bo}, ${`sub_${pastDue}`}, ${{
+          lifecycle: 'past_due',
+          settlement: {
+            kind: 'renewal_failed',
+            invoiceId: 'in_overview_failed',
+            period: period(pastDue, 10, 27),
+            previous: {
+              invoiceId: 'in_overview_previous',
+              period: period(pastDue, 1, 10),
+            },
+          },
+        }}, true, 1200, ${at(10)}, ${at(1)})`;
+      const paidCheckout = createId();
+      await fixture.sql`insert into billing_purchases
+        (id, user_id, mode, price_id, vendor_customer_id, return_origin, admitted_at, state)
+        values (${paidCheckout}, ${ada}, 'test', 'price_overview', 'cus_overview', 'https://daisy.example', ${at(4)}, ${{
+          kind: 'complete',
+          startedAt: at(4),
+          sessionId: 'cs_test_overview',
+          customerId: 'cus_overview',
+          subscriptionId: `sub_${clubPlan}`,
+        }})`;
+
+      // A challenge is always in the standard format.
+      const formatId = 'freestyle';
+      const roomId = await fixture.room(adaActor, formatId, {
+        created_at: at(6),
+      });
+      const [room] =
+        (await fixture.sql`select lobby_id from rooms where id = ${roomId}`) as {
+          lobby_id: string;
+        }[];
+      for (const accepted of [true, false])
+        await fixture.insert('challenges', {
+          id: createId(),
+          challenger_actor_id: adaActor,
+          challenged_actor_id: boActor,
+          mode: 'casual',
+          format_id: formatId,
+          lobby_id: room!.lobby_id,
+          room_id: accepted ? roomId : null,
+          follow_until: accepted ? at(7) : null,
+          created_at: at(6),
+          expires_at: at(7),
+        });
+      await fixture.sql`insert into contact_pairs (low_actor_id, high_actor_id) values (${low}, ${high}) on conflict do nothing`;
+      await fixture.sql`insert into friendships (low_actor_id, high_actor_id, requester_actor_id, state, requested_at, accepted_at)
+        values (${low}, ${high}, ${adaActor}, 'accepted', ${at(7)}, ${at(8)})`;
+      const requestId = createId();
+      await fixture.sql`insert into league_requests
+        (id, form_id, fields_digest, league_name, schools, seasons, style, divisions, needs,
+         contact_name, contact_role, contact_email, next_attempt_at, created_at)
+        values (${requestId}, ${requestId}, ${'b'.repeat(64)}, 'Lakes League', '10-25', '2', 'freestyle', 'open',
+          'A season of Lincoln-Douglas.', 'Sam Lee', 'Director', 'sam@example.test', ${at(9)}, ${at(9)})`;
+
+      const rankedRound = await fixture.roundWithCast(
+        {
+          status: 'completed',
+          started_at: at(12, 10),
+          completed_at: at(12, 11),
+        },
+        [
+          { seat: 'speaker', actorId: adaActor },
+          { seat: 'speaker', slot: 1, actorId: boActor },
+        ],
+      );
+      await fixture.pinRanked(rankedRound.id);
+      const after = await readAt();
+      await fixture.sql`delete from league_requests where id = ${requestId}`;
+      await fixture.sql`delete from friendships where low_actor_id = ${low} and high_actor_id = ${high}`;
+      await fixture.sql`delete from contact_pairs where low_actor_id = ${low} and high_actor_id = ${high}`;
+      await fixture.sql`delete from billing_purchases where id = ${paidCheckout}`;
+      await fixture.sql`delete from billing_subscriptions where id in (${clubPlan}, ${pastDue})`;
+      await fixture.sql`delete from organizations where id = ${clubId}`;
+      assert({
+        given:
+          'a paid Club plan of six $10 seats and a Premium renewal that failed',
+        should:
+          'add the Club to recurring revenue by its seats, and the failure as past due only',
+        actual: [
+          after.revenue.mrrMinor - before.revenue.mrrMinor,
+          after.revenue.club.active - before.revenue.club.active,
+          after.revenue.club.seats - before.revenue.club.seats,
+          after.revenue.premium.active - before.revenue.premium.active,
+          after.revenue.premium.pastDue - before.revenue.premium.pastDue,
+        ],
+        expected: [6000, 1, 6, 0, 1],
+      });
+      assert({
+        given: 'one completed ranked Round and no casual one',
+        should: 'count it under ranked alone',
+        actual: [after.rounds.ranked, after.rounds.casual],
+        expected: [
+          { current: 1, previous: 0 },
+          { current: 0, previous: 0 },
+        ],
+      });
+      assert({
+        given: 'one checkout that was paid',
+        should: 'count it as opened and as completed',
+        actual: [
+          after.revenue.checkoutsStarted,
+          after.revenue.checkoutsCompleted,
+        ],
+        expected: [
+          { current: 1, previous: 0 },
+          { current: 1, previous: 0 },
+        ],
+      });
+      assert({
+        given:
+          'two challenges of which one became a Room, a friendship and a League request',
+        should: 'count each',
+        actual: [
+          after.features.challengesSent,
+          after.features.challengesAccepted,
+          after.features.friendships,
+          after.demand.leagueRequests,
+        ],
+        expected: [
+          { current: 2, previous: 0 },
+          { current: 1, previous: 0 },
+          { current: 1, previous: 0 },
+          { current: 1, previous: 0 },
+        ],
+      });
+    });
+  });
 });
