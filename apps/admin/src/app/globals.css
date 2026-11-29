@@ -359,7 +359,7 @@ td.mono {
   height: 36px;
 }
 
-/* Business (ADR 0167). One column of sections: decisions first, then the
+/* Business (docs/operations/business-overview.md). One column of sections: decisions first, then the
    headline numbers, then each area. Marks are one hue; colour alone never
    carries a meaning, so every change has an arrow and every signal a word. */
 .business h2 {

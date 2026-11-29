@@ -8,7 +8,7 @@ import {
 
 /**
  * The Business page's URL state and the words its numbers are shown in
- * (ADR 0167). Pure: the page renders what these return.
+ * (docs/operations/business-overview.md). Pure: the page renders what these return.
  */
 const defaultDays: BusinessWindowDays = 28;
 

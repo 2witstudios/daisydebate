@@ -467,7 +467,7 @@ const trustRead = (tx: Tx, f: Fragments) =>
   );
 
 /**
- * The business overview (ADR 0167): one read-only snapshot, so every section
+ * The business overview (docs/operations/business-overview.md): one read-only snapshot, so every section
  * describes the same instant. Aggregates only; no statement selects a row's
  * identity or any member's text.
  */

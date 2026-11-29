@@ -26,7 +26,7 @@ const recording = () => {
   return { handle, seen };
 };
 
-describe('the operator business overview (ADR 0167)', () => {
+describe('the operator business overview (docs/operations/business-overview.md)', () => {
   test('reads the chosen window at the API clock', async () => {
     const { handle, seen } = recording();
     const response = await handle(read('28'));

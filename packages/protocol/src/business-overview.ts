@@ -10,7 +10,7 @@ import { storedReportReasons } from './reports';
 import { supportTopics } from './support-message';
 
 /**
- * The business overview (ADR 0167): what the owner reads to decide where the
+ * The business overview (docs/operations/business-overview.md): what the owner reads to decide where the
  * product needs work. Every value is a count, a sum or a median over the
  * whole population. It never carries an account, an actor, a Round, a
  * customer or any free text, so nothing in it identifies a person.

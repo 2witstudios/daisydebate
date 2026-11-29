@@ -122,9 +122,7 @@ the recipient, requester, channel and notification timestamps. It follows the
 notification retention, export and erasure rules above and leaves the
 introduction in Messaging.
 
-The business overview
-([ADR 0167](../decisions/0167-business-overview-in-the-admin-app.md),
-[runbook](business-overview.md)) adds no data class, processor or retention
+The [business overview](business-overview.md) adds no data class, processor or retention
 period. It counts rows of the classes above (accounts, access, private
 profile answers, competitive record, billing, watch history, reports, support
 and League requests) to operate and improve the service, under legitimate

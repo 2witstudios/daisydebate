@@ -11,7 +11,7 @@ import {
 } from './view';
 
 /**
- * What the overview says needs a decision (ADR 0167), most urgent first.
+ * What the overview says needs a decision (docs/operations/business-overview.md), most urgent first.
  * `act` is something waiting on the owner or losing people now, `watch` is a
  * trend worth a look, and `good` is a result worth knowing has held. A rule
  * speaks only once it has enough cases to mean something, so a quiet week

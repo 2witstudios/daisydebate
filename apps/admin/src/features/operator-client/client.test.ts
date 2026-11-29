@@ -327,7 +327,7 @@ describe('profile photo reads (ADR 0143)', () => {
   });
 });
 
-describe('the operator client reading the business overview (ADR 0167)', () => {
+describe('the operator client reading the business overview (docs/operations/business-overview.md)', () => {
   test('asks for one window and trusts only a strict overview', async () => {
     const { client, sent } = clientWith(() => json(200, quietBusinessOverview));
     const read = await client.readBusinessOverview(operatorRef, 28);

@@ -12,7 +12,7 @@ import { Overview } from './overview';
 
 export const dynamic = 'force-dynamic';
 
-/** The owner's business overview (ADR 0167): aggregates only, read fresh. */
+/** The owner's business overview (docs/operations/business-overview.md): aggregates only, read fresh. */
 export default async function BusinessPage({
   searchParams,
 }: {

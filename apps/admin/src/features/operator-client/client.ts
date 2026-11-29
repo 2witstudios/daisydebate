@@ -377,7 +377,7 @@ export function createOperatorClient(deps: {
         { method: 'PUT', path, query: [], body: JSON.stringify(body) },
         contentModerationCommandResultSchema,
       ),
-    /** The aggregate business overview for one window (ADR 0167). */
+    /** The aggregate business overview for one window (docs/operations/business-overview.md). */
     readBusinessOverview: (operatorRef: string, days: BusinessWindowDays) =>
       call(
         operatorRef,

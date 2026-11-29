@@ -321,7 +321,7 @@ export type AuthorizationInput = {
     | { readonly kind: 'account' }
     /** WATCH-7: operator moderation; each store checks its own target exists. */
     | { readonly kind: 'content_moderation' }
-    /** ADR 0167: the aggregate-only business overview. */
+    /** docs/operations/business-overview.md: the aggregate-only business overview. */
     | { readonly kind: 'business_overview' }
     | { readonly kind: 'foundation' };
   readonly context: {

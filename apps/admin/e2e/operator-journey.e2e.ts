@@ -155,7 +155,7 @@ test('enroll a passkey, sign in, and approve a pending account', async ({
     path: testInfo.outputPath('preapprovals.png'),
   });
 
-  // The business overview (ADR 0167): what needs a decision comes first, and
+  // The business overview (docs/operations/business-overview.md): what needs a decision comes first, and
   // a window is a link, so the page works with no client script.
   await page.getByRole('link', { name: 'Business' }).click();
   await expect(page.getByRole('heading', { name: 'Business' })).toBeVisible();

@@ -566,7 +566,7 @@ async function liftModeration(
   });
 }
 
-/** The owner's aggregate business overview (ADR 0167): counts, never rows. */
+/** The owner's aggregate business overview (docs/operations/business-overview.md): counts, never rows. */
 async function readBusinessOverview(
   deps: OperatorApiDependencies,
   principal: AuthorizationPrincipal,

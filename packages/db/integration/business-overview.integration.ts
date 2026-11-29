@@ -28,7 +28,7 @@ const account = async (fixture: Fixture, createdAt: string) => {
   return id;
 };
 
-describe('the business overview (ADR 0167)', () => {
+describe('the business overview (docs/operations/business-overview.md)', () => {
   test('counts a window and the one before it from stored facts', async () => {
     await withFixture(url, async (fixture) => {
       const before = await read();
