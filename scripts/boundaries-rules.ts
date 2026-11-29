@@ -49,6 +49,7 @@ export const allowedWorkspaceDependencies: Record<string, readonly string[]> = {
   // ADR 0099: the hold worker's only credential is its broadcasts role.
   'broadcast-worker': [
     'clock',
+    'config',
     'db',
     'debate-engine',
     'logger',
@@ -58,6 +59,7 @@ export const allowedWorkspaceDependencies: Record<string, readonly string[]> = {
   // ADR 0112: publishes released facts; its role reads them and nothing else.
   'audience-publisher': [
     'clock',
+    'config',
     'db',
     'debate-engine',
     'logger',

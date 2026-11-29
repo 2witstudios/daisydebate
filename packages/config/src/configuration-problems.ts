@@ -4,8 +4,8 @@ type Env = Readonly<Record<string, string | undefined>>;
 
 /**
  * ISSUE-620: what a refused environment lacks or got wrong, by key name and
- * never by value. A key is missing when the environment has no value for it
- * (absent or blank); any other refusal of it is malformed, cross-field
+ * never by value. A key is missing when the environment does not hold it at
+ * all; any other refusal of it is malformed, a blank value and cross-field
  * refinements included.
  */
 type ConfigurationProblems = {
@@ -28,7 +28,11 @@ const keysOf = (issue: z.core.$ZodIssue): readonly string[] =>
     ? issue.keys.map((key) => [...issue.path.map(String), key].join('.'))
     : [keyOf(issue)];
 
-const isAbsent = (env: Env, key: string) => (env[key] ?? '').trim() === '';
+/**
+ * Absent, not blank: a key set to "" is present and refused (a blank
+ * MIGRATION_DATABASE_URL on web is still a forbidden key, not one to add).
+ */
+const isAbsent = (env: Env, key: string) => env[key] === undefined;
 
 /** The names in their first order, each once. */
 const unique = (names: readonly string[]) => [...new Set(names)];
@@ -108,6 +112,17 @@ export const refusedKey = (
       : { missing: [], malformed: [key] },
     [reason ? `${key} ${reason}` : key],
   );
+
+/** The refusal of several named keys at once, each missing or malformed by its presence. */
+export const refusedKeys = (
+  scope: string,
+  keys: readonly string[],
+  env: Env,
+): InvalidConfigurationError =>
+  new InvalidConfigurationError(scope, {
+    missing: keys.filter((key) => isAbsent(env, key)),
+    malformed: keys.filter((key) => !isAbsent(env, key)),
+  });
 
 /** Parses `env` with `schema`, or throws its refusal naming keys only. */
 export function parseConfiguration<S extends z.ZodType>(

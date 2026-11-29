@@ -94,6 +94,7 @@ export { readMigrationConfig } from './migration-config';
 export {
   parseConfiguration,
   refusedKey,
+  refusedKeys,
   releaseCheck,
 } from './configuration-problems';
 export { readRealtimeConfig } from './realtime-config';

@@ -12,13 +12,13 @@
   "dependencies": {
     "@clickhouse/client-web": "1.24.0",
     "@daisy/clock": "workspace:*",
+    "@daisy/config": "workspace:*",
     "@daisy/logger": "workspace:*",
     "@daisy/worker": "workspace:*",
     "@nats-io/transport-node": "3.4.0",
     "zod": "4.6.6"
   },
   "devDependencies": {
-    "@daisy/config": "workspace:*",
     "riteway": "9.3.0"
   }
 }

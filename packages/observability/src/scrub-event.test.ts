@@ -310,6 +310,34 @@ describe('scrubEvent on the sign-in confirmation page (LAUNCH-3)', () => {
   });
 });
 
+describe('scrubEvent leaves stack frames whole', () => {
+  test('source lines and module ids are not URLs', () => {
+    const frame = {
+      filename: 'webpack-internal:///next-app-loader.js?name=app%2Fpage',
+      context_line: 'const re = /[?#]/; a/b?c:d',
+    };
+    const scrubbed = scrubEvent({
+      exception: {
+        values: [{ type: 'Error', stacktrace: { frames: [frame] } }],
+      },
+      debug_meta: { images: [{ code_file: '/app/x.js?v=1' }] },
+    });
+    assert({
+      given:
+        'a frame whose source line and module id hold `?`, and debug images',
+      should: 'pass them through unchanged, so source maps still match',
+      actual: [
+        scrubbed.exception?.values?.[0]?.['stacktrace'],
+        scrubbed['debug_meta'],
+      ] as unknown,
+      expected: [
+        { frames: [frame] },
+        { images: [{ code_file: '/app/x.js?v=1' }] },
+      ],
+    });
+  });
+});
+
 describe('scrubEvent on a transaction-shaped event', () => {
   const token = 'tokentokentoken';
   const url = `https://daisy.example/watch/r1/link?token=${token}`;

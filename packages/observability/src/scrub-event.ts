@@ -89,7 +89,7 @@ const scrubEntry = (entry: ScrubbableExceptionEntry) =>
  * chain with a fixed marker, so a database failure's bound parameters —
  * which vendor query errors embed in their message — never reach the error
  * report; the type, stack frames and mechanism pass through. Then no URL
- * anywhere in the event keeps its query or fragment (LAUNCH-3): not a
+ * anywhere in the event, stack frames aside, keeps its query or fragment (LAUNCH-3): not a
  * breadcrumb's `from`, `to`, `url` or `http.query`, not the transaction
  * name, not trace or span data, so a magic-link token cannot ride out on
  * any of them. Every other field passes through, so vendor-specific fields
@@ -100,24 +100,36 @@ const scrubEntry = (entry: ScrubbableExceptionEntry) =>
 export function scrubEvent<E>(event: E): E {
   const { request, user, breadcrumbs, exception, ...rest } =
     event as ScrubbableEvent;
-  return scrubUrls({
-    ...rest,
-    request:
-      request === undefined || request === null
-        ? request
-        : {
-            ...(request.url !== undefined
-              ? { url: request.url.split('?')[0] }
-              : {}),
-            ...(request.method !== undefined ? { method: request.method } : {}),
-          },
-    user: userIdOf(user),
-    breadcrumbs: Array.isArray(breadcrumbs)
-      ? breadcrumbs.filter((breadcrumb) => breadcrumb.category !== 'console')
-      : breadcrumbs,
-    exception: scrubException(exception),
-  }) as E;
+  return scrubUrls(
+    {
+      ...rest,
+      request:
+        request === undefined || request === null
+          ? request
+          : {
+              ...(request.url !== undefined
+                ? { url: request.url.split('?')[0] }
+                : {}),
+              ...(request.method !== undefined
+                ? { method: request.method }
+                : {}),
+            },
+      user: userIdOf(user),
+      breadcrumbs: Array.isArray(breadcrumbs)
+        ? breadcrumbs.filter((breadcrumb) => breadcrumb.category !== 'console')
+        : breadcrumbs,
+      exception: scrubException(exception),
+    },
+    STACK_FIELDS,
+  ) as E;
 }
+
+/**
+ * Stack frames carry source lines and module paths, not request URLs: a
+ * frame's `context_line` or a module id with a query would be mangled, and
+ * source maps would stop matching, so the URL scrub leaves them whole.
+ */
+const STACK_FIELDS: ReadonlySet<string> = new Set(['stacktrace', 'debug_meta']);
 
 /** The user shrinks to the application id; no id at all means no user. */
 function userIdOf(user: ScrubbableEvent['user']): { id?: string } | undefined {

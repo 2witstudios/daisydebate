@@ -51,7 +51,19 @@ export function readRealtimeTransportConfig(
       env.REALTIME_ALLOWED_ORIGINS ?? env.PUBLIC_APP_URL,
   });
   if (!parsed.success)
-    throw refusedConfiguration('realtime transport', parsed.error.issues, env);
+    throw refusedConfiguration(
+      'realtime transport',
+      // Unset allowed origins fall back to PUBLIC_APP_URL: a refusal there is
+      // that key's, the one the operator set (ISSUE-620).
+      env.REALTIME_ALLOWED_ORIGINS === undefined
+        ? parsed.error.issues.map((issue) =>
+            issue.path[0] === 'REALTIME_ALLOWED_ORIGINS'
+              ? { ...issue, path: ['PUBLIC_APP_URL'] }
+              : issue,
+          )
+        : parsed.error.issues,
+      env,
+    );
   return {
     allowedOrigins: parsed.data.REALTIME_ALLOWED_ORIGINS,
     maxSubscriptions: parsed.data.REALTIME_MAX_SUBSCRIPTIONS,

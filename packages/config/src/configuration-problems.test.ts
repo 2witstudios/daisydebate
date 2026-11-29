@@ -37,23 +37,38 @@ describe('configurationProblems (ISSUE-620)', () => {
   test('splits absent keys from refused values, by name only', () => {
     const env = {
       DATABASE_URL: secret,
-      REDIS_URL: '  ',
+      MODE: undefined,
       ROOM_POLICY: JSON.stringify({ maxOpenRooms: 3 }),
+    };
+    assert({
+      given:
+        'a malformed URL, an absent one and the ISSUE-620 stale policy key',
+      should:
+        'name the absent key missing and the rest malformed, the unknown policy key under its variable',
+      actual: configurationProblems(issuesOf(env), env),
+      expected: {
+        missing: ['REDIS_URL'],
+        malformed: ['DATABASE_URL', 'ROOM_POLICY.maxOpenRooms'],
+      },
+    });
+  });
+
+  test('a blank value is present, so it is malformed, never missing', () => {
+    const env = {
+      DATABASE_URL: '',
+      REDIS_URL: '  ',
+      ROOM_POLICY: '{}',
       PAIR_A: 'x',
     };
     assert({
       given:
-        'a malformed URL, a blank one, the ISSUE-620 stale policy key and a half-set pair',
+        'a database URL set to "", a Redis URL set to spaces and a half-set pair',
       should:
-        'name the blank key missing and the rest malformed, the unknown policy key under its variable',
+        'report both malformed, so the operator fixes the value rather than adds a key',
       actual: configurationProblems(issuesOf(env), env),
       expected: {
-        missing: ['REDIS_URL'],
-        malformed: [
-          'DATABASE_URL',
-          'ROOM_POLICY.maxOpenRooms',
-          '(combination)',
-        ],
+        missing: [],
+        malformed: ['DATABASE_URL', 'REDIS_URL', '(combination)'],
       },
     });
   });

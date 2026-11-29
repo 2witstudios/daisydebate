@@ -47,6 +47,20 @@ describe('withoutUrlQueries (LAUNCH-3)', () => {
     });
   });
 
+  test('stays linear on a long client-chosen path', () => {
+    const started = performance.now();
+    withoutUrlQueries('GET /' + 'a'.repeat(80_000));
+    withoutUrlQueries('f'.repeat(80_000));
+    assert({
+      given:
+        'an 80 KB request path and an 80 KB hex-like run (no scheme, no query)',
+      should:
+        'scan both in well under the 135 ms one 16 KB path took unanchored',
+      actual: performance.now() - started < 50,
+      expected: true,
+    });
+  });
+
   test('leaves text without a URL alone', () => {
     assert({
       given: 'a question mark outside any URL, a release name and an email',
