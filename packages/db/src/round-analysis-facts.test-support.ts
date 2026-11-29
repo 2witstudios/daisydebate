@@ -13,11 +13,12 @@ export const factsRow = {
   frozen: true,
   lines: '2',
   analysis: { kind: 'unrequested', historical: history },
+  youth: false,
 };
 export const plainFacts: RoundAnalysisFacts = {
   status: 'completed',
   completedAt: '2026-10-26T12:00:00.000Z',
   frozen: true,
   lines: 2,
-  analysis: { kind: 'unrequested', historical: history },
+  analysis: { kind: 'unrequested', historical: history },  youth: false,
 };

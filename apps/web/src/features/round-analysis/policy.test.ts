@@ -14,6 +14,7 @@ const facts = (
   frozen: true,
   lines: 4,
   analysis: null,
+  youth: false,
   ...overrides,
 });
 const view = (
@@ -82,7 +83,7 @@ test('retained content survives lapse while terminal and exhausted identities ca
       'unavailable',
       false,
     ),
-    expected: { status: 'ready', report },
+    expected: { status: 'ready', report, premiumOffer: null },
   });
   assert({
     given:
@@ -122,5 +123,29 @@ test('only admitted work is pending and its execution deadline never extends', (
       }).status,
     ],
     expected: ['pending', 'unavailable'],
+  });
+});
+
+test('a delivered report offers Premium only when the free analysis is spent (DEC-515)', () => {
+  const retained: AnalysisWork = {
+    kind: 'retained',
+    historical: { ...historical, completedAt: '2025-01-01T00:01:00.000Z' },
+    report,
+  };
+  const offer = (allowance: 'free' | 'included' | 'used', youth = false) => {
+    const read = view(facts({ analysis: retained, youth }), allowance);
+    return read.status === 'ready' ? read.premiumOffer : 'not ready';
+  };
+  assert({
+    given:
+      'the report of a member whose free analysis is spent, one with it unspent, a Premium member, and a spent trial on a Youth Round',
+    should: 'offer Premium only to the first, never on a Youth Round',
+    actual: [
+      offer('used'),
+      offer('free'),
+      offer('included'),
+      offer('used', true),
+    ],
+    expected: ['trial-used', null, null, null],
   });
 });

@@ -133,6 +133,12 @@ test('requested Round analysis: requests reuse one identity, retain delivered re
       usage: 'delivered',
       source: 'lifetime',
     });
+    // DEC-515: the moment the trial is used up, the free report offers Premium.
+    await expect(
+      report
+        .getByRole('status')
+        .filter({ hasText: 'That was your free analysis' }),
+    ).toBeVisible();
     const lockedRound = await create();
     await page.goto(`/rounds/${lockedRound}`);
     await expect(
