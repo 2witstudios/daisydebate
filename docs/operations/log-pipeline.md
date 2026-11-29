@@ -118,7 +118,8 @@ Never print a secret. Each one below is generated and piped straight into
 ## Production (owner step)
 
 Production runs in its own Fly org, never `daisy-debate`. Repeat the rollout
-there with its own store, shipper, passwords, read-only org token and deploy
-tokens. Name the production apps in `SHIPPER_APPS`, and record the sign-off
-in a human-only leaf before any production data flows. No agent performs
-this step.
+there with its own store, shipper, passwords and read-only org token
+([production runbook, step 12](production-runbook.md#12-log-store-and-shipper-dec-252-dec-253)).
+Name the production apps in `SHIPPER_APPS`, and record the sign-off in a
+human-only leaf before any production data flows. No agent performs this
+step.

@@ -9,8 +9,9 @@ name: Deploy staging
 # ADR 0041). Both build on the runner from apps/web/Dockerfile
 # (--local-only, ISSUE-542), as do the realtime service and the capture
 # worker (their own stages, ISSUE-528); the LiveKit SFU deploys only when a
-# merge changes it. Production rollout is
-# a separate, human-gated step (AUTH-7.2/7.3) and is never automated here.
+# merge changes it. Production rollout is a human promoting an exact
+# candidate in its own Fly org (docs/operations/production-runbook.md,
+# DEC-253) and is never automated here.
 on:
   workflow_run:
     workflows: [CI]
