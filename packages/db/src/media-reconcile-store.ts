@@ -134,12 +134,9 @@ export function createMediaReconcileStore(input: {
       },
     ): Promise<readonly string[]> {
       return withFence(request, async (tx, session) => {
+        const outstanding = (await pending(tx, session.id)).length;
         for (const intent of request.intents)
-          requireMutationAdmissible(
-            session,
-            (await pending(tx, session.id)).length,
-            intent.kind,
-          );
+          requireMutationAdmissible(session, outstanding, intent.kind);
         const botLeases = await readMediaBotLeases(
           tx,
           session.roundId,
