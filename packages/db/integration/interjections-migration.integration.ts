@@ -16,7 +16,7 @@ import {
 } from './scratch-migrations.test-support';
 import { integrationSuite } from './suite.test-support';
 
-const migration = '20261129125200_interjections';
+const migration = '20261129200038_interjections';
 const { databaseUrl } = integrationSuite();
 const scratch = scratchDatabase(databaseUrl, 'interjections');
 afterAll(() => scratch.drop());

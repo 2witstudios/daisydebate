@@ -1,9 +1,9 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "daa608d8-6b23-4af9-9d6a-be414355e392",
+  "id": "2a642256-9e4c-4597-9b80-43861f31e289",
   "prevIds": [
-    "b5122faf-b18a-474c-b227-1f042a7b027a"
+    "13ad7423-97a1-4632-b43c-9adc0fc38561"
   ],
   "ddl": [
     {
@@ -11773,6 +11773,19 @@
       "generated": null,
       "identity": null,
       "name": "reconcile_started_at",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "media_sessions"
+    },
+    {
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "floor_requested_at",
       "entityType": "columns",
       "schema": "public",
       "table": "media_sessions"

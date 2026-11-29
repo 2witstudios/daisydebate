@@ -233,7 +233,7 @@ No WSDC template ships until a reply-seat choice exists (DEC-508).
 
 ## The migration
 
-`20261129125200_interjections` is forward and never refuses. It rewrites
+`20261129200038_interjections` is forward and never refuses. It rewrites
 stored format revisions, presets, Rooms, Round snapshots, league
 `room.floor` settings and every checkpoint that still holds
 `point_of_information`:
