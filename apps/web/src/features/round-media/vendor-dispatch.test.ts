@@ -1,6 +1,10 @@
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { createAppError } from '@daisy/errors';
-import { dispatchMediaMutation, mediaMutationOutcome } from './vendor-dispatch';
+import {
+  dispatchMediaMutation,
+  dispatchMediaMutations,
+  mediaMutationOutcome,
+} from './vendor-dispatch';
 setupRitewayBun();
 test('unknown vendor completion remains pending across the deadline and resolves only on acknowledgement', async () => {
   const provider = Promise.withResolvers<void>();
@@ -106,5 +110,64 @@ test('a provider error is settled when it proves the outcome, and only an unknow
     should: 'settle it failed without marking the session unsafe',
     actual: { result, events },
     expected: { result: { acknowledged: false }, events: ['settle failed'] },
+  });
+});
+
+test('a batch sends every write at once, settles the answered ones together, and leaves an unknown one pending and unsafe', async () => {
+  const late = Promise.withResolvers<void>();
+  const deadline = Promise.withResolvers<never>();
+  const events: string[] = [];
+  const started: number[] = [];
+  const settled: unknown[] = [];
+  const batch = dispatchMediaMutations({
+    persist: async () => {
+      events.push('persist');
+      return ['a', 'b', 'c'];
+    },
+    dispatch: (index) => {
+      started.push(index);
+      if (index === 0) return Promise.resolve();
+      if (index === 1) return Promise.reject(createAppError('CONFLICT'));
+      return late.promise;
+    },
+    outcome: (_index, error) => mediaMutationOutcome('permissions', error),
+    settle: async (outcomes) => {
+      settled.push(outcomes);
+    },
+    unsafe: async () => {
+      events.push('unsafe');
+    },
+    deadline: (work) => Promise.race([work, deadline.promise]),
+    reporter: { capture: () => events.push('report') },
+    requestId: 'request',
+  });
+  await Bun.sleep(0);
+  const sentTogether = [...started];
+  deadline.reject(new Error('deadline'));
+  const result = await batch;
+  assert({
+    given: 'three writes: one acknowledged, one refused, one unanswered',
+    should:
+      'send all three before any answers, settle the two answered at once, and mark the session unsafe',
+    actual: [sentTogether, settled, events, result],
+    expected: [
+      [0, 1, 2],
+      [
+        [
+          { id: 'a', outcome: 'succeeded' },
+          { id: 'b', outcome: 'failed' },
+        ],
+      ],
+      ['persist', 'unsafe', 'report'],
+      { acknowledged: false },
+    ],
+  });
+  late.resolve();
+  await Bun.sleep(0);
+  assert({
+    given: 'the unanswered write acknowledged late',
+    should: 'settle it then, on its own',
+    actual: settled.at(-1),
+    expected: [{ id: 'c', outcome: 'succeeded' }],
   });
 });

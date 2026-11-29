@@ -260,8 +260,33 @@ export function createMediaWorld(
       mutations += 1;
       return id;
     },
+    beginMediaMutations: async (request: {
+      intents: readonly { kind: string; identity: string | null }[];
+      admits: Admits;
+      authorize: (context: unknown, intent: unknown) => void;
+    }) => {
+      if (mutations === 0 && request.intents.length > 0)
+        options.beforeFirstMutation?.();
+      drop('beginMediaMutation');
+      rule = request.admits;
+      for (const intent of request.intents) {
+        const participantId =
+          bindings.find((b) => b.identity === intent.identity)
+            ?.roundParticipantId ?? null;
+        request.authorize({ ...snapshot(), participantId }, intent);
+      }
+      return request.intents.map(() => {
+        const id = nextId();
+        pending.add(id);
+        mutations += 1;
+        return id;
+      });
+    },
     settleMediaMutation: async (id: string) => {
       pending.delete(id);
+    },
+    settleMediaMutations: async (outcomes: readonly { id: string }[]) => {
+      for (const { id } of outcomes) pending.delete(id);
     },
     markMediaUnsafe: async () => {
       unsafeAt ??= now;

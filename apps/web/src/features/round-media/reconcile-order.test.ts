@@ -66,3 +66,64 @@ test('reconcile reads the session no more than it must before closing a stale mi
     expected: 2,
   });
 });
+
+test('every seat that changes is written in one batch, closes before opens', async () => {
+  const { world, operations, negative, judge } = await floorChange();
+  const [affirmative] = world.seats;
+  world.connect(affirmative.id, {
+    publish: [],
+    subscribe: false,
+    hidden: false,
+  });
+  const begin = world.input.store.beginMediaMutations;
+  const batches: string[][] = [];
+  world.input.store.beginMediaMutations = (async (request) => {
+    batches.push(
+      request.intents.map((intent) =>
+        intent.identity === world.identity(judge.id) ? 'judge' : 'debater',
+      ),
+    );
+    return begin(request);
+  }) as typeof begin;
+  await operations.reconcile(world.roundId);
+  assert({
+    given: 'a judge microphone to close and two debaters to open',
+    should: 'close in one batch, then open both debaters in the next',
+    actual: [
+      batches,
+      world.connected.get(world.identity(negative.id))?.publish,
+    ],
+    expected: [
+      [['judge'], ['debater', 'debater']],
+      ['camera', 'microphone'],
+    ],
+  });
+});
+
+test('a pass reads the room and lists its participants at once', async () => {
+  const { world } = await floorChange();
+  const { roomSid, publicationPermissions } = world.input.media;
+  let listing = false;
+  let together = false;
+  const operations = createRoundMediaOperations({
+    ...world.input,
+    media: {
+      ...world.input.media,
+      publicationPermissions: (room: string) => {
+        listing = true;
+        return publicationPermissions(room);
+      },
+      roomSid: (room: string) => {
+        together = listing;
+        return roomSid(room);
+      },
+    },
+  });
+  await operations.reconcile(world.roundId);
+  assert({
+    given: 'a pass over a live room',
+    should: 'have started the participant list before the room read',
+    actual: together,
+    expected: true,
+  });
+});

@@ -22,6 +22,7 @@ type OpenPass = {
   move: { readonly dueAtMs: number; readonly appliedAtMs: number } | null;
 };
 type Begin = MediaOperationInput['store']['beginMediaMutation'];
+type BeginAll = MediaOperationInput['store']['beginMediaMutations'];
 const MICROPHONE = 'microphone';
 
 /** Whether LiveKit's answer changes who may use the microphone. */
@@ -83,22 +84,36 @@ export function observeFloor(input: MediaOperationInput) {
     );
     outsidePasses = 0;
   };
+  /** The floor change a pass's authorized write acts on, read under its lock. */
+  const noteDue = (
+    owner: string,
+    context: Parameters<Parameters<Begin>[0]['authorize']>[0],
+  ) => {
+    const pass = passes.get(owner);
+    if (!pass) return;
+    const clockDue = floorDueAt(
+      floorClockOf(context.round),
+      instantMs(context.now),
+    );
+    pass.dueAtMs =
+      pass.askedAtMs === null
+        ? clockDue
+        : Math.max(clockDue ?? -Infinity, pass.askedAtMs);
+  };
   const beginMediaMutation: Begin = (begin) =>
     input.store.beginMediaMutation({
       ...begin,
       authorize: (context) => {
-        const pass = passes.get(begin.owner);
-        if (pass) {
-          const clockDue = floorDueAt(
-            floorClockOf(context.round),
-            instantMs(context.now),
-          );
-          pass.dueAtMs =
-            pass.askedAtMs === null
-              ? clockDue
-              : Math.max(clockDue ?? -Infinity, pass.askedAtMs);
-        }
+        noteDue(begin.owner, context);
         return begin.authorize(context);
+      },
+    });
+  const beginMediaMutations: BeginAll = (begin) =>
+    input.store.beginMediaMutations({
+      ...begin,
+      authorize: (context, intent) => {
+        noteDue(begin.owner, context);
+        return begin.authorize(context, intent);
       },
     });
   const observed: MediaOperationInput = {
@@ -106,6 +121,7 @@ export function observeFloor(input: MediaOperationInput) {
     store: {
       ...input.store,
       beginMediaMutation,
+      beginMediaMutations,
       requestMediaFloor: async (request) => {
         const floor = await input.store.requestMediaFloor(request);
         if (floor.kind === 'requested')
