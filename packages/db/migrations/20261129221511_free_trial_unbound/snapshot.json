@@ -1,9 +1,9 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "0c595b6e-3b26-4ec3-8c9e-7d30c7a5a671",
+  "id": "5ab85f95-5ab6-4526-8676-fd3b44562c1e",
   "prevIds": [
-    "13ad7423-97a1-4632-b43c-9adc0fc38561"
+    "2a642256-9e4c-4597-9b80-43861f31e289"
   ],
   "ddl": [
     {
@@ -55697,7 +55697,7 @@
       "table": "round_commands"
     },
     {
-      "value": "\"type\" in ('start', 'strike_resolution', 'start_prep', 'cancel_prep', 'start_speech', 'yield', 'interrupt', 'offer_poi', 'withdraw_poi', 'accept_poi', 'decline_poi', 'end_poi', 'forfeit', 'leave', 'complete', 'submit_ballot', 'change_judge', 'stop', 'void_source', 'check_in', 'adjudicate')",
+      "value": "\"type\" in ('start', 'strike_resolution', 'start_prep', 'cancel_prep', 'start_speech', 'yield', 'interrupt', 'offer_poi', 'withdraw_poi', 'accept_poi', 'decline_poi', 'end_poi', 'request_floor', 'withdraw_request', 'grant_floor', 'decline_requests', 'end_interjection', 'forfeit', 'leave', 'complete', 'submit_ballot', 'change_judge', 'stop', 'void_source', 'check_in', 'adjudicate')",
       "name": "round_commands_type_check",
       "entityType": "checks",
       "schema": "public",
