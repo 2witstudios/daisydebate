@@ -265,7 +265,11 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
         settlement: {
           kind: 'paid',
           invoiceId: 'in_business_overview',
-          period: { subscriptionId, startsAt: at(3), endsAt: at(28) },
+          period: {
+            subscriptionId,
+            startsAt: at(3),
+            endsAt: '2004-03-20T12:00:00.000Z',
+          },
         },
       };
       await fixture.sql`insert into billing_subscriptions
@@ -432,10 +436,16 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
         await fixture.actor(bo),
       ];
       const [low, high] = [adaActor, boActor].sort();
-      const period = (subscriptionId: string, from: number, to: number) => ({
+      /** A period from a February day to an instant; `beyond` ends past the read. */
+      const beyond = '2005-03-20T12:00:00.000Z';
+      const period = (
+        subscriptionId: string,
+        from: number,
+        endsAt: string,
+      ) => ({
         subscriptionId,
         startsAt: at(from),
-        endsAt: at(to),
+        endsAt,
       });
 
       // A Club plan of six seats at $10 a seat.
@@ -450,7 +460,7 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
           settlement: {
             kind: 'paid',
             invoiceId: 'in_overview_club',
-            period: period(clubPlan, 3, 28),
+            period: period(clubPlan, 3, beyond),
           },
         }}, true, 1000, 6, ${at(3)}, ${at(3)})`;
       // A Premium subscription whose renewal payment failed.
@@ -462,13 +472,38 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
           settlement: {
             kind: 'renewal_failed',
             invoiceId: 'in_overview_failed',
-            period: period(pastDue, 10, 27),
+            period: period(pastDue, 10, beyond),
             previous: {
               invoiceId: 'in_overview_previous',
-              period: period(pastDue, 1, 10),
+              period: period(pastDue, 1, at(10)),
             },
           },
         }}, true, 1200, ${at(10)}, ${at(1)})`;
+      // Two that no longer pay: one cancelled inside a paid period, one whose
+      // paid period ran out. Each is still its owner's latest subscription.
+      const [cancelledOwner, lapsedOwner] = [
+        await fixture.user(),
+        await fixture.user(),
+      ];
+      const [cancelled, lapsed] = [createId(), createId()];
+      await fixture.sql`insert into billing_subscriptions
+        (id, user_id, vendor_subscription_id, evidence, current, amount_minor, observed_at, created_at)
+        values (${cancelled}, ${cancelledOwner}, ${`sub_${cancelled}`}, ${{
+          lifecycle: 'canceled',
+          settlement: {
+            kind: 'paid',
+            invoiceId: 'in_overview_cancelled',
+            period: period(cancelled, 3, beyond),
+          },
+        }}, true, 1200, ${at(3)}, ${at(3)}),
+        (${lapsed}, ${lapsedOwner}, ${`sub_${lapsed}`}, ${{
+          lifecycle: 'active',
+          settlement: {
+            kind: 'paid',
+            invoiceId: 'in_overview_lapsed',
+            period: period(lapsed, 1, at(20)),
+          },
+        }}, true, 1200, ${at(1)}, ${at(1)})`;
       const paidCheckout = createId();
       await fixture.sql`insert into billing_purchases
         (id, user_id, mode, price_id, vendor_customer_id, return_origin, admitted_at, state)
@@ -566,13 +601,13 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
       await fixture.sql`delete from friendships where low_actor_id = ${low} and high_actor_id = ${high}`;
       await fixture.sql`delete from contact_pairs where low_actor_id = ${low} and high_actor_id = ${high}`;
       await fixture.sql`delete from billing_purchases where id = ${paidCheckout}`;
-      await fixture.sql`delete from billing_subscriptions where id in (${clubPlan}, ${pastDue})`;
+      await fixture.sql`delete from billing_subscriptions where id in (${clubPlan}, ${pastDue}, ${cancelled}, ${lapsed})`;
       await fixture.sql`delete from organizations where id = ${clubId}`;
       assert({
         given:
-          'a paid Club plan of six $10 seats and a Premium renewal that failed',
+          'a paid Club plan of six $10 seats, a failed Premium renewal, and a cancelled and a lapsed Premium',
         should:
-          'add the Club to recurring revenue by its seats, and the failure as past due only',
+          'add only the Club to recurring revenue, by its seats, and the failure as past due',
         actual: [
           after.revenue.mrrMinor - before.revenue.mrrMinor,
           after.revenue.club.active - before.revenue.club.active,

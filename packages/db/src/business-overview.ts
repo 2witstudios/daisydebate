@@ -5,7 +5,11 @@ import {
   type BusinessWindowDays,
 } from '@daisy/protocol/business-overview';
 import { betaAccessStates } from '@daisy/protocol/beta-access';
-import { usageKinds } from '@daisy/protocol/billing';
+import {
+  isEndedSubscription,
+  subscriptionLifecycles,
+  usageKinds,
+} from '@daisy/protocol/billing';
 import {
   clubChoices,
   experienceChoices,
@@ -71,6 +75,10 @@ const pending = listedWord(betaAccessStates, 'pending');
 const approved = listedWord(betaAccessStates, 'approved');
 const ranked = listedWord(competitionTypes, 'ranked');
 const casual = listedWord(competitionTypes, 'casual');
+const endedLifecycles = listedWords(
+  subscriptionLifecycles,
+  subscriptionLifecycles.filter(isEndedSubscription),
+);
 const completed = lifecycleSql(roundStatus.completed);
 const abandoned = lifecycleSql(roundStatus.abandoned);
 
@@ -335,12 +343,22 @@ const plan = z.object({
   pastDue: z.number(),
 });
 const revenueRead = (tx: Tx, f: Fragments) => {
-  const settled = (kind: 'paid' | 'renewal_failed') =>
-    sql`s.current and s.evidence->'settlement'->>'kind' = ${kind}`;
+  /**
+   * `current` marks the owner's latest subscription, not a live one: a
+   * cancelled subscription keeps the flag and its last paid settlement until
+   * a new purchase replaces it. So a subscription counts only while its
+   * lifecycle has not ended, and as paying only while its paid period covers
+   * the instant the overview is read.
+   */
+  const live = (kind: 'paid' | 'renewal_failed') =>
+    sql`s.current and s.evidence->'settlement'->>'kind' = ${kind}
+      and s.evidence->>'lifecycle' not in ${endedLifecycles}`;
+  const paying = sql`${live('paid')}
+    and (s.evidence->'settlement'->'period'->>'endsAt')::timestamptz > ${f.to}`;
   const planOf = (owner: SQL) => sql`
-      'active', count(*) filter (where ${settled('paid')} and ${owner})::int,
-      'renewalOff', count(*) filter (where ${settled('paid')} and ${owner} and s.renewal_off)::int,
-      'pastDue', count(*) filter (where ${settled('renewal_failed')} and ${owner})::int`;
+      'active', count(*) filter (where ${paying} and ${owner})::int,
+      'renewalOff', count(*) filter (where ${paying} and ${owner} and s.renewal_off)::int,
+      'pastDue', count(*) filter (where ${live('renewal_failed')} and ${owner})::int`;
   return one(
     tx,
     z.object({
@@ -357,10 +375,10 @@ const revenueRead = (tx: Tx, f: Fragments) => {
     }),
     sql`select json_build_object(
       'mrrMinor', coalesce(sum(s.amount_minor * coalesce(s.seat_count, 1))
-        filter (where ${settled('paid')}), 0)::int,
+        filter (where ${paying}), 0)::int,
       'premium', json_build_object(${planOf(sql`s.user_id is not null`)}),
       'club', json_build_object(${planOf(sql`s.organization_id is not null`)},
-        'seats', coalesce(sum(s.seat_count) filter (where ${settled('paid')}), 0)::int),
+        'seats', coalesce(sum(s.seat_count) filter (where ${paying}), 0)::int),
       'newSubscriptions', ${f.compared(sql`s.created_at`)},
       'checkoutsStarted', (select ${f.compared(sql`admitted_at`)} from billing_purchases),
       'checkoutsCompleted', (select ${f.compared(sql`admitted_at`, sql`state->>'kind' = 'complete'`)}
