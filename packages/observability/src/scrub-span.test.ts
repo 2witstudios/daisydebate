@@ -44,7 +44,7 @@ test('a URL under any attribute key loses its query (LAUNCH-3)', () => {
     given:
       'a confirmation-page span whose name and an unlisted attribute carry the token',
     should: 'keep the route and drop the token everywhere',
-    actual: scrubbed,
+    actual: scrubbed as unknown,
     expected: {
       name: 'GET /auth/confirm',
       attributes: {

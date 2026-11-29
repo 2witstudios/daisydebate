@@ -263,7 +263,7 @@ describe('scrubEvent on the sign-in confirmation page (LAUNCH-3)', () => {
     assert({
       given: 'the same event',
       should: 'keep each breadcrumb with its path, method and status',
-      actual: scrubbed.breadcrumbs,
+      actual: scrubbed.breadcrumbs as unknown,
       expected: [
         {
           category: 'navigation',
@@ -289,7 +289,11 @@ describe('scrubEvent on the sign-in confirmation page (LAUNCH-3)', () => {
     assert({
       given: 'the same event',
       should: 'keep the transaction, request and trace paths without queries',
-      actual: [scrubbed.transaction, scrubbed.request, scrubbed.contexts],
+      actual: [
+        scrubbed.transaction,
+        scrubbed.request,
+        scrubbed.contexts,
+      ] as unknown,
       expected: [
         'GET /auth/confirm',
         { url: 'https://daisy.example/auth/confirm' },
