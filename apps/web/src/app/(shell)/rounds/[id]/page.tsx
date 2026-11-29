@@ -33,12 +33,16 @@ import {
 import { drawReconnectDelaySeconds } from '../../../../ui/debate-room/reconnect-delay';
 import { audienceLinkPageHref } from '../../../../features/audience-link/audience-link';
 import { RoundAnalysis } from '../../../../ui/round-analysis/round-analysis';
+import { analysisShowsPanel } from '../../../../ui/round-analysis/round-analysis-view';
+import { AiJudgeTrialOffer } from '../../../../ui/round-result/ai-judge-trial-offer';
 import { isTemporaryRefusal } from '@daisy/db/capacity';
+import { isRoundCompleted } from '@daisy/protocol/round';
 import { temporarilyRefused } from '../../../../features/resource-sync/temporary-read';
 import { transcriptLines } from '../../../../ui/round-result/result-view';
 
 import {
   readPersistedRound,
+  readPersistedAiJudgeTrial,
   readPersistedRoundAnalysis,
   reportRoundAction,
 } from './actions';
@@ -116,9 +120,15 @@ export default async function RoundPage({
         p.actorId === identity.principal.actorId &&
         isDebatingSeat(p.seat),
     );
-  const [ballots, [analysis, transcript]] = await Promise.all([
+  const [ballots, [analysis, transcript], judgeTrialUsed] = await Promise.all([
     completedBallots(result.round, identity.state === 'member'),
     ownAnalysis(result.round, debater),
+    // Only its host may learn how a Round's AI judge was paid for (DEC-515).
+    identity.state === 'member' &&
+    result.round.viewerIsHost &&
+    isRoundCompleted(result.round.status)
+      ? readPersistedAiJudgeTrial(id)
+      : false,
   ]);
   // Ratings are this page's content: refused, they must not read as none.
   const ratings = await requestRoundRatings(result.round).catch(
@@ -171,6 +181,13 @@ export default async function RoundPage({
         ) : null}
         {ballots.value ? (
           <RoundResult view={ballots.value} reportAction={reportFromRound} />
+        ) : null}
+        {ballots.value && judgeTrialUsed ? (
+          <AiJudgeTrialOffer
+            panelShown={
+              analysis.value ? analysisShowsPanel(analysis.value.view) : false
+            }
+          />
         ) : null}
         {analysis.value ? (
           <RoundAnalysis

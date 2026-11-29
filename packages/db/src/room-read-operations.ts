@@ -13,6 +13,10 @@ import { discoverRooms, type RoomDiscoveryFact } from './room-discovery';
 import type { TransactionRunner } from './tx';
 import type { CasualJudgeAdmission } from './casual-judge-admission';
 import type { AllowanceDecision } from '@daisy/protocol/billing';
+import {
+  readAiJudgeTrialFacts,
+  type AiJudgeTrialFacts,
+} from './ai-judge-trial-read';
 import { readEntitlementGrants } from './entitlement-grants';
 import { mayDebate, isMinorAgeBand } from '@daisy/protocol/lobby/eligibility';
 import { readCompetitionAgeBand } from './ladder-division-band';
@@ -308,6 +312,33 @@ export const roomReadOperations = ({
           }),
         );
         return bots.filter((bot): bot is Actor => bot !== null);
+      }),
+    );
+  },
+  /**
+   * For the offer beside a Round's result (DEC-515): whether its AI judge was
+   * the caller's free trial, and the caller's casual judging now. Null unless
+   * the caller hosted the Round.
+   */
+  async readOwnAiJudgeTrial(
+    caller: Caller,
+    roundId: string,
+  ): Promise<
+    (AiJudgeTrialFacts & { readonly allowance: AllowanceDecision }) | null
+  > {
+    return instrumented(eventSink, 'readOwnAiJudgeTrial', () =>
+      inTransaction(database, async (tx) => {
+        const facts = await readAiJudgeTrialFacts(tx, {
+          actorId: caller.actorId,
+          roundId,
+        });
+        if (!facts || !judgeAdmission) return null;
+        const account = await sharedAccount(tx, caller);
+        const quote = await judgeAdmission.quoteLocked(tx, {
+          account,
+          roundId: null,
+        });
+        return { ...facts, allowance: quote.decision };
       }),
     );
   },

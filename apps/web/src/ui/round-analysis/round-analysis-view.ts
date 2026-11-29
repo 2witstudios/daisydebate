@@ -120,3 +120,8 @@ export function roundAnalysisPanel(
       };
   }
 }
+
+/** Whether the card shows a Premium panel, so another offer on its screen is a line (ADR 0933). */
+export const analysisShowsPanel = (view: RoundAnalysisView): boolean =>
+  view.status === 'locked' ||
+  (view.status === 'ready' && view.premiumOffer === 'trial-used');
