@@ -17,11 +17,16 @@ import {
   createHumanBallotRound,
   readBallotRound,
   ballotRoundCommand,
+  currentRoundForfeit,
   openSequence,
 } from './support/human-ballot-round';
+import { watchFloorLease } from './support/floor-lease-probe';
+import { pointsOfInformationChoice } from './support/human-round-selection';
 import {
   MEDIA_POLL,
   countMediaAdmissions,
+  expectConnected,
+  grantedDebaters,
   expectPeerCamera,
   grantMedia,
   enableSound,
@@ -418,12 +423,15 @@ for (const [name, tickOnly] of [
   ['with the peer reading', false],
   ['on the recovery tick alone', true],
 ] as const)
-  test(`a deadline right after a supersession still moves the floor at LiveKit inside 2 s, ${name}`, async ({
+  test(`a deadline right after a supersession still moves the floor at LiveKit inside 1 s, ${name}`, async ({
     browser,
   }) => {
     // Short enough that the read the new view starts is young at the deadline.
     const COUNTDOWN_MS = 1_000;
+    // How old the held read is when the probe arms: the browser's own pacing.
     const PERMISSION_BAR_MS = 2_000;
+    // The yield asks for the floor itself (FAST-1), so no read is needed (FAST-7).
+    const FLOOR_BAR_MS = 1_000;
     const accounts = await createRoomLaunchAccounts(browser, 2);
     try {
       const round = await createHumanBallotRound(
@@ -598,8 +606,178 @@ for (const [name, tickOnly] of [
       // No lower bound: at this countdown the microphone is due the moment the speech
       // ends (roundStartPolicy.microphoneLeadMs, proven in floor-clock.test.ts), and the
       // check before the yield already proves the opponent held no microphone until then.
-      expect(grantedAt - deadline).toBeLessThan(PERMISSION_BAR_MS);
+      expect(grantedAt - deadline).toBeLessThan(FLOOR_BAR_MS);
     } finally {
       await closeSettledLaunchContexts(accounts);
     }
   });
+
+/** The nearest-rank percentile of `samples`, in ms. */
+const percentile = (samples: readonly number[], p: number) => {
+  const sorted = [...samples].sort((a, b) => a - b);
+  return sorted[Math.max(0, Math.ceil((p / 100) * sorted.length) - 1)] ?? null;
+};
+const summary = (samples: readonly number[]) => ({
+  count: samples.length,
+  p50Ms: percentile(samples, 50),
+  p95Ms: percentile(samples, 95),
+  p99Ms: percentile(samples, 99),
+  maxMs: samples.length ? Math.max(...samples) : null,
+});
+
+test('a press moves the microphone at LiveKit inside 1 s, a full pass in flight or not, and a point ends at its instant (FAST-7)', async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const FLOOR_BAR_MS = 1_000;
+  const accounts = await createRoomLaunchAccounts(browser, 2);
+  const { round, speaker, listener } = await grantedDebaters(
+    accounts.members,
+    pointsOfInformationChoice,
+  );
+  const lease = watchFloorLease(round.id);
+  try {
+    const now = () => performance.timeOrigin + performance.now();
+    const mediaPath = `/api/rounds/${round.id}/media`;
+    const speakerPage = await openPage(speaker.context, 'fast floor speaker');
+    await speakerPage.goto(`/rounds/${round.id}/room`);
+    await expectConnected(speakerPage);
+    const holderPage = await openPage(listener.context, 'fast floor holder');
+    const admission = holderPage.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === `${mediaPath}/session` &&
+        response.ok(),
+    );
+    await holderPage.goto(`/rounds/${round.id}/room`);
+    const { identity, token } = roundMediaAdmissionSchema.parse(
+      await (await admission).json(),
+    );
+    const roomName = (
+      JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString()) as {
+        video: { room: string };
+      }
+    ).video.room;
+    await expectConnected(holderPage);
+    const liveKit = createMediaService({ config: launchLiveKit });
+    const holderMic = async () =>
+      (
+        (await liveKit.publicationPermissions(roomName)).find(
+          (peer) => peer.identity === identity,
+        )?.grants.publish ?? []
+      ).includes('microphone');
+    const read = () => readBallotRound(speaker.context.request, round.id);
+    const seats = (await read()).participants.filter(
+      (p): p is Extract<typeof p, { id: string }> => 'id' in p,
+    );
+    const own = seats.find((p) => sideOfSeat(p.seat) === affirmativeSide)!;
+    const holder = seats.find(
+      (p) => sideOfSeat(p.seat) !== affirmativeSide && p.kind === 'human',
+    )!;
+    // Offers open 10 s into the constructive.
+    await expect(
+      holderPage.getByRole('button', { name: 'Offer POI', exact: true }),
+    ).toBeEnabled({ timeout: 30_000 });
+    const offer = async () =>
+      ballotRoundCommand(listener.context.request, await read(), {
+        type: 'offer_poi',
+        participantId: holder.id,
+        sequence: openSequence(await read()),
+      });
+    const presses: {
+      readonly move: string;
+      readonly inFlight: boolean;
+      readonly ms: number;
+      readonly heldAtPress: boolean;
+    }[] = [];
+    /** One press, timed from its request to LiveKit's permission. */
+    const press = async (move: 'accept' | 'end', inFlight: boolean) => {
+      if (inFlight) {
+        // A full pass of its own, started by a read, holds the session as the press lands.
+        await lease.until(false);
+        void speaker.context.request
+          .post(`${mediaPath}/reconcile`, { headers: { origin }, data: {} })
+          .catch(() => undefined);
+        await lease.until(true);
+      }
+      const view = await read();
+      const heldAtPress = lease.held();
+      const pressedAt = now();
+      await (move === 'accept'
+        ? ballotRoundCommand(speaker.context.request, view, {
+            type: 'accept_poi',
+            participantId: own.id,
+            sequence: openSequence(view),
+            offererParticipantId: holder.id,
+          })
+        : ballotRoundCommand(listener.context.request, view, {
+            type: 'end_poi',
+            participantId: holder.id,
+            sequence: openSequence(view),
+          }));
+      await expect
+        .poll(holderMic, { timeout: 10_000, intervals: [20] })
+        .toBe(move === 'accept');
+      presses.push({ move, inFlight, ms: now() - pressedAt, heldAtPress });
+    };
+    for (let cycle = 0; cycle < 6; cycle++) {
+      const inFlight = cycle % 2 === 1;
+      await offer();
+      await press('accept', inFlight);
+      await press('end', inFlight);
+    }
+    // A point left to run ends by itself at its instant, never before it.
+    const offset = await serverOffsetMs(
+      async () =>
+        Number(
+          (
+            await speaker.context.request.get(`/api/rounds/${round.id}`)
+          ).headers()['x-server-now-ms'],
+        ),
+      now,
+    );
+    const instants: number[] = [];
+    for (let point = 0; point < 2; point++) {
+      await offer();
+      await press('accept', false);
+      const accepted = await read();
+      const poi = accepted.checkpoint?.point_of_information;
+      const rule = accepted.rules.interaction?.pointsOfInformation;
+      if (poi?.phase !== 'speaking' || !rule?.allowed)
+        throw new Error('Accepted point missing');
+      const due = instantMs(poi.accepted_at) + rule.maxDurationMs - offset;
+      await expect
+        .poll(() => now() >= due - 150, { timeout: 15_000, intervals: [10] })
+        .toBe(true);
+      expect(await holderMic()).toBe(true);
+      await expect
+        .poll(holderMic, { timeout: 10_000, intervals: [20] })
+        .toBe(false);
+      instants.push(now() - due);
+    }
+    const report = {
+      press: summary(presses.map(({ ms }) => ms)),
+      pressIdle: summary(
+        presses.filter((p) => !p.inFlight).map(({ ms }) => ms),
+      ),
+      pressWithPassInFlight: summary(
+        presses.filter((p) => p.inFlight).map(({ ms }) => ms),
+      ),
+      dueToPermission: summary(instants),
+      presses,
+    };
+    await test.info().attach('floor-fast-path', {
+      body: JSON.stringify(report),
+      contentType: 'application/json',
+    });
+    // Every in-flight press really landed while a pass held the session.
+    expect(presses.filter((p) => p.inFlight).every((p) => p.heldAtPress)).toBe(
+      true,
+    );
+    for (const { ms } of presses) expect(ms).toBeLessThan(FLOOR_BAR_MS);
+    for (const late of instants) expect(late).toBeLessThan(FLOOR_BAR_MS);
+    await currentRoundForfeit(speaker.context.request, round.id, own.id);
+  } finally {
+    lease.stop();
+    await closeSettledLaunchContexts(accounts);
+  }
+});

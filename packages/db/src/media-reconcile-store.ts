@@ -463,7 +463,7 @@ export const reconcileLive = <
  * A floor request no pass has started since: the floor moved and LiveKit has
  * not been asked to follow, so the minimum interval does not hold it back.
  */
-export const floorUnserved = (session: {
+const floorUnserved = (session: {
   readonly floorRequestedAt: Date | null;
   readonly reconcileStartedAt: Date | null;
 }) =>
