@@ -43,6 +43,8 @@ export const interjectionWords: Readonly<
       readonly name: string;
       /** One of them inside a sentence: "point of information". */
       readonly one: string;
+      /** Someone asking, as the one who answers reads it. */
+      readonly asks: (who: string) => string;
       readonly request: string;
       readonly withdraw: string;
       /** The granter's button for one request, naming who asked. */
@@ -58,6 +60,7 @@ export const interjectionWords: Readonly<
   poi: {
     name: 'Points of information',
     one: 'point of information',
+    asks: (who) => `${who} offers a point of information`,
     request: 'Offer POI',
     withdraw: 'Withdraw',
     grant: (who) => `Accept ${who}`,
@@ -68,6 +71,7 @@ export const interjectionWords: Readonly<
   bench: {
     name: 'Bench questions',
     one: 'question from the bench',
+    asks: (who) => `${who} asks a question`,
     request: 'Ask',
     withdraw: 'Withdraw',
     grant: (who) => `Take ${who}’s question`,
@@ -78,6 +82,7 @@ export const interjectionWords: Readonly<
   hand: {
     name: 'Raised hands',
     one: 'raised hand',
+    asks: (who) => `${who} raises a hand`,
     request: 'Raise hand',
     withdraw: 'Lower hand',
     grant: (who) => `Give floor to ${who}`,

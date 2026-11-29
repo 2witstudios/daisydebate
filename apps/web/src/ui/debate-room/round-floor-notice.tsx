@@ -49,10 +49,10 @@ const interjectionNotice = (
     return {
       tone: 'point',
       title:
-        answerable.length === 1
-          ? `${first!.name} asks: ${words.one}`
-          : `${answerable.length} asking: ${words.one}`,
-      body: `${words.grant('one')} or ${words.decline.toLowerCase()}. Requests sit down by themselves.`,
+        answerable.length === 1 && first !== undefined
+          ? words.asks(first.name)
+          : `${answerable.length} waiting: ${words.name.toLowerCase()}`,
+      body: 'Give one the floor or decline them all. Each sits down by itself if nobody answers.',
       ...(lapses === null ? {} : { timer: formatCountdown(lapses) }),
     };
   }

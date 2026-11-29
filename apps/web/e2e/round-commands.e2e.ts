@@ -289,8 +289,7 @@ test('a point of information is offered and declined, lapses, then is accepted a
       pointsOfInformationChoice,
     );
     const read = () => readBallotRound(speaker.context.request, round.id);
-    const phase = async () =>
-      (await read()).checkpoint?.point_of_information.phase;
+    const phase = async () => (await read()).checkpoint?.interjection.phase;
     const [affirmative, negative] = await Promise.all(
       [
         [speaker, 'POI speaker'],
@@ -321,13 +320,13 @@ test('a point of information is offered and declined, lapses, then is accepted a
       affirmative!.getByText('offers a point of information'),
     ).toBeVisible();
     await affirmative!
-      .getByRole('button', { name: 'Decline POI', exact: true })
+      .getByRole('button', { name: 'Decline', exact: true })
       .click();
     await expect.poll(phase).toBe('none');
     // An offer the speaker leaves unanswered sits down by itself after 5 s.
     await expect(offer).toBeEnabled();
     await offer.click();
-    await expect.poll(phase).toBe('offered');
+    await expect.poll(phase).toBe('requested');
     await expect.poll(phase, { timeout: 20_000 }).toBe('none');
     await expect(accept).toHaveCount(0);
     // Accepted, both microphones are live; after 5 s the floor returns unasked.
@@ -340,7 +339,7 @@ test('a point of information is offered and declined, lapses, then is accepted a
       .filter(isNamedSeat)
       .find((p) => sideOfSeat(p.seat) === negativeSide)!;
     const accepted = await read();
-    expect(accepted.checkpoint?.point_of_information).toMatchObject({
+    expect(accepted.checkpoint?.interjection).toMatchObject({
       phase: 'speaking',
       holder_participant_id: holder.id,
     });
