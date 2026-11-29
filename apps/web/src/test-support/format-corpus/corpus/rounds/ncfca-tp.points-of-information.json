@@ -61,13 +61,17 @@
       "budgetMsPerSide": 300000,
       "enabled": true
     },
-    "pointsOfInformation": {
-      "enabled": true,
-      "maxDurationMs": 15000,
-      "offerLapseMs": 10000,
-      "protectedEndMs": 60000,
-      "protectedStartMs": 60000
-    },
+    "interjections": [
+      {
+        "enabled": true,
+        "kind": "poi",
+        "maxDurationMs": 15000,
+        "protectedEndMs": 60000,
+        "protectedStartMs": 60000,
+        "requestCooldownMs": 5000,
+        "requestLapseMs": 10000
+      }
+    ],
     "preRoundPrep": {
       "enabled": false
     },
@@ -93,7 +97,7 @@
         "incident": {
           "phase": "none"
         },
-        "point_of_information": {
+        "interjection": {
           "phase": "none"
         },
         "prep": {
@@ -103,6 +107,7 @@
           "affirmative": 0,
           "negative": 0
         },
+        "request_cooldowns": [],
         "start_gate": null,
         "version": 2
       },
@@ -206,6 +211,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": {
           "key": "1AC",
           "label": "First affirmative constructive",
@@ -227,7 +233,6 @@
         },
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -253,7 +258,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -263,6 +268,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -291,6 +297,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": {
           "key": "1AC",
           "label": "First affirmative constructive",
@@ -312,7 +319,6 @@
         },
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -333,7 +339,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -343,6 +349,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -433,8 +440,9 @@
         "seatnegative000000000000": [
           {
             "command": {
+              "kind": "poi",
               "sequence": 0,
-              "type": "offer_poi"
+              "type": "request_floor"
             },
             "legal": false
           },
@@ -448,8 +456,9 @@
         "seatnegative100000000000": [
           {
             "command": {
+              "kind": "poi",
               "sequence": 0,
-              "type": "offer_poi"
+              "type": "request_floor"
             },
             "legal": false
           },
@@ -466,6 +475,19 @@
         "countdownRemainingMs": null,
         "incident": {
           "phase": "none"
+        },
+        "interjection": {
+          "cooldowns": [],
+          "holder": null,
+          "queue": [],
+          "requests": [],
+          "windows": [
+            {
+              "closesAt": "2026-10-06T09:07:10.000Z",
+              "kind": "poi",
+              "opensAt": "2026-10-06T09:01:10.000Z"
+            }
+          ]
         },
         "nextSegment": null,
         "openSegment": {
@@ -491,12 +513,6 @@
           "type": "speech"
         },
         "outcome": null,
-        "pointOfInformation": {
-          "holder": null,
-          "offers": [],
-          "offersCloseAt": "2026-10-06T09:07:10.000Z",
-          "offersOpenAt": "2026-10-06T09:01:10.000Z"
-        },
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -529,7 +545,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -539,6 +555,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -590,6 +607,19 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": {
+          "cooldowns": [],
+          "holder": null,
+          "queue": [],
+          "requests": [],
+          "windows": [
+            {
+              "closesAt": "2026-10-06T09:07:10.000Z",
+              "kind": "poi",
+              "opensAt": "2026-10-06T09:01:10.000Z"
+            }
+          ]
+        },
         "nextSegment": null,
         "openSegment": {
           "endsAt": "2026-10-06T09:08:10.000Z",
@@ -614,12 +644,6 @@
           "type": "speech"
         },
         "outcome": null,
-        "pointOfInformation": {
-          "holder": null,
-          "offers": [],
-          "offersCloseAt": "2026-10-06T09:07:10.000Z",
-          "offersOpenAt": "2026-10-06T09:01:10.000Z"
-        },
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -642,8 +666,9 @@
     {
       "action": {
         "command": {
+          "kind": "poi",
           "sequence": 0,
-          "type": "offer_poi"
+          "type": "request_floor"
         },
         "kind": "command",
         "seatId": "seatnegative000000000000"
@@ -653,14 +678,15 @@
         "incident": {
           "phase": "none"
         },
-        "point_of_information": {
-          "offers": [
+        "interjection": {
+          "phase": "requested",
+          "requests": [
             {
-              "offered_at": "2026-10-06T09:01:15.000Z",
-              "participant_id": "seatnegative000000000000"
+              "kind": "poi",
+              "participant_id": "seatnegative000000000000",
+              "requested_at": "2026-10-06T09:01:15.000Z"
             }
-          ],
-          "phase": "offered"
+          ]
         },
         "prep": {
           "phase": "idle"
@@ -669,6 +695,7 @@
           "affirmative": 0,
           "negative": 0
         },
+        "request_cooldowns": [],
         "start_gate": null,
         "version": 2
       },
@@ -685,16 +712,16 @@
           },
           {
             "command": {
-              "offererParticipantId": "seatnegative000000000000",
+              "requesterParticipantId": "seatnegative000000000000",
               "sequence": 0,
-              "type": "accept_poi"
+              "type": "grant_floor"
             },
             "legal": true
           },
           {
             "command": {
               "sequence": 0,
-              "type": "decline_poi"
+              "type": "decline_requests"
             },
             "legal": true
           },
@@ -717,7 +744,7 @@
           {
             "command": {
               "sequence": 0,
-              "type": "withdraw_poi"
+              "type": "withdraw_request"
             },
             "legal": true
           },
@@ -731,8 +758,9 @@
         "seatnegative100000000000": [
           {
             "command": {
+              "kind": "poi",
               "sequence": 0,
-              "type": "offer_poi"
+              "type": "request_floor"
             },
             "legal": true
           },
@@ -749,6 +777,25 @@
         "countdownRemainingMs": null,
         "incident": {
           "phase": "none"
+        },
+        "interjection": {
+          "cooldowns": [],
+          "holder": null,
+          "queue": [],
+          "requests": [
+            {
+              "kind": "poi",
+              "lapsesAt": "2026-10-06T09:01:25.000Z",
+              "participantId": "seatnegative000000000000"
+            }
+          ],
+          "windows": [
+            {
+              "closesAt": "2026-10-06T09:07:10.000Z",
+              "kind": "poi",
+              "opensAt": "2026-10-06T09:01:10.000Z"
+            }
+          ]
         },
         "nextSegment": null,
         "openSegment": {
@@ -774,17 +821,6 @@
           "type": "speech"
         },
         "outcome": null,
-        "pointOfInformation": {
-          "holder": null,
-          "offers": [
-            {
-              "lapsesAt": "2026-10-06T09:01:25.000Z",
-              "participantId": "seatnegative000000000000"
-            }
-          ],
-          "offersCloseAt": "2026-10-06T09:07:10.000Z",
-          "offersOpenAt": "2026-10-06T09:01:10.000Z"
-        },
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -805,14 +841,15 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
-                "offers": [
+              "interjection": {
+                "phase": "requested",
+                "requests": [
                   {
-                    "offered_at": "2026-10-06T09:01:15.000Z",
-                    "participant_id": "seatnegative000000000000"
+                    "kind": "poi",
+                    "participant_id": "seatnegative000000000000",
+                    "requested_at": "2026-10-06T09:01:15.000Z"
                   }
-                ],
-                "phase": "offered"
+                ]
               },
               "prep": {
                 "phase": "idle"
@@ -821,6 +858,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -840,9 +878,9 @@
     {
       "action": {
         "command": {
-          "offererParticipantId": "seatnegative000000000000",
+          "requesterParticipantId": "seatnegative000000000000",
           "sequence": 0,
-          "type": "accept_poi"
+          "type": "grant_floor"
         },
         "kind": "command",
         "seatId": "seataffirmative000000000"
@@ -852,10 +890,12 @@
         "incident": {
           "phase": "none"
         },
-        "point_of_information": {
-          "accepted_at": "2026-10-06T09:01:17.000Z",
+        "interjection": {
+          "granted_at": "2026-10-06T09:01:17.000Z",
           "holder_participant_id": "seatnegative000000000000",
-          "phase": "speaking"
+          "kind": "poi",
+          "phase": "speaking",
+          "queue": []
         },
         "prep": {
           "phase": "idle"
@@ -864,6 +904,7 @@
           "affirmative": 0,
           "negative": 0
         },
+        "request_cooldowns": [],
         "start_gate": null,
         "version": 2
       },
@@ -923,7 +964,7 @@
           {
             "command": {
               "sequence": 0,
-              "type": "end_poi"
+              "type": "end_interjection"
             },
             "legal": true
           },
@@ -946,7 +987,7 @@
           {
             "command": {
               "sequence": 0,
-              "type": "end_poi"
+              "type": "end_interjection"
             },
             "legal": true
           },
@@ -960,8 +1001,9 @@
         "seatnegative100000000000": [
           {
             "command": {
+              "kind": "poi",
               "sequence": 0,
-              "type": "offer_poi"
+              "type": "request_floor"
             },
             "legal": false
           },
@@ -978,6 +1020,25 @@
         "countdownRemainingMs": null,
         "incident": {
           "phase": "none"
+        },
+        "interjection": {
+          "cooldowns": [],
+          "holder": {
+            "clockStopped": false,
+            "endsAt": "2026-10-06T09:01:32.000Z",
+            "kind": "poi",
+            "participantId": "seatnegative000000000000",
+            "remainingMs": 15000
+          },
+          "queue": [],
+          "requests": [],
+          "windows": [
+            {
+              "closesAt": "2026-10-06T09:07:10.000Z",
+              "kind": "poi",
+              "opensAt": "2026-10-06T09:01:10.000Z"
+            }
+          ]
         },
         "nextSegment": null,
         "openSegment": {
@@ -1003,16 +1064,6 @@
           "type": "speech"
         },
         "outcome": null,
-        "pointOfInformation": {
-          "holder": {
-            "endsAt": "2026-10-06T09:01:32.000Z",
-            "participantId": "seatnegative000000000000",
-            "remainingMs": 15000
-          },
-          "offers": [],
-          "offersCloseAt": "2026-10-06T09:07:10.000Z",
-          "offersOpenAt": "2026-10-06T09:01:10.000Z"
-        },
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -1033,10 +1084,12 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
-                "accepted_at": "2026-10-06T09:01:17.000Z",
+              "interjection": {
+                "granted_at": "2026-10-06T09:01:17.000Z",
                 "holder_participant_id": "seatnegative000000000000",
-                "phase": "speaking"
+                "kind": "poi",
+                "phase": "speaking",
+                "queue": []
               },
               "prep": {
                 "phase": "idle"
@@ -1045,6 +1098,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -1085,7 +1139,7 @@
         "incident": {
           "phase": "none"
         },
-        "point_of_information": {
+        "interjection": {
           "phase": "none"
         },
         "prep": {
@@ -1095,6 +1149,7 @@
           "affirmative": 0,
           "negative": 0
         },
+        "request_cooldowns": [],
         "start_gate": null,
         "version": 2
       },
@@ -1168,8 +1223,9 @@
         "seatnegative000000000000": [
           {
             "command": {
+              "kind": "poi",
               "sequence": 0,
-              "type": "offer_poi"
+              "type": "request_floor"
             },
             "legal": true
           },
@@ -1183,8 +1239,9 @@
         "seatnegative100000000000": [
           {
             "command": {
+              "kind": "poi",
               "sequence": 0,
-              "type": "offer_poi"
+              "type": "request_floor"
             },
             "legal": true
           },
@@ -1201,6 +1258,19 @@
         "countdownRemainingMs": null,
         "incident": {
           "phase": "none"
+        },
+        "interjection": {
+          "cooldowns": [],
+          "holder": null,
+          "queue": [],
+          "requests": [],
+          "windows": [
+            {
+              "closesAt": "2026-10-06T09:07:10.000Z",
+              "kind": "poi",
+              "opensAt": "2026-10-06T09:01:10.000Z"
+            }
+          ]
         },
         "nextSegment": null,
         "openSegment": {
@@ -1226,12 +1296,6 @@
           "type": "speech"
         },
         "outcome": null,
-        "pointOfInformation": {
-          "holder": null,
-          "offers": [],
-          "offersCloseAt": "2026-10-06T09:07:10.000Z",
-          "offersOpenAt": "2026-10-06T09:01:10.000Z"
-        },
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -1252,7 +1316,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -1262,6 +1326,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -1378,6 +1443,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": {
           "key": "CX1",
           "label": "Cross-examination of the first affirmative",
@@ -1399,7 +1465,6 @@
         },
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -1426,7 +1491,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -1436,6 +1501,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -1519,6 +1585,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": {
           "key": "CX1",
           "label": "Cross-examination of the first affirmative",
@@ -1540,7 +1607,6 @@
         },
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -1561,7 +1627,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -1571,6 +1637,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -1654,6 +1721,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": null,
         "openSegment": {
           "endsAt": "2026-10-06T09:11:20.000Z",
@@ -1678,7 +1746,6 @@
           "type": "cross_ex"
         },
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -1711,7 +1778,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -1721,6 +1788,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -1858,6 +1926,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": {
           "key": "1NC",
           "label": "First negative constructive",
@@ -1879,7 +1948,6 @@
         },
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -1906,7 +1974,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -1916,6 +1984,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -1957,7 +2026,7 @@
         "incident": {
           "phase": "none"
         },
-        "point_of_information": {
+        "interjection": {
           "phase": "none"
         },
         "prep": {
@@ -1969,6 +2038,7 @@
           "affirmative": 0,
           "negative": 0
         },
+        "request_cooldowns": [],
         "start_gate": null,
         "version": 2
       },
@@ -2028,6 +2098,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": {
           "key": "1NC",
           "label": "First negative constructive",
@@ -2049,7 +2120,6 @@
         },
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": {
           "phase": "running",
           "remainingMs": 300000,
@@ -2080,7 +2150,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -2092,6 +2162,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -2122,7 +2193,7 @@
         "incident": {
           "phase": "none"
         },
-        "point_of_information": {
+        "interjection": {
           "phase": "none"
         },
         "prep": {
@@ -2133,6 +2204,7 @@
           "affirmative": 0,
           "negative": 30000
         },
+        "request_cooldowns": [],
         "start_gate": null,
         "version": 2
       },
@@ -2219,6 +2291,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": {
           "key": "1NC",
           "label": "First negative constructive",
@@ -2240,7 +2313,6 @@
         },
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -2261,7 +2333,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -2272,6 +2344,7 @@
                 "affirmative": 0,
                 "negative": 30000
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -2297,7 +2370,7 @@
         "incident": {
           "phase": "none"
         },
-        "point_of_information": {
+        "interjection": {
           "phase": "none"
         },
         "prep": {
@@ -2307,6 +2380,7 @@
           "affirmative": 0,
           "negative": 30000
         },
+        "request_cooldowns": [],
         "start_gate": null,
         "version": 2
       },
@@ -2316,8 +2390,9 @@
         "seataffirmative000000000": [
           {
             "command": {
+              "kind": "poi",
               "sequence": 2,
-              "type": "offer_poi"
+              "type": "request_floor"
             },
             "legal": false
           },
@@ -2331,8 +2406,9 @@
         "seataffirmative100000000": [
           {
             "command": {
+              "kind": "poi",
               "sequence": 2,
-              "type": "offer_poi"
+              "type": "request_floor"
             },
             "legal": false
           },
@@ -2373,6 +2449,19 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": {
+          "cooldowns": [],
+          "holder": null,
+          "queue": [],
+          "requests": [],
+          "windows": [
+            {
+              "closesAt": "2026-10-06T09:18:53.200Z",
+              "kind": "poi",
+              "opensAt": "2026-10-06T09:12:53.200Z"
+            }
+          ]
+        },
         "nextSegment": null,
         "openSegment": {
           "endsAt": "2026-10-06T09:19:53.200Z",
@@ -2397,12 +2486,6 @@
           "type": "speech"
         },
         "outcome": null,
-        "pointOfInformation": {
-          "holder": null,
-          "offers": [],
-          "offersCloseAt": "2026-10-06T09:18:53.200Z",
-          "offersOpenAt": "2026-10-06T09:12:53.200Z"
-        },
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -2435,7 +2518,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -2445,6 +2528,7 @@
                 "affirmative": 0,
                 "negative": 30000
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -2493,7 +2577,7 @@
         "incident": {
           "phase": "none"
         },
-        "point_of_information": {
+        "interjection": {
           "phase": "none"
         },
         "prep": {
@@ -2503,6 +2587,7 @@
           "affirmative": 0,
           "negative": 0
         },
+        "request_cooldowns": [],
         "start_gate": null,
         "version": 2
       },
@@ -2588,6 +2673,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": {
           "key": "CX2",
           "label": "Cross-examination of the first negative",
@@ -2609,7 +2695,6 @@
         },
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -2636,7 +2721,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -2646,6 +2731,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -2729,6 +2815,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": {
           "key": "CX2",
           "label": "Cross-examination of the first negative",
@@ -2750,7 +2837,6 @@
         },
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -2771,7 +2857,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -2781,6 +2867,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -2864,6 +2951,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": null,
         "openSegment": {
           "endsAt": "2026-10-06T09:19:03.200Z",
@@ -2888,7 +2976,6 @@
           "type": "cross_ex"
         },
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -2921,7 +3008,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -2931,6 +3018,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -3068,6 +3156,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": {
           "key": "2AC",
           "label": "Second affirmative constructive",
@@ -3089,7 +3178,6 @@
         },
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -3116,7 +3204,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -3126,6 +3214,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -3206,6 +3295,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": {
           "key": "2AC",
           "label": "Second affirmative constructive",
@@ -3227,7 +3317,6 @@
         },
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -3248,7 +3337,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -3258,6 +3347,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -3307,8 +3397,9 @@
         "seatnegative000000000000": [
           {
             "command": {
+              "kind": "poi",
               "sequence": 4,
-              "type": "offer_poi"
+              "type": "request_floor"
             },
             "legal": false
           },
@@ -3322,8 +3413,9 @@
         "seatnegative100000000000": [
           {
             "command": {
+              "kind": "poi",
               "sequence": 4,
-              "type": "offer_poi"
+              "type": "request_floor"
             },
             "legal": false
           },
@@ -3340,6 +3432,19 @@
         "countdownRemainingMs": null,
         "incident": {
           "phase": "none"
+        },
+        "interjection": {
+          "cooldowns": [],
+          "holder": null,
+          "queue": [],
+          "requests": [],
+          "windows": [
+            {
+              "closesAt": "2026-10-06T09:26:13.200Z",
+              "kind": "poi",
+              "opensAt": "2026-10-06T09:20:13.200Z"
+            }
+          ]
         },
         "nextSegment": null,
         "openSegment": {
@@ -3365,12 +3470,6 @@
           "type": "speech"
         },
         "outcome": null,
-        "pointOfInformation": {
-          "holder": null,
-          "offers": [],
-          "offersCloseAt": "2026-10-06T09:26:13.200Z",
-          "offersOpenAt": "2026-10-06T09:20:13.200Z"
-        },
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -3403,7 +3502,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -3413,6 +3512,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -3533,6 +3633,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": {
           "key": "CX3",
           "label": "Cross-examination of the second affirmative",
@@ -3554,7 +3655,6 @@
         },
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -3581,7 +3681,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -3591,6 +3691,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -3674,6 +3775,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": {
           "key": "CX3",
           "label": "Cross-examination of the second affirmative",
@@ -3695,7 +3797,6 @@
         },
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -3716,7 +3817,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -3726,6 +3827,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -3809,6 +3911,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": null,
         "openSegment": {
           "endsAt": "2026-10-06T09:30:23.200Z",
@@ -3833,7 +3936,6 @@
           "type": "cross_ex"
         },
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -3866,7 +3968,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -3876,6 +3978,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -4013,6 +4116,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": {
           "key": "2NC",
           "label": "Second negative constructive",
@@ -4034,7 +4138,6 @@
         },
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -4061,7 +4164,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -4071,6 +4174,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -4151,6 +4255,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": {
           "key": "2NC",
           "label": "Second negative constructive",
@@ -4172,7 +4277,6 @@
         },
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -4193,7 +4297,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -4203,6 +4307,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -4229,8 +4334,9 @@
         "seataffirmative000000000": [
           {
             "command": {
+              "kind": "poi",
               "sequence": 6,
-              "type": "offer_poi"
+              "type": "request_floor"
             },
             "legal": false
           },
@@ -4244,8 +4350,9 @@
         "seataffirmative100000000": [
           {
             "command": {
+              "kind": "poi",
               "sequence": 6,
-              "type": "offer_poi"
+              "type": "request_floor"
             },
             "legal": false
           },
@@ -4286,6 +4393,19 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": {
+          "cooldowns": [],
+          "holder": null,
+          "queue": [],
+          "requests": [],
+          "windows": [
+            {
+              "closesAt": "2026-10-06T09:37:33.200Z",
+              "kind": "poi",
+              "opensAt": "2026-10-06T09:31:33.200Z"
+            }
+          ]
+        },
         "nextSegment": null,
         "openSegment": {
           "endsAt": "2026-10-06T09:38:33.200Z",
@@ -4310,12 +4430,6 @@
           "type": "speech"
         },
         "outcome": null,
-        "pointOfInformation": {
-          "holder": null,
-          "offers": [],
-          "offersCloseAt": "2026-10-06T09:37:33.200Z",
-          "offersOpenAt": "2026-10-06T09:31:33.200Z"
-        },
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -4348,7 +4462,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -4358,6 +4472,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -4478,6 +4593,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": {
           "key": "CX4",
           "label": "Cross-examination of the second negative",
@@ -4499,7 +4615,6 @@
         },
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -4526,7 +4641,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -4536,6 +4651,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -4619,6 +4735,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": {
           "key": "CX4",
           "label": "Cross-examination of the second negative",
@@ -4640,7 +4757,6 @@
         },
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -4661,7 +4777,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -4671,6 +4787,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -4754,6 +4871,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": null,
         "openSegment": {
           "endsAt": "2026-10-06T09:41:43.200Z",
@@ -4778,7 +4896,6 @@
           "type": "cross_ex"
         },
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -4811,7 +4928,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -4821,6 +4938,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -4958,6 +5076,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": {
           "key": "1NR",
           "label": "First negative rebuttal",
@@ -4979,7 +5098,6 @@
         },
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -5006,7 +5124,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -5016,6 +5134,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -5096,6 +5215,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": {
           "key": "1NR",
           "label": "First negative rebuttal",
@@ -5117,7 +5237,6 @@
         },
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -5138,7 +5257,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -5148,6 +5267,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -5181,8 +5301,9 @@
           },
           {
             "command": {
+              "kind": "poi",
               "sequence": 8,
-              "type": "offer_poi"
+              "type": "request_floor"
             },
             "legal": false
           },
@@ -5203,8 +5324,9 @@
           },
           {
             "command": {
+              "kind": "poi",
               "sequence": 8,
-              "type": "offer_poi"
+              "type": "request_floor"
             },
             "legal": false
           },
@@ -5245,6 +5367,19 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": {
+          "cooldowns": [],
+          "holder": null,
+          "queue": [],
+          "requests": [],
+          "windows": [
+            {
+              "closesAt": "2026-10-06T09:45:53.200Z",
+              "kind": "poi",
+              "opensAt": "2026-10-06T09:42:53.200Z"
+            }
+          ]
+        },
         "nextSegment": null,
         "openSegment": {
           "endsAt": "2026-10-06T09:46:53.200Z",
@@ -5269,12 +5404,6 @@
           "type": "speech"
         },
         "outcome": null,
-        "pointOfInformation": {
-          "holder": null,
-          "offers": [],
-          "offersCloseAt": "2026-10-06T09:45:53.200Z",
-          "offersOpenAt": "2026-10-06T09:42:53.200Z"
-        },
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -5307,7 +5436,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -5317,6 +5446,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -5451,6 +5581,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": {
           "key": "1AR",
           "label": "First affirmative rebuttal",
@@ -5472,7 +5603,6 @@
         },
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -5499,7 +5629,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -5509,6 +5639,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -5589,6 +5720,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": {
           "key": "1AR",
           "label": "First affirmative rebuttal",
@@ -5610,7 +5742,6 @@
         },
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -5631,7 +5762,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -5641,6 +5772,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -5697,8 +5829,9 @@
           },
           {
             "command": {
+              "kind": "poi",
               "sequence": 9,
-              "type": "offer_poi"
+              "type": "request_floor"
             },
             "legal": false
           },
@@ -5719,8 +5852,9 @@
           },
           {
             "command": {
+              "kind": "poi",
               "sequence": 9,
-              "type": "offer_poi"
+              "type": "request_floor"
             },
             "legal": false
           },
@@ -5737,6 +5871,19 @@
         "countdownRemainingMs": null,
         "incident": {
           "phase": "none"
+        },
+        "interjection": {
+          "cooldowns": [],
+          "holder": null,
+          "queue": [],
+          "requests": [],
+          "windows": [
+            {
+              "closesAt": "2026-10-06T09:51:03.200Z",
+              "kind": "poi",
+              "opensAt": "2026-10-06T09:48:03.200Z"
+            }
+          ]
         },
         "nextSegment": null,
         "openSegment": {
@@ -5762,12 +5909,6 @@
           "type": "speech"
         },
         "outcome": null,
-        "pointOfInformation": {
-          "holder": null,
-          "offers": [],
-          "offersCloseAt": "2026-10-06T09:51:03.200Z",
-          "offersOpenAt": "2026-10-06T09:48:03.200Z"
-        },
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -5800,7 +5941,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -5810,6 +5951,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -5944,6 +6086,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": {
           "key": "2NR",
           "label": "Second negative rebuttal",
@@ -5965,7 +6108,6 @@
         },
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -5992,7 +6134,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -6002,6 +6144,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -6082,6 +6225,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": {
           "key": "2NR",
           "label": "Second negative rebuttal",
@@ -6103,7 +6247,6 @@
         },
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -6124,7 +6267,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -6134,6 +6277,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -6167,8 +6311,9 @@
           },
           {
             "command": {
+              "kind": "poi",
               "sequence": 10,
-              "type": "offer_poi"
+              "type": "request_floor"
             },
             "legal": false
           },
@@ -6189,8 +6334,9 @@
           },
           {
             "command": {
+              "kind": "poi",
               "sequence": 10,
-              "type": "offer_poi"
+              "type": "request_floor"
             },
             "legal": false
           },
@@ -6231,6 +6377,19 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": {
+          "cooldowns": [],
+          "holder": null,
+          "queue": [],
+          "requests": [],
+          "windows": [
+            {
+              "closesAt": "2026-10-06T09:56:13.200Z",
+              "kind": "poi",
+              "opensAt": "2026-10-06T09:53:13.200Z"
+            }
+          ]
+        },
         "nextSegment": null,
         "openSegment": {
           "endsAt": "2026-10-06T09:57:13.200Z",
@@ -6255,12 +6414,6 @@
           "type": "speech"
         },
         "outcome": null,
-        "pointOfInformation": {
-          "holder": null,
-          "offers": [],
-          "offersCloseAt": "2026-10-06T09:56:13.200Z",
-          "offersOpenAt": "2026-10-06T09:53:13.200Z"
-        },
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -6293,7 +6446,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -6303,6 +6456,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -6437,6 +6591,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": {
           "key": "2AR",
           "label": "Second affirmative rebuttal",
@@ -6458,7 +6613,6 @@
         },
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -6485,7 +6639,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -6495,6 +6649,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -6575,6 +6730,7 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": {
           "key": "2AR",
           "label": "Second affirmative rebuttal",
@@ -6596,7 +6752,6 @@
         },
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -6617,7 +6772,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -6627,6 +6782,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -6676,8 +6832,9 @@
         "seatnegative000000000000": [
           {
             "command": {
+              "kind": "poi",
               "sequence": 11,
-              "type": "offer_poi"
+              "type": "request_floor"
             },
             "legal": false
           },
@@ -6691,8 +6848,9 @@
         "seatnegative100000000000": [
           {
             "command": {
+              "kind": "poi",
               "sequence": 11,
-              "type": "offer_poi"
+              "type": "request_floor"
             },
             "legal": false
           },
@@ -6709,6 +6867,19 @@
         "countdownRemainingMs": null,
         "incident": {
           "phase": "none"
+        },
+        "interjection": {
+          "cooldowns": [],
+          "holder": null,
+          "queue": [],
+          "requests": [],
+          "windows": [
+            {
+              "closesAt": "2026-10-06T10:01:23.200Z",
+              "kind": "poi",
+              "opensAt": "2026-10-06T09:58:23.200Z"
+            }
+          ]
         },
         "nextSegment": null,
         "openSegment": {
@@ -6734,12 +6905,6 @@
           "type": "speech"
         },
         "outcome": null,
-        "pointOfInformation": {
-          "holder": null,
-          "offers": [],
-          "offersCloseAt": "2026-10-06T10:01:23.200Z",
-          "offersOpenAt": "2026-10-06T09:58:23.200Z"
-        },
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -6772,7 +6937,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -6782,6 +6947,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -6878,10 +7044,10 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": null,
         "openSegment": null,
         "outcome": null,
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -6910,7 +7076,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -6920,6 +7086,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },
@@ -6992,13 +7159,13 @@
         "incident": {
           "phase": "none"
         },
+        "interjection": null,
         "nextSegment": null,
         "openSegment": null,
         "outcome": {
           "kind": "winner",
           "side": "affirmative"
         },
-        "pointOfInformation": null,
         "prep": null,
         "prepBudgetRemainingMs": {
           "affirmative": 300000,
@@ -7029,7 +7196,7 @@
               "incident": {
                 "phase": "none"
               },
-              "point_of_information": {
+              "interjection": {
                 "phase": "none"
               },
               "prep": {
@@ -7039,6 +7206,7 @@
                 "affirmative": 0,
                 "negative": 0
               },
+              "request_cooldowns": [],
               "start_gate": null,
               "version": 2
             },

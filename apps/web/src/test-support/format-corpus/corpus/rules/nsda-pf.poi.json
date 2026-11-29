@@ -22,13 +22,21 @@
         ]
       },
       "interaction": {
-        "pointsOfInformation": {
-          "allowed": true,
-          "maxDurationMs": 15000,
-          "offerLapseMs": 10000,
-          "protectedEndMs": 60000,
-          "protectedStartMs": 60000
-        },
+        "interjections": [
+          {
+            "clock": "runs",
+            "except": [],
+            "from": "other-side",
+            "grant": "speaker",
+            "in": "one-speaker-speeches",
+            "kind": "poi",
+            "maxDurationMs": 15000,
+            "protectedEndMs": 60000,
+            "protectedStartMs": 60000,
+            "requestCooldownMs": 5000,
+            "requestLapseMs": 10000
+          }
+        ],
         "yield": {
           "allowed": true,
           "returnsTime": true
@@ -222,13 +230,17 @@
       "budgetMsPerSide": 180000,
       "enabled": true
     },
-    "pointsOfInformation": {
-      "enabled": true,
-      "maxDurationMs": 15000,
-      "offerLapseMs": 10000,
-      "protectedEndMs": 60000,
-      "protectedStartMs": 60000
-    },
+    "interjections": [
+      {
+        "enabled": true,
+        "kind": "poi",
+        "maxDurationMs": 15000,
+        "protectedEndMs": 60000,
+        "protectedStartMs": 60000,
+        "requestCooldownMs": 5000,
+        "requestLapseMs": 10000
+      }
+    ],
     "preRoundPrep": {
       "enabled": false
     },
