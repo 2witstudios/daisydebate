@@ -4,6 +4,7 @@ import {
   type BusinessOverview,
   type BusinessWindowDays,
 } from '@daisy/protocol/business-overview';
+import { betaAccessStates } from '@daisy/protocol/beta-access';
 import { usageKinds } from '@daisy/protocol/billing';
 import {
   clubChoices,
@@ -13,7 +14,7 @@ import {
 } from '@daisy/protocol/onboarding';
 import { storedReportReasons } from '@daisy/protocol/reports';
 import { roomStatus } from '@daisy/protocol/room-contract';
-import { roundStatus } from '@daisy/protocol/round';
+import { competitionTypes, roundStatus } from '@daisy/protocol/round';
 import { seatKinds } from '@daisy/protocol/seats';
 import { supportTopics } from '@daisy/protocol/support-message';
 import { addMs } from '@daisy/clock';
@@ -65,6 +66,10 @@ const debateSeats = listedWords(seatKinds, ['side', 'speaker']);
 const judgeSeat = listedWord(seatKinds, 'judge');
 const human = listedWord(actorKinds, 'human');
 const bot = listedWord(actorKinds, 'bot');
+const pending = listedWord(betaAccessStates, 'pending');
+const approved = listedWord(betaAccessStates, 'approved');
+const ranked = listedWord(competitionTypes, 'ranked');
+const casual = listedWord(competitionTypes, 'casual');
 const completed = lifecycleSql(roundStatus.completed);
 const abandoned = lifecycleSql(roundStatus.abandoned);
 
@@ -125,9 +130,9 @@ const betaRead = (tx: Tx, f: Fragments) =>
       medianDecisionHours: z.number().nullable(),
     }),
     sql`select json_build_object(
-      'pending', count(*) filter (where state = 'pending')::int,
-      'oldestPendingAt', ${iso(sql`min(requested_at) filter (where state = 'pending')`)},
-      'approved', ${f.compared(sql`decided_at`, sql`state = 'approved' and provenance = 'signup'`)},
+      'pending', count(*) filter (where state = ${pending})::int,
+      'oldestPendingAt', ${iso(sql`min(requested_at) filter (where state = ${pending})`)},
+      'approved', ${f.compared(sql`decided_at`, sql`state = ${approved} and provenance = 'signup'`)},
       'medianDecisionHours', (percentile_cont(0.5) within group (
         order by extract(epoch from decided_at - requested_at) / 3600.0)
         filter (where ${f.current(sql`decided_at`)} and provenance = 'signup'))::float8
@@ -160,7 +165,7 @@ const activationRead = (tx: Tx, f: Fragments) =>
     select json_build_object(
       'signedUp', count(*)::int,
       'claimedUsername', count(b.user_id)::int,
-      'approved', count(*) filter (where b.state = 'approved')::int,
+      'approved', count(*) filter (where b.state = ${approved})::int,
       'onboarded', count(*) filter (where o.completed_at is not null)::int,
       'seated', count(*) filter (where s.seated > 0)::int,
       'completedRound', count(*) filter (where s.completed >= 1)::int,
@@ -279,8 +284,8 @@ const roundsRead = (tx: Tx, f: Fragments) =>
           join actors a on a.id = rp.actor_id
           where rp.round_id = r.id and a.kind = ${bot})`,
       )},
-      'ranked', ${f.compared(sql`r.completed_at`, sql`r.status = ${completed} and r.competition_type = 'ranked'`)},
-      'casual', ${f.compared(sql`r.completed_at`, sql`r.status = ${completed} and r.competition_type = 'casual'`)},
+      'ranked', ${f.compared(sql`r.completed_at`, sql`r.status = ${completed} and r.competition_type = ${ranked}`)},
+      'casual', ${f.compared(sql`r.completed_at`, sql`r.status = ${completed} and r.competition_type = ${casual}`)},
       'medianMinutes', (percentile_cont(0.5) within group (
         order by extract(epoch from r.completed_at - r.started_at) / 60.0)
         filter (where ${f.current(sql`r.completed_at`)} and r.status = ${completed}))::float8,
