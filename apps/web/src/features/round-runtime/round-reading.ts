@@ -14,12 +14,13 @@ import {
 import { isRoundRunning } from '@daisy/protocol/round';
 import type { RoundPosition } from '@daisy/protocol/runtime';
 import { instantMs } from '@daisy/clock';
+import { formatCountdown } from '../../lib/clock-display';
+import type { InterjectionKind } from '@daisy/protocol/interjection';
 
 /**
  * The one reading of a Round's people and floor (ISSUE-672) that the
  * debater room and the spectator view share, so a rule change, such as who
- * holds a point of information, reaches everyone who
- * watches it the same way.
+ * holds an interjection, reaches everyone who watches it the same way.
  */
 
 type Participant = RoundView['participants'][number];
@@ -30,38 +31,84 @@ export type Seat = RoundSeat;
 export const isSeat = (p: Participant): p is Seat =>
   isNamedSeat(p) && isDebatingSeat(p.seat);
 
+/** A seat the round room is for: a debater's, or the moderator's (INTJ-10). */
+export const isRoomSeat = (p: Participant): p is Seat =>
+  isNamedSeat(p) && (isDebatingSeat(p.seat) || p.seat.kind === 'moderator');
+
 /**
- * Where the open speech's offer window stands at `nowMs` (INTX-13): still in
- * its protected start, open, or past its protected end. The notice and the
- * Offer control read this one answer.
+ * Where a kind's request window stands in the open segment at `nowMs`
+ * (INTJ-14): still in its protected start, open, or past its protected end.
+ * The notice and the request control read this one answer; null when the
+ * segment takes no request of the kind.
  */
-export const offerWindowAt = (
-  point: NonNullable<RoundPosition['pointOfInformation']>,
+export const requestWindowAt = (
+  interjection: NonNullable<RoundPosition['interjection']>,
+  kind: InterjectionKind,
   nowMs: number,
 ): {
   readonly window: 'protected-start' | 'open' | 'protected-end';
   readonly opensInMs: number;
-} => {
-  const opensInMs = Math.max(0, instantMs(point.offersOpenAt) - nowMs);
+} | null => {
+  const window = interjection.windows.find((one) => one.kind === kind);
+  if (window === undefined) return null;
+  const opensInMs = Math.max(0, instantMs(window.opensAt) - nowMs);
   return {
     opensInMs,
     window:
       opensInMs > 0
         ? 'protected-start'
-        : nowMs >= instantMs(point.offersCloseAt)
+        : nowMs >= instantMs(window.closesAt)
           ? 'protected-end'
           : 'open',
   };
 };
 
-/** A debater's label by seat id, or the words the sentence uses when there is none. */
-export const debaterLabel = (
+/**
+ * Whoever asks for the floor or holds it, as this viewer may know them
+ * (INTJ-10). A judge this viewer may not know (DEC-98) has no name and no
+ * seat id here, so a judge's request is told apart by when it was asked,
+ * which never changes while it stands: "the judge who asked at 0:42". With
+ * one judge seated, or for the holder, it is simply "the judge".
+ */
+export const askerLabel = (
   view: Pick<RoundView, 'participants'>,
+  position: Pick<RoundPosition, 'interjection' | 'openSegment'>,
   participantId: string,
-  fallback: string,
-): string =>
-  view.participants.filter(isSeat).find((p) => p.id === participantId)?.label ??
-  fallback;
+): string => {
+  const named = view.participants
+    .filter(isNamedSeat)
+    .find((p) => p.id === participantId);
+  if (named) return named.label;
+  const judges = view.participants.filter((p) => isJudgeSeat(p.seat)).length;
+  const request = position.interjection?.requests.find(
+    (one) => one.participantId === participantId,
+  );
+  const opened = position.openSegment?.startedAt;
+  if (judges <= 1 || request === undefined || opened === undefined)
+    return 'the judge';
+  // Elapsed time reads whole seconds passed, never rounded up as a countdown is.
+  const askedAt = (requestedAt: string) =>
+    formatCountdown(
+      Math.floor(
+        Math.max(0, instantMs(requestedAt) - instantMs(opened)) / 1000,
+      ) * 1000,
+    );
+  const label = `the judge who asked at ${askedAt(request.requestedAt)}`;
+  // Two unnamed judges asking within one second are told apart by their order.
+  const sameSecond = (position.interjection?.requests ?? []).filter(
+    (one) =>
+      !view.participants.some(
+        (p) => isNamedSeat(p) && p.id === one.participantId,
+      ) && askedAt(one.requestedAt) === askedAt(request.requestedAt),
+  );
+  if (sameSecond.length < 2) return label;
+  const place = sameSecond.findIndex(
+    (one) => one.participantId === participantId,
+  );
+  return `${label} (${ordinals[place] ?? `#${place + 1}`})`;
+};
+
+const ordinals = ['first', 'second', 'third'] as const;
 
 /** Every competitor seat, in the format's display order. */
 export const seatsOf = (view: Pick<RoundView, 'participants' | 'rules'>) =>

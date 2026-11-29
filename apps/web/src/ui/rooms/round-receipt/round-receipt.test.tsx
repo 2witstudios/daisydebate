@@ -20,7 +20,7 @@ const scheduled: RoundReceiptView = {
     inRoundPrep: null,
     interaction: {
       yield: null,
-      pointsOfInformation: { allowed: false as const },
+      interjections: [],
     },
     segments: [
       {

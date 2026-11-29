@@ -246,7 +246,7 @@ export function sampleRound(
       },
     ],
     micLive: at.micLive,
-    point: null,
+    interjection: null,
     prepCalled: null,
     channels: [
       { id: 'round', title: 'round' },

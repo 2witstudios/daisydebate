@@ -681,9 +681,10 @@ test('a press moves the microphone at LiveKit inside 1 s, a full pass in flight 
     ).toBeEnabled({ timeout: 30_000 });
     const offer = async () =>
       ballotRoundCommand(listener.context.request, await read(), {
-        type: 'offer_poi',
+        type: 'request_floor',
         participantId: holder.id,
         sequence: openSequence(await read()),
+        kind: 'poi',
       });
     const presses: {
       readonly move: string;
@@ -706,13 +707,13 @@ test('a press moves the microphone at LiveKit inside 1 s, a full pass in flight 
       const pressedAt = now();
       await (move === 'accept'
         ? ballotRoundCommand(speaker.context.request, view, {
-            type: 'accept_poi',
+            type: 'grant_floor',
             participantId: own.id,
             sequence: openSequence(view),
-            offererParticipantId: holder.id,
+            requesterParticipantId: holder.id,
           })
         : ballotRoundCommand(listener.context.request, view, {
-            type: 'end_poi',
+            type: 'end_interjection',
             participantId: holder.id,
             sequence: openSequence(view),
           }));
@@ -742,11 +743,13 @@ test('a press moves the microphone at LiveKit inside 1 s, a full pass in flight 
       await offer();
       await press('accept', false);
       const accepted = await read();
-      const poi = accepted.checkpoint?.point_of_information;
-      const rule = accepted.rules.interaction?.pointsOfInformation;
-      if (poi?.phase !== 'speaking' || !rule?.allowed)
+      const poi = accepted.checkpoint?.interjection;
+      const rule = accepted.rules.interaction?.interjections.find(
+        (policy) => policy.kind === 'poi',
+      );
+      if (poi?.phase !== 'speaking' || rule === undefined)
         throw new Error('Accepted point missing');
-      const due = instantMs(poi.accepted_at) + rule.maxDurationMs - offset;
+      const due = instantMs(poi.granted_at) + rule.maxDurationMs - offset;
       await expect
         .poll(() => now() >= due - 150, { timeout: 15_000, intervals: [10] })
         .toBe(true);

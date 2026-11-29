@@ -1,7 +1,8 @@
 import type { FormatChange } from '@daisy/protocol/format-standing';
 import type { Side } from '@daisy/protocol/seats';
 import {
-  pointsOfInformationLabel,
+  interjectionLabel,
+  interjectionWords,
   strikeSummary,
 } from '../debate-room/vocabulary';
 import { sideShortName } from '../debate-room/seat-names';
@@ -60,8 +61,8 @@ const lines: Lines = {
     `Prep per side ${clockOrOff(c.fromMs)} → ${clockOrOff(c.toMs)}`,
   'pre-round-prep': (c) =>
     `Prep before the round ${clockOrOff(c.fromMs)} → ${clockOrOff(c.toMs)}`,
-  'points-of-information': (c) =>
-    `Points of information: ${pointsOfInformationLabel(c.from)} → ${pointsOfInformationLabel(c.to)}`,
+  interjection: (c) =>
+    `${interjectionWords[c.interjection].name}: ${interjectionLabel(c.from)} → ${interjectionLabel(c.to)}`,
   yield: (c) => `Ending a speech early: ${onOff(c.from)} → ${onOff(c.to)}`,
   'resolution-draw': (c, sides) =>
     `Resolution strike: ${strikeOrOff(c.from, sides)} → ${strikeOrOff(c.to, sides)}`,

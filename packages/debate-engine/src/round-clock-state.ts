@@ -17,7 +17,7 @@ import { type HydratedSegment } from '@daisy/protocol/runtime';
 import { type RoundOutcome } from '@daisy/protocol/round-outcome';
 import { type RoundRules, type SegmentType } from '@daisy/protocol/format';
 import { debateInvariantIds } from './invariant-ids';
-import { pointsOfInformationIn } from './round-point-of-information';
+import { interjectionFault } from './round-interjection';
 
 /** Where a Round is in its life; each status holds only the instants it has. */
 export type Lifecycle =
@@ -232,7 +232,7 @@ export const normalizeRoundClock = (input: {
   });
   const checkpoint = heldCheckpoint(input.checkpoint, input.rules);
   const open = rows.find((row) => row.endedAtMs === null);
-  const { prep, point_of_information: point } = checkpoint;
+  const { prep } = checkpoint;
   if ((prep.phase === 'running' || prep.phase === 'lead') && open)
     throw createInvariantError(
       debateInvariantIds.liveOpenSegmentCount,
@@ -247,15 +247,13 @@ export const normalizeRoundClock = (input: {
       debateInvariantIds.liveOpenSegmentCount,
       'Called prep waits on a live segment with one after it',
     );
-  if (
-    point.phase !== 'none' &&
-    (open === undefined ||
-      pointsOfInformationIn(input.rules, open.sequence) === null)
-  )
-    throw createInvariantError(
-      debateInvariantIds.liveOpenSegmentCount,
-      'A point of information lives only inside a speech that takes them',
-    );
+  const fault = interjectionFault(
+    checkpoint.interjection,
+    input.rules,
+    open?.sequence ?? null,
+  );
+  if (fault !== null)
+    throw createInvariantError(debateInvariantIds.liveOpenSegmentCount, fault);
   if (
     checkpoint.incident.phase !== 'none' &&
     (checkpoint.incident.resume_point !== null) !==

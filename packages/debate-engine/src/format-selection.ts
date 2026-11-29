@@ -89,7 +89,8 @@ const rankedAdmits = (facts: FormatSelectionFacts) =>
   isCurrent(facts) &&
   canonicalRatingStyle(facts.format.id) !== null &&
   facts.preset.rankedEligible &&
-  facts.preset.config.pointsOfInformation?.enabled !== true &&
+  // Ranked Rules carry no interjections (DEC-509).
+  facts.preset.config.interjections.every((setting) => !setting.enabled) &&
   oneOnOneSeats(facts.definition);
 
 /** A reset names the room's own pinned basis exactly. */
