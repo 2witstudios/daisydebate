@@ -424,14 +424,17 @@ test('a judge on a moot bench asks from the judge room, is heard while asking, a
     await expect
       .poll(async () => (await interjection())?.phase)
       .toBe('speaking');
+    // Judges are anonymous to the speaker (DEC-98); the judge's own read names its seat.
+    const asJudge = await readBallotRound(judge!.context.request, round.id);
+    const ownJudgeSeat = asJudge.participants
+      .filter(isNamedSeat)
+      .find((p) => isJudgeSeat(p.seat));
+    expect(await interjection()).toMatchObject({
+      phase: 'speaking',
+      kind: 'bench',
+      holder_participant_id: ownJudgeSeat?.id,
+    });
     const seats = (await read()).participants.filter(isNamedSeat);
-    const judges = seats.filter((p) => isJudgeSeat(p.seat)).map((p) => p.id);
-    const asked = await interjection();
-    expect(asked).toMatchObject({ phase: 'speaking', kind: 'bench' });
-    expect(
-      asked?.phase === 'speaking' &&
-        judges.includes(asked.holder_participant_id),
-    ).toBe(true);
     await expect
       .poll(async () => (await readMediaState(judge!, round.id)).grants.publish)
       .toContain('microphone');
