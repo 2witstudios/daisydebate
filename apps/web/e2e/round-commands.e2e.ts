@@ -8,6 +8,7 @@ import {
 } from './support/human-round-selection';
 import {
   expectConnected,
+  grantMedia,
   grantedDebaters,
   readMediaState,
 } from './support/round-media';
@@ -393,6 +394,8 @@ test('a judge on a moot bench asks from the judge room, is heard while asking, a
       0,
       benchQuestionsChoice,
     );
+    // Every seat may capture: the judge publishes a camera on the bench.
+    await grantMedia(accounts.members);
     const [speaker, , judge] = accounts.members;
     const read = () => readBallotRound(speaker!.context.request, round.id);
     const interjection = async () => (await read()).checkpoint?.interjection;

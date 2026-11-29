@@ -258,7 +258,11 @@ test('null interaction refusals preserve durable create and edit state', async (
       f.sql`select (select count(*) from rooms) rooms, (select count(*) from formats) formats, (select count(*) from format_revisions) revisions, (select count(*) from room_commands) commands, (select count(*) from outbox) events`;
     const before = await inventory();
     for (const field of ['interjections', 'yielding'] as const) {
-      const invalid = { ...config, [field]: null };
+      // No choice for the offered point, or none for the offered yield.
+      const invalid = {
+        ...config,
+        [field]: field === 'interjections' ? [] : null,
+      };
       await assertRejects({
         given: `custom creation omits required ${field}`,
         should: 'refuse before creating durable data',
