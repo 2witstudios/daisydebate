@@ -41,7 +41,10 @@ names the open decision ([Open decisions](#open-decisions)) instead of a value.
 - **The migration credential lives only in the release-only migrator.** Web
   and realtime never receive `MIGRATION_DATABASE_URL`; production startup
   refuses it ([ADR 0041](../decisions/0041-migration-credential-in-a-release-only-app.md)).
-  No `release_command` goes anywhere but the two migrator configs.
+  No migration runs anywhere but the two migrator configs. Every other app
+  built from `apps/web/Dockerfile` runs its configuration check as its
+  `release_command`, which never migrates
+  ([ADR 0940](../decisions/0940-release-checks-configuration-before-rollout.md)).
 - **Logs keep the 30-day ceiling** (DEC-42); the log store's TTL is 28 days
   ([ADR 0084](../decisions/0084-operational-log-pipeline.md)).
 - **Vendor adapters stay inert without keys** ([ADR 0037](../decisions/0037-error-tracking-and-product-analytics.md)).
@@ -822,7 +825,13 @@ Production never deploys from a merge. A human promotes one exact candidate.
    changed since the SHA they run (`LIVEKIT_SOURCE_COMMIT` and
    `CLICKHOUSE_SOURCE_COMMIT` on their machines, the rule `deploy-staging.yml`
    applies), always with `--ha=false`, because a LiveKit redeploy ends every
-   live call. Admin deploys use the single-target preflight.
+   live call. Admin deploys use the single-target preflight. Each built
+   app's release runs its configuration check first. A refusal fails that
+   deploy, names only the missing or malformed keys, and replaces no
+   machine. Stage the named secrets with `fly secrets import --stage`, as
+   [deploy-staging](deploy-staging.md#changing-configuration) describes,
+   and deploy that app again. Stage every secret the candidate's PRs name
+   before you start.
 5. **Verify** as [step 14](#14-verify), then post the promoted SHA on the
    Delivery channel (the SHA only, nothing else from production).
 
