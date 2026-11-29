@@ -243,12 +243,13 @@ export const SUMMARY_HEADING = [
 
 /** One driver report as one Markdown row (FAST-9). */
 export const summaryRow = (report: {
-  readonly cell: Figures & {
+  readonly cell: Omit<Figures, 'samples'> & {
     readonly n: number;
     readonly valid: boolean;
     readonly missed: number;
     readonly deadlines: number;
     readonly liveAtOnce: {
+      readonly required: number;
       readonly max: number;
       readonly minWhileMeasuring: number | null;
     };
