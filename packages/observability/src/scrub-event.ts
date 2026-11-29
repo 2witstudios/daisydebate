@@ -1,3 +1,5 @@
+import { scrubUrls } from './url-queries';
+
 /**
  * ADR0037: the pure scrub every vendor adapter runs as `beforeSend`, so a
  * raw exception reaches the error tracker only after these fields are gone.
@@ -86,15 +88,19 @@ const scrubEntry = (entry: ScrubbableExceptionEntry) =>
  * (ADR 0037 § Error tracking). Replaces every raw exception message in the
  * chain with a fixed marker, so a database failure's bound parameters —
  * which vendor query errors embed in their message — never reach the error
- * report; the type, stack frames and mechanism pass through. Every other
- * field passes through untouched, so vendor-specific fields the adapters
- * never set survive the round trip. Generic over the vendor's own event
- * type: each adapter returns exactly the shape its `beforeSend` expects.
+ * report; the type, stack frames and mechanism pass through. Then no URL
+ * anywhere in the event keeps its query or fragment (LAUNCH-3): not a
+ * breadcrumb's `from`, `to`, `url` or `http.query`, not the transaction
+ * name, not trace or span data, so a magic-link token cannot ride out on
+ * any of them. Every other field passes through, so vendor-specific fields
+ * the adapters never set survive the round trip. Generic over the vendor's
+ * own event type: each adapter returns exactly the shape its `beforeSend`
+ * expects.
  */
 export function scrubEvent<E>(event: E): E {
   const { request, user, breadcrumbs, exception, ...rest } =
     event as ScrubbableEvent;
-  return {
+  return scrubUrls({
     ...rest,
     request:
       request === undefined || request === null
@@ -110,7 +116,7 @@ export function scrubEvent<E>(event: E): E {
       ? breadcrumbs.filter((breadcrumb) => breadcrumb.category !== 'console')
       : breadcrumbs,
     exception: scrubException(exception),
-  } as E;
+  }) as E;
 }
 
 /** The user shrinks to the application id; no id at all means no user. */
@@ -120,70 +126,4 @@ function userIdOf(user: ScrubbableEvent['user']): { id?: string } | undefined {
       ? user.id
       : undefined;
   return id === undefined ? undefined : { id };
-}
-
-/** Span attributes that hold a whole URL, query included (Next's `http.target` does). */
-const URL_ATTRIBUTES = new Set([
-  'http.target',
-  'http.url',
-  'url',
-  'url.full',
-  'url.path',
-]);
-/** Span attributes that hold nothing but a query. */
-const QUERY_ATTRIBUTES = new Set(['http.query', 'url.query']);
-
-const withoutQueries = (data: unknown): unknown =>
-  typeof data !== 'object' || data === null
-    ? data
-    : Object.fromEntries(
-        Object.entries(data)
-          .filter(([key]) => !QUERY_ATTRIBUTES.has(key))
-          .map(([key, value]) => [
-            key,
-            URL_ATTRIBUTES.has(key) && typeof value === 'string'
-              ? value.split('?')[0]
-              : value,
-          ]),
-      );
-
-type ScrubbableTransaction = {
-  transaction?: unknown;
-  contexts?: { trace?: { data?: unknown } & Record<string, unknown> };
-  spans?: readonly ({ data?: unknown } & Record<string, unknown>)[];
-};
-
-/**
- * `beforeSend` never sees a transaction, and a query string can carry a token:
- * Next records every request's whole URL on its server span. A transaction gets
- * `scrubEvent`, and then no query survives in its name or any span's attributes.
- */
-export function scrubTransaction<E>(event: E): E {
-  const scrubbed = scrubEvent(event) as ScrubbableTransaction;
-  const { transaction, contexts, spans } = scrubbed;
-  return {
-    ...scrubbed,
-    ...(typeof transaction === 'string'
-      ? { transaction: transaction.split('?')[0] }
-      : {}),
-    ...(contexts?.trace
-      ? {
-          contexts: {
-            ...contexts,
-            trace: {
-              ...contexts.trace,
-              data: withoutQueries(contexts.trace.data),
-            },
-          },
-        }
-      : {}),
-    ...(spans
-      ? {
-          spans: spans.map((span) => ({
-            ...span,
-            data: withoutQueries(span.data),
-          })),
-        }
-      : {}),
-  } as E;
 }

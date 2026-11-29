@@ -1,9 +1,5 @@
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
-import {
-  scrubEvent,
-  scrubTransaction,
-  type ScrubbableEvent,
-} from './scrub-event';
+import { scrubEvent, type ScrubbableEvent } from './scrub-event';
 
 setupRitewayBun();
 
@@ -224,10 +220,93 @@ describe('scrubEvent (ADR 0037)', () => {
   });
 });
 
-describe('scrubTransaction', () => {
+describe('scrubEvent on the sign-in confirmation page (LAUNCH-3)', () => {
+  const token = 'Zm9vYmFyLW1hZ2ljLWxpbmstdG9rZW4tZml4dHVyZQ';
+  const page = `/auth/confirm?token=${token}&callbackURL=%2Flobby`;
+  const scrubbed = scrubEvent({
+    transaction: `GET ${page}`,
+    request: { url: `https://daisy.example${page}#top` },
+    contexts: {
+      trace: { data: { 'http.target': page, 'next.span_name': `GET ${page}` } },
+    },
+    tags: { url: `https://daisy.example${page}` },
+    breadcrumbs: [
+      {
+        category: 'navigation',
+        data: { from: page, to: '/lobby?welcome=1' },
+      },
+      {
+        category: 'fetch',
+        data: {
+          method: 'POST',
+          url: 'https://daisy.example/auth/confirm',
+          'http.query': `token=${token}`,
+          'http.fragment': 'top',
+          status_code: 303,
+        },
+      },
+      { category: 'ui.click', message: `opened https://daisy.example${page}` },
+    ],
+  });
+
+  test('no field carries the token', () => {
+    assert({
+      given:
+        'an error event whose transaction, trace data, tags and navigation, fetch and click breadcrumbs carry the confirmation URL',
+      should: 'carry the magic-link token nowhere',
+      actual: JSON.stringify(scrubbed).includes(token),
+      expected: false,
+    });
+  });
+
+  test('the breadcrumbs stay diagnosable', () => {
+    assert({
+      given: 'the same event',
+      should: 'keep each breadcrumb with its path, method and status',
+      actual: scrubbed.breadcrumbs,
+      expected: [
+        { category: 'navigation', data: { from: '/auth/confirm', to: '/lobby' } },
+        {
+          category: 'fetch',
+          data: {
+            method: 'POST',
+            url: 'https://daisy.example/auth/confirm',
+            status_code: 303,
+          },
+        },
+        {
+          category: 'ui.click',
+          message: 'opened https://daisy.example/auth/confirm',
+        },
+      ],
+    });
+  });
+
+  test('the route and request stay diagnosable', () => {
+    assert({
+      given: 'the same event',
+      should: 'keep the transaction, request and trace paths without queries',
+      actual: [scrubbed.transaction, scrubbed.request, scrubbed.contexts],
+      expected: [
+        'GET /auth/confirm',
+        { url: 'https://daisy.example/auth/confirm' },
+        {
+          trace: {
+            data: {
+              'http.target': '/auth/confirm',
+              'next.span_name': 'GET /auth/confirm',
+            },
+          },
+        },
+      ],
+    });
+  });
+});
+
+describe('scrubEvent on a transaction-shaped event', () => {
   const token = 'tokentokentoken';
   const url = `https://daisy.example/watch/r1/link?token=${token}`;
-  const scrubbed: unknown = scrubTransaction({
+  const scrubbed: unknown = scrubEvent({
     transaction: `GET /watch/r1/link?token=${token}`,
     request: { url, query_string: `token=${token}`, headers: { a: 'b' } },
     contexts: {
