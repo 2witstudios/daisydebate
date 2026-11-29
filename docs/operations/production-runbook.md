@@ -114,7 +114,7 @@ first three needed a recorded owner sign-off to join (deploy-staging,
 "Pre-condition: owner sign-off before another app joins the org": DEC-230,
 DEC-354, DEC-250). Production needs the same: before step 2, the
 owner records one decision (`bun decision:record`, confirmed by the owner)
-admitting exactly the apps in the table above to the production 6PN, and the
+admitting exactly the apps the table marks **Yes** at launch to the production 6PN, and the
 web app's operator listener on its 6PN address `:8081`. An app not named in
 it is not created.
 
@@ -133,7 +133,8 @@ it is not created.
 4. **The candidate is chosen** ([Releasing a candidate](#releasing-a-candidate), step 1).
 5. **The operator machine** has flyctl, Docker (every image builds on this
    machine, never on Fly's builder, ISSUE-542), Bun 1.4.2, `jq`, the `resend`
-   CLI if mail is rotated from the CLI, and a checkout of the repository with
+   CLI (step 8 reads the webhook signing secret with it, and mail rotation
+   uses it), and a checkout of the repository with
    `bun install --frozen-lockfile` run in it. The repository scripts this
    runbook calls (`scripts/staging-security-probe.ts`,
    `scripts/admin-deploy-target.ts`) run from that installed checkout; images
@@ -290,14 +291,21 @@ the URLs changes. The volume size and VM size come from ISSUE-1548/1549.
 fly postgres create --name "$APP-db" --org "$ORG" --region "$REGION" \
   --vm-size <size> --volume-size <GB> --initial-cluster-size <n>
 
-# The migration owner, attached to the migrator app only, then reduced at once
-# to the least-privilege owner (ADR 0080).
+# The migration owner, attached to the migrator app only. Attach prints the new
+# owner URL, password included, so its output is discarded and the password is
+# replaced at once, in the same statement that reduces the role to the
+# least-privilege owner (ADR 0080). The host is known: $APP-db.internal:5432.
 fly postgres attach "$APP-db" -a "$APP-migrate" \
   --database-name daisy_debate_production --database-user daisy_migrator \
-  --variable-name MIGRATION_DATABASE_URL
-echo "ALTER ROLE daisy_migrator NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;" \
+  --variable-name MIGRATION_DATABASE_URL >/dev/null 2>&1
+MIG_PW="$(gen_hex)"
+printf "ALTER ROLE daisy_migrator NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '%s';\n" "$MIG_PW" \
   | fly ssh console -a "$APP-db" \
-      -C 'sh -c "psql -X -q -v ON_ERROR_STOP=1 postgres://postgres:\$OPERATOR_PASSWORD@localhost:5433/postgres"'
+      -C 'sh -c "psql -X -q -v ON_ERROR_STOP=1 postgres://postgres:\$OPERATOR_PASSWORD@localhost:5433/postgres"' >/dev/null 2>&1 \
+  && echo reduced
+printf 'MIGRATION_DATABASE_URL=postgres://daisy_migrator:%s@%s-db.internal:5432/daisy_debate_production?sslmode=disable\n' "$MIG_PW" "$APP" \
+  | fly secrets import --stage -a "$APP-migrate"
+unset MIG_PW
 ```
 
 Create **every** runtime role before the first migration. The baseline's
@@ -527,9 +535,11 @@ Then stage, from the owner's sources: `RESEND_API_KEY`, `EMAIL_FROM`,
 worker, and the owner's addresses `BETA_NOTIFY_EMAIL`,
 `SUPPORT_NOTIFY_EMAIL` and `LEAGUE_REQUEST_NOTIFY_EMAIL` (ISSUE-1540).
 
-Verify: `fly secrets list` on each app shows exactly the names the
-[inventory](#secrets-inventory) gives it, and no `MIGRATION_DATABASE_URL`
-anywhere but the migrator.
+Verify: `fly secrets list` on each app shows the names staged for it so far,
+and no `MIGRATION_DATABASE_URL` anywhere but the migrator. The full
+[inventory](#secrets-inventory) check comes after step 12, less any group
+deliberately skipped (Stripe, Sentry, PostHog, the attendance probe, profile
+photos).
 
 ### 12. Log store and shipper (DEC-252, DEC-253)
 
@@ -562,6 +572,7 @@ step 3, which sets `CANDIDATE`, `BUILD_DIR` and `SENTRY_AUTH_TOKEN`). The order 
 workflow order, with the production configs:
 
 ```sh
+CHECKOUT=$(pwd)   # the installed checkout; repository scripts run from here
 cd "$BUILD_DIR"
 v=(--build-arg APP_VERSION="${CANDIDATE:0:7}" --build-arg GIT_COMMIT="$CANDIDATE")
 # 0. The web image (the Dockerfile's default target), built once for the migrator
@@ -623,9 +634,14 @@ fly logs -a "$APP" --no-tail | grep '"event":"flags.release_default"'   # source
 fly logs -a "$APP-log-shipper" --no-tail | grep logship.started
 ```
 
-- **Image identity.** Every app's machines run `GIT_COMMIT` = the candidate
-  (`fly releases -a <app> --image`, and the `gitCommit` log field). A green
-  local build is not a deploy.
+- **Image identity.** Every app built from `apps/web/Dockerfile` (web, the
+  migrator's last release, realtime, the media worker, the log shipper, and
+  admin once step 15 runs) has `GIT_COMMIT` = the candidate
+  (`fly releases -a <app> --image`, and the `gitCommit` log field). LiveKit
+  and the log store carry no `GIT_COMMIT`: their `LIVEKIT_SOURCE_COMMIT` and
+  `CLICKHOUSE_SOURCE_COMMIT` name a SHA whose `infra/livekit` or
+  `infra/clickhouse` and config match the candidate's. A green local build is
+  not a deploy.
 - **Sign-in.** A magic link to a real inbox is delivered, Resend shows it
   delivered, and `fly logs` shows the applied webhook event.
 - **Client identity.** Run "Client identity on Fly" from
@@ -683,9 +699,21 @@ the clone procedure:
    `--replace` for setup; `--additional` adds a second device later.
 
 6. From then on, admin deploys use the single-target preflight
-   ([steady-state deploy](private-admin.md#steady-state-deploy-renewal-and-recovery)):
-   `bun scripts/admin-deploy-target.ts` selects the one persistent machine,
-   then `fly deploy … --only-machines "$admin_target" --strategy immediate --ha=false --no-public-ips`.
+   ([steady-state deploy](private-admin.md#steady-state-deploy-renewal-and-recovery)).
+   The selector runs from the installed checkout (`CHECKOUT`, the directory
+   step 13 started from), the deploy from `$BUILD_DIR`:
+
+   ```sh
+   admin_machines=$(mktemp); admin_volumes=$(mktemp)
+   fly machine list -a "$APP-admin" --json > "$admin_machines"
+   fly volumes list -a "$APP-admin" --json > "$admin_volumes"
+   admin_target=$(bun "$CHECKOUT/scripts/admin-deploy-target.ts" "$admin_volumes" < "$admin_machines")
+   rm -f "$admin_machines" "$admin_volumes"
+   [ -n "$admin_target" ] || { echo "Cannot select one persistent admin machine; refusing deployment" >&2; exit 1; }
+   cd "$BUILD_DIR" && fly deploy -c <production fly.admin> --local-only --ha=false --no-public-ips \
+     --only-machines "$admin_target" --strategy immediate \
+     --build-arg APP_VERSION="${CANDIDATE:0:7}" --build-arg GIT_COMMIT="$CANDIDATE"
+   ```
 
 Verify: on the tailnet, anonymous `/accounts` redirects to sign-in; off the
 tailnet and on the Fly hostname the admin app is unreachable; a signed-in
@@ -757,15 +785,23 @@ Production never deploys from a merge. A human promotes one exact candidate.
    binary.
 2. **Hold for live Rounds.** As staging's deployment hold
    ([deploy-staging §11](deploy-staging.md#11-live-rounds-livekit-realtime-and-the-capture-worker-issue-528)):
-   over `fly ssh console -a "$APP-db"`, run `psql -d <active database>` (see
-   [Secret rotation](#secret-rotation) for reading its name) and count
-   `select count(*) from rounds where status in ('opening', 'active');`. If it
+   count the live Rounds on the active database (see [Secret rotation](#secret-rotation)
+   for reading its name):
+
+   ```sh
+   echo "select count(*) from rounds where status in ('opening', 'active');" \
+     | fly ssh console -a "$APP-db" \
+         -C 'sh -c "psql -X -q postgres://postgres:\$OPERATOR_PASSWORD@localhost:5433/<active database>"'
+   ```
+
+   If it
    is not zero, wait. Count again immediately before each step that restarts
    a LiveKit node or a single-machine service. If it cannot wait, say so on
    the Incidents channel first, naming the Rounds, because their calls will
    end. Nothing yet stops a Round from starting between the last count and
    the restart, so that short window is accepted, and stated, until an
    admission pause exists (ISSUE-1558).
+
 3. **Build from the exact source**, never a working tree:
 
    ```sh
@@ -825,7 +861,9 @@ For a production restore:
    never over `daisy_debate_production`, on a cluster where the runtime roles
    exist: `createdb -O daisy_migrator <restored db>`, so the migration owner
    owns it as it owns the original. A single-database dump carries no
-   database-level grant, so grant `CONNECT` on it to the six runtime roles as
+   database-level grant, and `createdb` leaves PostgreSQL's default PUBLIC
+   access, so first `REVOKE CONNECT, TEMPORARY ON DATABASE <restored db> FROM PUBLIC;`,
+   then grant `CONNECT` to the six runtime roles as
    [step 3](#3-participant-postgres-and-roles) does. Then `pg_restore` into it
    with ownership and privileges kept: the rehearsal's
    `--no-owner --no-privileges` is only for a copy with no roles.
@@ -838,10 +876,14 @@ For a production restore:
    (`SCAN MATCH <namespace>:v1:rl:*`, then `UNLINK`) on the Redis it will use.
    Use `DELETE`, never `TRUNCATE`: the session delete trigger closes connected
    sockets ([database operations](database.md#session-deletes-and-the-revocation-trigger)).
-4. Repoint **every** credential that names the database, in one session, by
-   `fly secrets import` with only the database name changed: the migrator's
-   `MIGRATION_DATABASE_URL` first, then web's and realtime's `DATABASE_URL`
-   and the media worker's `MEDIA_WORKER_DATABASE_URL`. The migrator reads its
+4. Repoint **every** credential that names the database, in one session. No
+   one holds the current passwords (each was generated, imported and unset),
+   so each role gets a new one: over SSH, `ALTER ROLE <role> PASSWORD '<new>'`
+   with a fresh `gen_hex` value, piped as step 3 pipes its SQL, then
+   `fly secrets import` of a URL naming the restored database. Do the
+   migrator's `MIGRATION_DATABASE_URL` (`daisy_migrator`) first, then web's
+   and realtime's `DATABASE_URL` and the media worker's
+   `MEDIA_WORKER_DATABASE_URL`. The migrator reads its
    own URL (`readMigrationConfig` in `packages/db/scripts/migrate.ts`), so a
    migrator left on the old database would migrate it while the next release
    runs against the unmigrated restored copy. Verify with
@@ -850,7 +892,7 @@ For a production restore:
    `current_database()` guard and `psql -d` target names it, never
    `daisy_debate_production`.
 5. If the admin database was lost too, restore it the same way on its own
-   cluster and repoint both `ADMIN_MIGRATION_DATABASE_URL` (admin-migrate) and
+   cluster (with the same PUBLIC revoke) and repoint both `ADMIN_MIGRATION_DATABASE_URL` (admin-migrate) and
    `ADMIN_DATABASE_URL` (admin).
 
 Every restore is a production data action under the owner's sign-off.
@@ -874,22 +916,22 @@ app by app with `fly secrets deploy -a <app>`; staging alone changes nothing
 that runs. Rotation is always forward: Fly cannot return a value, and there
 is nothing to roll back to.
 
-| Secret                                        | Procedure                                                                                                                                                                                                                                                                                                                                                          |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `BETTER_AUTH_SECRET`                          | [Planned and emergency](secret-rotation-rehearsal.md#better_auth_secret); emergency also deletes every `session` row behind the guard                                                                                                                                                                                                                              |
-| `RECIPIENT_HASH_SECRET`                       | [Only on compromise](secret-rotation-rehearsal.md#recipient_hash_secret), reconciling `email_suppression` in the same session before import                                                                                                                                                                                                                        |
-| `RESEND_API_KEY`                              | [Create, set, verify, then revoke](secret-rotation-rehearsal.md#resend_api_key); emergency revokes first                                                                                                                                                                                                                                                           |
-| `RESEND_WEBHOOK_SECRET`                       | [`rotate-signing-secret`, then import](secret-rotation-rehearsal.md#resend_webhook_secret); never delete and recreate the webhook                                                                                                                                                                                                                                  |
-| `OPS_PROBE_TOKEN`                             | [One value to both destinations](secret-rotation-rehearsal.md#ops_probe_token): the web app and the production prober (ISSUE-1550)                                                                                                                                                                                                                                 |
-| Database role passwords                       | `ALTER ROLE … PASSWORD` over SSH with a generated value, then re-import the URL on its one app; `daisy_migrator` only on the migrator                                                                                                                                                                                                                              |
-| `OPERATOR_API_KEYS` / admin key               | Add the new `kid` on web, switch the admin app's `OPERATOR_API_KEY_ID`/`OPERATOR_API_KEY`, then remove the old `kid`; emergency is removing the `kid` ([client identity, operator listener](deploy-staging.md#client-identity-on-fly-verify-on-every-deploy))                                                                                                      |
-| `LIVEKIT_*`, `MEDIA_WORKER_SECRET`            | Generate once, stage on every app that holds it in one session (step 6), then `fly secrets deploy -a` each; applying a LiveKit secret restarts the node and ends its calls, so hold for live Rounds first                                                                                                                                                          |
-| `CLICKHOUSE_*_PASSWORD`                       | Never log-pipeline's step 2, which passes passwords as arguments: generate the new value as [step 12](#12-log-store-and-shipper-dec-252-dec-253) does, stage it by `fly secrets import --stage` on the store, the shipper (shipper password) and the admin app (reader password), then `fly secrets deploy -a` the store first, then the shipper and the admin app |
-| `NATS_TOKEN`                                  | [Log pipeline operations](log-pipeline.md#operations): before its 90 days, after confirming `fly apps list -o daisy-debate-production` lists only production apps, then revoke the old token                                                                                                                                                                       |
-| `STRIPE_*`                                    | Roll the restricted key in Stripe, import the new key, verify a delivery, then expire the old key; roll the webhook secret in Stripe and import it                                                                                                                                                                                                                 |
-| `OPENROUTER_API_KEY`, Sentry and PostHog keys | Create the replacement at the vendor, import it to every app holding it, verify, then revoke the old one                                                                                                                                                                                                                                                           |
-| `SENTRY_AUTH_TOKEN`                           | Create a new integration token, use it on the next build, revoke the old one                                                                                                                                                                                                                                                                                       |
-| `ADMIN_ATTEMPT_KEY`                           | Generate a new value and import it on the admin app; it keys the admin sign-in rate-limit buckets (SHA3-256 of the address), so rotating it only resets those buckets                                                                                                                                                                                              |
+| Secret                                        | Procedure                                                                                                                                                                                                                                                                                                                                                                                                 |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BETTER_AUTH_SECRET`                          | [Planned and emergency](secret-rotation-rehearsal.md#better_auth_secret); emergency also deletes every `session` row behind the guard                                                                                                                                                                                                                                                                     |
+| `RECIPIENT_HASH_SECRET`                       | [Only on compromise](secret-rotation-rehearsal.md#recipient_hash_secret), reconciling `email_suppression` in the same session before import                                                                                                                                                                                                                                                               |
+| `RESEND_API_KEY`                              | [Create, set, verify, then revoke](secret-rotation-rehearsal.md#resend_api_key); emergency revokes first                                                                                                                                                                                                                                                                                                  |
+| `RESEND_WEBHOOK_SECRET`                       | [`rotate-signing-secret`, then import](secret-rotation-rehearsal.md#resend_webhook_secret); never delete and recreate the webhook                                                                                                                                                                                                                                                                         |
+| `OPS_PROBE_TOKEN`                             | [One value to both destinations](secret-rotation-rehearsal.md#ops_probe_token): the web app and the production prober (ISSUE-1550)                                                                                                                                                                                                                                                                        |
+| Database role passwords                       | `ALTER ROLE … PASSWORD` over SSH with a generated value, then re-import the URL on its one app; `daisy_migrator` only on the migrator                                                                                                                                                                                                                                                                     |
+| `OPERATOR_API_KEYS` / admin key               | Add the new `kid` on web, switch the admin app's `OPERATOR_API_KEY_ID`/`OPERATOR_API_KEY`, then remove the old `kid`; emergency is removing the `kid` ([client identity, operator listener](deploy-staging.md#client-identity-on-fly-verify-on-every-deploy))                                                                                                                                             |
+| `LIVEKIT_*`, `MEDIA_WORKER_SECRET`            | Generate once, stage on every app that holds it in one session (step 6), then `fly secrets deploy -a` each; applying a LiveKit secret restarts the node and ends its calls, so hold for live Rounds first                                                                                                                                                                                                 |
+| `CLICKHOUSE_*_PASSWORD`                       | Never log-pipeline's step 2, which passes passwords as arguments: generate the new value as [step 12](#12-log-store-and-shipper-dec-252-dec-253) does, stage it by `fly secrets import --stage` on the store, the shipper (shipper password) and the admin app (reader password), then `fly secrets deploy -a` the store first, then the shipper and the admin app                                        |
+| `NATS_TOKEN`                                  | Before its 90 days, after confirming `fly apps list -o daisy-debate-production` lists only production apps: `printf 'NATS_TOKEN=%s\n' "$(fly tokens create readonly -o "$ORG" -n log-shipper-production -x 2160h)" \| fly secrets import -a "$APP-log-shipper" >/dev/null`, then `fly tokens list` and `fly tokens revoke` the old one. Never log-pipeline's staging command, which names the staging org |
+| `STRIPE_*`                                    | Roll the restricted key in Stripe, import the new key, verify a delivery, then expire the old key; roll the webhook secret in Stripe and import it                                                                                                                                                                                                                                                        |
+| `OPENROUTER_API_KEY`, Sentry and PostHog keys | Create the replacement at the vendor, import it to every app holding it, verify, then revoke the old one                                                                                                                                                                                                                                                                                                  |
+| `SENTRY_AUTH_TOKEN`                           | Create a new integration token, use it on the next build, revoke the old one                                                                                                                                                                                                                                                                                                                              |
+| `ADMIN_ATTEMPT_KEY`                           | Generate a new value and import it on the admin app; it keys the admin sign-in rate-limit buckets (SHA3-256 of the address), so rotating it only resets those buckets                                                                                                                                                                                                                                     |
 
 ## Adding Watch (after WATCH-H)
 
@@ -930,7 +972,7 @@ A merged PR or a passing test never stands in for a sign-off.
 | 11  | Postgres backups running and a production-shaped restore rehearsed against the chosen RPO and RTO                                                                                                                    | Owner               | ISSUE-1549                       |
 | 12  | Dedicated prober live at the chosen cadence, alerting Incidents                                                                                                                                                      | Owner               | ISSUE-1550                       |
 | 13  | Load test passed at the recorded launch load (rooms, realtime, media)                                                                                                                                                | Owner               | ISSUE-1551                       |
-| 14  | Step 14 all green on the candidate; every app's `GIT_COMMIT` is the candidate                                                                                                                                        | Operator (owner)    | Delivery post of the SHA         |
+| 14  | Step 14 all green on the candidate: `GIT_COMMIT` on every app built from `apps/web/Dockerfile`, and matching `*_SOURCE_COMMIT` on LiveKit and the log store                                                          | Operator (owner)    | Delivery post of the SHA         |
 | 15  | First operator enrolled on a real device; admin unreachable off the tailnet                                                                                                                                          | Owner               | PRIV-H (Tailscale), step 15      |
 | 16  | Attendance probe healthy (three consecutive healthy samples), or launch accepted without absence inference                                                                                                           | Owner               | ISSUE-1557                       |
 | 17  | `flags.release_default` reads `catalogue`; `pricing-page` and `premium-checkout` opened only after rows 6 to 8                                                                                                       | Owner               | ISSUE-1555, LAUNCH-5             |
