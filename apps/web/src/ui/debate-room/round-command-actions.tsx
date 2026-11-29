@@ -77,11 +77,14 @@ export function CommandForm({
       {'sequence' in command ? (
         <input type="hidden" name="sequence" value={command.sequence} />
       ) : null}
-      {command.type === 'accept_poi' ? (
+      {command.type === 'request_floor' ? (
+        <input type="hidden" name="kind" value={command.kind} />
+      ) : null}
+      {command.type === 'grant_floor' ? (
         <input
           type="hidden"
-          name="offererParticipantId"
-          value={command.offererParticipantId}
+          name="requesterParticipantId"
+          value={command.requesterParticipantId}
         />
       ) : null}
       {intent.participantId ? (

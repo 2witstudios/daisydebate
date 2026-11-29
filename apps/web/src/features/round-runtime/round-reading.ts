@@ -14,12 +14,12 @@ import {
 import { isRoundRunning } from '@daisy/protocol/round';
 import type { RoundPosition } from '@daisy/protocol/runtime';
 import { instantMs } from '@daisy/clock';
+import type { InterjectionKind } from '@daisy/protocol/interjection';
 
 /**
  * The one reading of a Round's people and floor (ISSUE-672) that the
  * debater room and the spectator view share, so a rule change, such as who
- * holds a point of information, reaches everyone who
- * watches it the same way.
+ * holds an interjection, reaches everyone who watches it the same way.
  */
 
 type Participant = RoundView['participants'][number];
@@ -30,29 +30,46 @@ export type Seat = RoundSeat;
 export const isSeat = (p: Participant): p is Seat =>
   isNamedSeat(p) && isDebatingSeat(p.seat);
 
+/** A seat the round room is for: a debater's, or the moderator's (INTJ-10). */
+export const isRoomSeat = (p: Participant): p is Seat =>
+  isNamedSeat(p) && (isDebatingSeat(p.seat) || p.seat.kind === 'moderator');
+
 /**
- * Where the open speech's offer window stands at `nowMs` (INTX-13): still in
- * its protected start, open, or past its protected end. The notice and the
- * Offer control read this one answer.
+ * Where a kind's request window stands in the open segment at `nowMs`
+ * (INTJ-14): still in its protected start, open, or past its protected end.
+ * The notice and the request control read this one answer; null when the
+ * segment takes no request of the kind.
  */
-export const offerWindowAt = (
-  point: NonNullable<RoundPosition['pointOfInformation']>,
+export const requestWindowAt = (
+  interjection: NonNullable<RoundPosition['interjection']>,
+  kind: InterjectionKind,
   nowMs: number,
 ): {
   readonly window: 'protected-start' | 'open' | 'protected-end';
   readonly opensInMs: number;
-} => {
-  const opensInMs = Math.max(0, instantMs(point.offersOpenAt) - nowMs);
+} | null => {
+  const window = interjection.windows.find((one) => one.kind === kind);
+  if (window === undefined) return null;
+  const opensInMs = Math.max(0, instantMs(window.opensAt) - nowMs);
   return {
     opensInMs,
     window:
       opensInMs > 0
         ? 'protected-start'
-        : nowMs >= instantMs(point.offersCloseAt)
+        : nowMs >= instantMs(window.closesAt)
           ? 'protected-end'
           : 'open',
   };
 };
+
+/** Anyone seated by seat id, a judge or the moderator included, or the sentence's words. */
+export const seatedLabel = (
+  view: Pick<RoundView, 'participants'>,
+  participantId: string,
+  fallback: string,
+): string =>
+  view.participants.filter(isNamedSeat).find((p) => p.id === participantId)
+    ?.label ?? fallback;
 
 /** A debater's label by seat id, or the words the sentence uses when there is none. */
 export const debaterLabel = (

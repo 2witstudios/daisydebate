@@ -2,17 +2,22 @@ import {
   roundControlsAt,
   type RoundCommandOption,
 } from '@daisy/debate-engine/position';
-import { isDebatingSeat } from '@daisy/protocol/seats';
+import type { InterjectionKind } from '@daisy/protocol/interjection';
 import { isNamedSeat, type RoundView } from '@daisy/protocol/round-view';
 import { isRoundRunning } from '@daisy/protocol/round';
 import { type RoundCommand, type RoundPosition } from '@daisy/protocol/runtime';
 import { type RoundCommandEnvelope } from '@daisy/protocol/round-command';
+import { instantMs } from '@daisy/clock';
 import { formatCountdown } from '../../lib/clock-display';
-import { speechInSentence, startSpeechLabel } from '../debate-room/vocabulary';
-import { debaterLabel, offerWindowAt } from './round-reading';
+import {
+  interjectionWords,
+  speechInSentence,
+  startSpeechLabel,
+} from '../debate-room/vocabulary';
+import { requestWindowAt, seatedLabel } from './round-reading';
 
 export type RoundControlIntent = {
-  /** Unique among one seat's controls: the type, and the offer an accept takes. */
+  /** Unique among one seat's controls: the type, and the request a grant takes. */
   readonly key: string;
   readonly type: RoundCommandEnvelope['command']['type'];
   /** The command exactly as it posts, with the segment it names (INTX-7). */
@@ -23,16 +28,16 @@ export type RoundControlIntent = {
   readonly confirm?: boolean;
   /** One line under the button: what it will do, or why it cannot yet. */
   readonly hint?: string;
-  /** How the control stands out: the move that answers a point of information. */
+  /** How the control stands out: the move that answers an interjection. */
   readonly emphasis?: 'primary' | 'point';
 };
 
-/** A control's key: its type, and the offer an accept takes (one button each). */
+/** A control's key: its type, and the request a grant takes (one button each). */
 export const controlKeyOf = (command: {
   readonly type?: string | undefined;
-  readonly offererParticipantId?: string | undefined;
+  readonly requesterParticipantId?: string | undefined;
 }): string =>
-  [command.type ?? '', command.offererParticipantId]
+  [command.type ?? '', command.requesterParticipantId]
     .filter((part) => part !== undefined)
     .join('-');
 
@@ -42,22 +47,55 @@ const speechOf = (view: RoundView, sequence: number) => {
   return segment ? `the ${speechInSentence(segment.label)}` : 'the next speech';
 };
 
-/** Why an offer cannot be made now, from the speech's own window. */
-const offerHint = (
+/**
+ * Why a request cannot be made now (INTJ-14): the floor is held, the
+ * protected start still runs (as a countdown), the protected end has begun,
+ * or the seat waits out its cooldown (as a countdown).
+ */
+const requestHint = (
   position: RoundPosition,
+  kind: InterjectionKind,
   legal: boolean,
   nowMs: number,
+  selfId: string,
 ): string | undefined => {
-  const point = position.pointOfInformation;
-  if (legal || point === null) return undefined;
-  if (point.holder !== null) return 'A point is being given';
-  const { window, opensInMs } = offerWindowAt(point, nowMs);
-  if (window === 'protected-start')
-    return `Opens in ${formatCountdown(opensInMs)}`;
-  return window === 'protected-end'
+  const interjection = position.interjection;
+  if (legal || interjection === null) return undefined;
+  if (interjection.holder !== null) return 'The floor is being given';
+  const cooldown = interjection.cooldowns.find(
+    (one) => one.participantId === selfId && one.kind === kind,
+  );
+  if (cooldown !== undefined)
+    return `Again in ${formatCountdown(Math.max(0, instantMs(cooldown.until) - nowMs))}`;
+  const window = requestWindowAt(interjection, kind, nowMs);
+  if (window?.window === 'protected-start')
+    return `Opens in ${formatCountdown(window.opensInMs)}`;
+  return window?.window === 'protected-end'
     ? 'Closed for the rest of this speech'
     : undefined;
 };
+
+/** The kind of the request this seat stands with, for its withdraw button. */
+const ownRequestKind = (
+  position: RoundPosition,
+  selfId: string,
+): InterjectionKind => {
+  const interjection = position.interjection;
+  return (
+    interjection?.requests.find((one) => one.participantId === selfId)?.kind ??
+    interjection?.queue.find((one) => one.participantId === selfId)?.kind ??
+    'poi'
+  );
+};
+
+/** The kind of the requests a granter answers: the first standing one's. */
+const standingKind = (
+  position: RoundPosition,
+  requesterId?: string,
+): InterjectionKind =>
+  position.interjection?.requests.find(
+    (one) => requesterId === undefined || one.participantId === requesterId,
+  )?.kind ?? 'poi';
 
 /** The words on each command; what is offered and legal is the engine's. */
 const wording = (
@@ -104,28 +142,53 @@ const wording = (
             hint: 'Unused time is not added to prep',
           }
         : { label: 'End speech', confirm: true };
-    case 'offer_poi': {
-      const hint = offerHint(position, legal, nowMs);
+    case 'request_floor': {
+      const hint = requestHint(position, command.kind, legal, nowMs, selfId);
       return {
-        label: 'Offer POI',
+        label: interjectionWords[command.kind].request,
         emphasis: 'point',
         ...(hint === undefined ? {} : { hint }),
       };
     }
-    case 'withdraw_poi':
-      return { label: 'Withdraw POI' };
-    case 'accept_poi':
+    case 'withdraw_request':
       return {
-        label: `Accept ${debaterLabel(view, command.offererParticipantId, 'their offer')}`,
-        emphasis: 'point',
+        label: interjectionWords[ownRequestKind(position, selfId)].withdraw,
       };
-    case 'decline_poi':
-      return { label: 'Decline POI' };
-    case 'end_poi':
-      // The holder concludes their point; the speaker takes the speech back.
-      return position.pointOfInformation?.holder?.participantId === selfId
-        ? { label: 'End POI', emphasis: 'primary' }
-        : { label: 'Resume speech', emphasis: 'primary' };
+    case 'grant_floor': {
+      const words =
+        interjectionWords[
+          standingKind(position, command.requesterParticipantId)
+        ];
+      const request = position.interjection?.requests.find(
+        (one) => one.participantId === command.requesterParticipantId,
+      );
+      return {
+        label: words.grant(
+          seatedLabel(view, command.requesterParticipantId, 'them'),
+        ),
+        emphasis: 'point',
+        // The lapse, counted down for the one who answers (INTJ-14).
+        ...(request?.lapsesAt === null || request === undefined
+          ? {}
+          : {
+              hint: `Lapses in ${formatCountdown(Math.max(0, instantMs(request.lapsesAt) - nowMs))}`,
+            }),
+      };
+    }
+    case 'decline_requests':
+      return { label: interjectionWords[standingKind(position)].decline };
+    case 'end_interjection': {
+      // The holder gives the floor back; its owner or granter takes it back.
+      const holder = position.interjection?.holder;
+      const words = interjectionWords[holder?.kind ?? 'poi'];
+      return {
+        label: holder?.participantId === selfId ? words.done : words.resume,
+        emphasis: 'primary',
+        ...(holder === undefined || holder === null
+          ? {}
+          : { hint: `Ends by itself in ${formatCountdown(holder.remainingMs)}` }),
+      };
+    }
     case 'forfeit':
       return { label: 'Forfeit round', confirm: true };
     case 'leave':
@@ -134,16 +197,14 @@ const wording = (
 };
 
 /**
- * What the engine offers this actor's debater seat now, or null: no such seat,
- * a Round that is over, or a checkpoint this view could not read (no live
- * position, so nothing can be offered).
+ * What the engine offers this actor's seat now, or null: no such seat, a
+ * Round that is over, or a checkpoint this view could not read (no live
+ * position, so nothing can be offered). A judge or the moderator is offered
+ * only interjections (INTJ-9, INTJ-10).
  */
 const seatControls = (view: RoundView, actorId: string, nowMs: number) => {
   const seats = view.participants.filter(isNamedSeat);
-  const self = seats.find(
-    (p) =>
-      p.actorId === actorId && p.kind === 'human' && isDebatingSeat(p.seat),
-  );
+  const self = seats.find((p) => p.actorId === actorId && p.kind === 'human');
   if (!self || !isRoundRunning(view.status) || view.checkpoint === null)
     return null;
   return {

@@ -265,7 +265,7 @@ const fixtures: Readonly<Record<string, Fixture>> = {
       now: t0,
     }),
   // Cross-examination is questioning, not a speech: it takes no points of information.
-  'poi-requires-rule': () =>
+  'interjection-requires-policy': () =>
     round({
       status: 'active',
       segments: [

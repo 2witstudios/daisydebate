@@ -58,7 +58,7 @@ const scenario: DebateScenario = {
         command: { type: 'offer_poi', sequence: 1 },
         actor: 1,
       },
-      invariantId: 'round.poi.requires-rule',
+      invariantId: 'round.interjection.requires-policy',
     },
     ...at(92_000, 'yield', 2, 1), // the questioner ends CX1
     ...at(95_000, 'start_prep', 2, 2), // the negative preps for NC

@@ -49,6 +49,17 @@ const grantFloor = z.strictObject({
   sequence: z.int().min(0),
   requesterParticipantId: idSchema,
 });
+/**
+ * The commands a seated judge may send (INTJ-9, INTJ-10): asking for the
+ * floor, sitting back down and saying Done. Legality decides whether the
+ * judge may ask at all; a judge acts on nothing else in a Round.
+ */
+export const judgeCommandTypes = [
+  'request_floor',
+  'withdraw_request',
+  'end_interjection',
+] as const;
+
 /** Completion belongs to the ballot transaction, never a caller-supplied outcome. */
 export const roundCommandEnvelopeSchema = z.strictObject({
   version: z.literal(1),

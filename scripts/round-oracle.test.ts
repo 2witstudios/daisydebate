@@ -58,7 +58,7 @@ const ids = {
   prepBudget: 'round.prep.requires-budget',
   speechPrep: 'round.speech.requires-prep',
   yieldFloor: 'round.yield.requires-floor',
-  poiRule: 'round.poi.requires-rule',
+  poiRule: 'round.interjection.requires-policy',
   lifecycle: 'round.lifecycle.matches-status',
   stage: 'round.stage.matches-clock',
   terminal: 'round.status.completed.terminal',
