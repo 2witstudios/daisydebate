@@ -32,22 +32,23 @@ export const judgeInvitationResponses = (
     readonly judgeInvitation: { readonly tournamentJudgeId: string } | null;
   },
   nextId: () => string,
-): readonly CommandAction<JudgeInvitationResponseContext>[] =>
-  tournament.judgeInvitation === null
-    ? []
-    : (['accept', 'decline'] as const).map((response) =>
-        commandAction(
-          responseLabels[response],
-          {
-            lobbyId: tournament.id,
-            handle: tournament.handle,
-            tournamentJudgeId: tournament.judgeInvitation!.tournamentJudgeId,
-            commandId: nextId(),
-            response,
-          },
-          response === 'accept',
-        ),
-      );
+): readonly CommandAction<JudgeInvitationResponseContext>[] => {
+  const invitation = tournament.judgeInvitation;
+  if (invitation === null) return [];
+  return (['accept', 'decline'] as const).map((response) =>
+    commandAction(
+      responseLabels[response],
+      {
+        lobbyId: tournament.id,
+        handle: tournament.handle,
+        tournamentJudgeId: invitation.tournamentJudgeId,
+        commandId: nextId(),
+        response,
+      },
+      response === 'accept',
+    ),
+  );
+};
 
 export const judgeInvitationResponseEnvelope = (
   context: JudgeInvitationResponseContext,

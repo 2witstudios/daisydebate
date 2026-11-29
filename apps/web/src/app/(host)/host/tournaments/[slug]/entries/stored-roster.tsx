@@ -71,15 +71,14 @@ export async function StoredRoster({
   const entriesHref = hostRoutes.entries(handle),
     judgesHref = hostRoutes.judges(handle);
   if (kind === 'judges') {
-    const schools = [
-      ...new Map(
-        [...view.entries.groups, ...view.judges.groups].flatMap((group) =>
-          group.responsible.kind === 'school'
-            ? [[group.responsible.organizationId, group.responsible.name]]
-            : [],
-        ) as [string, string][],
-      ),
-    ].map(([id, name]) => ({ id, name }));
+    const schoolNames = new Map<string, string>();
+    for (const { responsible } of [
+      ...view.entries.groups,
+      ...view.judges.groups,
+    ])
+      if (responsible.kind === 'school')
+        schoolNames.set(responsible.organizationId, responsible.name);
+    const schools = [...schoolNames].map(([id, name]) => ({ id, name }));
     return (
       <HostJudges
         rail={rail}
