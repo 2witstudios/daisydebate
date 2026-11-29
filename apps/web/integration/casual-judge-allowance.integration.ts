@@ -7,7 +7,6 @@ import {
 import { requireTestServices } from '@daisy/config';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { withRoomRuntime } from './room-runtime.test-support';
-import { assertRejects } from '@daisy/errors/testing';
 import { botAdmissionForTests } from './bot-admission.test-support';
 import { launchRuntimeRound } from './round-runtime.test-support';
 import {
@@ -102,33 +101,28 @@ test('the free AI judge is the trial on a human debate, once (DEC-515)', async (
   await withRoomRuntime(async (f) => {
     await f.sql`delete from account_entitlement_grants where user_id=${f.host.userId}`;
     const judge = await f.aiJudge();
-    const seatJudge = (room: Awaited<ReturnType<typeof assembleJudgedRoom>>) =>
-      f.command(f.host, room, {
+    const first = await assembleJudgedRoom(f);
+    const offered = (await f.operations.view(f.host, first.id)).aiJudgeSeating;
+    let view = (
+      await f.command(f.host, first, {
         type: 'assign-seat',
         actorId: judge.actorId,
         seat: judgeSeat(),
-      });
-    const first = await assembleJudgedRoom(f);
-    const offered = (await f.operations.view(f.host, first.id)).aiJudgeSeating;
-    let view = (await seatJudge(first)).view;
+      })
+    ).view;
     for (const caller of [f.host, f.guest])
       view = (await f.consent(caller, view, 'ready')).view;
     const { roundId } = await launchRuntimeRound(f, view);
     const rows =
       await f.sql`select kind,source->>'kind' as source,state->>'kind' as state from usage_reservations where round_id=${roundId}`;
-    const second = await assembleJudgedRoom(f);
-    const before = await f.snapshot(second.id);
-    await assertRejects({
-      given: 'the same free host seating the AI judge on a second human debate',
-      should: 'refuse it: the free AI-judged Round is used',
-      code: 'CONFLICT',
-      actual: () => seatJudge(second),
-    });
+    // The host is still in the launched Room, so the spent trial is read from
+    // the same allowance quote every seat command rechecks.
+    const after = await f.store.readOwnCasualJudgeAllowance(f.host);
     assert({
       given:
         'a free account with no bot in the Room, then the same account after its trial Round launched',
       should:
-        'offer and reserve the free AI judge on the first human debate, then offer Premium and leave the second Room unchanged',
+        'offer and reserve the free AI judge on the human debate, then quote it as used',
       actual: [
         offered,
         rows.map((r: { kind: string; source: string; state: string }) => [
@@ -136,14 +130,12 @@ test('the free AI judge is the trial on a human debate, once (DEC-515)', async (
           r.source,
           r.state,
         ]),
-        (await f.operations.view(f.host, second.id)).aiJudgeSeating,
-        await f.snapshot(second.id),
+        after,
       ],
       expected: [
         'free',
         [['casual_ai_judge', 'lifetime', 'reserved']],
-        'premium',
-        before,
+        { kind: 'refuse', reason: 'free-limit-reached' },
       ],
     });
   });

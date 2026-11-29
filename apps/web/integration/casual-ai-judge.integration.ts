@@ -5,11 +5,7 @@ import {
   negativeSide,
   sideSeat,
 } from '@daisy/protocol/seats';
-import {
-  admitAllowance,
-  allowanceCeilings,
-  canUseAiAllowance,
-} from '@daisy/auth/authorization';
+import { canUseAiAllowance } from '@daisy/auth/authorization';
 import { atFinalJudgingStage } from '@daisy/db/testing';
 import { randomBytes } from 'node:crypto';
 import { judgingJobRules } from '@daisy/debate-engine';
@@ -20,7 +16,7 @@ import { assertRejects } from '@daisy/errors/testing';
 
 import { botAdmissionForTests } from './bot-admission.test-support';
 import { readyRankedRoom } from './ranked-room.test-support';
-import { withRoomRuntime } from './room-runtime.test-support';
+import { trialSpent, withRoomRuntime } from './room-runtime.test-support';
 import { createRoundJudgingOperations } from '../src/features/round-judging/operations';
 import {
   assembleJudgedRoom,
@@ -38,31 +34,6 @@ const casualTemplate = {
   formatVersion: 1,
   presetVersion: 1,
   competitionType: 'casual' as const,
-};
-
-/**
- * A free account whose trial is spent (DEC-515): the production allowance with
- * no free use left, so a host without Premium meets the refusal.
- */
-const trialSpent = {
-  aiAllowance: {
-    accountEligible: canUseAiAllowance,
-    decide: (
-      ...[account, facts, request, now]: Parameters<
-        NonNullable<
-          NonNullable<Parameters<typeof withRoomRuntime>[1]>['aiAllowance']
-        >['decide']
-      >
-    ) =>
-      admitAllowance(account, facts, request, {
-        now,
-        betaGrantsPremium: true,
-        ceilings: {
-          ...allowanceCeilings,
-          freeTrial: { ai_round: 0, casual_ai_judge: 0, round_analysis: 0 },
-        },
-      }),
-  },
 };
 
 test('a casual host without Premium seats the AI judge free on one Round (DEC-515)', async () => {
