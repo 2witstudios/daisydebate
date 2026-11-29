@@ -4,7 +4,7 @@ import { idSchema } from './primitives';
 import type { SideKey } from './seats';
 
 /**
- * Interjections (ADR 0937, DEC-503): someone without the floor asks for it, a
+ * Interjections (ADR 0939, DEC-503): someone without the floor asks for it, a
  * rule decides who answers, and a yes opens a shared microphone for a set
  * time. Points of information, a moot bench's questions and a raised hand are
  * the three kinds of the one feature. A format offers at most one policy per
