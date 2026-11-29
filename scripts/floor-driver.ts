@@ -9,6 +9,7 @@ import {
   deadlineCell,
   summarizeServerLog,
 } from './floor-driver/report';
+import { createLiveRounds } from './floor-driver/live-rounds';
 import { driveRound } from './floor-driver/round-driver';
 import { startSystemSampler } from './floor-driver/system-sampler';
 import {
@@ -65,8 +66,8 @@ const member = async () => {
 };
 const pair = async () =>
   [
-    { session: await member(), side: affirmativeSide },
-    { session: await member(), side: negativeSide },
+    { session: await member(), placement: affirmativeSide },
+    { session: await member(), placement: negativeSide },
   ] as const;
 
 // Sign-up is sequential so its rate limits do not count against the cell.
@@ -84,28 +85,46 @@ const samplesMs: number[] = [];
 const failures: string[] = [];
 let missed = 0;
 let rounds = 0;
-const enough = () =>
-  samplesMs.length + missed >= args.deadlines || Date.now() >= stopAt;
+// Every pair's first Room is created `rampMs` after the one before, as hosts
+// arriving would, and the barrier waits for that ramp plus a margin.
+const live = createLiveRounds({
+  n: args.n,
+  barrierMs: args.n * args.rampMs + args.barrierMarginMs,
+  now: Date.now,
+});
+const enough = () => {
+  const done =
+    samplesMs.length + missed >= args.deadlines || Date.now() >= stopAt;
+  if (done) live.stop();
+  return done;
+};
 const sampler = startSystemSampler(target.databaseUrl);
 const progress = setInterval(() => {
   process.stderr.write(
-    `${Math.round((Date.now() - startedAt) / 1000)}s deadlines=${samplesMs.length} missed=${missed} rounds=${rounds} failures=${failures.length}\n`,
+    `${Math.round((Date.now() - startedAt) / 1000)}s live=${live.summary().live.max} measuring=${live.measuring()} deadlines=${samplesMs.length} missed=${missed} rounds=${rounds} failures=${failures.length}${failures.length ? ` last=${failures.at(-1)}` : ''}\n`,
   );
 }, 30_000);
-const loop = async (seats: (typeof pairs)[number]) => {
+const loop = async (seats: (typeof pairs)[number], at: number) => {
+  await Bun.sleep(at * args.rampMs);
   while (!enough()) {
     rounds += 1;
     const failure = await driveRound({
       seats,
       target,
       args,
-      speeches: speechesFor(
-        Math.ceil((args.deadlines - samplesMs.length) / args.n),
-      ),
+      // Enough for the whole cell, so no Round ends inside the window.
+      speeches: speechesFor(args.deadlines),
+      live: {
+        opened: live.opened,
+        closed: live.closed,
+        measureFrom: live.barrier,
+      },
       shouldStop: enough,
-      deadline: (ms) => samplesMs.push(ms),
+      deadline: (ms) => {
+        if (live.measuring()) samplesMs.push(ms);
+      },
       miss: () => {
-        missed += 1;
+        if (live.measuring()) missed += 1;
       },
     });
     if (failure) {
@@ -140,7 +159,9 @@ const control = controlPair
     })
   : null;
 const loops = await Promise.allSettled(pairs.map(loop));
+live.stop();
 clearInterval(progress);
+const { live: liveAtOnce, window } = live.summary();
 const controlFailure = control ? await control : null;
 const system = await sampler.stop();
 await client.close();
@@ -166,7 +187,9 @@ const report = {
     required: args.deadlines,
     samplesMs,
     missed,
+    live: liveAtOnce,
   }),
+  window,
   rounds,
   elapsedSeconds: Math.round((Date.now() - startedAt) / 1000),
   roundFailures: failures,
@@ -176,7 +199,7 @@ const report = {
   httpRefusalsSeen: Object.fromEntries(httpRefusals),
   system,
   server: target.serverLogs.length
-    ? summarizeServerLog(readLogs())
+    ? summarizeServerLog(readLogs(), window)
     : 'not available: no FLOOR_SERVER_LOGS',
   control: controlPair
     ? {

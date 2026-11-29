@@ -2,8 +2,10 @@ import { assert, setupRitewayBun, test } from 'riteway/bun';
 import {
   compareControl,
   deadlineCell,
+  floorLatency,
   percentile,
   summarizeServerLog,
+  summaryRow,
 } from './report';
 
 setupRitewayBun();
@@ -31,6 +33,7 @@ test('a cell under its deadline floor says so', () => {
     required: 500,
     samplesMs: [100, 200, 300],
     missed: 1,
+    live: { max: 2, minWhileMeasuring: 2 },
   });
   assert({
     given: 'three deadlines and one that never showed a grant',
@@ -47,6 +50,7 @@ test('a cell under its deadline floor says so', () => {
       p95Ms: 300,
       p99Ms: 300,
       maxMs: 300,
+      liveAtOnce: { required: 2, max: 2, minWhileMeasuring: 2 },
     },
   });
   assert({
@@ -58,8 +62,162 @@ test('a cell under its deadline floor says so', () => {
       required: 3,
       samplesMs: [100, 200, 300],
       missed: 1,
+      live: { max: 2, minWhileMeasuring: 2 },
     }).valid,
     expected: false,
+  });
+  assert({
+    given: 'every deadline met while fewer than N Rounds were live at once',
+    should: 'be invalid: the cell did not measure N',
+    actual: deadlineCell({
+      n: 50,
+      profile: 'live',
+      required: 3,
+      samplesMs: [100, 200, 300],
+      missed: 0,
+      live: { max: 7, minWhileMeasuring: 5 },
+    }).valid,
+    expected: false,
+  });
+  assert({
+    given: 'N reached once but not held while measuring',
+    should: 'be invalid: N was not sustained',
+    actual: deadlineCell({
+      n: 50,
+      profile: 'live',
+      required: 3,
+      samplesMs: [100, 200, 300],
+      missed: 0,
+      live: { max: 50, minWhileMeasuring: 49 },
+    }).valid,
+    expected: false,
+  });
+  assert({
+    given: 'N held for the whole measured window and every deadline met',
+    should: 'be valid',
+    actual: deadlineCell({
+      n: 50,
+      profile: 'live',
+      required: 3,
+      samplesMs: [100, 200, 300],
+      missed: 0,
+      live: { max: 50, minWhileMeasuring: 50 },
+    }).valid,
+    expected: true,
+  });
+});
+
+const moved = (mover: string, dueAtMs: number, appliedAtMs: number) => ({
+  event: 'round.media.floor_moved',
+  mover,
+  dueAtMs,
+  appliedAtMs,
+});
+
+test('floor_moved latency is applied minus due, by mover, against the budgets', () => {
+  const commands = Array.from({ length: 100 }, (_, at) =>
+    moved('command', 1_000, 1_000 + (at + 1) * 4),
+  );
+  const instants = Array.from({ length: 20 }, (_, at) =>
+    moved('instant', 2_000, 2_000 + (at + 1) * 10),
+  );
+  const latency = floorLatency(
+    [...commands, ...instants, moved('tick', 3_000, 3_500)],
+    null,
+  );
+  assert({
+    given: 'command moves 4–400 ms late, instant moves 10–200 ms, one tick',
+    should: 'give nearest-rank p50/p95/p99, max and sample counts per mover',
+    actual: latency.byMover,
+    expected: {
+      command: { samples: 100, p50Ms: 200, p95Ms: 380, p99Ms: 396, maxMs: 400 },
+      instant: { samples: 20, p50Ms: 100, p95Ms: 190, p99Ms: 200, maxMs: 200 },
+      tick: { samples: 1, p50Ms: 500, p95Ms: 500, p99Ms: 500, maxMs: 500 },
+      browser: {
+        samples: 0,
+        p50Ms: null,
+        p95Ms: null,
+        p99Ms: null,
+        maxMs: null,
+      },
+      capture: {
+        samples: 0,
+        p50Ms: null,
+        p95Ms: null,
+        p99Ms: null,
+        maxMs: null,
+      },
+    },
+  });
+  assert({
+    given: 'those moves',
+    should: 'judge the press by command and the instant by instant (FAST-7)',
+    actual: latency.budgets,
+    expected: {
+      press: {
+        mover: 'command',
+        samples: 100,
+        p95Ms: 380,
+        p99Ms: 396,
+        p95BudgetMs: 400,
+        p99BudgetMs: 800,
+        within: true,
+      },
+      due: {
+        mover: 'instant',
+        samples: 20,
+        p95Ms: 190,
+        p99Ms: 200,
+        p95BudgetMs: 250,
+        p99BudgetMs: 600,
+        within: true,
+      },
+    },
+  });
+  assert({
+    given: 'an instant p99 over its budget',
+    should: 'not be within, though p95 is',
+    actual: floorLatency(
+      [
+        ...Array.from({ length: 98 }, () => moved('instant', 0, 100)),
+        moved('instant', 0, 700),
+        moved('instant', 0, 700),
+      ],
+      null,
+    ).budgets.due.within,
+    expected: false,
+  });
+  assert({
+    given: 'no command moves at all',
+    should: 'not claim the press budget',
+    actual: floorLatency(instants, null).budgets.press.within,
+    expected: false,
+  });
+});
+
+test('floor_moved latency counts only the measured window', () => {
+  const latency = floorLatency(
+    [
+      moved('command', 100, 900),
+      moved('command', 1_000, 1_100),
+      moved('command', 1_900, 2_000),
+      moved('command', 2_500, 3_000),
+      { event: 'round.media.floor_moved', mover: 'command' },
+    ],
+    { fromMs: 1_000, toMs: 2_000 },
+  );
+  assert({
+    given:
+      'moves applied before, inside and after the window, and one malformed',
+    should: 'count the two applied inside it and say how many it left out',
+    actual: {
+      command: latency.byMover.command,
+      outside: latency.outsideWindow,
+    },
+    expected: {
+      command: { samples: 2, p50Ms: 100, p95Ms: 100, p99Ms: 100, maxMs: 100 },
+      outside: 2,
+    },
   });
 });
 
@@ -137,7 +295,23 @@ test('a server log gives refusals, cost per floor change and lane use', () => {
           count: 2,
         },
       ],
-      floorMoves: { tick: 1, browser: 1, capture: 0 },
+      floorMoved: floorLatency(
+        [
+          {
+            event: 'round.media.floor_moved',
+            mover: 'tick',
+            dueAtMs: 10,
+            appliedAtMs: 60,
+          },
+          {
+            event: 'round.media.floor_moved',
+            mover: 'browser',
+            dueAtMs: 10,
+            appliedAtMs: 30,
+          },
+        ],
+        null,
+      ),
       passes: 2,
       passesPerFloorChange: 1,
       vendorCallsPerFloorChange: 3,
@@ -193,5 +367,52 @@ test('a control Round agrees only within the stated bound', () => {
     actual: compareControl({ driverMs: [300], browserMs: [], boundMs: 250 })
       .agrees,
     expected: false,
+  });
+});
+
+test('a run reads as one summary row', () => {
+  const latency = (
+    samples: number,
+    p50Ms: number,
+    p95Ms: number,
+    p99Ms: number,
+  ) => ({
+    samples,
+    p50Ms,
+    p95Ms,
+    p99Ms,
+    maxMs: p99Ms,
+  });
+  assert({
+    given: 'a report with its cell, server figures and host',
+    should: 'state N held, both budgets by mover, misses, refusals and load',
+    actual: summaryRow({
+      cell: {
+        n: 50,
+        valid: true,
+        missed: 0,
+        deadlines: 500,
+        p50Ms: 120,
+        p95Ms: 210,
+        p99Ms: 300,
+        liveAtOnce: { required: 50, max: 50, minWhileMeasuring: 50 },
+      },
+      roundFailures: [],
+      server: {
+        refusals: [{ count: 2 }, { count: 1 }],
+        floorMoved: {
+          byMover: {
+            command: latency(900, 180, 320, 450),
+            instant: latency(480, 90, 160, 240),
+          },
+          budgets: { press: { within: true }, due: { within: false } },
+        },
+      },
+      system: {
+        host: { cpus: 4, memoryGb: 16, load1mMean: 3.25, load1mMax: 5.5 },
+      },
+    }),
+    expected:
+      '| 50 | 50 / 50 | yes | 180 / 320 / 450 (900) within | 90 / 160 / 240 (480) over | 120 / 210 / 300 (500) | 0 | 0 | 3 | 4 CPU, 16 GB; load 3.3 mean, 5.5 max |',
   });
 });

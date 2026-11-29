@@ -1,3 +1,4 @@
+import { foundationSettings } from '@daisy/db/reference-formats';
 import { z } from 'zod';
 
 const required = z.string().min(1);
@@ -90,10 +91,22 @@ const argsSchema = z.object({
     error: '--profile must be live or held',
   }),
   deadlines: z.coerce.number().int().min(1).default(500),
-  countdownMs: z.coerce.number().int().min(0).default(1_000),
+  /**
+   * The reference format's own: a yield is then a command move and the next
+   * microphone, one lead before the clock, an instant move (FAST-7).
+   */
+  countdownMs: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .default(foundationSettings.speechTiming.countdownMs),
   holdMs: z.coerce.number().int().min(0).default(500),
   pollMs: z.coerce.number().int().min(10).default(50),
   maxMinutes: z.coerce.number().positive().default(60),
+  /** Between one pair's first Room and the next's, as hosts arrive (FAST-8). */
+  rampMs: z.coerce.number().int().min(0).default(500),
+  /** How long past the ramp to wait for all N live before measuring anyway. */
+  barrierMarginMs: z.coerce.number().int().min(0).default(120_000),
   control: z.boolean().default(false),
   controlBoundMs: z.coerce.number().int().min(0).default(500),
   /** Where the report goes; LiveKit's native logging shares stdout. */
