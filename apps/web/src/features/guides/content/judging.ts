@@ -10,7 +10,7 @@ export const judgingCollection: Collection = {
 };
 
 const base = { home: 'guides', collection: 'judging' } as const;
-const updated = '2026-11-29';
+const updated = '2026-11-23';
 
 const roomSources = [
   'docs/domains/rooms.md',
