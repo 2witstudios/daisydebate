@@ -6,6 +6,14 @@ import {
   validateSeating,
 } from './format-seating-refusals';
 import {
+  interjectionOfferSchema,
+  interjectionPolicySchema,
+  interjectionStructureRefusals,
+  oncePerKind,
+  offerBoundRefusals,
+  policyTimingRefusals,
+} from './interjection';
+import {
   drawSources,
   MAX_DRAW_SIZE,
   MAX_STRIKE_WINDOW_MS,
@@ -98,32 +106,6 @@ export type FormatOutcome = z.infer<typeof formatOutcomeSchema>;
 /** A format's sides: none (unsided), or two to four with unique keys. */
 const formatSidesSchema = z.array(sideSchema).max(4);
 
-/**
- * Points of information (INTX-16): during a speech one seat speaks, a seat of
- * another side may stand and offer, and the speaker accepts one or declines.
- * The first and last stretch of a speech are protected; an offer lapses; an
- * accepted point lasts at most its length, while the speech clock runs on.
- * Cross-examination never takes them: every debater already speaks.
- */
-export const pointsOfInformationTimingSchema = z.strictObject({
-  /** No offer before this much of the speech has run. */
-  protectedStartMs: z.int().min(0),
-  /** No offer, nor acceptance, once this little of the speech is left. */
-  protectedEndMs: z.int().min(0),
-  /** An accepted point gives the floor back by itself after this long. */
-  maxDurationMs: z.int().positive(),
-  /** An offer nobody takes sits down by itself after this long. */
-  offerLapseMs: z.int().positive(),
-});
-/** The frozen rule: forbidden has one spelling, whatever forbade it. */
-export const pointsOfInformationRuleSchema = z.discriminatedUnion('allowed', [
-  z.strictObject({ allowed: z.literal(false) }),
-  pointsOfInformationTimingSchema.extend({ allowed: z.literal(true) }),
-]);
-export type PointsOfInformationRule = z.infer<
-  typeof pointsOfInformationRuleSchema
->;
-
 /** An inclusive millisecond range a room's chosen value must land inside. */
 const boundSchema = z
   .strictObject({
@@ -191,15 +173,12 @@ const formatDefinitionShape = z.strictObject({
       })
       .nullable(),
     interaction: z.strictObject({
-      /** POI bounds a room may choose within; null = the format takes none. */
-      pointsOfInformation: z
-        .strictObject({
-          protectedStartMs: boundSchema,
-          protectedEndMs: boundSchema,
-          maxDurationMs: boundSchema,
-          offerLapseMs: boundSchema,
-        })
-        .nullable(),
+      /**
+       * The interjections a format offers (INTJ-1), at most one per kind:
+       * each kind's structure, and the bounds a Room chooses its timings
+       * within. Empty when the format takes none.
+       */
+      interjections: oncePerKind(interjectionOfferSchema),
       yield: z
         .strictObject({
           /** e.g. [true] = must yield; [true, false] = the room may choose. */
@@ -281,6 +260,39 @@ function validateRoomOnlyBounds(
     });
 }
 
+/** What an interjection's structure is checked against: sides, judges, moderators and segment keys. */
+const seatingOf = (format: {
+  readonly sides: readonly {
+    readonly key: string;
+    readonly bench?: string | undefined;
+  }[];
+  readonly seats: { readonly judges: number; readonly moderators: number };
+  readonly segments: readonly { readonly key: string }[];
+}) => ({
+  sides: format.sides,
+  seats: format.seats,
+  segmentKeys: format.segments.map((segment) => segment.key),
+});
+
+/** Each offered interjection fits the format's seats and segments, inside Daisy's bounds. */
+function validateInterjectionOffers(
+  definition: z.infer<typeof formatDefinitionShape>,
+  ctx: z.RefinementCtx,
+) {
+  definition.configurable.interaction.interjections.forEach((offer, index) => {
+    const path = ['configurable', 'interaction', 'interjections', index];
+    for (const refusal of [
+      ...interjectionStructureRefusals(offer, seatingOf(definition)),
+      ...offerBoundRefusals(offer),
+    ])
+      ctx.addIssue({
+        code: 'custom',
+        message: refusal.message,
+        path: [...path, refusal.field],
+      });
+  });
+}
+
 function validateSegmentReferences(
   definition: z.infer<typeof formatDefinitionShape>,
   ctx: z.RefinementCtx,
@@ -322,6 +334,7 @@ export const formatDefinitionSchema = formatDefinitionShape.superRefine(
     validateSideCapabilities(definition, ctx);
     validateSegmentReferences(definition, ctx);
     validateRoomOnlyBounds(definition, ctx);
+    validateInterjectionOffers(definition, ctx);
     const timingKeys = Object.keys(
       definition.configurable.timing.segmentDurationMs,
     );
@@ -381,12 +394,24 @@ export const roundRulesSchema = z
       yield: z
         .strictObject({ allowed: z.boolean(), returnsTime: z.boolean() })
         .nullable(),
-      /** An opposing seat's point of information during a speech. */
-      pointsOfInformation: pointsOfInformationRuleSchema,
+      /** The enabled interjections, one frozen policy per kind (INTJ-1). */
+      interjections: oncePerKind(interjectionPolicySchema),
     }),
   })
   .superRefine((rules, ctx) => {
     validateSeating(rules, ctx);
+    rules.interaction.interjections.forEach((policy, index) => {
+      const path = ['interaction', 'interjections', index];
+      for (const refusal of [
+        ...interjectionStructureRefusals(policy, seatingOf(rules)),
+        ...policyTimingRefusals(policy),
+      ])
+        ctx.addIssue({
+          code: 'custom',
+          message: refusal.message,
+          path: [...path, refusal.field],
+        });
+    });
     if (rules.inRoundPrep && rules.sides.length === 0)
       ctx.addIssue({
         code: 'custom',

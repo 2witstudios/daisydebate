@@ -8,7 +8,7 @@ export const presetSettingDefaults = (
     | 'preRoundPrep'
     | 'inRoundPrep'
     | 'speechTiming'
-    | 'pointsOfInformation'
+    | 'interjections'
     | 'yielding'
   >,
 ): FormatSettingDefaults => {
@@ -23,7 +23,7 @@ export const presetSettingDefaults = (
       countdownMs: config.speechTiming.countdownMs,
     },
     'room.floor': {
-      pointsOfInformation: config.pointsOfInformation,
+      interjections: config.interjections,
       yielding: config.yielding,
     },
   };

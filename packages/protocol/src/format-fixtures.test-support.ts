@@ -1,5 +1,6 @@
 import type { FormatDefinition } from './format';
 import type { FormatSettings } from './format-settings';
+import { defaultOfferOf } from './interjection';
 import type { RoomConfig } from './room';
 import { sideSeat, twoSides, type SeatRef } from './seats';
 
@@ -8,17 +9,17 @@ const speech = (seat: SeatRef) => ({ rights: 'one' as const, seat });
 /** Cross-examination: every debater speaks, `asker` leads. */
 const crossEx = (asker: SeatRef) => ({ rights: 'all' as const, lead: asker });
 
-/** Format settings with no prep, timing overrides, points of information or yielding. */
+/** Format settings with no prep, timing overrides, interjections or yielding. */
 export const plainFormatSettings: FormatSettings = {
   preRoundPrep: { enabled: false },
   resolutionDraw: { enabled: false },
   inRoundPrep: { enabled: false },
   speechTiming: { countdownMs: 0, segmentDurationOverrides: {} },
-  pointsOfInformation: null,
+  interjections: [],
   yielding: null,
 };
 
-/** A room config with no prep, timing overrides, points of information or yielding. */
+/** A room config with no prep, timing overrides, interjections or yielding. */
 export const plainRoomConfig: RoomConfig = { ...plainFormatSettings };
 
 /**
@@ -33,7 +34,7 @@ export const oneOnOneSettingsFixture: FormatSettings = {
     countdownMs: 10_000,
     segmentDurationOverrides: {},
   },
-  pointsOfInformation: { enabled: false },
+  interjections: [{ kind: 'poi', enabled: false }],
   yielding: { allowed: true, returnsTime: true },
 };
 
@@ -120,12 +121,7 @@ export const oneOnOneFormatFixture: FormatDefinition = {
     preRoundPrep: { durationMs: { min: 0, max: 1_200_000 } },
     resolutionDraw: null,
     interaction: {
-      pointsOfInformation: {
-        protectedStartMs: { min: 0, max: 120_000 },
-        protectedEndMs: { min: 0, max: 120_000 },
-        maxDurationMs: { min: 5_000, max: 30_000 },
-        offerLapseMs: { min: 5_000, max: 30_000 },
-      },
+      interjections: [defaultOfferOf('poi', { sides: twoSides })],
       yield: {
         enabledChoices: [true, false],
         returnsTimeChoices: [true, false],
@@ -292,7 +288,7 @@ export const fixtureRules = (definition: FormatDefinition) => ({
   countdownMs: 0,
   interaction: {
     yield: null,
-    pointsOfInformation: { allowed: false as const },
+    interjections: [],
   },
 });
 

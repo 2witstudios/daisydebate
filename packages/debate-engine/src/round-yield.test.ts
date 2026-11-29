@@ -69,7 +69,8 @@ describe('yield', () => {
         version: 2,
         prep_consumed_ms: { affirmative: 0, negative: 100_000 },
         prep: { phase: 'idle' },
-        point_of_information: { phase: 'none' },
+        interjection: { phase: 'none' },
+        request_cooldowns: [],
         incident: { phase: 'none' },
         start_gate: null,
         clock_stops: [],
@@ -231,7 +232,7 @@ describe('yield', () => {
       should: 'refuse it as a conflict too',
       actual: () =>
         world.execute({
-          command: { type: 'offer_poi', sequence: 0 },
+          command: { type: 'request_floor', sequence: 0, kind: 'poi' },
           actorId: opponent,
           now: at(440_500),
         }),

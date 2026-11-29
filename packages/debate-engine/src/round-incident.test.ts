@@ -419,7 +419,7 @@ test('commands are refused while held', () => {
     { type: 'start_prep', sequence: 1 },
     { type: 'start_speech', sequence: 1 },
     { type: 'yield', sequence: 0 },
-    { type: 'offer_poi', sequence: 0 },
+    { type: 'request_floor', sequence: 0, kind: 'poi' },
     { type: 'forfeit' },
   ] as const)
     assert({

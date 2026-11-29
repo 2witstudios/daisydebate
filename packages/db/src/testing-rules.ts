@@ -42,6 +42,6 @@ export const validRules: RoundRules = {
   countdownMs: 10_000,
   interaction: {
     yield: null,
-    pointsOfInformation: { allowed: false as const },
+    interjections: [],
   },
 };

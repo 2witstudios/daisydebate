@@ -1,4 +1,8 @@
 import type { RoomView } from '@daisy/protocol/room-contract';
+import {
+  defaultOfferOf,
+  defaultSettingFor,
+} from '@daisy/protocol/interjection';
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { assemblySnapshot } from '../../../features/rooms/assembly.test-support';
 import {
@@ -317,13 +321,9 @@ describe('room lobby labels', () => {
           preRoundPrep: { enabled: false },
           resolutionDraw: { enabled: false },
           inRoundPrep: { enabled: false },
-          pointsOfInformation: {
-            enabled: true,
-            protectedStartMs: 60_000,
-            protectedEndMs: 60_000,
-            maxDurationMs: 15_000,
-            offerLapseMs: 10_000,
-          },
+          interjections: [
+            defaultSettingFor(defaultOfferOf('poi', { sides: [] })),
+          ],
           yielding: { allowed: true, returnsTime: true },
         },
       }).slice(3),

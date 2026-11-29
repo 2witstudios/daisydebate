@@ -104,6 +104,34 @@ test('missing eligibility refuses closed without fabricating an actor', () => {
       }),
       expected: { ok: false, refusal: 'not-seated' },
     });
+  const judging = [
+    {
+      ...authority.participants[0]!,
+      seat: { kind: 'judge' as const, slot: 0 },
+    },
+  ];
+  assert({
+    given: 'a judge asking for the floor, then the same judge yielding',
+    should: 'bind the interjection to the judge’s seat and refuse the yield',
+    actual: [
+      bindRoundCommandPrincipal({
+        principal: { kind: 'human', actorId: 'person' },
+        authority: { ...authority, participants: judging },
+        command: {
+          type: 'request_floor',
+          participantId: 'human-seat',
+          sequence: 0,
+          kind: 'bench',
+        },
+      }).ok,
+      bindRoundCommandPrincipal({
+        principal: { kind: 'human', actorId: 'person' },
+        authority: { ...authority, participants: judging },
+        command: { type: 'yield', participantId: 'human-seat', sequence: 0 },
+      }),
+    ],
+    expected: [true, { ok: false, refusal: 'not-seated' }],
+  });
 });
 
 test('a human without participant access keeps only the Round withdrawal (ADR 0075)', () => {
