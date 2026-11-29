@@ -1,4 +1,4 @@
-import { scrubUrls } from './url-queries';
+import { scrubUrls, type UrlScrubPolicy } from './url-queries';
 
 /**
  * ADR0037: the pure scrub every vendor adapter runs as `beforeSend`, so a
@@ -89,7 +89,8 @@ const scrubEntry = (entry: ScrubbableExceptionEntry) =>
  * chain with a fixed marker, so a database failure's bound parameters —
  * which vendor query errors embed in their message — never reach the error
  * report; the type, stack frames and mechanism pass through. Then no URL
- * anywhere in the event, stack frames aside, keeps its query or fragment (LAUNCH-3): not a
+ * anywhere in the event keeps its query or fragment (LAUNCH-3), source lines and
+ * bundler module ids in stack frames aside: not a
  * breadcrumb's `from`, `to`, `url` or `http.query`, not the transaction
  * name, not trace or span data, so a magic-link token cannot ride out on
  * any of them. Every other field passes through, so vendor-specific fields
@@ -125,11 +126,21 @@ export function scrubEvent<E>(event: E): E {
 }
 
 /**
- * Stack frames carry source lines and module paths, not request URLs: a
- * frame's `context_line` or a module id with a query would be mangled, and
- * source maps would stop matching, so the URL scrub leaves them whole.
+ * Stack frames carry source lines and bundler module ids, which are not
+ * request URLs: cutting them would mangle the report and stop source maps
+ * matching, so they pass through whole. A frame's file is still cut when it is
+ * a web URL: a browser frame can name the page itself (`location.href`).
  */
-const STACK_FIELDS: ReadonlySet<string> = new Set(['stacktrace', 'debug_meta']);
+const STACK_FIELDS: UrlScrubPolicy = {
+  untouched: new Set([
+    'context_line',
+    'pre_context',
+    'post_context',
+    'module',
+    'debug_meta',
+  ]),
+  webOnly: new Set(['filename', 'abs_path']),
+};
 
 /** The user shrinks to the application id; no id at all means no user. */
 function userIdOf(user: ScrubbableEvent['user']): { id?: string } | undefined {

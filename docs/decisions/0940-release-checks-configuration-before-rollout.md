@@ -39,8 +39,8 @@ change.
    web runs server, auth, mail, mail capture and start options. A test fails if
    the web composition gains a `read…(env)` reader the check does not run.
 3. **A refusal names keys, never values.** `packages/config` turns a schema's
-   issues into **configuration problems**: the keys that are _missing_ (absent
-   or blank) and the keys that are _malformed_, with unknown keys of a strict
+   issues into **configuration problems**: the keys that are _missing_ (absent;
+   a blank value is present, so malformed) and the keys that are _malformed_, with unknown keys of a strict
    policy named under it (`ROOM_POLICY.maxOpenRooms`). Every reader the checks
    run throws that refusal, and its message still lists names only. A reader
    that fails any other way is reported as failed, without its message. The

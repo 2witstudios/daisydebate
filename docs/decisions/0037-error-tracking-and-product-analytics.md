@@ -46,7 +46,8 @@ errorCode })`, and the pure `scrubEvent` function live in
 - `scrubEvent` runs as `beforeSend` in both adapters: `sendDefaultPii:
 false`, drops the request body, cookies, headers, query string, IP and
   console breadcrumbs, cuts the query and fragment from every URL left in
-  the event, breadcrumbs included (LAUNCH-3), sets `user = { id }` with the
+  the event, breadcrumbs and a stack frame's web URL included (LAUNCH-3;
+  source lines and bundler module ids stay whole for source maps), sets `user = { id }` with the
   cuid2 id only, and
   turns off session replay on the Sentry side (product-analytics replay is
   PostHog's, gated separately below, and applies to `apps/web` only —

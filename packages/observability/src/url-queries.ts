@@ -27,25 +27,30 @@ const QUERY_KEYS = new Set([
   'query_string',
 ]);
 
-/**
- * An absolute URL, wherever it starts: `scheme://` delimits it. Group 1 drops
- * its query. The lookbehind tries each run of scheme characters once, so a
- * long attacker-chosen path cannot make the scan quadratic.
- */
-const ABSOLUTE_WITH_QUERY =
-  /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/[^\s?#"'<>`]*)[?#][^\s"'<>`]*/gi;
+/** A run of text no URL can span: quotes, angle brackets, backticks and spaces bound it. */
+const TOKEN = /[^\s"'<>`]+/g;
 
 /**
- * A path holding at least one `/` (`/auth/confirm`, `auth/confirm`) that starts
- * where no path character could precede it (after `:`, `>`, `|`, `;`, `]`, a
- * quote or a space), then its query or fragment. Group 1 drops them.
+ * One token, cut at the first `?` or `#` that follows a `/`: whatever precedes
+ * it, from `scheme://` to a relative `auth/confirm` after `:`, `;` or `>`, is a
+ * URL or a path, and what follows is its query or fragment. A token with no
+ * slash before its `?` ("ready?") is left whole. One left-to-right pass, so a
+ * long client-chosen path costs linear time whatever its separators.
  */
-const PATH_WITH_QUERY =
-  /(?<![\w.~%/-])((?:[\w.~%-]+)?\/[^\s?#"'<>`]*)[?#][^\s"'<>`]*/g;
+const cutToken = (token: string): string => {
+  let slash = false;
+  for (let index = 0; index < token.length; index += 1) {
+    const character = token[index];
+    if (character === '/') slash = true;
+    else if (slash && (character === '?' || character === '#'))
+      return token.slice(0, index);
+  }
+  return token;
+};
 
 /** Every URL or path in the text, without its query or fragment. */
 export const withoutUrlQueries = (text: string): string =>
-  text.replace(ABSOLUTE_WITH_QUERY, '$1').replace(PATH_WITH_QUERY, '$1');
+  text.replace(TOKEN, cutToken);
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   if (typeof value !== 'object' || value === null) return false;
@@ -53,36 +58,51 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   return prototype === Object.prototype || prototype === null;
 };
 
+/**
+ * Where the URL rule bends: `untouched` keys (source code in stack frames)
+ * pass through whole, and `webOnly` keys (a frame's file) are cut only when
+ * they hold an `http(s)://` URL, so a bundler module id keeps its query.
+ */
+export type UrlScrubPolicy = {
+  readonly untouched: ReadonlySet<string>;
+  readonly webOnly: ReadonlySet<string>;
+};
+
+const EVERYWHERE: UrlScrubPolicy = { untouched: new Set(), webOnly: new Set() };
+
+const cutAtQuery = (value: string) => value.split(/[?#]/)[0]!;
+
 /** One keyed value: a URL key loses everything from its first `?` or `#`. */
 const scrubEntry = (
   key: string,
   value: unknown,
-  untouched: ReadonlySet<string>,
-): unknown =>
-  untouched.has(key)
-    ? value
-    : URL_KEYS.has(key) && typeof value === 'string'
-      ? withoutUrlQueries(value.split(/[?#]/)[0]!)
-      : scrubUrls(value, untouched);
+  policy: UrlScrubPolicy,
+): unknown => {
+  if (policy.untouched.has(key)) return value;
+  if (policy.webOnly.has(key) && typeof value === 'string')
+    return /^https?:\/\//i.test(value) ? cutAtQuery(value) : value;
+  if (URL_KEYS.has(key) && typeof value === 'string')
+    return withoutUrlQueries(cutAtQuery(value));
+  return scrubUrls(value, policy);
+};
 
 /**
  * The value with no query or fragment left on any URL it holds, at any depth:
  * query-only keys are dropped, URL keys are cut at their query, and every
- * other string has each URL in it cut. Keys in `untouched` (source code in
- * stack frames, which is not a URL) pass through whole, as does every
- * non-string value.
+ * other string has each URL in it cut, as `policy` allows. Every non-string
+ * value passes through.
  */
 export function scrubUrls(
   value: unknown,
-  untouched: ReadonlySet<string> = new Set(),
+  policy: UrlScrubPolicy = EVERYWHERE,
 ): unknown {
   if (typeof value === 'string') return withoutUrlQueries(value);
   if (Array.isArray(value))
-    return value.map((entry) => scrubUrls(entry, untouched));
+    return value.map((entry) => scrubUrls(entry, policy));
   if (!isPlainObject(value)) return value;
   return Object.fromEntries(
     Object.entries(value)
       .filter(([key]) => !QUERY_KEYS.has(key))
-      .map(([key, entry]) => [key, scrubEntry(key, entry, untouched)]),
+      .map(([key, entry]) => [key, scrubEntry(key, entry, policy)]),
   );
 }

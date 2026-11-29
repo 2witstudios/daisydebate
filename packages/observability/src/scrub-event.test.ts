@@ -310,18 +310,28 @@ describe('scrubEvent on the sign-in confirmation page (LAUNCH-3)', () => {
   });
 });
 
-describe('scrubEvent leaves stack frames whole', () => {
-  test('source lines and module ids are not URLs', () => {
-    const frame = {
-      filename: 'webpack-internal:///next-app-loader.js?name=app%2Fpage',
-      context_line: 'const re = /[?#]/; a/b?c:d',
-    };
-    const scrubbed = scrubEvent({
-      exception: {
-        values: [{ type: 'Error', stacktrace: { frames: [frame] } }],
-      },
-      debug_meta: { images: [{ code_file: '/app/x.js?v=1' }] },
-    });
+describe('scrubEvent and stack frames', () => {
+  const token = 'Zm9vYmFyLW1hZ2ljLWxpbmstdG9rZW4tZml4dHVyZQ';
+  const sourceFrame = {
+    filename: 'webpack-internal:///next-app-loader.js?name=app%2Fpage',
+    module: 'next-app-loader.js?name=app%2Fpage',
+    context_line: 'const re = /[?#]/; a/b?c:d',
+    pre_context: ['const u = "/x?y";'],
+  };
+  const pageFrame = {
+    filename: `https://daisy.example/lobby?token=${token}`,
+    abs_path: `https://daisy.example/lobby?token=${token}#top`,
+  };
+  const scrubbed = scrubEvent({
+    exception: {
+      values: [
+        { type: 'Error', stacktrace: { frames: [sourceFrame, pageFrame] } },
+      ],
+    },
+    debug_meta: { images: [{ code_file: '/app/x.js?v=1' }] },
+  });
+
+  test('source lines, module ids and debug images pass through whole', () => {
     assert({
       given:
         'a frame whose source line and module id hold `?`, and debug images',
@@ -331,9 +341,27 @@ describe('scrubEvent leaves stack frames whole', () => {
         scrubbed['debug_meta'],
       ] as unknown,
       expected: [
-        { frames: [frame] },
+        {
+          frames: [
+            sourceFrame,
+            {
+              filename: 'https://daisy.example/lobby',
+              abs_path: 'https://daisy.example/lobby',
+            },
+          ],
+        },
         { images: [{ code_file: '/app/x.js?v=1' }] },
       ],
+    });
+  });
+
+  test('a frame that names the page by its web URL loses the query', () => {
+    assert({
+      given:
+        "a browser frame whose file is the page's own URL (`location.href`) with a token",
+      should: 'carry the token nowhere',
+      actual: JSON.stringify(scrubbed).includes(token),
+      expected: false,
     });
   });
 });

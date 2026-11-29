@@ -25,8 +25,10 @@ database error's message carries its bound parameters: the type, stack
 frames and mechanism pass through, and the bounded `errorCode` tag stays
 the safe diagnostic channel. It then cuts the query and fragment from every
 URL left anywhere in the event (LAUNCH-3): breadcrumb `from`, `to`, `url`
-and message, the transaction name, trace and span data and tags, and drops
-`http.query`/`http.fragment` keys, so the sign-in confirmation page's
+and message, the transaction name, trace and span data and tags, and a
+stack frame's file when it is a web URL, and drops `http.query`/`http.fragment`
+keys. Source lines and bundler module ids in stack frames stay whole, so source
+maps still match. So the sign-in confirmation page's
 magic-link token (`/auth/confirm?token=…`) cannot reach an error report —
 and collects nothing at the SDK level
 (Sentry 11 `dataCollection`: no cookies, headers, query parameters,

@@ -1,4 +1,5 @@
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
+import { scrubSpan } from './scrub-span';
 import { scrubUrls, withoutUrlQueries } from './url-queries';
 
 setupRitewayBun();
@@ -47,16 +48,31 @@ describe('withoutUrlQueries (LAUNCH-3)', () => {
     });
   });
 
-  test('stays linear on a long client-chosen path', () => {
-    const started = performance.now();
-    withoutUrlQueries('GET /' + 'a'.repeat(80_000));
-    withoutUrlQueries('f'.repeat(80_000));
+  test('stays linear on a long client-chosen path, whatever its separators', () => {
+    const shapes = [
+      'GET /' + 'a'.repeat(80_000),
+      'f'.repeat(80_000),
+      '/' + ':/'.repeat(16_000),
+      ';/'.repeat(16_000),
+      'a://'.repeat(16_000),
+      '|/a'.repeat(16_000),
+    ];
+    const slowest = Math.max(
+      ...shapes.map((shape) => {
+        const started = performance.now();
+        withoutUrlQueries(shape);
+        scrubSpan({
+          name: shape,
+          attributes: { 'http.target': shape, 'next.span_name': shape },
+        });
+        return performance.now() - started;
+      }),
+    );
     assert({
       given:
-        'an 80 KB request path and an 80 KB hex-like run (no scheme, no query)',
-      should:
-        'scan both in well under the 135 ms one 16 KB path took unanchored',
-      actual: performance.now() - started < 50,
+        'request paths up to 80 KB, including the 32 KB `:/`, `;/`, `a://` and `|/` runs that made the regex scan quadratic',
+      should: 'scrub each, text and span, in under 10 ms',
+      actual: slowest < 10,
       expected: true,
     });
   });
