@@ -391,3 +391,55 @@ test('a floor request is never early, and a claim it leaves unserved skips the m
     });
   });
 });
+
+test('a batch journals its writes in one transaction, blocks the next write until settled, and settles in one', async () => {
+  await withFixture(databaseUrl, async (fixture) => {
+    const { store, binding } = await reconcileFixture(fixture);
+    const claim = await store.claimMediaReconcile({
+      sessionId: binding.sessionId,
+      owner: createId(),
+    });
+    if (claim.kind !== 'claimed') throw new Error('Pass not claimed');
+    const permissions = (publish: ('camera' | 'microphone')[]) => ({
+      kind: 'permissions' as const,
+      identity: binding.identity,
+      payload: {
+        publish,
+        subscribe: true,
+        hidden: false,
+        capture: false as const,
+      },
+    });
+    const authorized: (string | null)[] = [];
+    const ids = await store.beginMediaMutations({
+      ...claim.fence,
+      intents: [permissions(['camera']), permissions([])],
+      buildProjection: mediaTestTick,
+      admits: admitsPrincipalAccess,
+      authorize: (context) => {
+        authorized.push(context.participantId);
+      },
+    });
+    const pending = async () =>
+      (
+        await fixture.sql`select count(*)::int as n from media_vendor_mutations where session_id=${binding.sessionId} and settled_at is null`
+      )[0].n as number;
+    const whilePending = await pending();
+    await assertRejects({
+      given: 'a batch still unsettled',
+      should: 'refuse the next write',
+      actual: () => beginCreate(store, claim.fence),
+      code: 'CONFLICT',
+    });
+    await store.settleMediaMutations(
+      ids.map((id) => ({ id, outcome: 'succeeded' as const })),
+    );
+    assert({
+      given: 'two writes begun as one batch and then settled together',
+      should:
+        'authorize each against its own seat, journal both, and leave none pending',
+      actual: [ids.length, authorized.length, whilePending, await pending()],
+      expected: [2, 2, 2, 0],
+    });
+  });
+});
