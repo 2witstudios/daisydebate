@@ -16,6 +16,7 @@ import { roomStatus } from '@daisy/protocol/room-contract';
 import { roundStatus } from '@daisy/protocol/round';
 import { seatKinds } from '@daisy/protocol/seats';
 import { supportTopics } from '@daisy/protocol/support-message';
+import { addMs } from '@daisy/clock';
 import { sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { instrumented, type DatabaseEventSink } from './instrumented';
@@ -28,12 +29,12 @@ const DAY_MS = 86_400_000;
 
 /** The chosen window and the equal one before it, ending at `now`. */
 export function businessWindow(now: string, days: BusinessWindowDays) {
-  const to = new Date(now).getTime();
+  const to = addMs(now, 0);
   return {
     days,
-    to: new Date(to).toISOString(),
-    from: new Date(to - days * DAY_MS).toISOString(),
-    previousFrom: new Date(to - 2 * days * DAY_MS).toISOString(),
+    to,
+    from: addMs(to, -days * DAY_MS),
+    previousFrom: addMs(to, -2 * days * DAY_MS),
   };
 }
 type Window = ReturnType<typeof businessWindow>;

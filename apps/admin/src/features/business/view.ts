@@ -1,3 +1,4 @@
+import { instantMs } from '@daisy/clock';
 import {
   businessWindowDays,
   type BusinessActivation,
@@ -54,7 +55,7 @@ export function durationText(hours: number | null) {
 
 /** Hours from `since` to `now`, never negative. */
 export const hoursSince = (since: string, now: string) =>
-  Math.max(0, (Date.parse(now) - Date.parse(since)) / 3_600_000);
+  Math.max(0, (instantMs(now) - instantMs(since)) / 3_600_000);
 
 /** An instant as `2026-11-29 21:54`, in UTC. */
 export const whenText = (iso: string) => iso.slice(0, 16).replace('T', ' ');
