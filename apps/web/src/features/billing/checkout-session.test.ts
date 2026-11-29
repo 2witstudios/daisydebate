@@ -301,7 +301,14 @@ test('a new Checkout sells only the launch offer; a session at any catalog offer
       read(at(full, full.lookupKey), 'subscribed'),
       read(at(launch, null), 'subscribed'),
     ],
-    expected: ['observed', 'refuse', 'refuse', 'refuse', 'observed', 'observed'],
+    expected: [
+      'observed',
+      'refuse',
+      'refuse',
+      'refuse',
+      'observed',
+      'observed',
+    ],
   });
   assert({
     given: 'a session at an amount no offer carries, read back',

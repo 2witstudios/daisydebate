@@ -48,13 +48,7 @@ test('a host sees the allowance source for seating a judge in this Room', async 
         roomAiJudgeSeating(room, 'host', read(decision)),
       ),
     ),
-    expected: [
-      'included',
-      'free',
-      'premium',
-      'fair-use',
-      'not-included',
-    ],
+    expected: ['included', 'free', 'premium', 'fair-use', 'not-included'],
   });
   reads = 0;
   assert({

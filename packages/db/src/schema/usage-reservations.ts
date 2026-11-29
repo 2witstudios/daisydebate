@@ -1,12 +1,6 @@
 import { listedWord } from '../lifecycle-sql';
 import { sql } from 'drizzle-orm';
-import {
-  check,
-  index,
-  pgTable,
-  text,
-  uniqueIndex,
-} from 'drizzle-orm/pg-core';
+import { check, index, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
 import {
   usageKinds,
   usageSourceSchema,

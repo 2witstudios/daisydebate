@@ -121,13 +121,7 @@ const roomViewFields = z.strictObject({
    * The seat command rechecks it under the host's fence. Null for anyone else.
    */
   aiJudgeSeating: z
-    .enum([
-      'free',
-      'included',
-      'premium',
-      'not-included',
-      'fair-use',
-    ])
+    .enum(['free', 'included', 'premium', 'not-included', 'fair-use'])
     .nullable(),
   /**
    * This viewer's standing on the season's content waiver (WATCH-15), for a

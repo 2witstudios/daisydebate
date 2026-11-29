@@ -15,7 +15,9 @@ import { requireAdmissionTarget } from './usage-sponsor';
  * refund or platform credit is separate. The old rows remain terminal replay
  * identities.
  */
-export function createUsageRelease(input: { readonly run: BoundedTransaction }) {
+export function createUsageRelease(input: {
+  readonly run: BoundedTransaction;
+}) {
   return (target: { readonly actorId: string; readonly roundId: string }) =>
     input.run(async (tx) => {
       requireAdmissionTarget(target);

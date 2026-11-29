@@ -248,7 +248,8 @@ test('the free trial judges one casual Round, with or without a bot (DEC-515)', 
     ],
   });
   assert({
-    given: 'an unused bot-and-judge bundle, and the bundle after the judge is spent',
+    given:
+      'an unused bot-and-judge bundle, and the bundle after the judge is spent',
     should: 'admit both together or neither',
     actual: [decide(facts, bundle), decide(spent('casual_ai_judge'), bundle)],
     expected: [
@@ -353,7 +354,8 @@ test('allowance never substitutes for live account authority or valid policy fac
 
 test('a new-Round preview quotes the free trial like any Round', () => {
   assert({
-    given: 'a null preview identity for a bundle, a bot alone and a judge alone',
+    given:
+      'a null preview identity for a bundle, a bot alone and a judge alone',
     should: 'quote each from the unspent free trial',
     actual: [
       decide(facts, { kind: 'bot_debate', roundId: null, withJudge: true })

@@ -64,7 +64,8 @@ test('a host refused for another reason gets the panel without a false "used" cl
 
 test('the host is told plainly what judging is available', () => {
   assert({
-    given: 'a ranked host, a free casual host with the trial unused and a host at the ceiling',
+    given:
+      'a ranked host, a free casual host with the trial unused and a host at the ceiling',
     should:
       'say the AI judge is free, offer the free AI-judged Round, and name fair use without a number',
     actual: [
@@ -95,14 +96,7 @@ test('only free and included seating offers the AI judge', () => {
     given: 'each seating',
     should: 'offer the AI judge only when free or included',
     actual: (
-      [
-        'free',
-        'included',
-        'premium',
-        'not-included',
-        'fair-use',
-        null,
-      ] as const
+      ['free', 'included', 'premium', 'not-included', 'fair-use', null] as const
     ).map(aiJudgeSeatable),
     expected: [true, true, false, false, false, false],
   });

@@ -349,8 +349,7 @@ export function createRoomRuntimeOperations({
     return {
       choices,
       botDebateAiJudge:
-        (await store.readOwnCasualJudgeAllowance(caller)).kind ===
-        'admit',
+        (await store.readOwnCasualJudgeAllowance(caller)).kind === 'admit',
     };
   };
   const create = async (

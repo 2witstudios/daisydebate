@@ -12,8 +12,7 @@ export const aiJudgeUpgradeShown = (
   view: Pick<RoomView, 'aiJudgeSeating' | 'definition'>,
 ) =>
   view.definition.seats.judges > 0 &&
-  (view.aiJudgeSeating === 'premium' ||
-    view.aiJudgeSeating === 'not-included');
+  (view.aiJudgeSeating === 'premium' || view.aiJudgeSeating === 'not-included');
 
 const usedCopy = {
   premium: 'You’ve used your free AI-judged Round. ',
