@@ -1,5 +1,9 @@
 # Production operations
 
+The process model, health checks and security baseline every deployment
+runs. Standing up, releasing, rolling back, restoring and rotating the
+production environment itself is the [production runbook](production-runbook.md).
+
 ## Process model
 
 The production unit is `apps/web`: `bun run start` executes

@@ -6,6 +6,10 @@ The app is separate from participant identity and storage. Tailnet membership
 admits a connection, never an operator. Every participant change still uses
 the signed, scoped, audited operator API (ADRs 0043, 0077 and 0079).
 
+This page is staging's admin app. The production admin app, on its own
+cluster and tailnet name, is a fresh bootstrap under the same gates:
+[production runbook, step 15](production-runbook.md#15-private-admin-and-the-first-operator-enrolment).
+
 ## Topology and configuration
 
 One Fly machine in `ord`, no public IP, `http_service` or `services`, runs
