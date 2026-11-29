@@ -94,6 +94,10 @@ export function createMediaNodes(input: {
       read((service) => service.participants(room)),
     joinToken: (join: Parameters<NodeService['joinToken']>[0]) =>
       services[0]!.joinToken(join),
+    guardToken: (...args: Parameters<NodeService['guardToken']>) =>
+      services[0]!.guardToken(...args),
+    /** Every node's server API, for a client that holds only a room's token. */
+    apiUrls: input.nodes.map(({ url }) => url),
     createRoom: (room: string) => preferred().createRoom(room),
     deleteRoom: (room: string) => preferred().deleteRoom(room),
     permissions: (...args: Parameters<NodeService['permissions']>) =>
