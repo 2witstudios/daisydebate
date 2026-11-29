@@ -154,7 +154,7 @@ export const isRequesting = (
 ): boolean => requestOf(interjection, participantId) !== null;
 
 /** This seat's standing or queued request, if any. */
-export const requestOf = (
+const requestOf = (
   interjection: InterjectionState,
   participantId: string,
 ): InterjectionRequest | null => {

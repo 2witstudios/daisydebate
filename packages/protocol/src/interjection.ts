@@ -27,15 +27,13 @@ const requesters = [
   'judges',
   'non-debaters',
 ] as const;
-export type InterjectionRequester = (typeof requesters)[number];
+type InterjectionRequester = (typeof requesters)[number];
 
 /** Which segments take requests: one-speaker speeches, every speech, or every segment. */
 const coverages = ['one-speaker-speeches', 'speeches', 'all-segments'] as const;
-export type InterjectionCoverage = (typeof coverages)[number];
 
 /** Who answers: the segment's scheduled seat, the moderator, or nobody (granted at once). */
 const granters = ['speaker', 'moderator', 'auto'] as const;
-export type InterjectionGranter = (typeof granters)[number];
 
 /** Whether the speech clock runs on while an interjection speaks (DEC-523: only a bench stops it). */
 const clocks = ['runs', 'stops'] as const;
@@ -139,7 +137,7 @@ export const oncePerKind = <T extends z.ZodType<{ readonly kind: string }>>(
  * protected time is a point's alone, up to two minutes at either end; a
  * request lapses after 5 to 30 seconds, and a cooldown is at most 30.
  */
-export const interjectionBounds = {
+const interjectionBounds = {
   poi: {
     maxDurationMs: { min: 5_000, max: 30_000 },
     protectedStartMs: { min: 0, max: 120_000 },
@@ -222,7 +220,7 @@ export const interjectionDefaults = {
 } as const satisfies Record<InterjectionKind, InterjectionPolicy>;
 
 /** A policy's timings alone, as a Room's enabled setting carries them. */
-export const timingOf = (timing: Timing): Timing => ({
+const timingOf = (timing: Timing): Timing => ({
   maxDurationMs: timing.maxDurationMs,
   protectedStartMs: timing.protectedStartMs,
   protectedEndMs: timing.protectedEndMs,

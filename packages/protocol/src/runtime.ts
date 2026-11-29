@@ -230,7 +230,7 @@ export type RoundPosition = RoundLifecycle & {
  * Where the open segment's interjections stand at one instant (INTJ-2,
  * INTJ-14): every instant a seat counts down to, for every seat alike.
  */
-export type InterjectionPosition = {
+type InterjectionPosition = {
   /** Each kind this segment takes, and when its requests open and close. */
   readonly windows: readonly {
     readonly kind: InterjectionKind;
