@@ -205,22 +205,33 @@ export async function proveRosterArea(world: World) {
     commandId: createId(),
     expected: {},
     command: {
-      type: 'accept-judge-invitation',
+      type: 'decline-judge-invitation',
       tournamentJudgeId: String(stored!.id),
     },
   });
   assert({
-    given: 'the invited judge opening the tournament, then accepting',
+    given: 'the invited judge opening the tournament, then declining',
     should:
-      'show them their own invitation, and after the answer leave no invitation on their page or the host’s list',
+      'show them their own invitation, then ask them nothing more and show the host a declined invitation',
     actual: [
       invited?.judgeInvitation,
       answered.kind,
       (await readParticipantTournament(store, as(pendingJudge), lobbyId, null))
-        ?.judgeInvitation,
+        ?.judgeInvitation ?? null,
       (await read(as(viewer), { lobbyId }))?.judges.invitations,
     ],
-    expected: [{ tournamentJudgeId: String(stored!.id) }, 'accepted', null, []],
+    expected: [
+      { tournamentJudgeId: String(stored!.id) },
+      'accepted',
+      null,
+      [
+        {
+          id: String(stored!.id),
+          name: `bot-${pendingJudge.userId}`,
+          status: 'declined',
+        },
+      ],
+    ],
   });
   const [grant] =
     await sql`select id from grants where lobby_id=${lobbyId} and user_id=${viewer.userId} and revoked_at is null`;
