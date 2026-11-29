@@ -6,7 +6,11 @@ and DEC-226, and the "generated text never becomes an utterance" clause of
 [round bot workers](../architecture/round-bot-workers.md). §"Publication and
 speech models" amended by [ADR 0920](0920-bot-speech-machines.md): the
 publisher is one pure step function and the speech state is the speaker's
-only record.
+only record. §6's opening hold and §4's "said again whole" are amended for
+cross-examination by
+[ADR 0944](0944-cross-examination-is-an-exchange.md): a cross-examination
+turn holds no opening, and a phrase three quarters heard when a peer talked
+over it is not repeated.
 
 ## Context
 

@@ -240,7 +240,8 @@ has arrived for the policy's `callTimeoutMs`, which is a provider failure. An an
 there; nothing is bought in its place, and the database refuses a second
 answer for a speech segment in which the seat has already said a line.
 
-A cross-examination turn is sized for an exchange (ADRNEW): its answer may
+A cross-examination turn is sized for an exchange
+([ADR 0944](../decisions/0944-cross-examination-is-an-exchange.md)): its answer may
 write at most 200 tokens, its phrases are about a sentence each (90
 characters), and it holds no opening for later voices, so its first sentence
 plays as soon as it is voiced. Authority is read where it decides something:
@@ -345,6 +346,9 @@ name the effects the speaker runs. In cross-examination:
   waits; a respondent never does. A sound with no words, or a pass, leaves
   the question open, and its silence is counted afresh. This amends
   DEC-397.
+
+These rules, and why each was chosen, are
+[ADR 0944](../decisions/0944-cross-examination-is-an-exchange.md).
 
 It reads its peers' activity from the seat's own hearing (below), polled
 every 50 ms in memory. A changed, invalid or shut-down claim stops its
