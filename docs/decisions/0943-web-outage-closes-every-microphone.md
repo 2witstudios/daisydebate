@@ -62,7 +62,10 @@ post-round call included). It decides with a pure step
   it. Cameras, subscriptions and hiding stay as granted, and nothing is ever
   opened. It closes again on every pass of the lapse, since a participant
   can rejoin on a token LiveKit refreshed before the close.
-- A pass ends only once its closes have settled.
+- A pass ends only once its closes have settled, every node's write
+  included, so no duplicate write is in flight when it later tells web of the
+  close. Credential requests run apart from the pass, one at a time per room,
+  so a slow answer from web never delays the next read.
 
 A room it holds no usable credential for (a session created in the last
 second before the outage) is logged as uncovered, never skipped silently.

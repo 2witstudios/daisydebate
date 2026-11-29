@@ -155,6 +155,32 @@ describe('createRoomGuard', () => {
     });
   });
 
+  test('a close settles only once every node’s write has', async () => {
+    const order: string[] = [];
+    let releaseSlow: () => void = () => {};
+    const slow = node([], {
+      update: () =>
+        new Promise<ParticipantInfo>((accept) => {
+          releaseSlow = () => {
+            order.push('slow write settled');
+            accept(new ParticipantInfo({ identity: speaker }));
+          };
+        }),
+    });
+    const closing = guard([node([]), slow])
+      .closeMicrophones()
+      .then(() => order.push('close reported'));
+    await Bun.sleep(0);
+    releaseSlow();
+    await closing;
+    assert({
+      given: 'one node answering the close at once and another later',
+      should: 'report the close only after the slower write has settled',
+      actual: order,
+      expected: ['slow write settled', 'close reported'],
+    });
+  });
+
   test('a room or speaker already gone has nothing left open', async () => {
     const missing = () =>
       Promise.reject(new ServerError('not_found', 'gone', 404));

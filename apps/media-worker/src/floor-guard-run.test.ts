@@ -14,9 +14,19 @@ const session = {
  * A worker's guard against a fake web and LiveKit. `web.up` says whether web
  * renews governance and answers; the database answers unless `db.up` is false.
  */
-const world = () => {
+const stalled = {
+  roundId: 'q'.repeat(24),
+  sessionId: 't'.repeat(24),
+  room: 'b'.repeat(24),
+};
+
+const world = (sessions = [session]) => {
   const waits = virtualClock(0);
-  const web = { up: true, governedUntilMs: 5_000, reported: [] as boolean[] };
+  const web = {
+    up: true,
+    governedUntilMs: 5_000,
+    reported: [] as boolean[],
+  };
   const db = { up: true };
   const room = { open: true, closes: 0 };
   const logs: string[] = [];
@@ -27,10 +37,17 @@ const world = () => {
       return {
         nowMs: waits.nowMs(),
         governedUntilMs: web.governedUntilMs,
-        sessions: [session],
+        sessions,
       };
     },
-    credential: async (request) => {
+    credential: async (request, signal) => {
+      // A request web never answers, until its own deadline.
+      if (request.sessionId === stalled.sessionId)
+        await new Promise((_, reject) =>
+          signal.addEventListener('abort', () =>
+            reject(createAppError('INFRASTRUCTURE')),
+          ),
+        );
       if (!web.up) throw createAppError('INFRASTRUCTURE');
       web.reported.push(request.closed);
       // The engine reopens what it grants once told of the close.
@@ -61,7 +78,7 @@ const world = () => {
       await pass;
     }
   };
-  return { waits, web, db, room, logs, run };
+  return { waits, web, db, room, logs, run, guard };
 };
 
 describe('createFloorGuard', () => {
@@ -115,6 +132,27 @@ describe('createFloorGuard', () => {
       ],
       expected: [1, true, true],
     });
+  });
+
+  test('a credential request web never answers does not hold back the lapse', async () => {
+    const w = world([session, stalled]);
+    await w.run(3);
+    w.web.up = false;
+    const stoppedAtMs = w.waits.nowMs();
+    let closedAtMs: number | null = null;
+    for (let i = 0; i < 15 && closedAtMs === null; i++) {
+      await w.run(1);
+      if (!w.room.open) closedAtMs = w.waits.nowMs();
+    }
+    assert({
+      given:
+        'another room’s credential request in flight on every pass as governance lapses',
+      should: 'still close the open microphone inside the bound',
+      actual: closedAtMs !== null && closedAtMs - stoppedAtMs <= 11_000,
+      expected: true,
+    });
+    await w.waits.advance(5_000);
+    await w.guard.settled();
   });
 
   test('a governed floor is left alone', async () => {

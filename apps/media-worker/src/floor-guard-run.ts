@@ -64,6 +64,9 @@ export function createFloorGuard(input: {
   readonly logger: Pick<Logger, 'log'>;
 }) {
   let state = initialFloorGuard;
+  /** Sessions with a credential request in flight, and those requests. */
+  const asking = new Set<string>();
+  const pending = new Set<Promise<void>>();
   const carryOut = async (effect: FloorGuardEffect) => {
     switch (effect.kind) {
       case 'lapsed':
@@ -85,12 +88,13 @@ export function createFloorGuard(input: {
         );
         return;
       case 'close':
+        // Bounded by each LiveKit call's own deadline (FLOOR_GUARD_CALL_MS),
+        // never cut short here: a close is reported only once every write it
+        // sent has settled, so none lands after web reopens the floor.
         try {
-          const closed = await within(
-            input.waits,
-            2 * FLOOR_GUARD_CALL_MS,
-            input.roomGuard(effect.credential).closeMicrophones(),
-          );
+          const closed = await input
+            .roomGuard(effect.credential)
+            .closeMicrophones();
           if (closed > 0) {
             state = microphonesClosed(state, effect.sessionId);
             input.logger.log(
@@ -100,6 +104,8 @@ export function createFloorGuard(input: {
             );
           }
         } catch (error) {
+          // A write may still have landed: web is told, and replans the floor.
+          state = microphonesClosed(state, effect.sessionId);
           input.logger.log(
             'media.floor.close_failed',
             {
@@ -111,36 +117,50 @@ export function createFloorGuard(input: {
         }
         return;
       case 'credential': {
-        const askedAtMs = input.waits.nowMs();
-        const bound = deadlineSignal(input.waits, FLOOR_GUARD_CALL_MS);
-        try {
-          const credential = await input.credential(
-            {
-              roundId: effect.roundId,
-              sessionId: effect.sessionId,
-              closed: effect.closed,
-            },
-            bound.signal,
-          );
-          state = credentialIssued(state, {
-            askedAtMs,
-            reportedClosed: effect.closed,
-            credential,
-          });
-        } catch (error) {
-          input.logger.log(
-            'media.floor.credential_failed',
-            {
-              sessionId: effect.sessionId,
-              errorCode: errorCodeOf(error, 'INFRASTRUCTURE'),
-            },
-            'The floor guard has no fresh credential for a room',
-          );
-        } finally {
-          bound.clear();
-        }
+        // Off the pass: a slow answer from web never delays the next read,
+        // so a lapse is still found on the guard's cadence.
+        if (asking.has(effect.sessionId)) return;
+        asking.add(effect.sessionId);
+        const asked = askFor(effect).finally(() =>
+          asking.delete(effect.sessionId),
+        );
+        pending.add(asked);
+        void asked.finally(() => pending.delete(asked));
         return;
       }
+    }
+  };
+  /** One credential request; its failure is logged, never thrown. */
+  const askFor = async (
+    effect: Extract<FloorGuardEffect, { kind: 'credential' }>,
+  ) => {
+    const askedAtMs = input.waits.nowMs();
+    const bound = deadlineSignal(input.waits, FLOOR_GUARD_CALL_MS);
+    try {
+      const credential = await input.credential(
+        {
+          roundId: effect.roundId,
+          sessionId: effect.sessionId,
+          closed: effect.closed,
+        },
+        bound.signal,
+      );
+      state = credentialIssued(state, {
+        askedAtMs,
+        reportedCloses: effect.closes,
+        credential,
+      });
+    } catch (error) {
+      input.logger.log(
+        'media.floor.credential_failed',
+        {
+          sessionId: effect.sessionId,
+          errorCode: errorCodeOf(error, 'INFRASTRUCTURE'),
+        },
+        'The floor guard has no fresh credential for a room',
+      );
+    } finally {
+      bound.clear();
     }
   };
   return {
@@ -165,6 +185,10 @@ export function createFloorGuard(input: {
       const step = floorGuardStep(state, read, input.waits.nowMs());
       state = step.state;
       await Promise.all(step.effects.map(carryOut));
+    },
+    /** Resolves once every credential request in flight has ended. */
+    async settled() {
+      await Promise.all(pending);
     },
   };
 }

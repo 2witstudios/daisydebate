@@ -28,8 +28,11 @@ type Credential = {
 
 type GuardedRoom = GuardedSession & {
   readonly credential: Credential | null;
-  /** Closed in a lapse and not yet told to web, which then asks for the floor. */
-  readonly closed: boolean;
+  /**
+   * Closes made in a lapse and not yet told to web, which then asks for the
+   * floor. A count, so a close made while a report is in flight is still told.
+   */
+  readonly unreportedCloses: number;
 };
 
 export type FloorGuardState = {
@@ -75,7 +78,9 @@ export type FloorGuardEffect =
       readonly kind: 'credential';
       readonly roundId: string;
       readonly sessionId: string;
+      /** Whether this request tells web of a close, and of how many. */
       readonly closed: boolean;
+      readonly closes: number;
     };
 
 /**
@@ -106,7 +111,7 @@ const roomsFrom = (
           ...session,
           credential:
             known?.credential?.room === session.room ? known.credential : null,
-          closed: known?.closed ?? false,
+          unreportedCloses: known?.unreportedCloses ?? 0,
         };
       });
 
@@ -151,7 +156,7 @@ export function floorGuardStep(
     // A report of a close first, then a room with no credential, then a renewal;
     // a few each pass, so a restart among many sessions never floods web.
     const due = (room: GuardedRoom) =>
-      room.closed
+      room.unreportedCloses > 0
         ? 0
         : room.credential === null
           ? 1
@@ -171,7 +176,8 @@ export function floorGuardStep(
         kind: 'credential',
         roundId: room.roundId,
         sessionId: room.sessionId,
-        closed: room.closed,
+        closed: room.unreportedCloses > 0,
+        closes: room.unreportedCloses,
       });
   }
   return {
@@ -187,13 +193,14 @@ export function floorGuardStep(
 /**
  * Web answered a credential asked for at `askedAtMs`. It is kept only for the
  * room the session is still in, and counted from before it was asked. Web
- * has been told of a close the request reported.
+ * has been told of the closes the request reported, and no later ones.
  */
 export function credentialIssued(
   state: FloorGuardState,
   answer: {
     readonly askedAtMs: number;
-    readonly reportedClosed: boolean;
+    /** How many closes the request told web of. */
+    readonly reportedCloses: number;
     readonly credential: FloorGuardCredential;
   },
 ): FloorGuardState {
@@ -214,7 +221,10 @@ export function credentialIssued(
                 FLOOR_GUARD_CREDENTIAL_MS -
                 FLOOR_GUARD_CREDENTIAL_MARGIN_MS,
             },
-            closed: room.closed && !answer.reportedClosed,
+            unreportedCloses: Math.max(
+              0,
+              room.unreportedCloses - answer.reportedCloses,
+            ),
           },
     ),
   };
@@ -228,7 +238,9 @@ export function microphonesClosed(
   return {
     ...state,
     rooms: state.rooms.map((room) =>
-      room.sessionId === sessionId ? { ...room, closed: true } : room,
+      room.sessionId === sessionId
+        ? { ...room, unreportedCloses: room.unreportedCloses + 1 }
+        : room,
     ),
   };
 }

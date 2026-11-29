@@ -167,6 +167,7 @@ export async function startMediaWorker(input: {
     stopping ??= (async () => {
       await scanning.stop();
       await guarding.stop();
+      await floorGuard.settled();
       await supervisor.stop();
       await database.close();
       logger.log('server.shutdown', {}, 'Capture worker stopped');

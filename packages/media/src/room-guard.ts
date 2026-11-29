@@ -42,23 +42,28 @@ const refused = (error: unknown) =>
 
 /**
  * Every node at once: any node reaches any room, and both a read and a close
- * are safe to ask twice, so a dead node costs no extra call deadline. The
- * first answer wins; when none answers, a refusal of the credential is said
- * as one, and a room or participant no longer there as gone.
+ * are safe to ask twice, so a dead node costs no extra call deadline. It
+ * settles only once every node has answered or reached its own deadline, so
+ * no duplicate write is still in flight when the guard reports a close. One
+ * answer is enough; when none answers, a refusal of the credential is said as
+ * one, and a room or participant no longer there as gone.
  */
 async function onEveryNode<T>(
   clients: readonly GuardRooms[],
   work: (client: GuardRooms) => Promise<T>,
 ): Promise<T | 'gone'> {
-  try {
-    return await Promise.any(clients.map((client) => work(client)));
-  } catch (error) {
-    const failures = error instanceof AggregateError ? error.errors : [error];
-    if (failures.some(gone)) return 'gone';
-    if (failures.some(refused))
-      throw createAppError('AUTHORIZATION', 'Guard credential refused');
-    throw createAppError('INFRASTRUCTURE', 'Media service operation failed');
-  }
+  const settled = await Promise.allSettled(
+    clients.map((client) => work(client)),
+  );
+  const answer = settled.find((result) => result.status === 'fulfilled');
+  if (answer) return answer.value;
+  const failures = settled.map((result) =>
+    result.status === 'rejected' ? result.reason : undefined,
+  );
+  if (failures.some(gone)) return 'gone';
+  if (failures.some(refused))
+    throw createAppError('AUTHORIZATION', 'Guard credential refused');
+  throw createAppError('INFRASTRUCTURE', 'Media service operation failed');
 }
 
 /**

@@ -43,7 +43,7 @@ const read = (
 const guarded = (lapsesAtMs: number): FloorGuardState =>
   credentialIssued(
     floorGuardStep(initialFloorGuard, read(0, lapsesAtMs), 0).state,
-    { askedAtMs: 0, reportedClosed: false, credential },
+    { askedAtMs: 0, reportedCloses: 0, credential },
   );
 const kinds = (effects: readonly { kind: string }[]) =>
   effects.map((effect) => effect.kind);
@@ -72,6 +72,7 @@ describe('floorGuardStep', () => {
           roundId: session.roundId,
           sessionId: session.sessionId,
           closed: false,
+          closes: 0,
         },
       ],
     });
@@ -177,12 +178,13 @@ describe('floorGuardStep', () => {
           roundId: session.roundId,
           sessionId: session.sessionId,
           closed: true,
+          closes: 1,
         },
       ],
     });
     const told = credentialIssued(back.state, {
       askedAtMs: 8_000,
-      reportedClosed: true,
+      reportedCloses: 1,
       credential,
     });
     assert({
@@ -221,7 +223,7 @@ describe('floorGuardStep', () => {
       should: 'not be kept',
       actual: credentialIssued(moved.state, {
         askedAtMs: 1_000,
-        reportedClosed: false,
+        reportedCloses: 0,
         credential,
       }).rooms[0]?.credential,
       expected: null,
