@@ -269,3 +269,99 @@ test('a linked observation cannot lose or replace its original action even when 
     expected: [action.id, [action.id, 'conflicting_evidence'], false, false],
   });
 });
+
+test('a payment Stripe ended canceled with no money moved resolves; an open one, or a canceled one with money, stays owed (ISSUE-1588)', () => {
+  const canceled = {
+    ...unknownPaymentFacts(),
+    status: 'canceled' as const,
+  };
+  const open = retainPaymentObservationFacts(
+    observation(),
+    { ...unknownPaymentFacts(), status: 'open' as const },
+    context,
+  );
+  if (open.kind !== 'recorded') throw Error('Expected an open payment');
+  const ended = retainPaymentObservationFacts(open.observation, canceled, {
+    ...context,
+    now: '2026-11-05T00:00:07.000Z',
+  });
+  const withMoney = retainPaymentObservationFacts(
+    observation(),
+    { ...canceled, amountPaidMinor: 1000 },
+    context,
+  );
+  const captured = retainPaymentObservationFacts(
+    observation(),
+    {
+      ...canceled,
+      charge: {
+        kind: 'observed' as const,
+        id: proof.chargeId,
+        paid: true,
+        capturedMinor: 1000,
+        currency: 'usd',
+      },
+    },
+    context,
+  );
+  assert({
+    given:
+      'an open default payment that Stripe then ends canceled, and canceled payments reporting a paid amount or a captured charge',
+    should:
+      'keep the open one owed, resolve the canceled one as no money moved and complete, and keep both money-bearing ones owed',
+    actual: {
+      open: open.observation.state.kind,
+      ended:
+        ended.kind === 'recorded'
+          ? [
+              ended.observation.state.kind,
+              ended.observation.state.kind === 'resolved' &&
+                ended.observation.state.basis,
+              paymentObservationComplete(ended.observation),
+            ]
+          : ended.kind,
+      withMoney:
+        withMoney.kind === 'recorded'
+          ? withMoney.observation.state.kind
+          : withMoney.kind,
+      captured:
+        captured.kind === 'recorded'
+          ? captured.observation.state.kind
+          : captured.kind,
+    },
+    expected: {
+      open: 'owed',
+      ended: ['resolved', 'canceled', true],
+      withMoney: 'owed',
+      captured: 'owed',
+    },
+  });
+});
+
+test('a canceled resolution is refused unless its evidence is a canceled payment with no money', () => {
+  const base = observation();
+  const forged = (facts: object) =>
+    billingPaymentObservationSchema.safeParse({
+      ...base,
+      state: {
+        kind: 'resolved',
+        basis: 'canceled',
+        evidence: { kind: 'partial', facts },
+      },
+    }).success;
+  assert({
+    given:
+      'canceled resolutions over canceled-without-money, open, and paid-after-cancel facts',
+    should: 'accept only the canceled payment that moved no money',
+    actual: [
+      forged({ ...unknownPaymentFacts(), status: 'canceled' }),
+      forged({ ...unknownPaymentFacts(), status: 'open' }),
+      forged({
+        ...unknownPaymentFacts(),
+        status: 'canceled',
+        paidAtSeconds: proof.paidAtSeconds,
+      }),
+    ],
+    expected: [true, false, false],
+  });
+});
