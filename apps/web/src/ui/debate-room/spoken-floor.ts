@@ -252,6 +252,19 @@ const changedPart = (before: Part, after: Part): Change =>
     : { ended: endedSaid(before, after), text: after.text };
 
 /**
+ * Whether this move changed the seat's microphone to a loss the media
+ * status line says, with its cause and Retry (ISSUE-1586). The announcer
+ * says nothing of it, and keeps no earlier word about the microphone either
+ * ("live" would then be false).
+ */
+export const microphoneLeftToStatusLine = (
+  before: SpokenFloor,
+  after: SpokenFloor,
+): boolean =>
+  before.microphone !== after.microphone &&
+  statusLineSaid(before.microphone, after.microphone);
+
+/**
  * The one sentence said as the Round moves from `before` to `after`, or
  * null when nothing this seat hears has changed. An interjection that ended
  * is said first, then the new stage, then what now stands (LAUNCH-12.3). The microphone is

@@ -176,8 +176,9 @@ test('a microphone that dies mid-speech is named, and Retry brings it back to th
       held.roundMic?.stop();
       held.roundMic?.dispatchEvent(new Event('ended'));
     });
-    // The media notice names the lost microphone; the room's voice
-    // (LAUNCH-12.2) says the same state as the chip, never that it is live.
+    // The media notice names the lost microphone, with its Retry; the room's
+    // voice leaves it to the notice (ISSUE-1586) and keeps no word that it
+    // is live.
     await expect(
       source
         .getByRole('status')
@@ -185,7 +186,7 @@ test('a microphone that dies mid-speech is named, and Retry brings it back to th
         .and(source.locator(':not(#round-announcer)')),
     ).toBeVisible(MEDIA_POLL);
     await expect(source.getByText('Mic live', { exact: true })).toHaveCount(0);
-    await expect(spoken(source)).toHaveText(/^Your microphone is (?!live)/);
+    await expect(spoken(source)).not.toContainText('live');
     await source.evaluate(() => {
       (window as unknown as { micGone?: boolean }).micGone = false;
     });
