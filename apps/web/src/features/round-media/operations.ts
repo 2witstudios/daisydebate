@@ -103,7 +103,8 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
    */
   const holdLease = (claim: Claim) => {
     const { sessionId, owner } = claim.fence;
-    if (releasing.has(owner)) return releasing.get(owner)!;
+    const held = releasing.get(owner);
+    if (held) return held;
     const lease = Promise.withResolvers<void>();
     // Forgotten before its waiters wake, so a lease still held after the
     // finish (taken by another process, or a failed finish) is polled.
