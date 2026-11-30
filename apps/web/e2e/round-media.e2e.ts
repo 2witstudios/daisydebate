@@ -694,6 +694,9 @@ test('a press moves the microphone at LiveKit inside 1 s, a full pass in flight 
     }[] = [];
     /** One press, timed from its request to LiveKit's permission. */
     const press = async (move: 'accept' | 'end', inFlight: boolean) => {
+      // Read before any pass is started: a pass no longer outlasts a Round read
+      // (one snapshot per pass, DEC-553), so the press follows its claim at once.
+      const view = await read();
       if (inFlight) {
         // A full pass of its own, started by a read, holds the session as the press lands.
         await lease.until(false);
@@ -702,7 +705,6 @@ test('a press moves the microphone at LiveKit inside 1 s, a full pass in flight 
           .catch(() => undefined);
         await lease.until(true);
       }
-      const view = await read();
       const heldAtPress = lease.held();
       const pressedAt = now();
       await (move === 'accept'
