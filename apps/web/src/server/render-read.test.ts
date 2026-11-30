@@ -3,7 +3,13 @@ import { isAppError } from '@daisy/errors';
 import { z } from 'zod';
 import { requireSameOriginRead } from './http';
 import { inProcessFetch } from './in-process-fetch';
-import { renderRead, renderReadHeaders } from './render-read';
+import { refuseCapacity } from '@daisy/db/testing';
+import { expect } from 'bun:test';
+import {
+  readUnlessRefused,
+  renderRead,
+  renderReadHeaders,
+} from './render-read';
 setupRitewayBun();
 
 const origin = 'https://daisy.invalid';
@@ -119,4 +125,30 @@ test('the in-process transport drops Sec-Fetch-Site for a read and keeps every h
       ['POST', 'https://checkout.stripe.com', 'cross-site'],
     ],
   });
+});
+
+test('a page keeps standing when a lane refuses a read beside its subject', async () => {
+  const refused = (reason: 'saturated' | 'expired') => () =>
+    Promise.reject(refuseCapacity({ lane: 'social', reason }));
+  assert({
+    given:
+      'a read that answers, and reads the lane refused as full or waited out',
+    should: 'answer it, then leave the fallback',
+    actual: [
+      await readUnlessRefused(async () => 'read', 'refused'),
+      await readUnlessRefused(refused('saturated'), 'refused'),
+      await readUnlessRefused(refused('expired'), 'refused'),
+    ],
+    expected: ['read', 'refused', 'refused'],
+  });
+});
+
+test('only a refusal asking again can clear leaves the fallback', async () => {
+  const standing = refuseCapacity({ lane: 'social', reason: 'unconfigured' });
+  await expect(
+    readUnlessRefused(() => Promise.reject(standing), null),
+  ).rejects.toBe(standing);
+  await expect(
+    readUnlessRefused(() => Promise.reject(new Error('down')), null),
+  ).rejects.toThrow('down');
 });

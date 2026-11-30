@@ -1,7 +1,7 @@
 import { readAudienceForViewer } from './audience-snapshot';
 import { spectatorClockAt } from './spectator-clock';
 import { readWatchRound } from './read-timeline';
-import { readUnlessRefused } from './refused-read';
+import { readUnlessRefused } from '../../server/render-read';
 import { requestApp } from '../../lib/page-reads';
 import { requestPresentedLink } from '../audience-link/page-reads';
 

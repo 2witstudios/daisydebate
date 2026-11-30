@@ -1,6 +1,6 @@
 import { createAppError } from '@daisy/errors';
 import { readLadder } from './read-leaderboard';
-import { readUnlessRefused } from '../spectating/refused-read';
+import { readUnlessRefused } from '../../server/render-read';
 import { seasonGlance } from './season';
 import { requestApp, requestIdentity } from '../../lib/page-reads';
 

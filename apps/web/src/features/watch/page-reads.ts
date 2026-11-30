@@ -1,5 +1,5 @@
 import { spectatorClockAt } from '../spectating/spectator-clock';
-import { readUnlessRefused } from '../spectating/refused-read';
+import { readUnlessRefused } from '../../server/render-read';
 import { followingOf } from './following';
 import { type HubCounts } from './hub-counts';
 import { liveRoundsOf } from './list-live';
@@ -80,8 +80,16 @@ export const requestHubCounts = async (
   return { live, recordings };
 };
 
-/** Whether this account follows that debater; null when it cannot. */
+/**
+ * Whether this account follows that debater; null when it cannot, and for
+ * this render when the read is refused, rather than failing the profile
+ * (ISSUE-1587).
+ */
 export const requestDebaterFollow = (
   followerUserId: string,
   username: string,
-) => requestApp().database.readDebaterFollow({ followerUserId, username });
+) =>
+  readUnlessRefused(
+    () => requestApp().database.readDebaterFollow({ followerUserId, username }),
+    null,
+  );

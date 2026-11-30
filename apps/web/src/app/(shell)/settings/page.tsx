@@ -31,7 +31,7 @@ import {
 import { NotificationPreferencesForm } from '../../../ui/notifications/notification-preferences-form';
 import { NotificationPresentationForm } from '../../../ui/notifications/notification-presentation-form';
 import { WatchHistoryList } from '../../../ui/watch-history/watch-history-list';
-import { readOwnRoute } from '../../../server/render-read';
+import { readOwnRoute, readUnlessRefused } from '../../../server/render-read';
 import { ownPublicProfileSchema } from '@daisy/protocol/public-profile';
 import { GET as readPublicProfileRoute } from '../../api/profile/route';
 import { PublicProfileForm } from '../../../ui/settings/preferences/public-profile-form';
@@ -76,10 +76,19 @@ async function publicProfileSection(username: string | null) {
   );
 }
 
-/** The member's stored notification choices and their watch history. */
+/**
+ * The member's stored notification choices and their watch history; none for
+ * this render when a lane refuses their read, rather than failing Settings
+ * (ISSUE-1587).
+ */
 async function audienceSections(userId: string) {
+  const settings = await readUnlessRefused(
+    () => requestAudienceSettings(userId),
+    null,
+  );
+  if (settings === null) return {};
   const { preferences, presentation, history, messageRequestSetting } =
-    await requestAudienceSettings(userId);
+    settings;
   return {
     messageRequests: (
       <MessageRequestSettingForm
