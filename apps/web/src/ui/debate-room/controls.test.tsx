@@ -169,4 +169,31 @@ describe('where the room’s actions render (ISSUE-979)', () => {
       expected: [1, 0],
     });
   });
+
+  test('an answered command’s focus target is the control a phone shows', () => {
+    // answerFocusTarget names `${control}-${key}`: one element must carry it,
+    // and on a phone it must be the phone row's.
+    const round = sampleRound('own-speech', 'casual');
+    const actions = h('button', { id: 'r1-end', type: 'submit' }, 'End speech');
+    const view = renderAccessible(
+      h(
+        'div',
+        null,
+        h(RoundControls, { round, actions, placement: 'phone' }),
+        h(PhoneActions, { round, actions, placement: 'phone' }),
+      ),
+    );
+    const targets = view
+      .all('button', 'End speech')
+      .filter((button) => button.id === 'r1-end');
+    assert({
+      given: 'a hydrated phone with a command answered',
+      should: 'carry the focus target once, outside the Round controls',
+      actual: [
+        targets.length,
+        targets[0]?.closest('nav[aria-label="Round controls"]') ?? null,
+      ],
+      expected: [1, null],
+    });
+  });
 });

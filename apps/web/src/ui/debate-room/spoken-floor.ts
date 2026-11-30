@@ -12,13 +12,17 @@ import {
 /**
  * One part of what a seat's screen reader is told about the live Round: a
  * key that changes exactly when the part does, and the sentence that says
- * it. `ended` is said when this part gives way to nothing, where silence
- * would leave the reader believing it still stands.
+ * it. A floor held or a request waiting has an `ended` sentence, said first
+ * whenever it gives way, so the window's words or another's floor never
+ * leave the reader believing it still stands. The one exception is this
+ * seat's own request being taken (`takesOwnRequest`), which its own words
+ * already say.
  */
 type Part = {
   readonly key: string;
   readonly text: string | null;
   readonly ended?: string;
+  readonly takesOwnRequest?: true;
 };
 
 /**
@@ -129,6 +133,7 @@ function interjectionOf(round: Snapshot): Part {
           ? `You have the floor for your ${words.one}.`
           : `${holder.name} has the ${words.one}.`,
       ended: `The ${words.one} is over.`,
+      ...(role === 'holder' ? { takesOwnRequest: true as const } : {}),
     };
   }
   const words = interjectionWords[kind];
@@ -190,7 +195,11 @@ export const spokenFloorKey = (floor: SpokenFloor): string =>
 
 const changedPart = (before: Part, after: Part): string | null => {
   if (before.key === after.key) return null;
-  return after.text ?? before.ended ?? null;
+  // What stood is said to be over first, unless what follows is this seat's
+  // own request taken (LAUNCH-12.3).
+  const ended = after.takesOwnRequest ? undefined : before.ended;
+  const said = [ended, after.text].filter((sentence) => sentence != null);
+  return said.length > 0 ? said.join(' ') : null;
 };
 
 /**

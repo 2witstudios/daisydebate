@@ -366,6 +366,10 @@ test('a point of information is offered and declined, lapses, then is accepted a
       affirmative!.getByRole('button', { name: 'Decline', exact: true }),
     );
     await expect.poll(phase).toBe('none');
+    // The offerer hears the decline, not only that points are open again.
+    await expect(spoken(negative!)).toContainText(
+      'Your point of information was not taken.',
+    );
     // An offer the speaker leaves unanswered sits down by itself after 5 s.
     await expect(offer).toBeEnabled();
     await offer.click();
@@ -405,6 +409,9 @@ test('a point of information is offered and declined, lapses, then is accepted a
       .toContain('microphone');
     await expect.poll(phase, { timeout: 20_000 }).toBe('none');
     await expect(spoken(affirmative!)).toContainText(
+      'The point of information is over.',
+    );
+    await expect(spoken(negative!)).toContainText(
       'The point of information is over.',
     );
     // The holder's microphone goes; the camera every debater keeps stays.

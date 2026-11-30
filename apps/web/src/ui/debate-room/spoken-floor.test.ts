@@ -183,7 +183,7 @@ describe('spokenFloor: interjections (LAUNCH-12.3)', () => {
     });
   });
 
-  test('the one who offered hears it waiting, taken, or not', () => {
+  test('the one who offered hears it waiting, taken, or not taken', () => {
     const open = withInterjection(speech, { role: 'audience', window: 'open' });
     const waiting = withInterjection(speech, {
       role: 'requesting',
@@ -202,20 +202,22 @@ describe('spokenFloor: interjections (LAUNCH-12.3)', () => {
     });
     assert({
       given:
-        'points opening, an offer standing, then taken; and one that lapsed',
+        'points opening, an offer standing, then taken; one declined or lapsed with the window still open; and a held point ending mid-window',
       should:
-        'say the window opened, the offer waits, the floor is theirs, or it was not taken',
+        'say the window opened, the offer waits, the floor is theirs, the offer was not taken, and the point is over, each before the window it leaves',
       actual: [
         said(withInterjection(speech, { window: 'protected-start' }), open),
         said(open, waiting),
         said(waiting, holding),
         said(waiting, open),
+        said(holding, open),
       ],
       expected: [
         'Points of information are open.',
         'Your point of information is waiting.',
         'You have the floor for your point of information.',
-        'Points of information are open.',
+        'Your point of information was not taken. Points of information are open.',
+        'The point of information is over. Points of information are open.',
       ],
     });
   });
@@ -224,12 +226,28 @@ describe('spokenFloor: interjections (LAUNCH-12.3)', () => {
     const waiting = withInterjection(speech, { role: 'requesting' });
     assert({
       given: 'a standing offer that sits down as the speech ends its window',
-      should: 'say the window closed',
+      should: 'say it was not taken, then that the window closed',
       actual: said(
         waiting,
         withInterjection(speech, { window: 'protected-end' }),
       ),
-      expected: 'Points of information are closed for the rest of this speech.',
+      expected:
+        'Your point of information was not taken. Points of information are closed for the rest of this speech.',
+    });
+  });
+
+  test('another seat taking the floor ends this seat’s standing offer', () => {
+    const waiting = withInterjection(speech, { role: 'requesting' });
+    const other = withInterjection(speech, {
+      role: 'audience',
+      holder: { ...maya, remainingMs: 15_000, clockStopped: false },
+    });
+    assert({
+      given: 'this seat’s offer standing when the speaker takes another’s',
+      should: 'say its own was not taken, then who has the point',
+      actual: said(waiting, other),
+      expected:
+        'Your point of information was not taken. Maya Okafor has the point of information.',
     });
   });
 
