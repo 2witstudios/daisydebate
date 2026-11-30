@@ -160,7 +160,11 @@ test('prep, a speech and a bot’s cross-examination run from a second page and 
     }).toPass({ timeout: 45_000 });
     // LAUNCH-12.1, LAUNCH-12.2: cross-examination, said on the page that
     // followed it live, and scanned on the page that answers.
-    await expectSaid(page, /cross-ex/i);
+    // The stage itself, not the countdown's "…is about to start".
+    await expectSaid(
+      page,
+      /^Cross-examination of the affirmative: .+ asks the questions\./,
+    );
     await assertNoSeriousFindings(formPage);
     await endCrossEx.click();
     await formPage
