@@ -25,6 +25,7 @@ import {
   verifyMediaWorkerLease,
 } from './media-worker-lease';
 import { appendCapturedTranscript } from './captured-transcript';
+import { recordCaptureLapse } from './capture-lapses';
 import { observeCapturedStream, sealCapturedStream } from './capture-stream';
 import { run as runStatement, query } from './raw-rows';
 import { z } from 'zod';
@@ -111,6 +112,13 @@ export const mediaCaptureOperations = (dependencies: CaptureDependencies) => ({
         .onConflictDoUpdate({
           target: mediaWorkerLeases.sessionId,
           set: { workerId: input.workerId, epoch, expiresAt },
+        });
+      // No worker held the session until this claim: that span is the platform's (ADR 0973).
+      if (!current || current.expiresAt < now)
+        await recordCaptureLapse(tx, {
+          sessionId: input.sessionId,
+          leaseRanOutAt: current?.expiresAt ?? null,
+          now,
         });
       // A renewal past expiry is a ride-through ending: its length is the measure.
       const expiredForMs =

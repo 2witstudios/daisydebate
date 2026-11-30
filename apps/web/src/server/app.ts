@@ -216,7 +216,7 @@ export function createApp({
   // The application's one rate limiter: auth's gates and every feature that
   // throttles share it (ISSUE-766), never reaching it through auth.
   const limiter = createRateLimiter(redis);
-  // The Round's member budget (LAUNCH-8.8b, ADR 0985): the shared limiter, or this
+  // The Round's member budget (LAUNCH-8.8b, ADR 0973): the shared limiter, or this
   // process's own count while Redis cannot answer, said once per outage.
   let roundBudgetDegraded = false;
   const roundLimiter = withProcessFallback({

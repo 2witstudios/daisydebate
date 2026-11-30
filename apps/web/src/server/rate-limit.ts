@@ -28,7 +28,7 @@ type ConsumingRedis = {
  * identifiers (IPs, paths, recipients) are hashed into a valid key segment;
  * a Redis outage rejects so callers fail closed. It has no local fallback;
  * only the Round's own budget counts in-process while Redis is down
- * (`withProcessFallback`, ADR 0985).
+ * (`withProcessFallback`, ADR 0973).
  */
 export function createRateLimiter(redis: ConsumingRedis): RateLimiter {
   return {

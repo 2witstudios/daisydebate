@@ -1,5 +1,9 @@
 import { assert, setupRitewayBun, test } from 'riteway/bun';
-import { createCaptureRule, decideStreamCapture } from './capture-verdict';
+import {
+  createCaptureRule,
+  decideStreamCapture,
+  splitAtLapses,
+} from './capture-verdict';
 import type {
   CaptureInterval,
   CoverageEdges,
@@ -267,6 +271,40 @@ test('edges state what the tolerances forgave, and nothing else', () => {
       ],
       [],
       [],
+    ],
+  });
+});
+
+test('a gap split at capture lapses (LAUNCH-8.9a, ADR 0973)', () => {
+  const gap = { start: 1_000, end: 9_000 };
+  assert({
+    given: 'a gap with two touching lapses inside it and one past its end',
+    should:
+      'mark the part they cover lapsed, and the rest not, in order, within the gap',
+    actual: splitAtLapses(gap, [
+      { start: 3_000, end: 5_000 },
+      { start: 5_000, end: 6_000 },
+      { start: 8_500, end: 20_000 },
+    ]),
+    expected: [
+      { gap: { start: 1_000, end: 3_000 }, lapsed: false },
+      { gap: { start: 3_000, end: 6_000 }, lapsed: true },
+      { gap: { start: 6_000, end: 8_500 }, lapsed: false },
+      { gap: { start: 8_500, end: 9_000 }, lapsed: true },
+    ],
+  });
+  assert({
+    given: 'no lapse, an open-ended lapse, or one wholly covering the gap',
+    should: 'leave it whole, ignore the malformed one, or lapse all of it',
+    actual: [
+      splitAtLapses(gap, []),
+      splitAtLapses(gap, [{ start: 2_000, end: null }]),
+      splitAtLapses(gap, [{ start: 0, end: 10_000 }]),
+    ],
+    expected: [
+      [{ gap, lapsed: false }],
+      [{ gap, lapsed: false }],
+      [{ gap, lapsed: true }],
     ],
   });
 });

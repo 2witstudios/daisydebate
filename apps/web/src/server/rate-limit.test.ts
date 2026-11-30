@@ -143,8 +143,7 @@ describe('createProcessLimiter (LAUNCH-8.8b)', () => {
     const next = await limiter.consume('round-member:read:u1', rule);
     assert({
       given: 'three calls by one key and one by another in a window of two',
-      should:
-        'refuse only the third, until its window ends, then count afresh',
+      should: 'refuse only the third, until its window ends, then count afresh',
       actual: [...decisions, late, next],
       expected: [
         { allowed: true, retryAfterSeconds: 0 },

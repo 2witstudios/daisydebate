@@ -79,7 +79,8 @@ describe('withCommandDeadline', () => {
     });
     assert({
       given: 'a command past its deadline',
-      should: 'abandon its connection and answer the next command on a fresh one',
+      should:
+        'abandon its connection and answer the next command on a fresh one',
       actual: [dialed[0]!.closed(), await transport.get('key')],
       expected: [true, 'dial-2'],
     });

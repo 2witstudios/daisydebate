@@ -12,7 +12,7 @@ type Probe = { readonly health: () => Promise<boolean> };
  * too, so its failure is reported (`redis.command.failed`), but never decides:
  * Fly's proxy routes only to a ready machine, and a live Round, its members
  * and capture's ingress all need web while Redis, expendable, is gone
- * (LAUNCH-8.8c, ADR 0985).
+ * (LAUNCH-8.8c, ADR 0973).
  */
 export function createReadinessHandler({
   database,

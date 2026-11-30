@@ -164,6 +164,33 @@ export function decideStreamCapture(facts: CaptureFacts): CaptureVerdict {
     : { state: 'complete', gaps: [] };
 }
 
+/**
+ * `gap` split at `lapses` (ADR 0973): each part inside a lapse, and each part
+ * outside every lapse, in order. Lapses may overlap or touch; a malformed one
+ * lapses nothing.
+ */
+export function splitAtLapses(
+  gap: CaptureGap,
+  lapses: readonly CaptureInterval[],
+): readonly { readonly gap: CaptureGap; readonly lapsed: boolean }[] {
+  if (!validRange(gap) || gap.end <= gap.start) return [];
+  const runs = captureRuns(lapses.filter(validRange));
+  const inside = runs
+    .filter((run) => overlaps(run, gap))
+    .map((run) => ({
+      gap: {
+        start: Math.max(run.start, gap.start),
+        end: Math.min(run.end, gap.end),
+      },
+      lapsed: true,
+    }));
+  const outside = uncovered(gap, runs).map((part) => ({
+    gap: part,
+    lapsed: false,
+  }));
+  return [...inside, ...outside].sort((a, b) => a.gap.start - b.gap.start);
+}
+
 /** Below one audio packet, a measured gap is the measure's own grain. */
 const STATED_GAP_MIN_MS = 20;
 
@@ -175,6 +202,7 @@ export function createCaptureRule(tolerance: {
   return {
     decideStreamCapture,
     botGrantUnused,
+    lapsed: splitAtLapses,
     gaps: (coverage, observed) =>
       traverseCoverage({ ...coverage, observed }).gaps,
     edges: (coverage, observed) => {
