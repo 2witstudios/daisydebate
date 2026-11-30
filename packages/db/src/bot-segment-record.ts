@@ -59,7 +59,7 @@ export type BotSegmentRecord = {
 type Seat = RoundHydration['participants'][number];
 
 /** The seat's part in a segment's points, from the frozen rules (null for none). */
-function pointPartOf(
+export function pointPartOf(
   round: RoundHydration,
   seat: Seat,
   sequence: number,

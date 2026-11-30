@@ -25,6 +25,7 @@ import { utterances } from './schema/utterances';
 import { parsedColumn, postgresInt8 } from './raw-rows';
 import { z } from 'zod';
 import type { Tx } from './tx';
+import { pointLineAdmission } from './bot-point-lines';
 
 type WorkerContext = Awaited<ReturnType<typeof verifyLockedBotWorker>>;
 type GenerationResult = {
@@ -75,6 +76,21 @@ export function createBotGenerationOperations(input: {
         await lockBotAdmission(tx);
         const context = await verifyLockedBotWorker(tx, scope, token);
         await requireGenerationWindow(tx, scope, request);
+        if (request.line === 'point') {
+          // A point's line has no floor to bound it: its seat's part does.
+          const admission = await pointLineAdmission(
+            tx,
+            scope,
+            context,
+            request.kind,
+          );
+          if (admission !== 'admitted')
+            throw refuseFinalSpeech(
+              admission === 'spent'
+                ? 'Point lines spent'
+                : 'No point of information for this seat',
+            );
+        }
         const [profile] = await tx
           .select()
           .from(botProfiles)
