@@ -52,6 +52,23 @@ describe('BetaWaiting (ADR 0075)', () => {
     });
   });
 
+  test('an account sent here from a club invitation is told the seat waits until it is admitted (ISSUE-1580)', () => {
+    const fromClub = render({ clubInvitationWaiting: true });
+    const plain = render();
+    assert({
+      given: 'a waiting account that followed a club seat invitation’s link',
+      should:
+        'say plainly the club seat cannot admit it and waits until it is let in, and say nothing of it otherwise',
+      actual: [
+        fromClub
+          .textContent()
+          .includes('A club seat cannot let an account into the beta'),
+        plain.textContent().includes('club invitation'),
+      ],
+      expected: [true, false],
+    });
+  });
+
   test('a revoked account is told its access is paused', () => {
     const view = render({ reason: 'revoked' });
     assert({

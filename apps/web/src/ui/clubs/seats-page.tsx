@@ -339,6 +339,11 @@ export function ClubSeatsPage({
         <h2 id="invite-heading" className="font-display text-xl font-bold">
           Invite a student
         </h2>
+        <p className="text-sm leading-normal text-ink-muted">
+          Someone new to Daisy waits for beta access after they sign up. A club
+          seat does not let them in, so they can accept it once Daisy lets them
+          in.
+        </p>
         <InviteForm action={action} />
       </section>
     </ClubFrame>

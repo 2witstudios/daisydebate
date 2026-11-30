@@ -102,6 +102,16 @@ test('empty seats get their band, and the invite form posts an email', () => {
     ],
     expected: ['invite', 'email', true],
   });
+  assert({
+    given: 'the invite section',
+    should:
+      'tell the manager plainly that someone new waits for beta access before they can accept (ISSUE-1580)',
+    actual: view
+      .within('region', 'Invite a student')
+      .textContent()
+      .includes('A club seat does not let them in'),
+    expected: true,
+  });
 });
 
 test('moving or removing a seat says Premium ends at the end of today (UTC)', () => {

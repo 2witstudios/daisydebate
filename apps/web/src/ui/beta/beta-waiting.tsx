@@ -33,6 +33,12 @@ export type BetaWaitingProps = {
    * away, so the page says why, naming no one (ISSUE-1585).
    */
   readonly invitationEnded?: boolean;
+  /**
+   * This account came here from a club seat invitation's link: a club seat
+   * does not admit an account through the invite gate, so the page says the
+   * seat waits until it is admitted (ISSUE-1580).
+   */
+  readonly clubInvitationWaiting?: boolean;
 };
 
 const marker =
@@ -118,6 +124,7 @@ export function BetaWaiting({
   invitation = null,
   acceptAction,
   invitationEnded = false,
+  clubInvitationWaiting = false,
 }: BetaWaitingProps) {
   const paused = reason === 'revoked';
   if (reason === 'age-required')
@@ -175,6 +182,13 @@ export function BetaWaiting({
           That invitation has ended, so it can no longer be accepted. You are
           still on the list.
         </Announcement>
+      ) : null}
+      {clubInvitationWaiting && !paused ? (
+        <p className="rounded-lg border border-border-strong bg-surface-sunken px-5 py-4 text-sm leading-normal text-ink-muted">
+          Your club invitation waits for you. A club seat cannot let an account
+          into the beta, so you can accept it once Daisy lets you in. You will
+          go straight to it then.
+        </p>
       ) : null}
       {paused ? (
         <Link className={`${link} self-start`} href="/leaderboard">

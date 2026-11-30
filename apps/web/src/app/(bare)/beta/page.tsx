@@ -10,6 +10,7 @@ import { BetaWaiting } from '../../../ui/beta/beta-waiting';
 import { requestInvitationOffer } from '../../../features/member-invitations/page-reads';
 import { acceptInvitationAction } from './actions';
 import { INVITATION_ENDED } from '../../../features/member-invitations/accept-form';
+import { isClubInvitationPath } from '../../../features/clubs/invitation-email';
 
 export const metadata: Metadata = {
   title: "You're on the beta list",
@@ -42,6 +43,9 @@ export default async function BetaPage({
       reason={identity.reason}
       invitation={invitation}
       acceptAction={acceptInvitationAction}
+      clubInvitationWaiting={
+        identity.reason === 'pending' && isClubInvitationPath(destination)
+      }
       invitationEnded={
         identity.reason === 'pending' &&
         invitation === null &&
