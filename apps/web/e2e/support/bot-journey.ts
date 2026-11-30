@@ -67,11 +67,9 @@ async function liveHumanCaptureStart(roundId: string, segment: string) {
         sameSeat(row.seat, sideSeat(affirmativeSide)) &&
         row.segment === segment,
     );
-    expect(
-      capture,
-      'the human’s capture is live in their speech',
-    ).toBeDefined();
-    start = capture!.captureStartMs;
+    if (capture === undefined)
+      throw new Error('The human’s capture is not live in their speech yet');
+    start = capture.captureStartMs;
   }).toPass({ timeout: 30_000 });
   return start;
 }
