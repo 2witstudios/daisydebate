@@ -32,12 +32,8 @@ export type DataUse =
 
 /** How a sweep target's period reaches the served text. */
 type RetentionUse =
-  /** The words state the window, and the target's own window is `days`. */
-  | {
-      readonly kind: 'stated';
-      readonly days: number;
-      readonly disclosure: Disclosure;
-    }
+  /** The words name the target's own window, as `periodPhrases` spells it. */
+  | { readonly kind: 'stated'; readonly disclosure: Disclosure }
   /** The target deletes at each row's own expiry, which the words state. */
   | { readonly kind: 'own-expiry'; readonly disclosure: Disclosure }
   /** Nothing a member can see or would recognise; why. */
@@ -259,11 +255,24 @@ const internal = (reason: string): RetentionUse => ({
   kind: 'internal',
   reason,
 });
-const stated = (
-  days: number,
-  section: string,
-  words: string,
-): RetentionUse => ({ kind: 'stated', days, disclosure: said(section, words) });
+const stated = (section: string, words: string): RetentionUse => ({
+  kind: 'stated',
+  disclosure: said(section, words),
+});
+
+/**
+ * How the served text may spell a window of `days`: the test reads each
+ * target's window from the sweep and requires its words to contain one of
+ * these, so a changed window fails until the served sentence changes too.
+ */
+export const periodPhrases = (days: number): readonly string[] =>
+  days === 1
+    ? ['24 hours']
+    : days === 365
+      ? ['365 days', 'one year']
+      : days === 1095
+        ? ['three years']
+        : [`${days} days`];
 const ownExpiry = (section: string, words: string): RetentionUse => ({
   kind: 'own-expiry',
   disclosure: said(section, words),
@@ -272,7 +281,6 @@ const ownExpiry = (section: string, words: string): RetentionUse => ({
 const ledger =
   'A short-lived command or delivery ledger that names no member beyond what the record already keeps.';
 const emailJobs = stated(
-  30,
   'how-long',
   'Email delivery records, and the emails we queue for you, go after 30 days',
 );
@@ -280,7 +288,6 @@ const emailJobs = stated(
 /** Every target the one retention sweep prunes (retention-net.test.ts). */
 export const retentionUses: Readonly<Record<string, RetentionUse>> = {
   'retention.audience_reactions': stated(
-    180,
     'messages',
     'audience chat and reactions 180 days after they were posted',
   ),
@@ -296,7 +303,6 @@ export const retentionUses: Readonly<Record<string, RetentionUse>> = {
     'can be claimed for 14 days, and then its contact details are cleared',
   ),
   'retention.club_seat_invitations': stated(
-    30,
     'how-long',
     'a room or club seat invitation 30 days after it ends',
   ),
@@ -309,49 +315,41 @@ export const retentionUses: Readonly<Record<string, RetentionUse>> = {
     'Ended per-account release overrides: which features an operator opened early for an account, deleted a day after they end.',
   ),
   'retention.judging_stages': stated(
-    180,
     'ai',
     'the AI judge’s working notes and Round analyses are deleted 180 days after they are made',
   ),
   'retention.league_requests': stated(
-    365,
     'how-long',
     'a request to talk about running a league, are deleted 365 days after they were sent',
   ),
   'retention.mail_intents': emailJobs,
   'retention.media_release_requests': stated(
-    30,
     'how-long',
     'A request to a parent to sign a media release is deleted 30 days after it ends',
   ),
   'retention.media_releases': stated(
-    1095,
     'young-members',
     'for three years after it is withdrawn',
   ),
   'retention.messaging_unread_emails': emailJobs,
   'retention.moderation': stated(
-    365,
     'how-long',
     'for 365 days after the account is closed',
   ),
   'retention.notification_digests': emailJobs,
   'retention.notifications': stated(
-    90,
     'how-long',
     'A notification is deleted 90 days after you read it',
   ),
   'retention.outbox': internal(ledger),
   'retention.pending_ballots': stated(
-    180,
     'ai',
-    'AI ballots still waiting for a result',
+    'AI ballots still waiting for a result, the AI judge’s working notes and Round analyses are deleted 180 days after they are made',
   ),
   'retention.presence_online': internal(
     'Who is online right now, an expiring Redis set.',
   ),
   'retention.provisional_user': stated(
-    1,
     'how-long',
     'An unfinished sign-up is deleted after 24 hours',
   ),
@@ -360,45 +358,37 @@ export const retentionUses: Readonly<Record<string, RetentionUse>> = {
     'A report is kept while it is open and for 365 days after it closes',
   ),
   'retention.room_chat_messages': stated(
-    180,
     'messages',
     'Room chat is deleted 180 days after the room started or closed',
   ),
   'retention.room_chat_read_states': stated(
-    180,
     'messages',
     'Room chat is deleted 180 days',
   ),
   'retention.room_chat_receipts': stated(
-    180,
     'messages',
     'Room chat is deleted 180 days',
   ),
   'retention.room_commands': internal(ledger),
   'retention.room_invitations': stated(
-    30,
     'how-long',
     'a room or club seat invitation 30 days after it ends',
   ),
   'retention.round_analyses': stated(
-    180,
     'ai',
     'Round analyses are deleted 180 days after they are made',
   ),
   'retention.round_check_in_attempts': internal(ledger),
   'retention.round_commands': internal(ledger),
   'retention.round_floor_messages': stated(
-    180,
     'messages',
     'floor chat 180 days after its round ended',
   ),
   'retention.round_floor_read_states': stated(
-    180,
     'messages',
     'floor chat 180 days after its round ended',
   ),
   'retention.round_floor_receipts': stated(
-    180,
     'messages',
     'floor chat 180 days after its round ended',
   ),
@@ -406,7 +396,6 @@ export const retentionUses: Readonly<Record<string, RetentionUse>> = {
     'Which web machines are running; no member data.',
   ),
   'retention.session': stated(
-    1,
     'how-long',
     'expired sessions are deleted within 24 hours',
   ),
@@ -418,27 +407,22 @@ export const retentionUses: Readonly<Record<string, RetentionUse>> = {
     'The 24-hour count of requests an account sent, kept to rate-limit them.',
   ),
   'retention.spectator_chat': stated(
-    180,
     'messages',
     'audience chat and reactions 180 days after they were posted',
   ),
   'retention.support_messages': stated(
-    365,
     'how-long',
     'A support message, and a request to talk about running a league, are deleted 365 days after they were sent',
   ),
   'retention.utterances': stated(
-    180,
     'how-long',
     'Transcripts of casual rounds are deleted after 180 days',
   ),
   'retention.verification': stated(
-    1,
     'how-long',
     'Sign-in links and expired sessions are deleted within 24 hours',
   ),
   'retention.watch_history': stated(
-    365,
     'how-long',
     'watch history is kept for one year after your last visit',
   ),

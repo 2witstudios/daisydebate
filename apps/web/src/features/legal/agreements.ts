@@ -1,5 +1,5 @@
 import type { AgeBand } from '@daisy/protocol/ladder';
-import type { LegalDocument, ReviewMark } from './documents';
+import { counsel, type LegalDocument } from './documents';
 
 /**
  * What a member agrees to before play, each text with the version and the
@@ -17,12 +17,6 @@ const CONTENT_POLICY_VERSION = 'draft-5';
 
 const notReviewed =
   'This text has not been reviewed by counsel, and its wording may change after any review.';
-
-const counsel = (sentence: string, ask: string): ReviewMark => ({
-  who: 'counsel',
-  sentence,
-  ask,
-});
 
 export const contentWaiverDocument: LegalDocument = {
   title: 'Ranked content waiver',

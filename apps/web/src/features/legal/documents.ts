@@ -35,7 +35,8 @@ export type LegalDocument = {
   readonly sections: readonly LegalSection[];
 };
 
-const counsel = (sentence: string, ask: string): ReviewMark => ({
+/** A sentence for counsel to judge, and the question. */
+export const counsel = (sentence: string, ask: string): ReviewMark => ({
   who: 'counsel',
   sentence,
   ask,

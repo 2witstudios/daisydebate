@@ -7,6 +7,7 @@ import {
   productFacts,
   retentionUses,
   servedDocuments,
+  periodPhrases,
   type DataUse,
 } from './data-uses';
 
@@ -57,6 +58,13 @@ const missingWords = (
     words
       .filter((word) => !sectionText(document, section).includes(word))
       .map((word) => `${document}#${section}: ${word}`),
+  );
+
+/** Whether any of the words spells a window of `days`. */
+const saysWindow = (words: readonly string[], days: number | null) =>
+  days !== null &&
+  periodPhrases(days).some((phrase) =>
+    words.some((each) => each.includes(phrase)),
   );
 
 const usesMissingWords = (uses: Readonly<Record<string, DataUse>>) =>
@@ -149,7 +157,7 @@ describe('the legal register (LAUNCH-6.1)', () => {
   });
 
   test('every sweep target is in the register, with the window it states', async () => {
-    const { names, days } = await measuredWindows();
+    const { names, days: windowOf } = await measuredWindows();
     const stated = Object.entries(retentionUses).flatMap(([name, use]) =>
       use.kind === 'stated' ? [{ name, use }] : [],
     );
@@ -163,10 +171,13 @@ describe('the legal register (LAUNCH-6.1)', () => {
           (name) => !names.includes(name),
         ),
         periods: stated
-          .filter(({ name, use }) => days(name) !== use.days)
+          .filter(
+            ({ name, use }) =>
+              !saysWindow(use.disclosure.words, windowOf(name)),
+          )
           .map(
             ({ name, use }) =>
-              `${name}: says ${use.days}, sweeps ${days(name)}`,
+              `${name}: sweeps ${windowOf(name)} days, says "${use.disclosure.words.join('; ')}"`,
           ),
         words: missingWords(
           Object.values(retentionUses).flatMap((use) =>
@@ -180,11 +191,18 @@ describe('the legal register (LAUNCH-6.1)', () => {
 
   test('a stated period that drifts from the sweep fails', async () => {
     const { days } = await measuredWindows();
+    const watchHistory = retentionUses['retention.watch_history'];
+    const words =
+      watchHistory?.kind === 'stated' ? watchHistory.disclosure.words : [];
     assert({
-      given: 'support messages, which the notice says go after 365 days',
-      should: 'read the same window from the sweep target itself',
-      actual: days('retention.support_messages'),
-      expected: 365,
+      given:
+        'watch history, which the notice says is kept for one year, against its own window and a 180-day one',
+      should: 'pass only for the window the sweep applies',
+      actual: [
+        saysWindow(words, days('retention.watch_history')),
+        saysWindow(words, 180),
+      ],
+      expected: [true, false],
     });
   });
 });
