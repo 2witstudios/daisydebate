@@ -5,6 +5,7 @@ import { test, expect, openPage } from './support/fixtures';
 import { floorReturnsChoice } from './support/human-round-selection';
 import { createRoomLaunchAccounts } from './support/room-launch-accounts';
 import { closeSettledLaunchContexts } from './support/room-launch-settled';
+import { spoken } from './support/round-voice';
 import {
   MEDIA_POLL,
   countMediaAdmissions,
@@ -164,6 +165,7 @@ test('a microphone that dies mid-speech is named, and Retry brings it back to th
     await expect(source.getByText('Mic live', { exact: true })).toBeVisible(
       MEDIA_POLL,
     );
+    await expect(spoken(source)).toContainText('Your microphone is live.');
     await expectPeerAudio(peer);
     await source.evaluate(() => {
       const held = window as unknown as {
@@ -174,10 +176,16 @@ test('a microphone that dies mid-speech is named, and Retry brings it back to th
       held.roundMic?.stop();
       held.roundMic?.dispatchEvent(new Event('ended'));
     });
+    // The media notice names the lost microphone; the room's voice
+    // (LAUNCH-12.2) says the same state as the chip, never that it is live.
     await expect(
-      source.getByRole('status').filter({ hasText: /Your microphone/ }),
+      source
+        .getByRole('status')
+        .filter({ hasText: /Your microphone/ })
+        .and(source.locator(':not(#round-announcer)')),
     ).toBeVisible(MEDIA_POLL);
     await expect(source.getByText('Mic live', { exact: true })).toHaveCount(0);
+    await expect(spoken(source)).toHaveText(/^Your microphone is (?!live)/);
     await source.evaluate(() => {
       (window as unknown as { micGone?: boolean }).micGone = false;
     });
@@ -187,6 +195,7 @@ test('a microphone that dies mid-speech is named, and Retry brings it back to th
     await expect(source.getByText('Mic live', { exact: true })).toBeVisible(
       MEDIA_POLL,
     );
+    await expect(spoken(source)).toContainText('Your microphone is live.');
     await expectPeerAudio(peer);
   } finally {
     await closeSettledLaunchContexts(accounts);
