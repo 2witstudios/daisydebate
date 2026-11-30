@@ -19,9 +19,7 @@ export type TrialStanding = {
 };
 
 /** A preview decision's standing; the lifetime source is the free trial. */
-const trialKindStanding = (
-  decision: AllowanceDecision,
-): TrialKindStanding =>
+const trialKindStanding = (decision: AllowanceDecision): TrialKindStanding =>
   decision.kind === 'admit'
     ? decision.reservations.every(
         (reservation) => reservation.source.kind === 'lifetime',
