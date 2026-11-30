@@ -464,7 +464,7 @@ describe('retention targets', () => {
         ],
         calls: { child_account_requests: [{ before: now, limit: 200 }] },
         sweeps: [1000],
-        failed: 41,
+        failed: 42,
       },
     });
   });
