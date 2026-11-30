@@ -17,8 +17,9 @@ export const judgeInvitationResponseContextSchema = z.strictObject({
   commandId: idSchema,
   response: z.enum(['accept', 'decline']),
   /**
-   * The page showed only the invitation (a draft, or an audience that leaves
-   * the judge out), so once answered nothing there is theirs to read.
+   * The page showed only the member's own business (a draft, or an audience
+   * that leaves them out), so once answered the tournament may no longer be
+   * theirs to read.
    */
   invitationOnly: z.boolean(),
 });

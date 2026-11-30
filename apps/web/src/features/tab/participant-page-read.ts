@@ -90,7 +90,10 @@ export const tournamentPageSchema = z.object({
       divisions: z.array(z.object({ key: z.string(), label: name })),
     }),
   ),
-  /** False for an invited judge who may read nothing here but the invitation. */
+  /**
+   * False for a member who may read nothing here but their own business: an
+   * invitation to answer, or entries they are in or made.
+   */
   tournamentReadable: z.boolean(),
   /** The viewer's unanswered invitation to judge this tournament. */
   judgeInvitation: z.object({ tournamentJudgeId: idSchema }).nullable(),

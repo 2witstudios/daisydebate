@@ -164,11 +164,16 @@ export async function readParticipantTournament(
         facts.judge?.status === 'invited'
           ? { tournamentJudgeId: facts.judge.id }
           : null;
-      // An invited judge who may not read the tournament yet sees only its
-      // name and the invitation to answer.
+      // A member with their own business here (an invitation to answer, an
+      // entry they are in or made) who may not read the tournament sees only
+      // its name and that business: where the notice about it opens.
+      const ownBusiness =
+        judgeInvitation !== null ||
+        facts.enrolled.length > 0 ||
+        facts.submitted.length > 0;
       if (
         audience &&
-        judgeInvitation &&
+        ownBusiness &&
         !round &&
         (!audience.canRead ||
           (!audience.host && facts.tournament.status === 'draft'))
@@ -180,8 +185,8 @@ export async function readParticipantTournament(
           status: facts.tournament.status,
           host: false,
           tournamentReadable: false,
-          entries: [],
-          submitted: [],
+          entries: facts.enrolled,
+          submitted: facts.submitted,
           registration: [],
           judgeInvitation,
           actorId,

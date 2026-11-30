@@ -28,7 +28,8 @@ export default async function Page({
         title={view.name}
         lede={view.status}
         actions={
-          view.tournamentReadable ? (
+          view.tournamentReadable ||
+          view.entries.length + view.submitted.length > 0 ? (
             <ActionButton
               action={linkTo(
                 view.registration.length ? 'Enter' : 'Entries',
