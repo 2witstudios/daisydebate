@@ -71,6 +71,8 @@ export const entryListViewSchema = z.strictObject({
   lobbyId: idSchema,
   /** The event the host is looking at. */
   eventId: idSchema.nullable(),
+  /** That event's entries version, which an entry command names as expected. */
+  entriesVersion: z.int().positive().nullable(),
   /** When the read was made; relative times are counted from it. */
   asOf: z.iso.datetime(),
   counts: z.strictObject({
@@ -127,6 +129,13 @@ const listedJudgeSchema = z.strictObject({
 });
 export type ListedJudge = z.infer<typeof listedJudgeSchema>;
 
+/** A judge the host invited who is not in the pool: unanswered, or declined. */
+const judgeInvitationSchema = z.strictObject({
+  id: idSchema,
+  name: nameSchema,
+  status: z.enum(['invited', 'declined']),
+});
+
 const judgeGroupSchema = z.strictObject({
   responsible: z.discriminatedUnion('kind', [
     z.strictObject({
@@ -168,6 +177,8 @@ export const judgeListViewSchema = z
       })
       .nullable(),
     groups: z.array(judgeGroupSchema),
+    /** Invitations that have not put a judge in the pool. */
+    invitations: z.array(judgeInvitationSchema),
     /** Judges of one more school not yet shown. */
     notShown: z
       .strictObject({ schoolName: nameSchema, count: z.int().min(1) })

@@ -4,6 +4,12 @@ import {
   type LobbyCommandReceipt,
 } from '@daisy/protocol/lobby/command';
 import { z } from 'zod';
+import {
+  refused as refusedForm,
+  unacknowledged,
+  type Refused,
+  type Unacknowledged,
+} from '../forms/form-state';
 
 const accepted = z.object({
   kind: z.literal('accepted'),
@@ -61,3 +67,19 @@ export function mapTabCommandAnswer<
       return pending ? pending.answer() : outcomes.unacknowledged();
   }
 }
+
+/** How a command form with no accepted payload of its own ended. */
+export type SettledCommandForm =
+  { readonly kind: 'accepted' } | Refused | Unacknowledged;
+
+/** A settled command's answer, with each refusal in the form's own words. */
+export const settledCommandForm = (
+  form: FormData,
+  body: unknown,
+  words: (refusal: string) => string,
+): SettledCommandForm =>
+  mapTabCommandAnswer(body, {
+    accepted: () => ({ kind: 'accepted' as const }),
+    unacknowledged: () => unacknowledged(form),
+    refused: (reason) => refusedForm(form, words(reason)),
+  });

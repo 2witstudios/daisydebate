@@ -88,6 +88,10 @@ export const tournamentPageSchema = z.object({
       divisions: z.array(z.object({ key: z.string(), label: name })),
     }),
   ),
+  /** False for an invited judge who may read nothing here but the invitation. */
+  tournamentReadable: z.boolean(),
+  /** The viewer's unanswered invitation to judge this tournament. */
+  judgeInvitation: z.object({ tournamentJudgeId: idSchema }).nullable(),
   schedule: z.array(scheduleRow),
   ownRooms: z.array(fixture.extend({ round: scheduleRow })),
 });

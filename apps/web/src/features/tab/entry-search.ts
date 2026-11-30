@@ -32,7 +32,7 @@ const matchesStatus = (
 const entryFilterLabels: Readonly<Record<EntryFilter['status'], string>> = {
   all: 'All',
   accepted: 'Accepted',
-  not_answered: 'Not answered',
+  not_answered: 'Awaiting approval',
   waiting_guardian: 'Waiting on a guardian',
   withdrawn: 'Withdrawn',
   short: 'Owing a judge',

@@ -122,7 +122,7 @@ async function loadTournament(tx: Tx, input: TournamentInput) {
       ),
     );
   const [judge] = await tx
-    .select({ status: tournamentJudges.status })
+    .select({ id: tournamentJudges.id, status: tournamentJudges.status })
     .from(tournamentJudges)
     .where(
       and(

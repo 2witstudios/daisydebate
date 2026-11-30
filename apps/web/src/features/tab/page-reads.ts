@@ -11,6 +11,8 @@ import {
   type LobbyGrantTargetInput,
 } from './lobby-grant-target';
 import { readLobbyPeople } from './reads/lobby-people';
+import { readHostRoster } from './reads/host-roster';
+import { resolveRosterTarget, type RosterTargetInput } from './roster-target';
 import { requireSameOrigin } from '../../server/http';
 import { headers } from 'next/headers';
 import { requestApp, requestIdentity } from '../../lib/page-reads';
@@ -160,5 +162,33 @@ export async function requestLobbyGrantTarget(
     discover: appDiscoverActor(app),
     userIdOfActor: (actorId) =>
       app.database.getActiveHumanUserIdByActorId(actorId),
+  });
+}
+
+/** A server action's budgeted username resolution for a tournament's roster. */
+export async function requestRosterTarget(
+  input: RosterTargetInput,
+): Promise<string | null> {
+  const app = requestApp();
+  requireSameOrigin(
+    new Request(app.auth().config.PUBLIC_APP_URL, {
+      method: 'POST',
+      headers: new Headers(await headers()),
+    }),
+    app.auth().config.PUBLIC_APP_URL,
+  );
+  const identity = await requestIdentity();
+  if (
+    identity.state !== 'member' ||
+    !(await requestReleaseEnabled('daisy-tab', identity.principal.userId))
+  )
+    return null;
+  return resolveRosterTarget(identity.principal, input, {
+    readRoster: (principal, lobbyId) =>
+      readHostRoster({ store: app.database.tabCommands, authorize })(
+        principal,
+        { lobbyId },
+      ),
+    discover: appDiscoverActor(app),
   });
 }

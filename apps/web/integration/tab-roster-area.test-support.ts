@@ -10,6 +10,7 @@ import {
   hostRosterPath,
 } from '../src/features/tab/host-roster-route';
 import { readHostRoster } from '../src/features/tab/reads/host-roster';
+import { readParticipantTournament } from '../src/features/tab/reads/participant-tournament';
 import { hostEntriesOf, hostJudgesOf } from '../src/features/tab/entries';
 import { organizationCommand } from '../src/features/tab/operations/organization';
 import {
@@ -99,6 +100,21 @@ export async function proveRosterArea(world: World) {
     ],
     expected: ['accepted', false],
   });
+  const [shownEvent] =
+    await sql`select entries_version from events where id=${view.entries.eventId}`;
+  assert({
+    given: 'that pending invitation and the event the roster shows',
+    should:
+      'list the invitation by name as unanswered, apart from the pool, and carry the event’s entries version for its commands',
+    actual: [
+      view.judges.invitations.map(({ name, status }) => ({ name, status })),
+      view.entries.entriesVersion,
+    ],
+    expected: [
+      [{ name: `bot-${pendingJudge.userId}`, status: 'invited' }],
+      Number(shownEvent!.entries_version),
+    ],
+  });
   const source = await store.hostRoster(
     { viewerUserId: viewer.userId, lobbyId },
     async (f) => f,
@@ -169,6 +185,53 @@ export async function proveRosterArea(world: World) {
     should: 'conceal rather than substitute a different event',
     actual: await read(as(viewer), { lobbyId, eventId: createId() }),
     expected: null,
+  });
+  const [stored] =
+    await sql`select id from tournament_judges where lobby_id=${lobbyId} and actor_id=${pendingJudge.actorId}`;
+  const invited = await readParticipantTournament(
+    store,
+    as(pendingJudge),
+    lobbyId,
+    null,
+  );
+  const answered = await judgeRegistrationCommand({
+    store,
+    authorize,
+    now: world.clock.now,
+    newId: createId,
+    minorsReleased: async () => false,
+  })(as(pendingJudge), lobbyId, {
+    version: 1,
+    commandId: createId(),
+    expected: {},
+    command: {
+      type: 'decline-judge-invitation',
+      tournamentJudgeId: String(stored!.id),
+    },
+  });
+  assert({
+    given: 'the invited judge opening the tournament, then declining',
+    should:
+      'show them their own invitation, then ask them nothing more and show the host a declined invitation',
+    actual: [
+      invited?.judgeInvitation,
+      answered.kind,
+      (await readParticipantTournament(store, as(pendingJudge), lobbyId, null))
+        ?.judgeInvitation ?? null,
+      (await read(as(viewer), { lobbyId }))?.judges.invitations,
+    ],
+    expected: [
+      { tournamentJudgeId: String(stored!.id) },
+      'accepted',
+      null,
+      [
+        {
+          id: String(stored!.id),
+          name: `bot-${pendingJudge.userId}`,
+          status: 'declined',
+        },
+      ],
+    ],
   });
   const [grant] =
     await sql`select id from grants where lobby_id=${lobbyId} and user_id=${viewer.userId} and revoked_at is null`;

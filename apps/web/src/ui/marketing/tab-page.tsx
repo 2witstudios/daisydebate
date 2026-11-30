@@ -43,7 +43,7 @@ function RoundFlow() {
 
 /**
  * /tab: for a tournament director. What Daisy Tab does in one round, what a
- * host cannot yet do without Daisy, and the hosting tiers, each amount read
+ * host can do in the host area today, and the hosting tiers, each amount read
  * from `prices` (ADR 0149).
  */
 export function TabPage({
@@ -90,11 +90,11 @@ export function TabPage({
 
       <Story id="today" title="Where Daisy Tab is today">
         <p>
-          Daisy Tab is new. You can create a tournament and add its events in
-          the host area now, and the controls to pair and publish a round are
-          there too. Opening registration, accepting entries and adding judges
-          are not in the host area yet, and a round cannot be paired without
-          them, so talk to us before you set a date.
+          Daisy Tab is new. In the host area you can create a tournament and add
+          its events, open registration, accept the entries debaters send, and
+          invite judges; the controls to pair and publish a round are there too.
+          Daisy does not yet remind people who have not answered, so talk to us
+          before you set a date.
         </p>
       </Story>
 

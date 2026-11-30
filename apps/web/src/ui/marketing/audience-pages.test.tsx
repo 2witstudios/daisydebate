@@ -224,19 +224,22 @@ describe('the audience pages', () => {
     });
   });
 
-  test('the Tab page says what a host cannot yet do alone, and claims no venue', () => {
+  test('the Tab page says what a host can do today, and claims no venue', () => {
     const words = renderAccessible(pages.tab!(openLinks)).textContent();
     assert({
       given: 'the Tab page',
       should:
-        'name the host steps that are not in the host area, and make no in-person claim',
+        'name the intake steps the host area has, say what it lacks, and make no in-person claim',
       actual: [
         words.includes(
-          'Opening registration, accepting entries and adding judges are not in the host area yet',
+          'open registration, accept the entries debaters send, and invite judges',
+        ),
+        words.includes(
+          'Daisy does not yet remind people who have not answered',
         ),
         /in person|venue check|from their phones|one building/i.test(words),
       ],
-      expected: [true, false],
+      expected: [true, true, false],
     });
   });
 
