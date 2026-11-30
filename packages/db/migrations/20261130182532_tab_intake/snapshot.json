@@ -1,10 +1,10 @@
 {
-  "id": "57d768f3-d88f-422e-948c-99ebb1f89dc9",
-  "prevIds": [
-    "cf6b0f70-92ad-4b67-9e13-35b05725ef1e"
-  ],
   "version": "8",
   "dialect": "postgres",
+  "id": "0cfd17ef-ef0b-4171-8812-e751494f1935",
+  "prevIds": [
+    "b69353bb-6940-4f91-84a2-0a6645ce1fc2"
+  ],
   "ddl": [
     {
       "values": [
@@ -511,6 +511,12 @@
     {
       "isRlsEnabled": false,
       "name": "media_floor_governance",
+      "entityType": "tables",
+      "schema": "public"
+    },
+    {
+      "isRlsEnabled": false,
+      "name": "media_floor_lapses",
       "entityType": "tables",
       "schema": "public"
     },
@@ -10891,6 +10897,32 @@
       "entityType": "columns",
       "schema": "public",
       "table": "media_floor_governance"
+    },
+    {
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "lapsed_from",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "media_floor_lapses"
+    },
+    {
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "lapsed_to",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "media_floor_lapses"
     },
     {
       "type": "text",
@@ -50546,6 +50578,16 @@
     },
     {
       "columns": [
+        "lapsed_from"
+      ],
+      "nameExplicit": false,
+      "name": "media_floor_lapses_pkey",
+      "schema": "public",
+      "table": "media_floor_lapses",
+      "entityType": "pks"
+    },
+    {
+      "columns": [
         "id"
       ],
       "nameExplicit": false,
@@ -54466,6 +54508,13 @@
       "table": "media_floor_governance"
     },
     {
+      "value": "\"lapsed_from\" < \"lapsed_to\"",
+      "name": "media_floor_lapses_span",
+      "entityType": "checks",
+      "schema": "public",
+      "table": "media_floor_lapses"
+    },
+    {
       "value": "isfinite(\"asked_at\")",
       "name": "media_release_club_asks_finite",
       "entityType": "checks",
@@ -56559,7 +56608,7 @@
       "table": "round_finalizations"
     },
     {
-      "value": "\"cause\" in ('vendor_unreachable', 'room_retired')",
+      "value": "\"cause\" in ('vendor_unreachable', 'room_retired', 'control_unreachable')",
       "name": "round_incidents_cause_check",
       "entityType": "checks",
       "schema": "public",
