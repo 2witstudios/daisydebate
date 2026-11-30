@@ -19,8 +19,7 @@ const startRoundMediaWork = ({
       ? startRoundMediaRecovery({
           recover: (listed) =>
             mediaRuntime.operations().recoverActiveSessions(listed),
-          floorAt: (roundId, at) =>
-            mediaRuntime.operations().floorMoved(roundId, at),
+          // EXPERIMENT (FAST-11, never merged): no instant timers.
           failed: (error) =>
             app.logger.log(
               'round.media.recovery_failed',

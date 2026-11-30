@@ -10,7 +10,6 @@ import {
 import { canReadTranscript, roundViewReader } from './reads';
 import { createRoundHandlers } from './handlers';
 import { createRoundRuntimeOperations } from './operations';
-import { followFloorOf } from '../round-media/composition';
 
 function composeRoundRoutes(app: App) {
   return createRoundHandlers({
@@ -18,7 +17,8 @@ function composeRoundRoutes(app: App) {
     operations: createRoundRuntimeOperations({
       store: app.database,
       nextSegmentId: () => app.ids.next(),
-      floorMoved: followFloorOf(app),
+      // EXPERIMENT (FAST-11, never merged): no per-command floor request.
+      floorMoved: undefined,
     }),
     clock: app.clock,
     websocketEndpoint: app.websocketEndpoint,
