@@ -46,7 +46,7 @@ export const refusalCopy: Readonly<Record<ClubRefusal, string>> = {
   'not-sold':
     'Club seats cannot be bought right now, so no club was started. Try again later.',
   'not-allowed':
-    'Only an adult can start a club. Ask a parent or coach to start one and give you a seat.',
+    'Only an adult can start a club. Ask a parent or teacher to start one and give you a seat.',
 };
 
 /** Where Club seats cannot be bought (Club billing is not configured here). */

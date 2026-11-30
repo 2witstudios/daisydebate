@@ -50,9 +50,9 @@ const whileYouWait = [
   ],
 ] as const;
 
-/** A coach waiting here can start a club; its paid seats let them in (ADR 0974). */
+/** A team's organizer waiting here can start a club; its paid seats let them in (ADR 0974). */
 const yourClubs = [
-  'Coaching a team?',
+  'Running a team?',
   'Start a club. Paying for its seats lets you in.',
   '/clubs',
 ] as const;

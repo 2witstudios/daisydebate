@@ -54,7 +54,7 @@ in at all.
    `writeBetaAccessChange` under the principal `club:<organisation id>`.
    `account_access_events_principal_check` admits that shape; it is widened
    `NOT VALID`, then validated in a block that cannot block a release.
-6. **Finding it.** A waiting account with clubs released sees "Coaching a
+6. **Finding it.** A waiting account with clubs released sees "Running a
    team?" on `/beta`, leading to `/clubs`.
 
 ## Consequences
