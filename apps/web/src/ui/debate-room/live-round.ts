@@ -189,6 +189,7 @@ const segmentClock = (
   open: NonNullable<RoundPosition['openSegment']>,
   seat: SeatRef,
 ): NonNullable<RoundSnapshot['clock']> => ({
+  kind: 'speech',
   label:
     open.type === 'cross_ex'
       ? `Cross-examination · ${sameTeam(open.lead, seat) ? 'You ask' : 'You answer'}`
@@ -201,7 +202,8 @@ const prepClock = (
   prep: Extract<NonNullable<RoundPosition['prep']>, { phase: 'running' }>,
   side: SideKey | null,
   micOpens: boolean,
-) => ({
+): NonNullable<RoundSnapshot['clock']> => ({
+  kind: 'prep',
   label:
     prep.side === side
       ? 'Your prep'
@@ -212,6 +214,14 @@ const prepClock = (
     ? { note: 'Your microphone goes live when this prep ends.' }
     : {}),
 });
+
+const judgingWindowClock = (
+  view: RoundView,
+  nowMs: number,
+): RoundSnapshot['clock'] => {
+  const clock = judgingClockOf(view.waitingOn, nowMs);
+  return clock ? { kind: 'judging', ...clock } : null;
+};
 
 /** The main clock: the open segment, prep, the countdown, or the first speech's length. */
 function clockOf(
@@ -245,6 +255,7 @@ function clockOf(
     return prepClock(view, position.prep, sideOfSeat(seat.seat), micOpens);
   if (position.countdownRemainingMs !== null)
     return {
+      kind: 'countdown',
       label: 'Starts in',
       remainingMs: position.countdownRemainingMs,
       ...(micOpens
@@ -254,6 +265,7 @@ function clockOf(
   const first = view.rules.segments[0];
   if (view.status !== 'opening' || !first) return null;
   return {
+    kind: 'preview',
     label: `${first.key} · ${first.label}`,
     remainingMs: first.durationMs,
   };
@@ -323,6 +335,7 @@ function liveParts(
       phase: 'prep',
       liveIndex: -1,
       clock: {
+        kind: 'prep',
         label: 'Prep',
         remainingMs: Math.max(0, instantMs(step.endsAt) - nowMs),
       },
@@ -337,7 +350,7 @@ function liveParts(
     clock:
       phase !== 'judging'
         ? clockOf(view, position, seat)
-        : judgingClockOf(view.waitingOn, nowMs),
+        : judgingWindowClock(view, nowMs),
     prep: prepOf(view, position),
     micLive: micGranted(view, position, seat),
     interjection: interjectionOf(view, position, seat, nowMs),
@@ -511,6 +524,7 @@ export function postRoundCallRoundOf(
     speeches: speechesOf(view),
     liveIndex: view.rules.segments.length,
     clock: {
+      kind: 'call',
       label: 'Call ends',
       remainingMs: endsAtMs - nowMs,
       note: 'Round over · Not recorded',

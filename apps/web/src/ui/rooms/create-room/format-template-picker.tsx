@@ -234,9 +234,9 @@ export function FormatTemplatePicker({
         </select>
       </FormField>
       {selected ? (
-        <div hidden={!interactive} aria-label="Selected format preview">
+        <section hidden={!interactive} aria-label="Selected format preview">
           <TemplateSchedule choice={selected} />
-        </div>
+        </section>
       ) : null}
       {choices.length > 0 ? (
         <>
