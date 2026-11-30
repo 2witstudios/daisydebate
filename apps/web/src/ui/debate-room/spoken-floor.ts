@@ -28,6 +28,8 @@ type Part = {
   };
   /** A floor granted: to this seat's own request, or to another's. */
   readonly granted?: 'own' | 'other';
+  /** Requests waiting for this seat to answer: a new set of them is no ending. */
+  readonly waiting?: true;
 };
 
 /**
@@ -236,6 +238,9 @@ const endedSaid = (before: Part, after: Part): string | null => {
   if (!ended) return null;
   if (ended.unless === 'own-grant' && after.granted === 'own') return null;
   if (ended.unless === 'any-grant' && after.granted !== undefined) return null;
+  // Waiting requests that only grow or shrink have not ended: the new set
+  // is said by its own words.
+  if (before.waiting && after.waiting) return null;
   return ended.said;
 };
 
@@ -246,8 +251,8 @@ const changedPart = (before: Part, after: Part): Change =>
 
 /**
  * The one sentence said as the Round moves from `before` to `after`, or
- * null when nothing this seat hears has changed. What ended is said first,
- * then the new stage, then what now stands (LAUNCH-12.3). The microphone is
+ * null when nothing this seat hears has changed. An interjection that ended
+ * is said first, then the new stage, then what now stands (LAUNCH-12.3). The microphone is
  * named last, when it changes, and when a new stage leaves it open, since
  * that is when a member most needs to know whether they are heard: "live"
  * only once it is publishing, never on the grant alone.
@@ -265,10 +270,10 @@ export function spokenChange(
     (stageMoved && stage.text !== null && microphoneOpen(after.microphone))
       ? microphoneSaid[after.microphone]
       : null;
+  // Only an interjection ends with words: a stage or called prep gives way
+  // to the next, which says itself.
   const said = [
     interjection.ended,
-    called.ended,
-    stage.ended,
     stage.text,
     interjection.text,
     called.text,

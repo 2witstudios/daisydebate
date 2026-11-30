@@ -260,6 +260,28 @@ describe('spokenFloor: interjections (LAUNCH-12.3)', () => {
     });
   });
 
+  test('a speaker’s waiting offers growing or shrinking say only the new set', () => {
+    const owner = negative('own-speech');
+    const sam = { ...maya, participantId: 'p-sam', name: 'Sam Lee' };
+    const waiting = (...who: readonly (typeof maya | typeof sam)[]) =>
+      withInterjection(owner, {
+        role: 'owner',
+        requests: who.map((one) => ({ ...one, lapsesInMs: 10_000 })),
+      });
+    assert({
+      given: 'one offer, then a second, then the first withdrawn',
+      should: 'say the count, then the one left, and never that nobody waits',
+      actual: [
+        said(waiting(maya), waiting(maya, sam)),
+        said(waiting(maya, sam), waiting(sam)),
+      ],
+      expected: [
+        '2 waiting: points of information.',
+        'Sam Lee offers a point of information.',
+      ],
+    });
+  });
+
   test('the one who offered hears it waiting, taken, or not taken', () => {
     const open = withInterjection(speech, { role: 'audience', window: 'open' });
     const waiting = withInterjection(speech, {
