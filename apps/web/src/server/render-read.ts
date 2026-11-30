@@ -1,3 +1,4 @@
+import { isTemporaryRefusal } from '@daisy/db/capacity';
 import { headers } from 'next/headers';
 import type { ZodType } from 'zod';
 
@@ -51,3 +52,21 @@ export const readOwnRoute = async <T>(
   path: string,
   schema: ZodType<T>,
 ): Promise<T | null> => renderRead(get, path, schema, await headers());
+
+/**
+ * What a page shows beside its subject never outranks the page: a read a
+ * database lane refused (ADR 0088) leaves `fallback` for this render, and the
+ * next render asks again. Anything else, a lane missing from the profile
+ * included, still throws to the page's own handling.
+ */
+export const readUnlessRefused = async <T, Fallback>(
+  read: () => Promise<T>,
+  fallback: Fallback,
+): Promise<T | Fallback> => {
+  try {
+    return await read();
+  } catch (error) {
+    if (!isTemporaryRefusal(error)) throw error;
+    return fallback;
+  }
+};
