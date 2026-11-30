@@ -34,11 +34,15 @@ requireTestServices(process.env);
  * elsewhere); release authority, purchase admission and every vendor read
  * are the production ones.
  */
-const PERIOD_MS = 12_000;
+/**
+ * Long enough that each step's settle (up to SETTLES_WITHIN_MS) fits inside
+ * the period it starts, so a slow pass cannot cross the next boundary.
+ */
+const PERIOD_MS = 30_000;
 /** A settled state must appear within this, with the loops woken by receipts. */
 const SETTLES_WITHIN_MS = 25_000;
 const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
-const JOURNEY_TIMEOUT_MS = 480_000;
+const JOURNEY_TIMEOUT_MS = 600_000;
 /**
  * Closure's vendor cleanup is a privacy job: a stage that meets a payment
  * still settling waits out its own retry back-off (60 s, doubling) before
@@ -88,6 +92,9 @@ test(
       const instanceId = createId();
       const before = await rowCounts(sql);
       let customer: string | null = null;
+      /** premium-checkout's stored state before the journey opened it; null when unset. */
+      let flagBefore: string | null = null;
+      const teardownFailures: unknown[] = [];
       const routes = composeBillingRoutes({
         boundary: {
           logger: silentLogger,
@@ -176,6 +183,9 @@ test(
         await sql`insert into users(id,username,email,email_verified) values(${member.userId},${member.userId},${`${member.userId}@journey.invalid`},true)`;
         await sql`insert into actors(id,user_id,kind) values(${member.actorId},${member.userId},'human')`;
         await admitParticipants(sql, [member.userId]);
+        const [stored] =
+          await sql`select state from release_flags where key = 'premium-checkout'`;
+        flagBefore = (stored?.state as string | undefined) ?? null;
         await sql`insert into release_flags (key, state, revision) values ('premium-checkout', 'enabled', 1)
         on conflict (key) do update set state = 'enabled', revision = release_flags.revision + 1`;
 
@@ -414,8 +424,19 @@ test(
         // 11. Stripe's retry still collects the open renewal after closure: Daisy refunds it.
         await passed(iso(instantMs(closedAt) + 1_000));
         await world.collectOpenInvoice(customer);
-        await called('POST /v1/refunds');
-        await called(`DELETE /v1/customers/${customer}`);
+        // A recorded request is not a done one: wait on the world's own state.
+        const done = async (step: string, holds: () => boolean) => {
+          const started = performance.now();
+          while (performance.now() - started < CLEANS_UP_WITHIN_MS) {
+            if (holds()) return;
+            await Bun.sleep(250);
+          }
+          throw Error(
+            `closure: ${step} not done; Stripe calls: ${world.calls().join(', ')}`,
+          );
+        };
+        await done('refund', () => world.refundsOf(customer!).length > 0);
+        await done('customer deletion', () => world.customerDeleted(customer!));
         await world.settled();
         const calls = world.calls();
         assert({
@@ -428,32 +449,70 @@ test(
               calls.indexOf('POST /v1/refunds'),
             calls.indexOf('POST /v1/refunds') <
               calls.indexOf(`DELETE /v1/customers/${customer}`),
-            calls.filter((call) => call === 'POST /v1/refunds').length,
+            world.refundsOf(customer).map(({ amount }) => amount),
+            world.customerDeleted(customer),
           ],
-          expected: [true, true, 1],
+          expected: [true, true, [1000], true],
         });
       } finally {
+        // Every step runs, whichever fails; a failure is raised after the
+        // block, so it never masks the journey's own.
+        const step = async (work: () => Promise<unknown>) => {
+          try {
+            await work();
+          } catch (error) {
+            teardownFailures.push(error);
+          }
+        };
         leasing = false;
-        await lease;
-        await work?.stop();
-        await listening.unlisten();
-        await sql`delete from release_flags where key = 'premium-checkout'`;
-        await sql`delete from service_instances where instance_id=${instanceId}`;
-        // Everything the journey wrote, by the member and their Stripe customer.
+        await step(() => lease);
+        await step(async () => work?.stop());
+        await step(() => listening.unlisten());
+        await step(() =>
+          flagBefore === null
+            ? sql`delete from release_flags where key = 'premium-checkout'`
+            : sql`update release_flags set state = ${flagBefore}, revision = revision + 1 where key = 'premium-checkout'`,
+        );
+        await step(
+          () =>
+            sql`delete from service_instances where instance_id=${instanceId}`,
+        );
+        // Everything the journey wrote, by the member and every Stripe
+        // customer they had (read back, so a run that failed early is covered).
         const user = member.userId;
-        const vendor = customer ?? '';
-        await sql`delete from billing_payment_observations where user_id=${user} or vendor_customer_id=${vendor}`;
-        await sql`delete from billing_refund_actions where user_id=${user} or vendor_customer_id=${vendor}`;
-        await sql`delete from billing_webhook_events where vendor_customer_id=${vendor}`;
-        await sql`delete from account_entitlement_grants where user_id=${user}`;
-        await sql`delete from billing_purchases where user_id=${user}`;
-        await sql`delete from billing_subscriptions where user_id=${user}`;
-        await sql`delete from billing_customers where user_id=${user} or vendor_customer_id=${vendor}`;
-        await sql`delete from necessary_evidence_erasure_requests where user_id=${user}`;
-        await sql`delete from account_age where user_id=${user}`;
-        await sql`delete from account_terms where user_id=${user}`;
-        await removeAccount({ userId: user });
+        const known =
+          (await sql`select vendor_customer_id from billing_customers where user_id=${user}`) as {
+            vendor_customer_id: string;
+          }[];
+        const vendors = [
+          ...new Set([
+            ...(customer ? [customer] : []),
+            ...known.map((row) => row.vendor_customer_id),
+          ]),
+        ];
+        const ids = sql.array(vendors, 'text');
+        for (const statement of [
+          () =>
+            sql`delete from billing_payment_observations where user_id=${user} or vendor_customer_id = any(${ids}::text[])`,
+          () =>
+            sql`delete from billing_refund_actions where user_id=${user} or vendor_customer_id = any(${ids}::text[])`,
+          () =>
+            sql`delete from billing_webhook_events where vendor_customer_id = any(${ids}::text[])`,
+          () =>
+            sql`delete from account_entitlement_grants where user_id=${user}`,
+          () => sql`delete from billing_purchases where user_id=${user}`,
+          () => sql`delete from billing_subscriptions where user_id=${user}`,
+          () =>
+            sql`delete from billing_customers where user_id=${user} or vendor_customer_id = any(${ids}::text[])`,
+          () =>
+            sql`delete from necessary_evidence_erasure_requests where user_id=${user}`,
+          () => sql`delete from account_age where user_id=${user}`,
+          () => sql`delete from account_terms where user_id=${user}`,
+          () => removeAccount({ userId: user }),
+        ])
+          await step(statement);
       }
+      if (teardownFailures.length > 0) throw teardownFailures[0];
       const after = await rowCounts(sql);
       assert({
         given: 'the journey cleaned up after itself',

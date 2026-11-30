@@ -622,3 +622,51 @@ test('Refusals', async () => {
     expected: true,
   });
 });
+
+test('Idempotent refunds and request keys behave as Stripe does', async () => {
+  const context = setup();
+  const { customerId } = await subscribed(context);
+  const listed = (await (
+    await context.world.fetch(
+      'https://api.stripe.com/v1/invoice_payments?expand[0]=data.payment.payment_intent.latest_charge',
+      { headers: { authorization: `Bearer ${stripeWorldConfig.secretKey}` } },
+    )
+  ).json()) as {
+    data: {
+      payment: { payment_intent: { latest_charge: string | { id: string } } };
+    }[];
+  };
+  const latest = listed.data[0]?.payment.payment_intent.latest_charge;
+  const chargeId = typeof latest === 'string' ? latest : (latest?.id ?? '');
+  const refund = (amount: string, key: string, extra = '') =>
+    context.world.fetch('https://api.stripe.com/v1/refunds', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${stripeWorldConfig.secretKey}`,
+        'content-type': 'application/x-www-form-urlencoded',
+        'idempotency-key': key,
+      },
+      body: `charge=${chargeId}&amount=${amount}${extra}`,
+    });
+  const refused = await refund('0', 'key_a');
+  const corrected = await refund('400', 'key_a');
+  const replayed = await refund('400', 'key_a');
+  const changed = await refund('500', 'key_a');
+  const polluted = await refund('100', 'key_b', '&__proto__[polluted]=yes');
+  assert({
+    given:
+      'a refused refund retried under its key, the same request again, a changed one under that key, and a prototype key in the body',
+    should:
+      'not save the refusal, replay the executed refund, refuse the changed reuse, and drop the prototype key',
+    actual: [
+      refused.status,
+      corrected.status,
+      (await replayed.json()).id === (await corrected.clone().json()).id,
+      changed.status,
+      polluted.status,
+      ({} as Record<string, unknown>).polluted,
+      context.world.refundsOf(customerId).map((row) => row.amount),
+    ],
+    expected: [400, 200, true, 400, 200, undefined, [400, 100]],
+  });
+});

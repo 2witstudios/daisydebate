@@ -160,9 +160,12 @@ all run. An unmodelled call answers 404.
 What only real Stripe proves (its hosted pages and their URL shapes, the
 Portal configuration, the webhook endpoint's event list, real renewal dates
 and Stripe's customer emails) is the owner's numbered script on the owner
-playtest page (LAUNCH-4.h1, LAUNCH-4.h2). A hosted-Checkout customer cannot
-join a Stripe test clock, so real renewal and failure are walked on a real
-billing date.
+playtest page (LAUNCH-4.h1, LAUNCH-4.h2). An existing customer joins a
+Stripe test clock only through the API, and the Dashboard's simulations make
+new customers ("You can't choose existing customers during simulations",
+Stripe's test-clock advanced usage). So real renewal and failure are walked on
+a real billing date, unless the Dashboard offers Run simulation on that
+subscription itself.
 
 **Billing email.** Daisy sends no billing email. Stripe's customer emails are
 the billing mail: receipts and refunds, failed card payments and upcoming

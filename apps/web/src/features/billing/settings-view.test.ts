@@ -373,23 +373,54 @@ test('Premium Stripe ended is dated at its end, or when its access ran out if th
   });
   assert({
     given:
-      'cancelled at period end, cancelled at once mid-period, a failed renewal cancelled by Stripe after its grace and one within it, and an end not yet observed',
+      'cancelled at period end, cancelled at once mid-period, a failed renewal cancelled by Stripe after its grace and one within it, and no recorded end read after and before its paid period ran out',
     should:
-      'date each at the earlier of Stripe ending it and its access running out, and leave an unobserved end undated',
+      'date each at the earlier of Stripe ending it and its access running out, and leave it undated only while that instant is unknown',
     actual: [
       closed(paid, paidPeriod.endsAt, '2026-12-02T00:00:00.000Z'),
       closed(paid, '2026-11-15T00:00:00.000Z', '2026-11-16T00:00:00.000Z'),
       closed(failed, '2026-12-20T00:00:00.000Z', '2026-12-21T00:00:00.000Z'),
       closed(failed, '2026-12-04T00:00:00.000Z', '2026-12-05T00:00:00.000Z'),
       closed(paid, null, '2026-12-02T00:00:00.000Z'),
+      closed(paid, null, '2026-11-15T00:00:00.000Z'),
     ],
     expected: [
       ended(paidPeriod.endsAt),
       ended('2026-11-15T00:00:00.000Z'),
       ended('2026-12-08T00:00:00.000Z'),
       ended('2026-12-04T00:00:00.000Z'),
+      ended(paidPeriod.endsAt),
       ended(null),
     ],
+  });
+});
+
+test('an unpaid subscription, which Stripe never ends, is dated when its grace ran out, and owed', () => {
+  const unpaid = (now: string) =>
+    billingSettingsView({
+      source: {
+        ...failedRenewal,
+        now,
+        purchaseAllowed: false,
+        endedAt: null,
+        evidence: { ...failedRenewal.evidence!, lifecycle: 'unpaid' },
+      },
+      configured: true,
+      purchaseVisible: true,
+    });
+  assert({
+    given:
+      'a failed renewal paid through 1 Dec that Stripe marked unpaid, read on 20 Dec',
+    should:
+      'say Premium ended when its grace ran out on 8 Dec, with the invoice owed',
+    actual: unpaid('2026-12-20T00:00:00.000Z'),
+    expected: {
+      plan: 'ended',
+      endedAt: '2026-12-08T00:00:00.000Z',
+      owed: true,
+      checkoutAvailable: false,
+      manageAvailable: true,
+    },
   });
 });
 

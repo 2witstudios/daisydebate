@@ -117,7 +117,8 @@ function PlanPanel({ settings }: { readonly settings: BillingSettings }) {
             ) : null}
             <p>
               Your month ended on <Day at={settings.periodEndedAt} />. Stripe is
-              taking the payment for the next one, which can take up to an hour.
+              taking the payment for the next one; this page updates once it
+              has.
             </p>
             {settings.manageAvailable ? (
               <Portal>Manage billing or cancel</Portal>

@@ -129,8 +129,12 @@ function planView(read: ClubSeatingRead) {
   const access = evidence
     ? subscriptionAccess(evidence, read.now)
     : ({ kind: 'none' } as const);
+  // The current period: during a due renewal, the one Stripe is collecting
+  // (a seat change prorates against it), otherwise the last paid one.
   const period = evidence
-    ? (paidThrough(evidence.settlement)?.period ?? null)
+    ? evidence.settlement.kind === 'renewal_due'
+      ? evidence.settlement.period
+      : (paidThrough(evidence.settlement)?.period ?? null)
     : null;
   // Checkout completed but the first invoice is not yet verified paid: the
   // plan is still starting, not ended.
@@ -155,13 +159,14 @@ function planView(read: ClubSeatingRead) {
     seatCount,
     seatsUsed: seatsUsed(seating, read.now),
     lowestSeatCount: lowestSeatCount(seating, read.now),
-    // A due renewal renews at the end of the period Stripe is collecting.
+    // A due renewal renews at the end of the period Stripe is collecting;
+    // with renewal off it is not collected, and the plan ends with its grace.
     renewsAt:
       access.kind === 'none'
         ? null
         : access.kind === 'paid'
           ? access.period.endsAt
-          : access.renewal === 'failed'
+          : access.renewal === 'failed' || read.plan.renewalOff
             ? access.expiresAt
             : evidence?.settlement.kind === 'renewal_due'
               ? evidence.settlement.period.endsAt

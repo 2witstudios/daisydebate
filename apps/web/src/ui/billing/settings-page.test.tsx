@@ -340,9 +340,10 @@ test('a renewal in progress says the month ended and Stripe is taking the next p
           'Your month ended on 17 Dec 2026. Stripe is taking the payment for the next one',
         ),
       view.textContent().includes('Renews'),
+      /up to an hour|within/.test(view.textContent()),
       view.has('button', 'Manage billing or cancel'),
     ],
-    expected: [true, true, false, true],
+    expected: [true, true, false, false, true],
   });
 });
 

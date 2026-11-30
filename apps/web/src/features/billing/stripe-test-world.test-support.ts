@@ -45,6 +45,12 @@ export type StripeTestWorld = {
   readonly subscriptionOf: (customerId: string) => string | null;
   /** Every request Daisy made, in order, as "METHOD /v1/path" (no query). */
   readonly calls: () => readonly string[];
+  /** Every refund the world holds, by customer and amount (each succeeded at once). */
+  readonly refundsOf: (
+    customerId: string,
+  ) => readonly { readonly id: string; readonly amount: number }[];
+  /** Whether the customer was deleted. */
+  readonly customerDeleted: (customerId: string) => boolean;
   /**
    * Events an API call caused (a cancel, a customer deletion, a refund) are
    * delivered after its reply, as Stripe sends them. This resolves with every
@@ -180,14 +186,22 @@ const invalid = (param: string, message: string) =>
   stripeError(400, message, { code: 'parameter_invalid', param });
 const ok = (body: unknown): Reply => ({ status: 200, body });
 
-/** `line_items[0][price]=x` becomes `{ line_items: { 0: { price: 'x' } } }`. */
+/** Keys a request may not write through: each would reach an object's prototype. */
+const unsafeKeys = new Set(['__proto__', 'prototype', 'constructor']);
+
+/**
+ * `line_items[0][price]=x` becomes `{ line_items: { 0: { price: 'x' } } }`,
+ * built only from the request's own keys: a key that would write through to a
+ * prototype is dropped.
+ */
 function parseParams(search: URLSearchParams, into: Params = {}): Params {
   for (const [key, value] of search) {
     const path = key.replaceAll(']', '').split('[');
+    if (path.some((part) => unsafeKeys.has(part))) continue;
     const leaf = path.pop() ?? key;
     let node = into;
     path.forEach((part) => {
-      const next = node[part];
+      const next = Object.hasOwn(node, part) ? node[part] : undefined;
       node = typeof next === 'object' ? next : (node[part] = {});
     });
     node[leaf] = value;
@@ -331,7 +345,10 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
   const payments = new Map<string, Payment>();
   const refunds = new Map<string, Refund>();
   const portals = new Map<string, Portal>();
-  const replays = new Map<string, Reply>();
+  const replays = new Map<
+    string,
+    { readonly sent: string; readonly reply: Reply }
+  >();
   const requests: string[] = [];
   const background: StripeWorldEvent[] = [];
   let backgroundWork: Promise<void> = Promise.resolve();
@@ -1016,11 +1033,22 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
       const match = pattern.exec(call.path);
       if (method !== call.method || !match) continue;
       const replayKey = key === null ? null : `${call.path} ${key}`;
+      const sent = JSON.stringify(call.params);
       const replay = replayKey === null ? undefined : replays.get(replayKey);
-      if (replay) return replay;
+      // Stripe answers a reused key with the first result, and refuses a
+      // reuse whose parameters changed.
+      if (replay)
+        return replay.sent === sent
+          ? replay.reply
+          : stripeError(
+              400,
+              'Keys for idempotent requests can only be used with the same parameters they were first used with.',
+              { code: 'idempotency_key_in_use' },
+            );
       const reply = handle(call, decodeURIComponent(match[1] ?? ''));
-      if (replayKey !== null && call.method === 'POST')
-        replays.set(replayKey, reply);
+      // Only a request that executed is saved: a validation refusal is not.
+      if (replayKey !== null && call.method === 'POST' && reply.status < 400)
+        replays.set(replayKey, { sent, reply });
       return reply;
     }
     return stripeError(
@@ -1118,6 +1146,8 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
   };
   /** The renewal invoice for the period after the current one ends. */
   const renewalOf = (sub: Subscription, action: string) => {
+    if (sub.status === 'canceled')
+      throw new Error(`Stripe world: ${sub.id} is canceled and does not renew`);
     const held = heldRenewal(sub);
     if (held) return held;
     requirePeriodOver(sub, action);
@@ -1275,6 +1305,12 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
     portalCustomer,
     subscriptionOf: (customerId) => newestSubscription(customerId)?.id ?? null,
     calls: () => [...requests],
+    refundsOf: (customerId) =>
+      [...refunds.values()]
+        .filter((refund) => refund.customer === customerId)
+        .map(({ id, amount }) => ({ id, amount })),
+    customerDeleted: (customerId) =>
+      customers.get(customerId)?.deleted ?? false,
     settled,
     pay,
     renew,

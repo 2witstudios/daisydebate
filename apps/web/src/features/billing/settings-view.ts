@@ -45,7 +45,8 @@ const manage = { manageAvailable: z.boolean() };
  *   `graceEndsAt`): the member's own subscription.
  * - `ended`: their own Premium has ended. `endedAt` is that instant: when its
  *   paid period or grace ran out, or when Stripe ended the subscription if
- *   that came first; null only before an observation records Stripe's end.
+ *   that came first (an unpaid subscription, which Stripe never ends, at
+ *   its access running out); null while that instant is not yet known.
  *   `owed` while Stripe still holds the unpaid invoice (past due or unpaid).
  * Nothing here grants anything.
  */
@@ -105,13 +106,16 @@ function endedAt(
       return ending.at;
     case 'closed':
       // Premium ended when Stripe ended the subscription, or when its paid
-      // period or grace ran out if that came first; undated while the
-      // observation has not recorded Stripe's end.
-      return source.endedAt === null
-        ? null
-        : instantMs(source.endedAt) < instantMs(ending.accessUntil)
+      // period or grace ran out if that came first. An unpaid subscription
+      // has no Stripe end: its Premium ended when its access ran out, once
+      // that has passed; before then the instant is not known.
+      if (source.endedAt !== null)
+        return instantMs(source.endedAt) < instantMs(ending.accessUntil)
           ? source.endedAt
           : ending.accessUntil;
+      return instantMs(ending.accessUntil) <= instantMs(source.now)
+        ? ending.accessUntil
+        : null;
   }
 }
 
@@ -126,7 +130,7 @@ const unobservedRenewalMs = 7 * 24 * 60 * 60 * 1000;
 const awaitingRenewal = (
   source: BillingSettingsSource,
   ending: PremiumEnding,
-) =>
+): ending is Extract<PremiumEnding, { kind: 'ran-out' }> =>
   ending.kind === 'ran-out' &&
   !source.renewalOff &&
   source.evidence?.lifecycle === 'active' &&
@@ -187,7 +191,7 @@ function planOf(input: {
       if (awaitingRenewal(source, ending))
         return {
           plan: 'renewing',
-          periodEndedAt: ending.kind === 'ran-out' ? ending.at : source.now,
+          periodEndedAt: ending.at,
           priceMinor,
           manageAvailable,
         };

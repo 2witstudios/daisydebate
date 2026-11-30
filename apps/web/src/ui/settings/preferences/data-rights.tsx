@@ -74,9 +74,10 @@ export function DataRights({
           owns ranked content.
         </p>
         <p className={helper}>
-          If you pay for Premium yourself, closing your account cancels it at
-          once. Nothing more is charged, and the rest of the month you paid for
-          is not refunded.
+          If you pay for Premium yourself, closing your account cancels it:
+          Daisy asks Stripe straight away and keeps asking until it is done. You
+          are not charged again, a payment that still goes through is refunded,
+          and the rest of the month you paid for is not refunded.
         </p>
         {/* A native post with one server-checked confirmation. */}
         <form method="post" action="/api/privacy/erase">
