@@ -105,6 +105,14 @@
   },
   {
     "path": "/api/clubs",
+    "methods": ["GET", "POST"],
+    "runtime": "nodejs",
+    "config": {
+      "dynamic": "force-dynamic"
+    }
+  },
+  {
+    "path": "/api/clubs/[club]/admission",
     "methods": ["POST"],
     "runtime": "nodejs",
     "config": {
