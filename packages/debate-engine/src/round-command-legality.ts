@@ -351,8 +351,9 @@ const answersAsSpeaker = (
   owner: RoundParticipantSeat | null,
 ): owner is RoundParticipantSeat =>
   presentSeat(facts, owner) &&
-  (owner.kind === 'human' ||
-    (facts.botInterjections && owner.kind === 'bot' && isDebater(owner)));
+  // A seat is a person's or a bot's: a bot answers only as a debater, and
+  // only where the Round's bots interject.
+  (owner.kind === 'human' || (facts.botInterjections && isDebater(owner)));
 
 /**
  * Whether a bot may ask for this kind of interjection: only a bot debater,
