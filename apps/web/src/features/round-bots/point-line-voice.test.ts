@@ -10,7 +10,10 @@ setupRitewayBun();
  * A generation as the real one behaves: an answer abandoned before it
  * settles is refused as cancelled; its usage is recorded on close, once.
  */
-const fakeGeneration = (text: string) => {
+const fakeGeneration = (
+  text: string,
+  recording: () => Promise<void> = async () => undefined,
+) => {
   const calls: string[] = [];
   const generate = async () => {
     const producer = createPhraseSource();
@@ -27,6 +30,7 @@ const fakeGeneration = (text: string) => {
       close: async () => {
         if (!closed) calls.push('record language usage');
         closed = true;
+        await recording();
       },
       abandon: () => {
         abandoned = true;
@@ -67,6 +71,7 @@ describe('createPointLineVoice (BOTI-3, BOTI-4)', () => {
       generate: generation.generate,
       synthesize: generation.synthesize,
       nextId: () => 'v'.repeat(24),
+      failed: () => undefined,
     });
     const job = await voice.line(
       { scope, token: 't' },
@@ -87,6 +92,78 @@ describe('createPointLineVoice (BOTI-3, BOTI-4)', () => {
           'settle voice',
         ],
       },
+    });
+  });
+
+  /** Whether `pending` settled once every turn not waiting on anything has run. */
+  const settledSoon = async <T>(pending: Promise<T>) => {
+    let settled: { readonly value: T } | null = null;
+    void pending.then((value) => {
+      settled = { value };
+    });
+    for (let turn = 0; turn < 50; turn += 1) await Promise.resolve();
+    return settled as { readonly value: T } | null;
+  };
+
+  test('a line is said once voiced, while its answer still streams', async () => {
+    const recorded = Promise.withResolvers<void>();
+    const generation = fakeGeneration(
+      'Is that not so?',
+      () => recorded.promise,
+    );
+    const voice = createPointLineVoice({
+      generate: generation.generate,
+      synthesize: generation.synthesize,
+      nextId: () => 'v'.repeat(24),
+      failed: () => undefined,
+    });
+    const line = await settledSoon(
+      voice.line(
+        { scope, token: 't' },
+        { kind: 'point-question' },
+        new AbortController().signal,
+      ),
+    );
+    const drained = await settledSoon(voice.drain());
+    recorded.resolve();
+    assert({
+      given: 'an answer whose stream has not ended after its first sentence',
+      should:
+        'hand back the voiced line at once, and leave its usage record for the claim’s stop to await',
+      actual: { text: line?.value?.text, drainedEarly: drained !== null },
+      expected: { text: 'Is that not so?', drainedEarly: false },
+    });
+    assert({
+      given: 'its usage recorded at last',
+      should: 'let the claim’s stop finish',
+      actual: await voice.drain().then(() => 'drained'),
+      expected: 'drained',
+    });
+  });
+
+  test('a refused usage record never discards a voiced line', async () => {
+    const refusal = createAppError('INFRASTRUCTURE', 'record refused');
+    const generation = fakeGeneration('It is.', async () => {
+      throw refusal;
+    });
+    const failures: [unknown, string][] = [];
+    const voice = createPointLineVoice({
+      generate: generation.generate,
+      synthesize: generation.synthesize,
+      nextId: () => 'v'.repeat(24),
+      failed: (error, stage) => failures.push([error, stage]),
+    });
+    const job = await voice.line(
+      { scope, token: 't' },
+      { kind: 'point-reply', holder: 'peer' },
+      new AbortController().signal,
+    );
+    await voice.drain();
+    assert({
+      given: 'a reply voiced and settled whose usage record is refused',
+      should: 'still hand back the line, and report the refusal once',
+      actual: { text: job?.text, failures },
+      expected: { text: 'It is.', failures: [[refusal, 'record']] },
     });
   });
 });

@@ -34,6 +34,15 @@ type Usage = {
   readonly outputTokens: number;
   readonly characters: number;
 };
+/**
+ * The most tokens a point's line asks for (BOTI-3, BOTI-4), in place of the
+ * speech's own bound: its one sentence is at most 20 words, about 30 tokens,
+ * and a low reasoning effort spends a fifth or so of the bound before the
+ * first word, so 400 leaves the sentence ample room while the stream still
+ * ends within a second or two of it, instead of running on for a speech's
+ * worth. Only the first sentence is ever said.
+ */
+export const POINT_LINE_MAX_TOKENS = 400;
 /** How long after each refused usage record it is asked again, by itself. */
 const SETTLE_AGAIN_AFTER_MS = [200, 400, 800, 1600, 3200];
 const NO_USAGE: Usage = { inputTokens: 0, outputTokens: 0, characters: 0 };
@@ -229,7 +238,8 @@ export function createBotGeneration(input: {
       buildProviderInput: (context) => ({
         model: context.model,
         messages: debaterPrompt(context, scope, input.nowMs(), to),
-        maxTokens: input.maxTokens,
+        maxTokens:
+          request.line === 'point' ? POINT_LINE_MAX_TOKENS : input.maxTokens,
         temperature: 0.6,
         // Thinking comes before the first word: the least the model accepts.
         reasoning: input.reasoning,

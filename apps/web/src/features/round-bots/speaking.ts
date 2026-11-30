@@ -111,20 +111,26 @@ export function createSpeakingBotControl(input: {
    */
   const bounded = (signal: AbortSignal) =>
     deadlineSignal(input.waits, input.callTimeoutMs, signal).signal;
-  /** Point lines, bought and voiced under the point's own window (BOTI-3, BOTI-4). */
-  const pointLines = createPointLineVoice({
-    generate: generation.generate,
-    synthesize: (scope, token, phraseId, text, signal, line) =>
-      generation.synthesize(
-        scope,
-        token,
-        phraseId,
-        text,
-        bounded(signal),
-        line,
-      ),
-    nextId: input.nextId,
-  });
+  /**
+   * A claim's point lines, bought and voiced under the point's own window
+   * (BOTI-3, BOTI-4); their usage records land on their own, and the
+   * claim's stop awaits them.
+   */
+  const pointLinesOf = () =>
+    createPointLineVoice({
+      generate: generation.generate,
+      synthesize: (scope, token, phraseId, text, signal, line) =>
+        generation.synthesize(
+          scope,
+          token,
+          phraseId,
+          text,
+          bounded(signal),
+          line,
+        ),
+      nextId: input.nextId,
+      failed: (error, stage) => input.failed(error, `points.${stage}`),
+    });
   /**
    * The seat's points of information, only where its Round's frozen fact
    * says bots take points and it owns or may offer in this speech.
@@ -150,7 +156,8 @@ export function createSpeakingBotControl(input: {
       playing,
       point.policy.maxDurationMs,
     );
-    const seat = createSeatPoints({
+    const pointLines = pointLinesOf();
+    const points = createSeatPoints({
       rules,
       readFloor: () => input.store.readRoundBotFloor(scope, token, point.owner),
       press: (envelope) =>
@@ -184,6 +191,14 @@ export function createSpeakingBotControl(input: {
       pollMs: POINTS_POLL_MS,
       failed: (error, stage) => input.failed(error, `points.${stage}`),
     });
+    const seat = {
+      ...points,
+      /** Its points stop, then every point line's usage record still landing is awaited. */
+      async stop() {
+        await points.stop();
+        await pointLines.drain();
+      },
+    };
     return { rules, seat };
   };
   /**

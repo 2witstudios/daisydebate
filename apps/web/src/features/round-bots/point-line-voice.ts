@@ -38,7 +38,17 @@ export function createPointLineVoice(input: {
     readonly settle: () => Promise<void>;
   }>;
   readonly nextId: () => string;
+  /** A usage record that failed after its line was voiced (`stage` record). */
+  readonly failed: (error: unknown, stage: string) => void;
 }) {
+  /** Usage records still landing, each after its line was handed back. */
+  const recording = new Set<Promise<void>>();
+  const record = (close: () => Promise<void>) => {
+    const pending: Promise<void> = close()
+      .catch((error: unknown) => input.failed(error, 'record'))
+      .finally(() => recording.delete(pending));
+    recording.add(pending);
+  };
   /** A point's text voiced and settled. */
   const voiced = async (claim: Claim, text: string, signal: AbortSignal) => {
     const voice = await input.synthesize(
@@ -58,17 +68,22 @@ export function createPointLineVoice(input: {
     const text =
       answer.value.phrases.ready(0) ?? (await answer.value.phrases.at(0));
     // The answer is never abandoned: an abandoned one is refused as
-    // cancelled when it settles. Its stream runs to its end (the prompt asks
-    // for one sentence), and its usage is recorded once, while the first
-    // sentence is voiced; only that sentence is said.
+    // cancelled when it settles. Its stream runs to its end on its own (its
+    // tokens are bounded to about one sentence) and its usage is recorded
+    // once, never holding up the line or discarding it when the record
+    // fails; the claim's stop awaits it (`drain`).
     await answer.settle();
-    const recorded = answer.close();
-    recorded.catch(() => undefined);
+    record(answer.close);
     const said =
       text === null ? null : oneSentence(text, pointLineWords[of.kind]);
-    const job = said === null ? null : await voiced(claim, said, signal);
-    await recorded;
-    return job;
+    return said === null ? null : voiced(claim, said, signal);
   };
-  return { line, voiced };
+  return {
+    line,
+    voiced,
+    /** Waits out every usage record still landing: the claim's stop awaits it. */
+    async drain() {
+      while (recording.size > 0) await Promise.all([...recording]);
+    },
+  };
 }
