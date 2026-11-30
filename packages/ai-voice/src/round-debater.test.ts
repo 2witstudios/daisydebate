@@ -182,3 +182,42 @@ test('a point of information asks or answers in one bounded sentence (BOTI-3, BO
     expected: [true, true, true, true, false],
   });
 });
+
+test('a restarted speech continues from after its last complete sentence (BOTI-5)', () => {
+  const prompt = (continuation: boolean) =>
+    roundDebaterMessages({
+      resolution: 'Resolved: libraries matter',
+      side: 'affirmative',
+      slot: 0,
+      persona: 'Speak clearly.',
+      segment: {
+        name: 'AC',
+        label: 'Affirmative constructive',
+        type: 'speech',
+        side: 'affirmative',
+        durationMs: 120000,
+      },
+      continuation,
+      transcript: [
+        {
+          side: 'affirmative',
+          slot: 0,
+          segment: 'AC',
+          text: 'Libraries serve night workers.',
+          complete: true,
+        },
+      ],
+    })[1]!.content;
+  assert({
+    given: 'a speech restarted after its first lines, and one never begun',
+    should:
+      'ask to continue without repeating, fitting the time left, only for the restarted one',
+    actual: [
+      prompt(true).includes('Continue the same speech'),
+      prompt(true).includes('without repeating any of it'),
+      prompt(true).includes('remaining 120000 milliseconds'),
+      prompt(false).includes('Continue the same speech'),
+    ],
+    expected: [true, true, true, false],
+  });
+});

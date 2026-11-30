@@ -44,17 +44,31 @@ export const botAdmission: BotAdmission = {
             spoken: await session.readSpoken(),
           })
         : await (async () => {
-            // A point's one line is bought beside the speech's own answer,
-            // never in place of it (BOTI-3, BOTI-4).
-            const once = worker.kind === 'speech' && request.point !== true;
-            const answered = once && (await session.readAnswered());
-            const said = once && !answered && (await session.readSaid());
+            // A point's one line is bought beside the speech's own answer
+            // (BOTI-3, BOTI-4); a restarted speech buys one continuation
+            // per claim (BOTI-5). Only the reads a decision needs are made.
+            const line = request.line ?? 'turn';
+            const speech = worker.kind === 'speech';
+            const answered =
+              speech && line === 'turn' && (await session.readAnswered());
+            const said =
+              speech &&
+              line !== 'point' &&
+              !answered &&
+              (await session.readSaid());
+            const continued =
+              speech &&
+              line === 'continuation' &&
+              said &&
+              (await session.readContinued());
             return decideBotGeneration({
               kind: 'language',
               workerKind: worker.kind,
               model: worker.model,
+              line,
               answered,
               said,
+              continued,
             });
           })();
     if (decision.kind === 'unconfigured')

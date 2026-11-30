@@ -202,11 +202,14 @@ export function createBotGeneration(input: {
       });
       await recorded;
     };
-    // A point's one line is bought beside the speech's answer (BOTI-3, BOTI-4).
+    // A point's one line is bought beside the speech's answer (BOTI-3,
+    // BOTI-4); a restarted speech's rest is its continuation (BOTI-5).
     const request =
       to.kind === 'point-question' || to.kind === 'point-reply'
-        ? ({ kind: 'language', point: true } as const)
-        : ({ kind: 'language' } as const);
+        ? ({ kind: 'language', line: 'point' } as const)
+        : to.kind === 'continuation'
+          ? ({ kind: 'language', line: 'continuation' } as const)
+          : ({ kind: 'language' } as const);
     const ended = send(scope, token, request, signal, {
       buildProviderInput: (context) => ({
         model: context.model,

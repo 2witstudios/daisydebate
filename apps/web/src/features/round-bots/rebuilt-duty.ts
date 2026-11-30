@@ -23,14 +23,29 @@ export type SegmentRecord = {
  * so it waits and never says it again; a peer's line after the seat's own
  * last is owed an answer, so a restart never drops it. A restarted asker
  * does not press: its own last line may already have been the press. A
- * speech, and a segment with nothing said yet, start as a fresh claim does.
+ * speech its seat had begun owes a continuation (BOTI-5); a segment with
+ * nothing said yet starts as a fresh claim does.
  */
 export const rebuiltSpeakerState = (
   rules: DutyRules,
   record: SegmentRecord,
 ): SpeakerState => {
   const fresh = initialSpeakerState(rules);
-  if (!rules.crossEx) return fresh;
+  if (!rules.crossEx)
+    // A speech its seat had begun is continued, never begun again (BOTI-5).
+    return rules.asks &&
+      record.lines.some((line) => line.participantId === record.self)
+      ? {
+          ...fresh,
+          duty: {
+            status: 'owed',
+            to: { kind: 'continuation' },
+            attempts: 0,
+            setbacks: 0,
+            paused: false,
+          },
+        }
+      : fresh;
   const ownAt = record.lines.findLastIndex(
     (line) => line.participantId === record.self,
   );

@@ -23,6 +23,7 @@ import { readOrderedRoundUtterances } from './round-utterance-projection';
 import { utterances } from './schema/utterances';
 import { parsedColumn, postgresInt8 } from './raw-rows';
 import { z } from 'zod';
+import type { Tx } from './tx';
 
 type WorkerContext = Awaited<ReturnType<typeof verifyLockedBotWorker>>;
 type GenerationResult = {
@@ -38,6 +39,8 @@ export type BotGenerationSession = {
   readonly request: GenerationRequest;
   readonly worker: { readonly kind: string; readonly model: string | null };
   readonly readAnswered: () => Promise<boolean>;
+  /** Whether this claim's own run already bought the speech an answer (BOTI-5). */
+  readonly readContinued: () => Promise<boolean>;
   readonly readSaid: () => Promise<boolean>;
   readonly speechPolicy: () => ReturnType<typeof requireSpeechPolicy>;
   readonly readSpoken: () => Promise<number>;
@@ -94,22 +97,19 @@ export function createBotGenerationOperations(input: {
             },
             readAnswered: async () => {
               open();
-              const [row] = await tx
-                .select({ id: agentRuns.id })
-                .from(agentRuns)
-                .where(
-                  and(
-                    eq(agentRuns.roundParticipantId, scope.roundParticipantId),
-                    eq(agentRuns.kind, 'speech'),
-                    sql`${agentRuns.configurationSnapshot}->>'segmentId' = ${scope.segmentId}`,
-                    sql`${agentRuns.configurationSnapshot}->>'providerOutcome' = 'received'`,
-                    // A point's line is not the speech's answer.
-                    sql`coalesce((${agentRuns.configurationSnapshot}->>'point')::boolean, false) = false`,
-                  ),
-                )
-                .limit(1);
+              const answered = await readSpeechAnswer(tx, scope, null);
               open();
-              return row !== undefined;
+              return answered;
+            },
+            readContinued: async () => {
+              open();
+              const continued = await readSpeechAnswer(
+                tx,
+                scope,
+                scope.agentRunId,
+              );
+              open();
+              return continued;
             },
             readSaid: async () => {
               open();
@@ -182,8 +182,8 @@ export function createBotGenerationOperations(input: {
                   parentAgentRunId: scope.agentRunId,
                   executionTokenDigest: leaseTokenDigest(executionToken),
                   providerOutcome: 'unknown',
-                  ...(request.kind === 'language' && request.point
-                    ? { point: true }
+                  ...(request.kind === 'language' && request.line
+                    ? { line: request.line }
                     : {}),
                 },
               });
@@ -265,15 +265,46 @@ export function createBotGenerationOperations(input: {
   };
 }
 
+/**
+ * Whether the seat's speech has a received answer (a turn or a
+ * continuation, never a point's line), from any claim or from this claim's
+ * own run.
+ */
+async function readSpeechAnswer(
+  tx: Tx,
+  scope: BotPublicationScope,
+  byRun: string | null,
+): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: agentRuns.id })
+    .from(agentRuns)
+    .where(
+      and(
+        eq(agentRuns.roundParticipantId, scope.roundParticipantId),
+        eq(agentRuns.kind, 'speech'),
+        sql`${agentRuns.configurationSnapshot}->>'segmentId' = ${scope.segmentId}`,
+        sql`${agentRuns.configurationSnapshot}->>'providerOutcome' = 'received'`,
+        sql`coalesce(${agentRuns.configurationSnapshot}->>'line', 'turn') <> 'point'`,
+        ...(byRun === null
+          ? []
+          : [
+              sql`${agentRuns.configurationSnapshot}->>'parentAgentRunId' = ${byRun}`,
+            ]),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
 export type GenerationRequest =
   | {
       readonly kind: 'language';
       /**
-       * A point of information's one line (BOTI-3, BOTI-4): an opponent's
-       * question or a speaker's reply. It is never the seat's own turn, so
-       * it neither counts as nor is refused by a speech already answered.
+       * What the answer is for, when not the seat's own turn: a point of
+       * information's one line (BOTI-3, BOTI-4), never the speech's answer,
+       * or a restarted speech's continuation (BOTI-5).
        */
-      readonly point?: boolean;
+      readonly line?: 'point' | 'continuation';
     }
   | { readonly kind: 'tts'; readonly characters: number };
 export type Execution = { readonly id: string; readonly token: string };
@@ -299,7 +330,10 @@ export function refuseFinalSpeech(message: string) {
 }
 
 const generationRequestSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('language'), point: z.boolean().optional() }),
+  z.object({
+    kind: z.literal('language'),
+    line: z.enum(['point', 'continuation']).optional(),
+  }),
   z.object({
     kind: z.literal('tts'),
     characters: z.number().min(1).refine(validCount),

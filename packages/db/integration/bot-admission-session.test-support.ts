@@ -47,8 +47,10 @@ export const fixtureBotAdmission: BotAdmission = {
             kind: 'language',
             model: worker.model,
             workerKind: worker.kind,
+            line: 'turn',
             answered,
             said,
+            continued: false,
           });
     if (decision.kind === 'unconfigured')
       throw createAppError('INFRASTRUCTURE');

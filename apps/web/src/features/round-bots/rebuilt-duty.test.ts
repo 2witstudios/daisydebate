@@ -95,11 +95,35 @@ describe('rebuiltSpeakerState (INTX-20)', () => {
       actual: [rebuilt(asker), rebuilt(respondent)],
       expected: [initialSpeakerState(asker), initialSpeakerState(respondent)],
     });
+  });
+});
+
+describe('rebuiltSpeakerState (BOTI-5)', () => {
+  test('a restarted speech', () => {
     assert({
-      given: 'a speech',
+      given: 'a speaker restarted after lines of its own speech were said',
+      should: 'owe a continuation from after its last whole phrase',
+      actual: rebuilt(speech, line(self, 5_000), line('peer', 7_000)).duty,
+      expected: {
+        status: 'owed',
+        to: { kind: 'continuation' },
+        attempts: 0,
+        setbacks: 0,
+        paused: false,
+      },
+    });
+    assert({
+      given:
+        'a speaker claimed before saying anything, and a seat in someone else’s speech',
       should: 'start as a fresh claim does',
-      actual: rebuilt(speech, line(self, 5_000)),
-      expected: initialSpeakerState(speech),
+      actual: [
+        rebuilt(speech, line('peer', 7_000)),
+        rebuilt({ ...speech, asks: false }, line(self, 5_000)),
+      ],
+      expected: [
+        initialSpeakerState(speech),
+        initialSpeakerState({ ...speech, asks: false }),
+      ],
     });
   });
 });
