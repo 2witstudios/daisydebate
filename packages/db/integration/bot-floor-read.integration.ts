@@ -28,7 +28,7 @@ test('a bot seat reads its speech’s points as stored, its own commands matched
       await fixture.sql`update round_bot_publications set lease_expires_at=clock_timestamp()-interval '1 second' where round_id=${target.roundId}`;
       const claim = await operations.claimWorker(target);
       await fixture.sql`update rounds set runtime_state = jsonb_set(jsonb_set(runtime_state,
-          '{interjection}', ${JSON.stringify({
+          '{interjection}', (${JSON.stringify({
             phase: 'requested',
             requests: [
               {
@@ -37,20 +37,22 @@ test('a bot seat reads its speech’s points as stored, its own commands matched
                 requested_at: at(1000),
               },
             ],
-          })}::jsonb),
-          '{request_cooldowns}', ${JSON.stringify([
+          })}::text)::jsonb),
+          '{request_cooldowns}', (${JSON.stringify([
             { participant_id: peer.id, kind: 'poi', until: at(9000) },
-          ])}::jsonb)
+          ])}::text)::jsonb)
         where id=${target.roundId}`;
       // A point the peer held from 2000 to 4000 ms.
       await fixture.sql`insert into round_speaking_intervals(id,round_id,segment_id,round_participant_id,started_at,ended_at,started_version,ended_version)
         values(${'i'.repeat(24)},${target.roundId},${target.segmentId},${peer.id},${at(2000)}::timestamptz,${at(4000)}::timestamptz,4,5)`;
       const [round] =
         await fixture.sql`select version from rounds where id=${target.roundId}`;
+      // The fixture's bot seat holds the speech: its own interval is the
+      // owner's, never a point.
       const read = await operations.readFloor(
         claim.scope,
         claim.token,
-        'o'.repeat(24),
+        target.roundParticipantId,
       );
       assert({
         given:

@@ -40,7 +40,7 @@ test('a point’s line is bought only for a seat with a part in a speech’s poi
     const before = await operations.claimWorker(target);
     const noPart = await outcome(before, point);
     // The same Round taking points, its fact on: the bot owns the speech.
-    await fixture.sql`update rounds set rules_snapshot=jsonb_set(rules_snapshot,'{interaction,interjections}',${JSON.stringify([pointPolicy])}::jsonb) where id=${target.roundId}`;
+    await fixture.sql`update rounds set rules_snapshot=jsonb_set(rules_snapshot,'{interaction,interjections}',(${JSON.stringify([pointPolicy])}::text)::jsonb) where id=${target.roundId}`;
     await fixture.sql`update round_bot_publications set lease_expires_at=clock_timestamp()-interval '1 second' where round_id=${target.roundId}`;
     const claim = await operations.claimWorker(target);
     const lines = [];
