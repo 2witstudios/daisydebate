@@ -31,7 +31,7 @@ import {
 import { NotificationPreferencesForm } from '../../../ui/notifications/notification-preferences-form';
 import { NotificationPresentationForm } from '../../../ui/notifications/notification-presentation-form';
 import { WatchHistoryList } from '../../../ui/watch-history/watch-history-list';
-import { readOwnRoute, readUnlessRefused } from '../../../server/render-read';
+import { readOwnRoute } from '../../../server/render-read';
 import { ownPublicProfileSchema } from '@daisy/protocol/public-profile';
 import { GET as readPublicProfileRoute } from '../../api/profile/route';
 import { PublicProfileForm } from '../../../ui/settings/preferences/public-profile-form';
@@ -82,10 +82,7 @@ async function publicProfileSection(username: string | null) {
  * (ISSUE-1587).
  */
 async function audienceSections(userId: string) {
-  const settings = await readUnlessRefused(
-    () => requestAudienceSettings(userId),
-    null,
-  );
+  const settings = await requestAudienceSettings(userId);
   if (settings === null) return {};
   const { preferences, presentation, history, messageRequestSetting } =
     settings;
