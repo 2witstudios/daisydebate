@@ -83,6 +83,12 @@ export function startRoundBotWorkers(input: {
             { operation: `round.hearing.${operation}`, ...fields },
             'Bot hearing observed',
           ),
+        speakingObserved: (operation, fields) =>
+          app.logger.log(
+            'round.speaking.observed',
+            { operation: `round.speaking.${operation}`, ...fields },
+            'Bot speaking observed',
+          ),
       })
     : null;
   return startBotControlService({

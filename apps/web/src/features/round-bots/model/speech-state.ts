@@ -9,6 +9,7 @@ import {
   type DutyRules,
   type SpeakerState,
 } from '../duty';
+import type { PhraseOutcome } from './publisher';
 
 type Voice = {
   readonly index: number;
@@ -143,17 +144,30 @@ export const needsLine = (
   return lineId === null || closed(lineId);
 };
 /**
+ * In cross-examination a phrase this much heard when it was cut is taken as
+ * said: the turn goes on from the next one, as a person who was nearly done
+ * does, rather than saying the sentence again. Its line stays cut at the
+ * words that played. A speech says every cut phrase again (ADR 0122).
+ */
+const SAID_ENOUGH = 0.75;
+const saidEnough = (rules: DutyRules, played: number) =>
+  rules.crossEx && played >= SAID_ENOUGH;
+/**
  * The phrase before was reported played whole but a later clear cut its
  * queued tail: the speech steps back to say it again, if the phrase in play
- * is still in hand to follow it.
+ * is still in hand to follow it, unless enough of it was heard. `cut` gives
+ * the share of that line that had played, or null when its tail was not cut.
  */
 export const tailWasCut = (
   state: SpeechState,
-  cut: (lineId: string) => boolean,
+  rules: DutyRules,
+  cut: (lineId: string) => number | null,
 ) => {
   const before = state.turn.previous;
   const lineId = before === null ? null : phraseAt(state, before)?.lineId;
-  return !!lineId && hasVoice(state, state.turn.cursor) && cut(lineId);
+  if (!lineId || !hasVoice(state, state.turn.cursor)) return false;
+  const played = cut(lineId);
+  return played !== null && !saidEnough(rules, played);
 };
 /** The speech's hard stop, once read for the turn in play. */
 export const stopAt = (state: SpeechState) =>
@@ -190,20 +204,18 @@ export function setbackOf(
 }
 /**
  * What the speaker does: a duty effect, with the duty's own decisions made
- * (a cut silences queued audio only when nothing is being published, a drop
- * applies only between runs, a pause is armed only while the duty is not
- * over), plus the timers and floor waiters a duty change releases.
+ * (a hush stops the phrase being published, or silences audio still queued
+ * when none is; a drop applies only between runs; a pause is armed only
+ * while the duty is not over), plus the timers and floor waiters a duty
+ * change releases.
  */
 export type SpeechEffect =
-  | Exclude<DutyEffect, 'cut'>
-  | 'stop-awaiting-reply'
-  | 'stop-pause'
-  | 'floor-free';
+  DutyEffect | 'stop-awaiting-reply' | 'stop-pause' | 'floor-free';
 const dutyEffects = (
   state: SpeechState,
   effects: readonly DutyEffect[],
 ): readonly SpeechEffect[] => [
-  ...(state.duty.status === 'waiting' && state.duty.unanswered
+  ...(state.duty.status === 'waiting' && state.duty.onSilence !== null
     ? []
     : ['stop-awaiting-reply' as const]),
   ...(state.duty.status === 'owed' && state.duty.paused
@@ -212,8 +224,8 @@ const dutyEffects = (
   ...(state.midTurn.length === 0 ? ['floor-free' as const] : []),
   ...effects.flatMap((effect): SpeechEffect[] => {
     switch (effect) {
-      case 'cut':
-        return isPublishing(state) ? ['restart'] : ['restart', 'silence'];
+      case 'hush':
+        return isPublishing(state) ? ['hush'] : ['silence'];
       case 'drop':
         return state.run.status === 'idle' ? ['drop'] : [];
       case 'retry-soon':
@@ -228,11 +240,14 @@ const dutyEffects = (
 ];
 /**
  * The next voice a short opening waits for before it plays, so the speech
- * never stalls after it, or null once none is owed or one will not come.
+ * never stalls after it, or null once none is owed or one will not come. A
+ * cross-examination turn holds nothing: its answer is a sentence or two, a
+ * beat between them is how people talk, and its start is what is waited for.
  */
-export const openingToHold = (state: SpeechState) => {
+export const openingToHold = (state: SpeechState, rules: DutyRules) => {
   const { run } = state;
   if (
+    rules.crossEx ||
     run.status === 'idle' ||
     run.opening === 'done' ||
     state.turn.cursor !== 0
@@ -250,16 +265,24 @@ export const openingToHold = (state: SpeechState) => {
 /** Whether the next phrase must wait for a peer mid-turn to finish (cross-examination). */
 export const awaitsFloor = (state: SpeechState, rules: DutyRules) =>
   rules.crossEx && state.midTurn.length > 0;
-/** What a publish's outcome means for the speech. */
-export const phraseVerdict = (outcome: {
-  readonly complete: boolean;
-  readonly segmentEnded: boolean;
-}) =>
-  outcome.segmentEnded
-    ? 'segment-ended'
-    : outcome.complete
-      ? 'said'
-      : 'stopped';
+/** Whether any of a stopped phrase's audio was heard. */
+export const heardSome = (outcome: PhraseOutcome) =>
+  !outcome.complete && !outcome.segmentEnded && outcome.played > 0;
+/**
+ * What a publish's outcome means for the speech. A phrase stopped by a
+ * peer's talk-over (`hushed`) is said again once the floor is free, unless
+ * enough of it was heard; any other stop ends the turn's run.
+ */
+export const phraseVerdict = (
+  outcome: PhraseOutcome,
+  rules: DutyRules,
+  hushed: boolean,
+) => {
+  if (outcome.segmentEnded) return 'segment-ended';
+  if (outcome.complete) return 'said';
+  if (!hushed) return 'stopped';
+  return saidEnough(rules, outcome.played) ? 'said' : 'say-again';
+};
 /** Whether an answer that stopped short is still to be reported. */
 export const reportsCut = (state: SpeechState) =>
   state.turn.cut === 'unreported';

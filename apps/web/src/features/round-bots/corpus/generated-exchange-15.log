@@ -1,0 +1,79 @@
+0 peer barge-in peer
+0 peer end-of-turn peer
+0 heard peer@1000
+0 generate peer-turn peer@1000
+0 settle answer 1
+0 tts "One."
+0 settle tts "One."
+0 peer speech-start peer
+0 peer end-of-turn peer
+0 peer speech-start peer
+0 peer sustained peer
+0 peer end-of-turn peer
+0 abandon answer 1
+0 heard peer@3000
+0 generate peer-turn peer@3000
+0 settle answer 2
+0 tts "One."
+0 settle tts "One."
+0 peer end-of-turn peer
+0 abandon answer 2
+0 heard peer@4000 -> unheard
+0 generate peer-turn peer@4000
+0 settle answer 3
+0 close answer 3
+0 abandon answer 3
+0 peer speech-start peer
+0 peer speech-start peer
+0 peer end-of-turn peer
+0 heard peer@5000 brief
+0 generate peer-turn peer@5000
+0 peer end-of-turn peer
+0 verify
+0 verify
+0 token
+0 join TR_0
+0 begin id1 1480ms in=0 at=2027-01-15T08:00:00.000Z room
+0 clear TR_0 queued=310
+0 begin id1 1480ms in=0 at=2027-01-15T08:00:00.000Z room
+0 clear TR_0 queued=310
+0 verify
+0 begin id4 1480ms in=0 at=2027-01-15T08:00:00.000Z room
+0 clear TR_0 queued=310
+0 verify
+0 frames TR_0 x93
+506 settle answer 4
+506 tts "One."
+506 settle tts "One."
+506 verify
+506 begin id6 1480ms in=0 at=2027-01-15T08:00:00.506Z room
+506 reveal id6 room at=2027-01-15T08:00:00.506Z
+506 frames TR_0 x31
+516..556 frames TR_0 x5 every 10ms
+559 peer end-of-turn peer
+559 abandon answer 4
+559 heard peer@7000
+559 generate peer-turn peer@7000
+559 clear TR_0 queued=307
+559 end id6 cut 50ms ""
+1065 settle answer 5
+1065 tts "One."
+1065 settle tts "One."
+1065 verify
+1065 begin id8 1480ms in=0 at=2027-01-15T08:00:01.065Z room
+1065 reveal id8 room at=2027-01-15T08:00:01.065Z
+1065 frames TR_0 x31
+1075..1305 frames TR_0 x24 every 10ms
+1315 floor room
+1315..1555 frames TR_0 x25 every 10ms
+1565 floor room
+1565..1805 frames TR_0 x25 every 10ms
+1815 floor room
+1815..2055 frames TR_0 x25 every 10ms
+2065 floor room
+2065..2225 frames TR_0 x17 every 10ms
+2235 close answer 5
+2235 abandon answer 5
+2235 frames TR_0 x1
+2545 end id8 whole
+6559 close TR_0
