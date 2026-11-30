@@ -216,7 +216,8 @@ const control = await createLaunchControl({
       redisRelay.resume();
     },
     'flush-redis': flushSlotRedis,
-    'kill-capture': capture.kill,
+    // The worker and its capture processes together, as its machine's stop does.
+    'kill-capture': capture.crash,
     'start-capture': capture.start,
   },
 });
