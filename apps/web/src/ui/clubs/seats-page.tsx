@@ -64,7 +64,13 @@ function SeatRow({
   seat,
   members,
   action,
+  manage,
+  move,
 }: {
+  /** The manager may change seats here: admitted (ADR 0974). */
+  readonly manage: boolean;
+  /** A seat moves only on a paid plan; removing one frees capacity any time. */
+  readonly move: boolean;
   readonly seat: Seat;
   readonly members: readonly {
     readonly userId: string;
@@ -83,25 +89,35 @@ function SeatRow({
           <span className="text-live">Not covered by the seat count</span>
         )}
       </span>
-      <div className="flex flex-wrap gap-2">
-        <details className="group">
-          <summary className={disclosureClass}>Move seat</summary>
-          <div className="mt-3 w-club-disclosure max-w-full">
-            <MoveSeatForm action={action} holder={holder} members={members} />
-          </div>
-        </details>
-        <details className="group">
-          <summary
-            className={disclosureClass}
-            aria-label={`Remove ${seat.name}’s seat`}
-          >
-            <Icon name="close" size={16} />
-          </summary>
-          <div className="mt-3 w-club-disclosure max-w-full">
-            <RemoveSeatForm action={action} holder={holder} />
-          </div>
-        </details>
-      </div>
+      {manage ? (
+        <div className="flex flex-wrap gap-2">
+          {move ? (
+            <details className="group">
+              <summary className={disclosureClass}>Move seat</summary>
+              <div className="mt-3 w-club-disclosure max-w-full">
+                <MoveSeatForm
+                  action={action}
+                  holder={holder}
+                  members={members}
+                />
+              </div>
+            </details>
+          ) : null}
+          <details className="group">
+            <summary
+              className={disclosureClass}
+              aria-label={`Remove ${seat.name}’s seat`}
+            >
+              <Icon name="close" size={16} />
+            </summary>
+            <div className="mt-3 w-club-disclosure max-w-full">
+              <RemoveSeatForm action={action} holder={holder} />
+            </div>
+          </details>
+        </div>
+      ) : (
+        <span />
+      )}
     </li>
   );
 }
@@ -109,7 +125,10 @@ function SeatRow({
 function InvitationRow({
   invitation,
   action,
+  manage,
 }: {
+  /** The manager may resend or cancel here: admitted (ADR 0974). */
+  readonly manage: boolean;
   readonly invitation: Invitation;
   readonly action: FormAction<ClubFormState>;
 }) {
@@ -127,7 +146,11 @@ function InvitationRow({
       <span className="text-sm">
         {invitation.expired ? 'Expired' : 'Invited'}
       </span>
-      <InvitationActions action={action} invitation={invitation} />
+      {manage ? (
+        <InvitationActions action={action} invitation={invitation} />
+      ) : (
+        <span />
+      )}
     </li>
   );
 }
@@ -191,7 +214,8 @@ export function ClubSeatsPage({
   const youth = view.seats.filter((seat) => seat.ladder === 'youth');
   const open = view.seats.filter((seat) => seat.ladder === 'open');
   const pending = view.invitations;
-  const freeSeat = tally.empty > 0;
+  // Assigning gives capacity, so it needs the paid plan an admitted manager acts on.
+  const freeSeat = seatsOpen && tally.empty > 0;
   const seats =
     filter === 'youth' ? youth : filter === 'open' ? open : view.seats;
   const members =
@@ -311,6 +335,8 @@ export function ClubSeatsPage({
                   seat={seat}
                   members={moveTargets}
                   action={action}
+                  manage={!waiting}
+                  move={seatsOpen}
                 />
               ))}
           {filter === 'everyone' || filter === 'invited'
@@ -319,6 +345,7 @@ export function ClubSeatsPage({
                   key={invitation.id}
                   invitation={invitation}
                   action={action}
+                  manage={!waiting}
                 />
               ))
             : null}

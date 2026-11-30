@@ -327,7 +327,12 @@ export function composeClubRoutes(input: ClubRouteDependencies) {
           await gate(subject);
           const organizationId = clubIdOf(club);
           const answer = await input.admitManager(subject, organizationId);
-          if (answer.kind === 'not-found') throw createAppError('NOT_FOUND');
+          // A club the subject does not manage answers not found, as every club route does.
+          if (
+            answer.kind === 'not-found' ||
+            (answer.kind === 'refused' && answer.reason === 'not-manager')
+          )
+            throw createAppError('NOT_FOUND');
           const seatsPage = new URL(
             `/clubs/${organizationId}/seats`,
             boundary.origin(),

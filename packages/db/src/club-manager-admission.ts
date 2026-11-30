@@ -54,8 +54,18 @@ export function createClubManagerAdmission(input: {
         throw createAppError('VALIDATION');
       return input.run(async (tx) => {
         await lockOpenAccount(tx, subject.userId);
+        // Someone else's club answers as missing and is never locked: the
+        // owner is read first without a lock, then held and read again.
+        const [unlocked] = await query(
+          tx,
+          z.object({ owner_user_id: z.string().nullable() }),
+          sql`select owner_user_id from organizations where id=${organizationId}`,
+        );
+        if (unlocked?.owner_user_id !== subject.userId)
+          return { kind: 'not-found' } as const;
         const club = await lockClub(tx, organizationId, subject.userId);
-        if (!club || club.closed) return { kind: 'not-found' } as const;
+        if (!club || club.closed || club.ownerUserId !== subject.userId)
+          return { kind: 'not-found' } as const;
         const { subscription } = await lockOwnerBillingRows(tx, {
           kind: 'organization',
           organizationId,

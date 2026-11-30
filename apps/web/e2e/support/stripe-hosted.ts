@@ -33,6 +33,9 @@ export async function followToHostedPage(
   const hosted = page.waitForRequest((request) =>
     request.url().startsWith(hostedOrigin),
   );
+  // A submit that throws first leaves the waiter to time out on its own: its
+  // rejection is handled here, and the submit's own error is what fails.
+  hosted.catch(() => undefined);
   await page.context().setOffline(true);
   try {
     await submit();

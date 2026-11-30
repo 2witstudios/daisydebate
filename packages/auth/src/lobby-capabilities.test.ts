@@ -107,7 +107,7 @@ describe('organizations and memberships', () => {
       given:
         'a waiting adult starting a school and a family, a league on the hosting plan, reading an organization, and a paused or restricted or teen waiting account starting a school',
       should:
-        'allow the clubs only, keep every other capability behind the gate, and refuse paused, restricted and under-18 accounts',
+        'allow the clubs only, keep every other capability behind the gate, refuse paused and restricted accounts, and tell a waiting teen it is their age',
       actual: [
         create('school', waiting),
         create('family', waiting),
@@ -124,7 +124,7 @@ describe('organizations and memberships', () => {
         'missing-capability',
         'missing-capability',
         'missing-capability',
-        'missing-capability',
+        'age-band',
       ],
     });
   });

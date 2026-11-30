@@ -66,6 +66,8 @@ in at all.
   `account_access_events`, by its principal.
 - Club seat invitations still do not admit their invitees (ISSUE-1580,
   leaf LAUNCH-19.9).
-- An owner overrule is one line: drop `organization.create` from
-  `organizerCapabilities` and widen `canPurchaseClub` back to participants.
-  Clubs then wait at the gate again, with the paid-club admission unreachable.
+- An owner overrule is three small changes: drop `organization.create` from
+  `organizerCapabilities`, narrow `canPurchaseClub` back to participants, and
+  have `decideClubManagerAdmission` refuse every case (or drop the admission
+  route). The last matters for a waiting manager who already paid: without it
+  they could still let themselves in.

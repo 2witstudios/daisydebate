@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
 import { requireAccess } from '../../../../features/access/page-access';
 import type { SearchParams } from '../../../../features/access/decision';
 import { PageHeader } from '../../../../ui/components/page-header/page-header';
@@ -24,15 +23,17 @@ export default async function StartClub({
 }) {
   const identity = await requireAccess('/clubs/new', searchParams);
   await requireClubRelease(identity);
+  // A failed read still shows the form: the create route refuses `not-sold`
+  // itself, so a transient refusal never reads as a missing page.
   const view = await readOwnRoute(GET, '/api/clubs', clubsIndexViewSchema);
-  if (!view) notFound();
+  const startable = view?.startable ?? true;
   return (
     <div className="mx-auto flex w-full max-w-dash-column flex-col gap-6 px-6 pt-5 pb-8 max-compact:gap-4 max-compact:px-4">
       <PageHeader
         title="Start a club"
         lede="Premium for every student you seat, on one bill. Seats move between students whenever you need."
       />
-      {view.startable ? (
+      {startable ? (
         <StartClubForm action={startClubAction} />
       ) : (
         <p className="rounded-xl bg-surface-sunken p-4">{clubNotSoldText}</p>

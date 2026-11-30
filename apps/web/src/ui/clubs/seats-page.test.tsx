@@ -194,11 +194,16 @@ test('a waiting manager of a paid club lets themselves in before giving seats (A
   );
   assert({
     given: 'a paid club whose manager still waits at the gate',
-    should: 'offer Enter Daisy and no invitation they could not send yet',
+    should:
+      'offer Enter Daisy and no seat or invitation control the member-only commands would refuse',
     actual: [
       view.has('button', 'Enter Daisy'),
       view.textContent().includes('Send invitation'),
+      view.textContent().includes('Move seat'),
+      view.has('form', 'Give Nia Okafor a seat'),
+      view.has('form', 'Remove Sam Rivera’s seat'),
+      view.has('form', 'Resend to rosa.j@lakeside.edu'),
     ],
-    expected: [true, false],
+    expected: [true, false, false, false, false, false],
   });
 });

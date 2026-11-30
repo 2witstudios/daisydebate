@@ -38,7 +38,7 @@ test('a paid club admits its waiting manager through the gate, once (ADR 0974, L
       given:
         'a paid club, someone who does not manage it, then its waiting adult manager twice',
       should:
-        'refuse the stranger, admit the manager under club:<id> through the gate writer, and admit them once',
+        'answer the stranger not found (no lock, no hint), admit the manager under club:<id> through the gate writer, and admit them once',
       actual: [
         refusedStranger,
         admitted,
@@ -47,7 +47,7 @@ test('a paid club admits its waiting manager through the gate, once (ADR 0974, L
         events.map((row: Record<string, unknown>) => ({ ...row })),
       ],
       expected: [
-        { kind: 'refused', reason: 'not-manager' },
+        { kind: 'not-found' },
         { kind: 'admit' },
         { kind: 'refused', reason: 'not-waiting' },
         'approved',

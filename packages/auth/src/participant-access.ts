@@ -74,14 +74,24 @@ export const isWithdrawal = (capability: AuthorizationCapability): boolean =>
 export function organizerAccess(
   account: Parameters<typeof participantAccess>[0],
 ): boolean {
-  return (
-    (account?.beta?.state === 'approved' ||
-      account?.beta?.state === 'pending') &&
-    !account.restricted &&
-    account.ageBand === 'adult'
-  );
+  return waitingOrAdmitted(account) && account?.ageBand === 'adult';
 }
-/** What the organizer rule admits a waiting adult to: starting a club. */
+/**
+ * Admitted, or waiting at the gate, under no suspension or ban and with an
+ * age record at the account floor; an account without one keeps only the
+ * withdrawals (ADR 0075).
+ */
+const waitingOrAdmitted = (
+  account: Parameters<typeof participantAccess>[0],
+): boolean =>
+  (account?.beta?.state === 'approved' || account?.beta?.state === 'pending') &&
+  !account.restricted &&
+  ageAdmitted(account.ageBand);
+/**
+ * What the organizer rule admits a waiting account to: starting a club. The
+ * capability itself decides age (`organizationCreation` denies `age-band`), so
+ * a waiting teen is told the reason, not a bare refusal.
+ */
 const organizerCapabilities: readonly AuthorizationCapability[] = [
   'organization.create',
 ];
@@ -93,7 +103,7 @@ export function admitsCapability(
   return (
     isWithdrawal(capability) ||
     participantAccess(account) ||
-    (organizerCapabilities.includes(capability) && organizerAccess(account))
+    (organizerCapabilities.includes(capability) && waitingOrAdmitted(account))
   );
 }
 
