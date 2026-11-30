@@ -193,19 +193,19 @@ export async function proveBotPointsJourney(browser: Browser) {
         'the human was captured holding the point',
       ).toBe(true);
     }).toPass({ timeout: 30_000 });
-    // The point over, the bot replies or thanks them, then its speech resumes.
+    // The point over, the bot says its prepared reply (BOTI-3), never the
+    // "Thank you." stand-in: the fixture provider answers at once, so a
+    // stand-in here means the reply missed its deadline. Then the speech
+    // resumes.
     await expect(async () => {
       const lines = await said();
-      const reply = lines.findIndex(
-        (line) => line === STUB_POINT_REPLY || line === THANKS,
-      );
+      expect(lines, 'the stand-in is not said').not.toContain(THANKS);
+      const reply = lines.indexOf(STUB_POINT_REPLY);
       expect(reply, `a reply among ${JSON.stringify(lines)}`).toBeGreaterThan(
         0,
       );
       expect(
-        lines
-          .slice(reply + 1)
-          .filter((line) => line !== STUB_POINT_REPLY && line !== THANKS),
+        lines.slice(reply + 1).filter((line) => line !== STUB_POINT_REPLY),
         'the speech resumed after the reply',
       ).not.toHaveLength(0);
     }).toPass({ timeout: 30_000 });
