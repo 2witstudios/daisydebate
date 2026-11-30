@@ -41,6 +41,8 @@ import { winnerOutcome } from '@daisy/protocol/round-outcome';
 import { origin } from './support/accounts';
 import { expect, test } from './support/live-room-documents';
 import { openPage } from './support/fixtures';
+import { assertNoSeriousFindings } from './support/axe';
+import { pressByKeyboard, spoken } from './support/round-voice';
 test.use({ roundCommands: true });
 
 test('prep, a speech and a bot’s cross-examination run from a second page and keep canonical state on reload (INTX-2, INTX-8, INTX-9)', async ({
@@ -69,6 +71,8 @@ test('prep, a speech and a bot’s cross-examination run from a second page and 
       phase: 'running',
       side: affirmativeSide,
     });
+    // LAUNCH-12.1: the room in prep.
+    await assertNoSeriousFindings(formPage);
     await formPage
       .getByRole('button', {
         name: 'Start affirmative constructive',
@@ -81,6 +85,9 @@ test('prep, a speech and a bot’s cross-examination run from a second page and 
     ).toBeEnabled({ timeout: 15_000 });
     const speaking = await read();
     expect(speaking.checkpoint?.prep.phase).not.toBe('running');
+    // LAUNCH-12.1, LAUNCH-12.2: the seat's own speech, said once it opened.
+    await expect(spoken(page)).toContainText('Your speech:');
+    await assertNoSeriousFindings(page);
     // No bot offers a point of information, and the speaker never offers one.
     await expect(
       page.getByRole('button', { name: 'Offer POI', exact: true }),
@@ -146,6 +153,10 @@ test('prep, a speech and a bot’s cross-examination run from a second page and 
           .locator('input[name="expectedVersion"]'),
       ).toHaveValue(String(opened.version));
     }).toPass({ timeout: 45_000 });
+    // LAUNCH-12.1, LAUNCH-12.2: cross-examination, said on the page that
+    // followed it live, and scanned on the page that answers.
+    await expect(spoken(page)).toContainText(/cross-ex/i);
+    await assertNoSeriousFindings(formPage);
     await endCrossEx.click();
     await formPage
       .getByRole('button', {
@@ -189,6 +200,8 @@ test('prep, a speech and a bot’s cross-examination run from a second page and 
     const final = await read();
     expect(final.status).toBe('completed');
     expect(final.outcome).toEqual(winnerOutcome(negativeSide));
+    // LAUNCH-12.1: the result a forfeit leaves.
+    await assertNoSeriousFindings(formPage);
     expect(new URL(formPage.url()).search).toBe('');
   } finally {
     await formPage.close();
@@ -330,14 +343,28 @@ test('a point of information is offered and declined, lapses, then is accepted a
     await expect(
       affirmative!.getByRole('button', { name: 'Offer POI', exact: true }),
     ).toHaveCount(0);
-    await offer.click();
+    // LAUNCH-12.1: both seats' rooms with a speech running and points open,
+    // the state the short-lived point states below sit inside.
+    await assertNoSeriousFindings(affirmative!);
+    await assertNoSeriousFindings(negative!);
+    // LAUNCH-12.7, LAUNCH-12.3: offered and declined from the keyboard, and
+    // each seat hears it once without its focus moving.
+    await pressByKeyboard(offer);
     await expect(accept).toBeVisible();
     await expect(
-      affirmative!.getByText('offers a point of information'),
+      affirmative!
+        .locator('[data-round-floor-notice]')
+        .getByText('offers a point of information'),
     ).toBeVisible();
-    await affirmative!
-      .getByRole('button', { name: 'Decline', exact: true })
-      .click();
+    await expect(spoken(affirmative!)).toHaveText(
+      /^.+ offers a point of information\./,
+    );
+    await expect(spoken(negative!)).toHaveText(
+      'Your point of information is waiting.',
+    );
+    await pressByKeyboard(
+      affirmative!.getByRole('button', { name: 'Decline', exact: true }),
+    );
     await expect.poll(phase).toBe('none');
     // An offer the speaker leaves unanswered sits down by itself after 5 s.
     await expect(offer).toBeEnabled();
@@ -349,8 +376,14 @@ test('a point of information is offered and declined, lapses, then is accepted a
     await expect(offer).toBeEnabled();
     await offer.click();
     await expect(accept).toBeVisible();
-    await accept.click();
+    await pressByKeyboard(accept);
     await expect.poll(phase).toBe('speaking');
+    await expect(spoken(negative!)).toContainText(
+      'You have the floor for your point of information.',
+    );
+    await expect(spoken(affirmative!)).toHaveText(
+      /^.+ has the point of information\./,
+    );
     const holder = (await read()).participants
       .filter(isNamedSeat)
       .find((p) => sideOfSeat(p.seat) === negativeSide)!;
@@ -371,6 +404,9 @@ test('a point of information is offered and declined, lapses, then is accepted a
       )
       .toContain('microphone');
     await expect.poll(phase, { timeout: 20_000 }).toBe('none');
+    await expect(spoken(affirmative!)).toContainText(
+      'The point of information is over.',
+    );
     // The holder's microphone goes; the camera every debater keeps stays.
     await expect
       .poll(
