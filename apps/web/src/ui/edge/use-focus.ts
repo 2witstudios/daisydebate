@@ -89,6 +89,20 @@ export function useFocusOnChange<K>(key: K, move: () => void): void {
 }
 
 /**
+ * Focuses what the ref holds once it arrives, if focus is lost then: a page
+ * reached by an answer that unmounted the focused control (a refused Accept
+ * that moved on, ISSUE-1585) hands focus to the state it now names, never
+ * away from where the member has put it.
+ */
+export function useFocusOnArrival<T extends HTMLElement>(
+  target: RefObject<T | null>,
+): void {
+  useEffect(() => {
+    if (focusLost()) target.current?.focus();
+  }, [target]);
+}
+
+/**
  * When the element a ref holds leaves the page while it holds focus, focus
  * goes to what `next` picks from it, so the keyboard is never dropped to
  * `<body>`.

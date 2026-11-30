@@ -4,6 +4,7 @@ import { cn } from '../cn';
 import type { AcceptFormState } from '../../features/member-invitations/accept-form';
 import type { FormAction } from '../form-action/form-action';
 import { AcceptInvitation } from '../invitations/accept-invitation';
+import { InvitationEndedNotice } from './invitation-ended-notice';
 import { OnboardingFrame } from '../onboarding/frame/frame';
 import {
   AccountExit,
@@ -27,6 +28,19 @@ export type BetaWaitingProps = {
     readonly inviter: string;
   } | null;
   readonly acceptAction?: FormAction<AcceptFormState>;
+  /** The page's validated `next`, kept through an Accept that is refused. */
+  readonly destination?: string;
+  /**
+   * An Accept here was refused and nothing else is offered: the card went
+   * away, so the page says why, naming no one (ISSUE-1585).
+   */
+  readonly invitationEnded?: boolean;
+  /**
+   * This account came here from a club seat invitation's link: a club seat
+   * does not admit an account through the invite gate, so the page says the
+   * seat waits until it is admitted (ISSUE-1580).
+   */
+  readonly clubInvitationWaiting?: boolean;
 };
 
 const marker =
@@ -111,6 +125,9 @@ export function BetaWaiting({
   signOutFailed = false,
   invitation = null,
   acceptAction,
+  invitationEnded = false,
+  clubInvitationWaiting = false,
+  destination = '/lobby',
 }: BetaWaitingProps) {
   const paused = reason === 'revoked';
   if (reason === 'age-required')
@@ -157,8 +174,19 @@ export function BetaWaiting({
           // A new offer starts afresh: an earlier refusal never sits under it.
           key={invitation.invitationId}
           invitation={invitation}
+          destination={destination}
           action={acceptAction}
         />
+      ) : invitationEnded ? (
+        <InvitationEndedNotice />
+      ) : null}
+      {clubInvitationWaiting && !paused ? (
+        <p className="rounded-lg border border-border-strong bg-surface-sunken px-5 py-4 text-sm leading-normal text-ink-muted">
+          You followed a club invitation. A club seat cannot let an account into
+          the beta, so you can accept it only once Daisy lets you in, and only
+          while the invitation is still open: open the club’s email link again
+          then.
+        </p>
       ) : null}
       {paused ? (
         <Link className={`${link} self-start`} href="/leaderboard">

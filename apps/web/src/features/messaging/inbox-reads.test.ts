@@ -222,6 +222,65 @@ describe('inbox reads', () => {
       expected: [],
     });
   });
+  test('a failed read asks again on its own, waiting longer each time (ISSUE-1600)', async () => {
+    const w = world();
+    w.reader.ring();
+    w.tick();
+    await settle();
+    w.reads[0]!.answer(null);
+    await settle();
+    const first = w.timers.map((timer) => timer.ms);
+    w.tick();
+    await settle();
+    w.reads[1]!.fail();
+    await settle();
+    const second = w.timers.map((timer) => timer.ms);
+    w.tick();
+    await settle();
+    w.reads[2]!.answer(answer(null));
+    await settle();
+    assert({
+      given: 'a refused read, a failed one, then one that answers',
+      should:
+        'ask again after 1 s, then 2 s, then apply the answer and stop asking',
+      actual: { first, second, applied: w.firsts, after: w.timers.length },
+      expected: { first: [1_000], second: [2_000], applied: [null], after: 0 },
+    });
+  });
+  test('a ring while a retry waits asks after the ring’s own wait, not the retry’s (ISSUE-1600)', async () => {
+    const w = world();
+    w.reader.ring();
+    for (let failed = 0; failed < 4; failed += 1) {
+      w.tick();
+      await settle();
+      w.reads[failed]!.answer(null);
+      await settle();
+    }
+    const backedOff = w.timers.map((timer) => timer.ms);
+    w.reader.ring();
+    assert({
+      given: 'four failed reads, so the retry waits 8 s, then a doorbell ring',
+      should: 'replace the retry with the ring’s 750 ms wait',
+      actual: { backedOff, ringing: w.timers.map((timer) => timer.ms) },
+      expected: { backedOff: [8_000], ringing: [750] },
+    });
+  });
+  test('a read refused for good stops asking on its own after its retries', async () => {
+    const w = world();
+    w.reader.ring();
+    for (let read = 0; read <= 10; read += 1) {
+      w.tick();
+      await settle();
+      w.reads[read]!.answer(null);
+      await settle();
+    }
+    assert({
+      given: 'eleven refused reads in a row',
+      should: 'retry ten times, then wait for a ring',
+      actual: { reads: w.reads.length, waiting: w.timers.length },
+      expected: { reads: 11, waiting: 0 },
+    });
+  });
   test('a next page from an older search is discarded', async () => {
     const w = world();
     const more = w.reader.more('cursor');

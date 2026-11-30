@@ -47,6 +47,7 @@ describe('seatMicrophone', () => {
       'muted',
       'ill',
       'disconnected',
+      'failed',
       'absent',
     ] as const;
     assert({

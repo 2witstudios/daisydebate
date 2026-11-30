@@ -12,12 +12,20 @@ export function WithdrawInvitation({
   readonly invitationId: string;
   readonly action: FormStateAction;
 }) {
+  const button = `withdraw-invitation-${invitationId}`;
+  // A refusal hands focus back to this row's button if the disabled button
+  // lost it, never away from where the member has since put it (ISSUE-1593).
   return (
-    <ActionForm action={action} label="Withdraw invitation">
+    <ActionForm
+      action={action}
+      label="Withdraw invitation"
+      focusOnRefusal={button}
+      onlyWhenLost
+    >
       {({ error, pending }) => (
         <>
           <input type="hidden" name="invitationId" value={invitationId} />
-          <Button variant="ghost" type="submit" disabled={pending}>
+          <Button id={button} variant="ghost" type="submit" disabled={pending}>
             Withdraw
           </Button>
           {error === undefined ? null : (

@@ -450,6 +450,49 @@ describe('member invitations (LAUNCH-13)', () => {
     });
   });
 
+  test('a first send whose reply was lost and that waits to retry still holds the address (ISSUE-1592)', async () => {
+    await withStore(async (f, store) => {
+      const first = await approvedMember(f);
+      const second = await approvedMember(f);
+      const address = `${createId()}@example.test`;
+      const owe = async (inviterUserId: string) => {
+        const created = await store.createMemberInvitation({
+          inviterUserId,
+          command: email(address),
+          linkDigest: null,
+          at: at(),
+          nextId: createId,
+          admitted,
+        });
+        if (created.kind !== 'created') throw new Error('not created');
+        const [intent] = await f.sql`select id from mail_intents
+          where member_invitation_id=${created.invitationId}`;
+        return String(intent?.id);
+      };
+      const retrying = await owe(first.userId);
+      const sibling = await owe(second.userId);
+      // The first send's reply was lost: it waits in the queue to retry, unended.
+      await f.sql`update mail_intents set state='queued', attempts=1,
+        last_error_code='delivery-unknown', next_attempt_at=now() + interval '5 minutes'
+        where id=${retrying}`;
+      await f.sql`update mail_intents set state='leased', attempts=1,
+        lease_token_digest=${sha3Hex(createId())},
+        lease_expires_at=now() + interval '1 minute'
+        where id=${sibling}`;
+      const read = await store.readMailIntentDelivery(sibling);
+      assert({
+        given:
+          'an invitation email to an address whose sibling first send ended delivery-unknown and is queued for retry',
+        should: 'count the sibling as perhaps sent to that address',
+        actual:
+          read.kind === 'member-invitation'
+            ? [read.addressBusy, read.addressMailedRecently]
+            : read.kind,
+        expected: [false, true],
+      });
+    });
+  });
+
   test('the /beta offer skips an invitation whose inviter is no longer admitted', async () => {
     await withStore(async (f, store) => {
       const revoked = await approvedMember(f);
@@ -504,6 +547,56 @@ describe('member invitations (LAUNCH-13)', () => {
           (await offer(null))?.invitationId,
         ],
         expected: [byAdmitted.invitationId, byAdmitted.invitationId],
+      });
+    });
+  });
+
+  test('the /beta offer reads past ten skipped invitations to an admitted inviter’s (ISSUE-1593)', async () => {
+    await withStore(async (f, store) => {
+      const newcomer = await pendingAccount(f);
+      const address = `${newcomer.userId}@operator.invalid`;
+      // Eleven older invitations from three inviters later withdrawn from the beta.
+      const revoked = [
+        await approvedMember(f),
+        await approvedMember(f),
+        await approvedMember(f),
+      ];
+      for (const [index, inviter] of revoked.entries())
+        for (let sent = 0; sent < (index === 2 ? 1 : 5); sent += 1) {
+          const made = await store.createMemberInvitation({
+            inviterUserId: inviter.userId,
+            command: email(address),
+            linkDigest: null,
+            at: at(),
+            nextId: createId,
+            admitted,
+          });
+          if (made.kind !== 'created') throw new Error('not created');
+        }
+      const admittedInviter = await approvedMember(f);
+      const byAdmitted = await store.createMemberInvitation({
+        inviterUserId: admittedInviter.userId,
+        command: email(address),
+        linkDigest: null,
+        at: at(),
+        nextId: createId,
+        admitted,
+      });
+      if (byAdmitted.kind !== 'created') throw new Error('not created');
+      for (const inviter of revoked)
+        await f.sql`update account_beta_access set state='revoked', revision=3, decided_at=now() where user_id=${inviter.userId}`;
+      const offer = await store.readInvitationOffer({
+        userId: newcomer.userId,
+        linkDigest: null,
+        at: at(),
+        admitted,
+      });
+      assert({
+        given:
+          'eleven older invitations from inviters no longer admitted, then one from an admitted member',
+        should: 'offer the admitted member’s',
+        actual: offer?.invitationId,
+        expected: byAdmitted.invitationId,
       });
     });
   });

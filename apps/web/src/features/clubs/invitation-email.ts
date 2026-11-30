@@ -37,3 +37,11 @@ export const clubInvitationPath = (
   organizationId: string,
   invitationId: string,
 ) => `/clubs/invitations/${organizationId}.${invitationId}`;
+
+/**
+ * Whether a destination is a club seat invitation's page: an account still
+ * waiting behind the invite gate is sent to /beta with it as `next`, and
+ * goes on to it once admitted (ISSUE-1580).
+ */
+export const isClubInvitationPath = (path: string): boolean =>
+  /^\/clubs\/invitations\/[a-z0-9]{24,32}\.[a-z0-9]{24,32}$/.test(path);
