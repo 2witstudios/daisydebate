@@ -1,9 +1,11 @@
 /**
  * Answers the AI debate's OpenRouter calls for the browser suites, so the real
  * voice adapter, routes, room and capture worker run end to end with no
- * network and no key: a short streamed speech, a one-line cross-examination
- * reply, a transcript, three seconds of silent speech and a fixed ballot. Test-only:
- * each e2e composition injects it as the `fetch` it already passes on.
+ * network and no key: a streamed speech of six sentences, a point of
+ * information's one-sentence question or reply, a one-line
+ * cross-examination reply, a transcript, three seconds of silent speech and a
+ * fixed ballot. Test-only: each e2e composition injects it as the `fetch` it
+ * already passes on.
  */
 import { ballotCategories, ballotRubricVersion } from '@daisy/protocol/ballot';
 
@@ -13,7 +15,16 @@ const OPENROUTER = 'https://openrouter.ai/api/v1/';
 export const OPENROUTER_E2E_PLACEHOLDER =
   'sk-or-e2e-placeholder-not-a-credential';
 
-const STUB_SPEECH = 'Thank you, judge. I stand firmly against the resolution.';
+/**
+ * Six sentences, so a bot's speech is six phrases of three seconds each: long
+ * enough to hold at a sentence boundary for a point and resume after it.
+ */
+const STUB_SPEECH =
+  'Thank you, judge. I stand firmly against the resolution. Fares fund the service riders depend on. Free transit crowds buses the city cannot pay for. The money has better uses. Please vote negative.';
+/** An opponent bot's point of information (BOTI-4), one sentence. */
+export const STUB_POINT_QUESTION = 'Who pays for the buses you promise?';
+/** A bot speaker's reply to a point it took (BOTI-3), one sentence. */
+export const STUB_POINT_REPLY = 'The fares we keep pay for them.';
 const STUB_REPLY = 'What is your strongest example?';
 const STUB_TRANSCRIPT = 'My first contention is that it helps people.';
 /** Three seconds of bot speech. */
@@ -95,6 +106,23 @@ const streamed = (text: string) =>
       'data: [DONE]\n\n',
   );
 
+/**
+ * A point of information's one sentence, when the debater prompt asks for
+ * one (`round-debater.ts`'s `point`): the opponent's question, or the
+ * speaker's reply. Null for every other turn.
+ */
+const pointLineStub = (
+  messages: readonly { readonly content?: unknown }[] | undefined,
+): string | null => {
+  const asked = messages?.[messages.length - 1]?.content;
+  if (typeof asked !== 'string') return null;
+  if (asked.includes('you offer a point of information'))
+    return STUB_POINT_QUESTION;
+  if (asked.includes('You accepted a point of information'))
+    return STUB_POINT_REPLY;
+  return null;
+};
+
 /** A schema-constrained request's answer: the case map, or the ballot. */
 const structuredStub = (format: { json_schema?: { name?: string } }) =>
   JSON.stringify(
@@ -118,12 +146,13 @@ function openRouterStub(
     typeof init?.body === 'string' ? init.body : '{}',
   ) as {
     stream?: boolean;
+    messages?: readonly { readonly content?: unknown }[];
     response_format?: { json_schema?: { name?: string } };
   };
   if (path === 'audio/speech') return stubSpeech();
   if (path === 'audio/transcriptions')
     return Response.json({ text: STUB_TRANSCRIPT });
-  if (body.stream) return streamed(STUB_SPEECH);
+  if (body.stream) return streamed(pointLineStub(body.messages) ?? STUB_SPEECH);
   const content = body.response_format
     ? structuredStub(body.response_format)
     : STUB_REPLY;

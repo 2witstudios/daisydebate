@@ -100,6 +100,35 @@ export const pointsOfInformationChoice: ProofChoice = {
 };
 
 /**
+ * Points of information against a bot (BOTI-3, BOTI-4): both speeches at
+ * their shortest, one minute, offers open from the first second until 20 s
+ * before the end, a point runs at most 10 s, an unanswered offer lapses
+ * after 10 s, and no cooldown follows. A bot opponent's two offer instants
+ * fall 8–16 s and 24–32 s into the human's speech; a bot speaker accepts
+ * with at least 10 s of the window left.
+ */
+export const botPointsChoice: ProofChoice = {
+  ...pointsOfInformationChoice,
+  preset: {
+    config: {
+      ...foundationChoice.preset.config,
+      interjections: [
+        {
+          kind: 'poi',
+          enabled: true,
+          maxDurationMs: 10_000,
+          protectedStartMs: 0,
+          protectedEndMs: 20_000,
+          requestLapseMs: 10_000,
+          requestCooldownMs: 0,
+        },
+      ],
+    },
+  },
+  segmentDurationOverrides: { AC: 60_000, NC: 60_000 },
+};
+
+/**
  * The proof format with a moot bench (INTJ-9): its judges ask during any
  * speech, granted at once, for at most 10 s, the clock running, so a journey
  * sees a whole question in seconds.

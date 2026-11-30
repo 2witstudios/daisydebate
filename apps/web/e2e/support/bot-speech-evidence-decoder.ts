@@ -64,6 +64,16 @@ const evidence = z.strictObject({
       })
       .transform(toSeat),
   ),
+  /** Each bot seat's interjection commands, in the order applied (ADR 0950). */
+  presses: z.array(
+    z
+      .strictObject({
+        ...seatColumns,
+        segment: z.string().min(1),
+        type: z.string().min(1),
+      })
+      .transform(toSeat),
+  ),
 });
 /** Exact local portable boundary; malformed worker output never becomes evidence. */
 export function decodeBotSpeechEvidence(stdout: string) {
