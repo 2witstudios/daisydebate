@@ -439,7 +439,13 @@ test(
           const started = performance.now();
           while (performance.now() - started < CLEANS_UP_WITHIN_MS) {
             if (holds()) return;
-            await Bun.sleep(250);
+            // The cleanup job's retry back-off (60 s, doubling) is unit-tested;
+            // here it stands in for that time passing: the member's owed Stripe
+            // job is made due and the billing loops are woken, as a receipt would.
+            await sql`update privacy_jobs set retry_at = clock_timestamp()
+              where subject_ref = ${member.userId} and vendor = 'stripe' and retry_at > clock_timestamp()`;
+            await sql`select pg_notify('daisy_work', 'billing')`;
+            await Bun.sleep(1_000);
           }
           throw Error(
             `closure: ${step} not done; Stripe calls: ${world.calls().join(', ')}`,
