@@ -12,7 +12,10 @@ import {
   purgeExpiredChallenges,
 } from '../src/challenges/store';
 import { readChosenStatus, writeChosenStatus } from '../src/presence/settings';
-import { readPeopleListPage } from '../src/presence/people-list';
+import {
+  countListedMembers,
+  readPeopleListPage,
+} from '../src/presence/people-list';
 import { createReportStore, reportOperations } from '../src/reports/store';
 import { contactReactions } from '../src/contact-composition';
 import { createContactStore } from '../src/contacts/store';
@@ -56,7 +59,7 @@ const open = async () => {
   };
 };
 
-const page = (
+const page = async (
   ctx: Awaited<ReturnType<typeof open>>,
   over: Partial<Parameters<typeof readPeopleListPage>[2]> = {},
 ) =>
@@ -67,6 +70,10 @@ const page = (
       onlineActorIds: [ctx.me.actorId, ctx.them.actorId],
       admittedAgeBands: ADMITTED_AGE_BANDS,
       now: ctx.now,
+      listedMembers: await countListedMembers(ctx.database, {
+        now: ctx.now,
+        admittedAgeBands: ADMITTED_AGE_BANDS,
+      }),
       filter: 'all',
       // Other suites' members share this database: read only this fixture's.
       query: ctx.them.userId,
@@ -84,6 +91,10 @@ test('the people list shows everyone, online or not, except the reader and a blo
       (await page(ctx)).rows.map((row) => [row.actorId, row.online]);
     const reader = await page(ctx, { query: ctx.me.userId });
     const open_ = await seen();
+    // A fixed shared total: the list subtracts only the reader and its blocks.
+    const everyone = async () =>
+      (await page(ctx, { listedMembers: 1000 })).counts.everyone;
+    const everyoneOpen = await everyone();
     // Counts span the shared database, but only these ids hold a lease here.
     const onlineCount = async () => (await page(ctx)).counts.online;
     const leased = await onlineCount();
@@ -121,6 +132,14 @@ test('the people list shows everyone, online or not, except the reader and a blo
         }),
     );
     const blocked = await page(ctx);
+    const everyoneBlocked = await everyone();
+    assert({
+      given: 'a shared total of 1000 listed members, then a block',
+      should:
+        'count everyone but the reader, then everyone but the reader and the blocked pair',
+      actual: [everyoneOpen, everyoneBlocked],
+      expected: [999, 998],
+    });
     assert({
       given:
         'the other member online, with no lease, appearing offline, Busy, then blocking the reader',
@@ -214,6 +233,98 @@ test('the people list counts, and orders friends, then online, then by name, acr
       expected: [[second!.actorId, first!.actorId], [first!.actorId], 1, true],
     });
   } finally {
+    for (const other of others) {
+      await ctx.client.unsafe('delete from actors where id = $1', [
+        other.actorId,
+      ]);
+      await ctx.client.unsafe(
+        'delete from account_beta_access where user_id = $1',
+        [other.userId],
+      );
+      await ctx.client.unsafe('delete from users where id = $1', [
+        other.userId,
+      ]);
+    }
+    await ctx.cleanup();
+    await ctx.client.close();
+  }
+});
+
+test('the people list reads friends, then online, then the rest, each from its own order (ISSUE-1595)', async () => {
+  const ctx = await open();
+  const prefix = ctx.me.userId.slice(0, 12);
+  const others = [createId(), createId(), createId()].map((id, index) => ({
+    userId: id,
+    actorId: createId(),
+    // The friend's name sorts last, so friends-first is the order's doing.
+    username: `${prefix}${['zz', 'mm', 'aa'][index]}${id.slice(0, 6)}`,
+  }));
+  const [friend, online, offline] = others as [
+    (typeof others)[number],
+    (typeof others)[number],
+    (typeof others)[number],
+  ];
+  try {
+    for (const other of others) {
+      await ctx.client.unsafe(
+        'insert into users(id,username,email_verified) values($1,$2,true)',
+        [other.userId, other.username],
+      );
+      await ctx.client.unsafe(
+        "insert into actors(id,kind,user_id) values($1,'human',$2)",
+        [other.actorId, other.userId],
+      );
+    }
+    await admitParticipants(
+      ctx.client,
+      others.map((other) => other.userId),
+      ctx.now,
+    );
+    const [low, high] = [ctx.me.actorId, friend.actorId].sort();
+    await ctx.client.unsafe(
+      "insert into friendships(low_actor_id,high_actor_id,requester_actor_id,state,requested_at,accepted_at) values($1,$2,$3,'accepted',$4,$4)",
+      [low, high, ctx.me.actorId, ctx.now],
+    );
+    const base = { onlineActorIds: [online.actorId], query: prefix };
+    const whole = await page(ctx, base);
+    const walked: string[] = [];
+    let after: Parameters<typeof readPeopleListPage>[2]['after'] = null;
+    for (let step = 0; step < 4; step++) {
+      const one = await page(ctx, { ...base, limit: 1, after });
+      const row = one.rows[0];
+      if (!row) break;
+      walked.push(row.actorId);
+      after = {
+        friend: row.friend,
+        online: row.online,
+        username: row.username,
+        actorId: row.actorId,
+      };
+    }
+    const friends = await page(ctx, { ...base, filter: 'friends' });
+    assert({
+      given:
+        'an offline friend whose name sorts last, an online member and an offline one',
+      should:
+        'list the friend, then the online member, then the offline one, page through them one at a time without repeating, and count one friend and one online',
+      actual: {
+        order: whole.rows.map((row) => row.actorId),
+        walked,
+        friendsTab: friends.rows.map((row) => row.actorId),
+        counts: [whole.counts.friends, whole.counts.online],
+      },
+      expected: {
+        order: [friend.actorId, online.actorId, offline.actorId],
+        walked: [friend.actorId, online.actorId, offline.actorId],
+        friendsTab: [friend.actorId],
+        counts: [1, 1],
+      },
+    });
+  } finally {
+    await ctx.client.unsafe(
+      'delete from friendships where low_actor_id = $1 or high_actor_id = $1',
+      [ctx.me.actorId],
+    );
     for (const other of others) {
       await ctx.client.unsafe('delete from actors where id = $1', [
         other.actorId,
@@ -328,6 +439,11 @@ test('the web role can run the people list read', async () => {
             onlineActorIds: [ctx.them.actorId],
             admittedAgeBands: ['16-17', 'adult'],
             now: ctx.now,
+            // The shared count runs as the web role too.
+            listedMembers: await countListedMembers(tx as never, {
+              now: ctx.now,
+              admittedAgeBands: ['16-17', 'adult'],
+            }),
             filter: 'all',
             query: ctx.them.userId,
             after: null,

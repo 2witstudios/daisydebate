@@ -1,6 +1,9 @@
 import { defineComposition } from '../../server/composition';
 import { nowMs } from '@daisy/clock';
-import type { AuthorizationPrincipal } from '@daisy/auth/authorization';
+import {
+  ADMITTED_AGE_BANDS,
+  type AuthorizationPrincipal,
+} from '@daisy/auth/authorization';
 import { requireAuthorization } from '@daisy/auth/request-authorization';
 import type { OwnCollectionFence } from '@daisy/db/authorization';
 import type { App } from '../../server/app';
@@ -16,6 +19,8 @@ import { readChosen, setChosenStatus } from './setting';
 
 /** Status changes per member per minute, Presence's own budget. */
 const PRESENCE_RULE = { windowSeconds: 60, max: 30 } as const;
+/** How long a process keeps its count of listed members (ISSUE-1595). */
+const LISTED_MEMBERS_MS = 60_000;
 /** People list reads per member per minute: rings, scrolling and a search box. */
 const PEOPLE_LIST_RULE = { windowSeconds: 60, max: 240 } as const;
 
@@ -51,6 +56,15 @@ function composePresenceRoutes(app: App) {
     () => app.redis.readOnlineActorIds(ONLINE_LEASES_MAX),
     () => nowMs(app.clock),
   );
+  const listedMembers = cachedScan(
+    () =>
+      app.database.countListedMembers({
+        now: app.clock.now(),
+        admittedAgeBands: ADMITTED_AGE_BANDS,
+      }),
+    () => nowMs(app.clock),
+    LISTED_MEMBERS_MS,
+  );
   return createPresenceHandlers({
     boundary: memberHttpBoundary(app),
     websocketEndpoint: app.websocketEndpoint,
@@ -80,6 +94,7 @@ function composePresenceRoutes(app: App) {
         limit: (actorId) =>
           consumeOrThrow(app.limiter, `people:${actorId}`, PEOPLE_LIST_RULE),
         onlineActorIds,
+        listedMembers,
         activity: (actorIds) => app.redis.readActorsPresence(actorIds),
         page: (scope, page) =>
           app.database.readPeopleListPage(scope, page, ownList(principal)),

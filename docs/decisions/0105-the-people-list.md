@@ -30,7 +30,11 @@ and messaged.
    The rail sections read Friends, Online and Offline. The Friends tab lists all
    friends.
 4. **Counts.** `counts.everyone` and `counts.friends` total the list and are the
-   tab numbers. `counts.online` is who is online: it is the heading's number. The re-read floor
+   tab numbers. `counts.everyone` comes from one count of every listed member
+   that each web process shares across readers and keeps for a minute, less the
+   reader and the reader's blocked pairs, so it may be up to a minute old; the
+   list's other work follows the page, the reader's friends and blocks and who
+   is online, never the number of members (ISSUE-1595). `counts.online` is who is online: it is the heading's number. The re-read floor
    of ADR 0103 §3 scales with that or the rows loaded, whichever is larger, because
    a re-read walks every loaded page.
 5. **Offline members can be messaged, not challenged.** Challenges stay live.
