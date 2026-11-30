@@ -143,8 +143,10 @@ test('a free member buys Premium at $10 through hosted Checkout, sees it settle,
   await page.goto('/premium');
   await expect(page.getByText('You have Premium.')).toBeVisible();
   await page.getByRole('link', { name: 'Manage billing', exact: true }).click();
+  // /premium has a 'Daisy Premium' heading too: wait for billing itself.
+  await expect(page).toHaveURL(/\/settings\/billing$/);
   await expect(
-    page.getByRole('heading', { name: 'Daisy Premium', exact: true }),
+    page.getByRole('button', { name: 'Manage billing or cancel', exact: true }),
   ).toBeVisible();
 
   // Cancel in the Portal; Stripe returns the member to billing.

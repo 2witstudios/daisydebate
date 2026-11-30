@@ -356,7 +356,12 @@ test(
         // 9. The period ends: Stripe ends the subscription; Premium has ended.
         await passed(recoveredRenewal);
         await world.endPeriod(customer);
-        const ended = await settled('end', (view) => view.plan === 'ended');
+        // Ended at the period end at once; Get Premium returns once Stripe's
+        // cancellation is observed (the subscription no longer holds the seat).
+        const ended = await settled(
+          'end',
+          (view) => view.plan === 'ended' && view.checkoutAvailable,
+        );
         assert({
           given: 'the cancelled subscription ended by Stripe at its period end',
           should:
