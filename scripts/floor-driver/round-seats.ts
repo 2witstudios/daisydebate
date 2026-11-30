@@ -93,11 +93,13 @@ export const heldBy = (
 };
 
 /**
- * Whether the speech at `sequence` has ended in this read. A yield refused
- * 5xx came after the session already replayed its command id, so the press may
- * have committed; this read says whether it did.
+ * What a fresh read says about a yield whose answer was refused 5xx, after the
+ * session already replayed its command id: still open, so press again; ended
+ * and still the latest, so the press committed and its boundary is measured
+ * from this read; or ended with the next speech already open, so the boundary
+ * passed unwatched and is let pass rather than read as a late grant.
  */
-export const speechEnded = (
+export const yieldOutcome = (
   round: {
     readonly segments: readonly {
       readonly sequence: number;
@@ -105,7 +107,10 @@ export const speechEnded = (
     }[];
   },
   sequence: number,
-) =>
-  round.segments.some(
-    (segment) => segment.sequence === sequence && segment.endedAt !== null,
+): 'press-again' | 'landed' | 'passed' => {
+  const yielded = round.segments.find(
+    (segment) => segment.sequence === sequence,
   );
+  if (!yielded?.endedAt) return 'press-again';
+  return round.segments.at(-1)?.sequence === sequence ? 'landed' : 'passed';
+};

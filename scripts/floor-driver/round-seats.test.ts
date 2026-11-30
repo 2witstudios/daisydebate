@@ -5,7 +5,7 @@ import {
   heldBy,
   nextGrantDueAtMs,
   speakerOf,
-  speechEnded,
+  yieldOutcome,
 } from './round-seats';
 
 setupRitewayBun();
@@ -142,23 +142,36 @@ test('a claim refused active-room names what holds the member', () => {
   });
 });
 
-test('a yield whose answer was refused may still have landed', () => {
-  const round = (endedAt: string | null) => ({
-    segments: [
-      { sequence: 0, endedAt: '2026-11-29T12:00:05.000Z' },
-      { sequence: 1, endedAt },
-    ],
+test('a yield whose answer was refused is pressed again, measured or let pass', () => {
+  const ended = '2026-11-29T12:00:09.000Z';
+  const round = (
+    ...segments: { sequence: number; endedAt: string | null }[]
+  ) => ({
+    segments,
   });
   assert({
-    given: 'the speech the yield named, ended in a fresh read',
-    should: 'read as yielded: the session replayed a press that committed',
-    actual: speechEnded(round('2026-11-29T12:00:09.000Z'), 1),
-    expected: true,
+    given: 'the speech the yield named, ended and still the latest',
+    should: 'measure it: the session replayed a press that committed',
+    actual: yieldOutcome(
+      round({ sequence: 0, endedAt: ended }, { sequence: 1, endedAt: ended }),
+      1,
+    ),
+    expected: 'landed',
   });
   assert({
-    given: 'that speech still open, or a sequence not yet reached',
-    should: 'read as not yielded, so the press is made again',
-    actual: [speechEnded(round(null), 1), speechEnded(round(null), 2)],
-    expected: [false, false],
+    given:
+      'that speech ended, and the next already open by the time of the read',
+    should: 'measure nothing: the boundary passed unwatched, so it is let pass',
+    actual: yieldOutcome(
+      round({ sequence: 1, endedAt: ended }, { sequence: 2, endedAt: null }),
+      1,
+    ),
+    expected: 'passed',
+  });
+  assert({
+    given: 'that speech still open',
+    should: 'press again',
+    actual: yieldOutcome(round({ sequence: 1, endedAt: null }), 1),
+    expected: 'press-again',
   });
 });

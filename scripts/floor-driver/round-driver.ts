@@ -10,7 +10,7 @@ import {
   nextGrantDueAtMs,
   ownSeatOf,
   speakerOf,
-  speechEnded,
+  yieldOutcome,
 } from './round-seats';
 import type { DriverArgs, DriverTarget } from './target';
 
@@ -401,13 +401,18 @@ export async function driveRound(input: {
       ) {
         const reread = (await readView(first.session, roundId)).view;
         // A refused answer can follow a press the session replayed and the
-        // server committed: then the speech has ended, and this is its view.
-        if (yielded.status >= 500 && speechEnded(reread, speech.sequence))
-          after = reread;
+        // server committed. Ended and still the latest: measure from this read.
+        // Ended with the next speech open: that boundary passed unwatched, so it
+        // is let pass, never read as a late grant.
+        const outcome =
+          yielded.status >= 500
+            ? yieldOutcome(reread, speech.sequence)
+            : 'press-again';
+        if (outcome === 'landed') after = reread;
         else {
           // A tick moved the version under this read, or the lane refused it
           // before it was written: press again on the open speech.
-          raced += 1;
+          if (outcome === 'press-again') raced += 1;
           view = await waitForOpenSpeech(first.session, roundId);
           continue;
         }
