@@ -436,6 +436,7 @@ export function createMediaWorld(
     observeIncident: async () => undefined,
     awaitCapture: async () => undefined,
     recoveryHeartbeatMs: 0,
+    governs: () => true,
     priority,
     store,
     media,

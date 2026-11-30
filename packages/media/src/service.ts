@@ -144,6 +144,23 @@ export function createMediaService({
         return token.toJwt();
       });
     },
+    /**
+     * Room administration for one room and nothing else, for the floor guard
+     * (LAUNCH-7): it lists and updates that room's participants, never joins,
+     * creates, lists rooms or reaches another room.
+     */
+    async guardToken(room: string, ttlSeconds: number) {
+      const name = parseMedia(idSchema, room);
+      if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds < 1)
+        throw createAppError('VALIDATION');
+      return operation(async () => {
+        const token = new AccessToken(settings.apiKey, settings.apiSecret, {
+          ttl: ttlSeconds,
+        });
+        token.addGrant({ roomAdmin: true, room: name });
+        return token.toJwt();
+      });
+    },
     async createRoom(room: string) {
       const name = parseMedia(idSchema, room);
       await operation(async () => {

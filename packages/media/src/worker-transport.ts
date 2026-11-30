@@ -34,7 +34,7 @@ import {
   isRefusedForNow,
 } from './worker-response';
 
-function controlOrigin(value: string) {
+export function controlOrigin(value: string) {
   let url: URL;
   try {
     url = new URL(value);

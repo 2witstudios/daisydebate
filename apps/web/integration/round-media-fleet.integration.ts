@@ -198,6 +198,7 @@ test('the tick passes a Round only when its read shows one is due', async () => 
       store: f.store.mediaSessions,
       observeIncident: async () => undefined,
       recoveryHeartbeatMs: 60_000,
+      governs: () => true,
     });
     // Past the minimum interval, so only what the read shows decides.
     await f.sql`update media_sessions set reconcile_started_at=clock_timestamp() - interval '1 second' where id=${sessionId}`;
@@ -307,6 +308,7 @@ test('a pass that fails leaves its Round due before the heartbeat', async () => 
       store: f.store.mediaSessions,
       observeIncident: async () => undefined,
       recoveryHeartbeatMs: 60_000,
+      governs: () => true,
     });
     const passes = async () =>
       Number(

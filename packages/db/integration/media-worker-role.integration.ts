@@ -33,13 +33,15 @@ test('the media worker role reads capture authority and writes nothing', async (
         'select id,ended_at from media_sessions limit 1',
         'select identity from media_participants limit 1',
         'select epoch,expires_at from media_worker_leases limit 1',
+        'select governed_until from media_floor_governance limit 1',
       ].map((statement) => asWorker(fixture.sql, statement)),
     );
     assert({
-      given: 'each table the capture worker discovers sessions from',
+      given:
+        'each table the capture worker discovers sessions from, and web’s floor governance',
       should: 'grant SELECT',
       actual: granted,
-      expected: Array(6).fill('accepted'),
+      expected: Array(7).fill('accepted'),
     });
     const refused = await Promise.all(
       [
@@ -52,17 +54,20 @@ test('the media worker role reads capture authority and writes nothing', async (
           [sessionId, createId()],
         ],
         ['delete from media_worker_leases where session_id=$1', [sessionId]],
+        [
+          "insert into media_floor_governance(singleton,governed_until) values(true,clock_timestamp()+interval '1 hour') on conflict (singleton) do update set governed_until=excluded.governed_until",
+        ],
       ].map(([statement, values]) =>
         asWorker(fixture.sql, statement as string, values as unknown[]),
       ),
     );
     assert({
       given:
-        'reads outside capture authority, competitive writes and direct lease writes',
+        'reads outside capture authority, competitive writes, direct lease writes and a governance write',
       should:
-        'refuse them: leases move only through the locked signed web path',
+        'refuse them: leases move only through the locked signed web path, and only web governs the floor',
       actual: refused,
-      expected: Array(6).fill('42501'),
+      expected: Array(7).fill('42501'),
     });
   });
 });
@@ -150,6 +155,56 @@ test('discovery under the worker role finds sessions needing a capture worker', 
           (error: { code?: string }) => error.code,
         ),
         expected: 'VALIDATION',
+      });
+    } finally {
+      await worker.close();
+    }
+  });
+});
+
+test('the floor guard reads governance and every live session under the worker role (LAUNCH-7.3)', async () => {
+  await withFixture(url, async (fixture) => {
+    const live = await fixture.round();
+    const liveId = createId();
+    const room = createId();
+    await fixture.insert('media_sessions', {
+      id: liveId,
+      round_id: live,
+      room_name: room,
+    });
+    const endedId = createId();
+    await fixture.insert('media_sessions', {
+      id: endedId,
+      round_id: await fixture.round(),
+      room_name: createId(),
+    });
+    await fixture.sql.unsafe(
+      'update media_sessions set ended_at=clock_timestamp() where id=$1',
+      [endedId],
+    );
+    const client = new SQL(url, { max: 1 });
+    await client`set role daisy_media_worker`;
+    const worker = createMediaWorkerDatabase({ url, client });
+    try {
+      const read = await worker.readFloorGuard();
+      assert({
+        given: 'a live session and an ended one, read as the worker',
+        should:
+          'list the live session by its room and leave the ended one out, with the database clock',
+        actual: {
+          live: read.sessions.filter((s) => s.sessionId === liveId),
+          ended: read.sessions.some((s) => s.sessionId === endedId),
+          clock: Number.isFinite(read.nowMs),
+          governance:
+            read.governedUntilMs === null ||
+            Number.isFinite(read.governedUntilMs),
+        },
+        expected: {
+          live: [{ roundId: live, sessionId: liveId, room }],
+          ended: false,
+          clock: true,
+          governance: true,
+        },
       });
     } finally {
       await worker.close();

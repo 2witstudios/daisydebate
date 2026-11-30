@@ -55,6 +55,7 @@ export const appRoutes: readonly string[] = [
   '/api/health/live',
   '/api/health/ready',
   '/api/internal/media/[roundId]/capture/[operation]',
+  '/api/internal/media/[roundId]/guard',
   '/api/judge/assignments',
   '/api/league-requests',
   '/api/media-releases/answer',

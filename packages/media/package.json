@@ -12,7 +12,9 @@
     "./worker": "./src/worker-client.ts",
     "./observation": "./src/frame-clock.ts",
     "./broadcast": "./src/broadcast-egress.ts",
-    "./pcm": "./src/pcm-wave.ts"
+    "./pcm": "./src/pcm-wave.ts",
+    "./room-guard": "./src/room-guard.ts",
+    "./guard-client": "./src/guard-client.ts"
   },
   "scripts": {
     "typecheck": "tsgo --noEmit",

@@ -25,6 +25,7 @@ const operationsWith = (answer: FloorAnswer) => {
     now: () => 0,
     logger: { log: () => undefined },
     recoveryHeartbeatMs: 0,
+    governs: () => true,
   } as unknown as MediaOperationInput);
   return { operations, asked, progress };
 };
@@ -133,6 +134,7 @@ test('the tick asks for the floor where it moved, and reconciles plainly elsewhe
     now: () => 0,
     logger: { log: () => undefined },
     recoveryHeartbeatMs: 2_000,
+    governs: () => true,
   } as unknown as MediaOperationInput);
   await operations.recoverActiveSessions();
   assert({
