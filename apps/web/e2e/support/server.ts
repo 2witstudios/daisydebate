@@ -17,6 +17,7 @@ import {
 } from './broadcast-feed-server';
 import { createSelfSignedTlsEdge } from './tls-edge';
 import { createMessagingRecoveryControl } from './messaging-recovery-control';
+import { startStripeWorldControl } from './stripe-world-control';
 
 /**
  * The browser suite's production server, with exactly three additions around it
@@ -29,7 +30,9 @@ import { createMessagingRecoveryControl } from './messaging-recovery-control';
  *   3. OpenRouter (AI debates) answered by a local stub, unless a real key
  *      was given for a live check by hand;
  *   4. the explicit Room test policy used by the isolated browser server.
- *      Ordinary process composition has no Room policy and stays fail-closed.
+ *      Ordinary process composition has no Room policy and stays fail-closed;
+ *   5. in the billing browser run only, Stripe answered by a Stripe test
+ *      world (stripe-world-control.ts).
  * Test-only: nothing under src/ imports it.
  */
 const env = (name: string) => {
@@ -74,7 +77,18 @@ const app = createApp({
   ids: systemId,
   nextWorkerToken,
 });
-adoptProcessApp(app);
+// The billing browser run (playwright.billing.config.ts) configures Stripe
+// with fixture values; its vendor transport is then a Stripe test world,
+// driven through a loopback control port. Every other run leaves billing
+// unconfigured and the vendor transport untouched.
+const stripeWorld =
+  process.env.E2E_STRIPE_PORT === undefined
+    ? null
+    : startStripeWorldControl({
+        port: Number(env('E2E_STRIPE_PORT')),
+        appPort,
+      });
+adoptProcessApp(app, stripeWorld?.fetch);
 if (process.env.E2E_MESSAGING_RECOVERY === '1')
   await createMessagingRecoveryControl(app, appPort);
 

@@ -58,10 +58,12 @@ export const billingPrivacyAdopter: PrivacyAdopter = {
         current: z.boolean(),
         renewal_off: z.boolean(),
         amount_minor: z.int().nullable(),
+        ended_at: z.string().nullable(),
         observed_at: z.string(),
         created_at: z.string(),
       }),
       sql`select id,vendor_subscription_id,evidence,current,renewal_off,amount_minor,
+      to_char(ended_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as ended_at,
       to_char(observed_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as observed_at,
       to_char(created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as created_at
       from billing_subscriptions where user_id=${subject.userId} order by created_at,id`,

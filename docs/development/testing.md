@@ -364,6 +364,22 @@ standard technique since Playwright has no native browser-zoom control).
 Real-device rows (Safari/iOS, Chrome/Android, a roaming security key) are
 owner-recorded pre-release evidence, never emulated.
 
+The launch loop (LAUNCH-12) is scanned beyond auth, inside the journeys that
+already reach each screen, so no Round is played only to scan it: Room
+sign-up (`room-sign-up`), the Lobby, a Room and its seat taken from the
+keyboard (`launch-loop-accessibility`), the debater's room in prep, a speech
+with points open, cross-examination and after a forfeit
+(`round-commands`), the judging window and the result (`mvp-journey`),
+Round analysis and its upgrade panel (`round-analysis`), billing and a
+Room's locked features (`billing-native`, `billing-locked`), Pricing, and
+Messages with a request and a conversation (`launch-loop-accessibility`,
+`dm-consent`). A state that lasts seconds (a point offered or held) is
+proven by what the room says (`e2e/support/round-voice.ts` reads the
+`RoundAnnouncer` region) and its roles, not by a scan that can outlast it.
+`launch-loop-accessibility.e2e.ts` also checks the roundless screens at 200
+percent effective zoom (640 px) and, with reduced motion emulated, that no
+animation or transition is still running after a hover.
+
 ## Styling safeguards and visual parity
 
 Styling is token-locked Tailwind v4 (ADR 0028). Every rule fails
@@ -703,10 +719,15 @@ cascades into browser reds.
 - **Spec selection.** A native spec runs only in the Isolated Room Launch job:
   name it in both `testMatch` in `apps/web/e2e/support/room-launch-config.ts`
   and the chromium `testIgnore` in `apps/web/playwright.config.ts`. That
-  `testIgnore` also holds the specs with their own configs (analytics and
-  realtime) and `visual`. Every other discovered `apps/web/e2e/*.e2e.ts` runs in
-  the ordinary browser job. The zero-discovery, skipped-test and retry guards
-  stay enforced.
+  `testIgnore` also holds the specs with their own configs (analytics,
+  billing and realtime) and `visual`. Every other discovered
+  `apps/web/e2e/*.e2e.ts` runs in the ordinary browser job. The zero-discovery,
+  skipped-test and retry guards stay enforced.
+- **Billing journey.** `bun run --cwd apps/web test:e2e:billing`
+  (`playwright.billing.config.ts`, a step of the browser job) starts the
+  production server in launch configuration with Stripe answered by the
+  Stripe test world, which the billing integration suites share
+  ([billing native](../operations/billing-native.md#money-journey-qualification-launch-4)).
 
 ### Isolated integration shards (ISSUE-869)
 

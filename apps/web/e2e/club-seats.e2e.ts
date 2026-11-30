@@ -89,7 +89,8 @@ test('a manager invites by email, the invitee accepts, and Premium comes from th
     const view = await settings.json();
     expect(view.plan).toBe('club-seat');
     expect(view.club.name).toBe('Northside Debate');
-    expect(view.checkoutAvailable).toBe(false);
+    // A seat holder's state carries no checkout at all (LAUNCH-4.1).
+    expect(view).not.toHaveProperty('checkoutAvailable');
 
     await manager.goto(`/clubs/${organizationId}/seats`);
     await expect(
