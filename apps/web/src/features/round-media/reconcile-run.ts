@@ -587,11 +587,7 @@ export function createMediaReconcileRun(
     // The room's snapshot plans the opens unless the capture wait may have
     // committed a start gate since.
     return {
-      settled: await applyPermissions(
-        claim,
-        known,
-        gated ? undefined : state,
-      ),
+      settled: await applyPermissions(claim, known, gated ? undefined : state),
     };
   };
   /** The caller's step under the lease; its failure is returned, not thrown. */

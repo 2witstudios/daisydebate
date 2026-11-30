@@ -890,7 +890,8 @@ test('a waiter asks the store again when a pass here outlives the recheck, so a 
   await read;
   assert({
     given: 'a pass here that holds the lease past the recheck',
-    should: 'leave its waiters to ask the store again, as a lapsed lease allows',
+    should:
+      'leave its waiters to ask the store again, as a lapsed lease allows',
     actual: [beforeRecheck, afterRecheck > beforeRecheck],
     expected: [1, true],
   });
@@ -945,9 +946,73 @@ test("a waiter claims when a pass here releases the lease, not after the pass's 
   await hold;
   await read;
   assert({
-    given: "a hold's pass that freed the lease and still reports to the incident hook",
+    given:
+      "a hold's pass that freed the lease and still reports to the incident hook",
     should: 'let the waiting read claim and be served meanwhile',
     actual: { servedDuringTail, tails: tails > 1 },
     expected: { servedDuringTail: true, tails: true },
+  });
+});
+
+test('a waiter that loses the claim to an admission or a hold waits on it from its claim, before its priority leave (FAST-11)', async () => {
+  const { world } = await admitted();
+  let held = false;
+  let refusedClaims = 0;
+  const claim = world.input.store.claimMediaReconcile;
+  const leaving = Promise.withResolvers<void>();
+  const inLeave = Promise.withResolvers<void>();
+  const operations = createRoundMediaOperations({
+    ...world.input,
+    store: {
+      ...world.input.store,
+      claimMediaReconcile: (async (...args: Parameters<typeof claim>) => {
+        if (held) {
+          refusedClaims++;
+          return { kind: 'wait', reason: 'lease', retryAt: '' };
+        }
+        held = true;
+        return claim(...args);
+      }) as typeof claim,
+      finishMediaReconcile: (async (
+        ...args: Parameters<typeof world.input.store.finishMediaReconcile>
+      ) => {
+        const finished = await world.input.store.finishMediaReconcile(...args);
+        held = false;
+        return finished;
+      }) as typeof world.input.store.finishMediaReconcile,
+    },
+    // The hold's priority 'leave' is still in flight after its claim.
+    priority: async (sessionId, operation, owner) => {
+      if (operation === 'leave' && !held)
+        return world.input.priority(sessionId, operation, owner);
+      if (operation === 'leave') {
+        inLeave.resolve();
+        await leaving.promise;
+      }
+      return world.input.priority(sessionId, operation, owner);
+    },
+    wait: waitsOnTurns,
+  });
+  const hold = operations.holdForCapture(
+    world.sessionId,
+    async () => undefined,
+  );
+  await inLeave.promise;
+  // A second hold claims in that gap (a read's loop yields to the priority).
+  const second = operations.holdForCapture(
+    world.sessionId,
+    async () => undefined,
+  );
+  await turns(20);
+  const claimsInTheGap = refusedClaims;
+  leaving.resolve();
+  await hold;
+  await second;
+  assert({
+    given:
+      "a second hold claiming while the first hold's claim awaits its priority leave",
+    should: 'wait on the first as a lease held here, asking the store once',
+    actual: claimsInTheGap,
+    expected: 1,
   });
 });

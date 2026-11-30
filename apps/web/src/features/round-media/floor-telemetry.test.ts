@@ -388,7 +388,8 @@ const servedLater = async (asker: 'command' | 'guard', laterMs: number) => {
 
 test('a floor request no pass here claimed within a minute names no later pass', async () => {
   assert({
-    given: "a commit's floor request another process served, and a pass here 61 s later",
+    given:
+      "a commit's floor request another process served, and a pass here 61 s later",
     should: 'log that pass as its own loop’s, due when the clock moved',
     actual: await servedLater('command', 61_000),
     expected: { mover: 'browser', dueAtMs: 5_000 },
@@ -397,7 +398,8 @@ test('a floor request no pass here claimed within a minute names no later pass',
 
 test("a floor guard's resume served by a browser's loop names the guard", async () => {
   assert({
-    given: 'the guard asking for the floor when its lapse ended, served by a browser read’s loop',
+    given:
+      'the guard asking for the floor when its lapse ended, served by a browser read’s loop',
     should: 'log the move with the guard as mover, due at its request',
     actual: await servedLater('guard', 0),
     expected: { mover: 'guard', dueAtMs: 5_002 },

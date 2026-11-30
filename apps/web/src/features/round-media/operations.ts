@@ -27,6 +27,7 @@ import { floorInstants, type FloorInstant } from './floor-timers';
 import { floorClockFrom } from '@daisy/debate-engine/floor-instants';
 import { recoveryFailureFields } from './recovery-failure';
 import type {
+  Claim,
   Store,
   Principal,
   Scope,
@@ -95,8 +96,14 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
   );
   /** Each session's lease held by a pass in this runtime: settles as it is freed. */
   const leases = new Map<string, Promise<void>>();
-  const run: typeof runClaimed = (claim, ...rest) => {
+  /**
+   * Holds `claim`'s lease here from the moment it is won, so a waiter that
+   * loses to it waits on it, even before its pass starts (an admission still
+   * leaving its priority). The pass's finish, or its end, frees it.
+   */
+  const holdLease = (claim: Claim) => {
     const { sessionId, owner } = claim.fence;
+    if (releasing.has(owner)) return releasing.get(owner)!;
     const lease = Promise.withResolvers<void>();
     // Forgotten before its waiters wake, so a lease still held after the
     // finish (taken by another process, or a failed finish) is polled.
@@ -107,6 +114,10 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
     };
     releasing.set(owner, release);
     leases.set(sessionId, lease.promise);
+    return release;
+  };
+  const run: typeof runClaimed = (claim, ...rest) => {
+    const release = holdLease(claim);
     const pass = runClaimed(claim, ...rest);
     void pass.then(release, release);
     return pass;
@@ -156,7 +167,10 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
           sessionId,
           owner,
         });
-        if (claim.kind === 'claimed') return claim;
+        if (claim.kind === 'claimed') {
+          holdLease(claim);
+          return claim;
+        }
         await waitAfter(sessionId, claim, limit);
         await input.priority(sessionId, 'enter', owner);
       }
