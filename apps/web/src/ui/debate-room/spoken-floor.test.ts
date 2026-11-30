@@ -187,16 +187,21 @@ describe('spokenFloor: the microphone', () => {
       given:
         'a granted speech whose microphone starts publishing, then drops, then the grant closes',
       should:
-        'say live only once it publishes, then reconnecting, then closed; a seat off the floor never hears its connection',
+        'say live only once it publishes, leave its loss to the media status line, then say closed; a seat off the floor never hears its connection',
       actual: [
         said(speech, speech, [null, 'published']),
         said(speech, speech, ['published', 'ill']),
+        said(speech, speech, ['published', 'failed']),
+        said(speech, speech, ['published', 'disconnected']),
         said(speech, closed, ['ill', null]),
         said(closed, closed, [null, 'ill']),
       ],
       expected: [
         'Your microphone is live.',
-        'Your microphone is reconnecting.',
+        // Said once, by the media status line with its Retry (ISSUE-1586).
+        null,
+        null,
+        null,
         'Your microphone is closed.',
         null,
       ],

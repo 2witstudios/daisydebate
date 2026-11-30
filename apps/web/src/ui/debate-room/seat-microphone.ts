@@ -19,6 +19,7 @@ export function seatMicrophone(
   const offFloorNoise =
     publication === 'ill' ||
     publication === 'disconnected' ||
+    publication === 'failed' ||
     publication === 'absent';
   const shown = offFloorNoise && !micLive ? null : publication;
   if (shown === null) return micLive ? 'permitted' : 'closed';
@@ -35,20 +36,25 @@ export const microphoneChip: Readonly<
   muted: ['Mic muted', false],
   ill: ['Mic reconnecting', false],
   disconnected: ['Mic not connected', false],
+  failed: ['Mic not captured', false],
   absent: ['Mic not captured', false],
 };
 
 /**
  * What the announcer says of it. "Live" only once the microphone is
  * publishing: a grant alone says the seat may speak, not that it is heard.
+ * A microphone lost to the connection or a failed source is said once, by the
+ * media status line, which names the cause and offers Retry; the announcer
+ * keeps silent for it (ISSUE-1586).
  */
-export const microphoneSaid: Readonly<Record<SeatMicrophone, string>> = {
+export const microphoneSaid: Readonly<Record<SeatMicrophone, string | null>> = {
   permitted: 'Your microphone is permitted; it is not yet heard.',
   closed: 'Your microphone is closed.',
   published: 'Your microphone is live.',
   muted: 'Your microphone is muted.',
-  ill: 'Your microphone is reconnecting.',
-  disconnected: 'Your microphone is not connected.',
+  ill: null,
+  disconnected: null,
+  failed: null,
   absent: 'Your microphone is not captured.',
 };
 

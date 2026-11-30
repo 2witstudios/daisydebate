@@ -47,6 +47,7 @@ describe('seatMicrophone', () => {
       'muted',
       'ill',
       'disconnected',
+      'failed',
       'absent',
     ] as const;
     assert({
@@ -54,7 +55,8 @@ describe('seatMicrophone', () => {
       should: 'call only a publishing microphone live, in words and in tint',
       actual: states.filter(
         (state) =>
-          microphoneChip[state][1] || microphoneSaid[state].includes(' live'),
+          microphoneChip[state][1] ||
+          (microphoneSaid[state] ?? '').includes(' live'),
       ),
       expected: ['published'],
     });

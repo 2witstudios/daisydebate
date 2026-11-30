@@ -1,5 +1,5 @@
 import { assert, setupRitewayBun, test } from 'riteway/bun';
-import { localPublicationOf } from './media-state.test-support';
+import { localPublicationOf, mediaStatus } from './media-state.test-support';
 
 setupRitewayBun();
 
@@ -101,5 +101,43 @@ test('a muted microphone never reads as live, with or without a grant', () => {
       muted: true,
     }),
     expected: 'muted',
+  });
+});
+
+test('a granted microphone whose source failed is told by the status line, not as merely absent (ISSUE-1586)', () => {
+  const granted = (
+    trouble: Pick<
+      Parameters<typeof localPublicationOf>[0],
+      'illHealth' | 'missing'
+    >,
+  ) =>
+    localPublicationOf({
+      failure: null,
+      connection: 'live',
+      grants: ['microphone'],
+      captured: [],
+      muted: false,
+      ...trouble,
+    });
+  assert({
+    given:
+      'a granted microphone not captured: its source failed, its device went missing, or nothing went wrong yet',
+    should:
+      'read failed where the status line names the microphone, and absent otherwise',
+    actual: {
+      publications: [
+        granted({ illHealth: [['microphone', 'failure']] }),
+        granted({ missing: ['microphone'] }),
+        granted({}),
+      ],
+      statusNamesIt: mediaStatus('live', [], {
+        illHealth: [['microphone', 'failure']],
+        microphone: { granted: true, published: false, muted: false },
+      }).message.includes('Your microphone could not start.'),
+    },
+    expected: {
+      publications: ['failed', 'failed', 'absent'],
+      statusNamesIt: true,
+    },
   });
 });
