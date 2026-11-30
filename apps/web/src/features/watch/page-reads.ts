@@ -1,6 +1,7 @@
 import { spectatorClockAt } from '../spectating/spectator-clock';
-import { readUnlessRefused } from '../spectating/refused-read';
+import { readUnlessRefused } from '../../server/render-read';
 import { followingOf } from './following';
+import { profileFollowOf } from './profile-follow';
 import { type HubCounts } from './hub-counts';
 import { liveRoundsOf } from './list-live';
 import { type LiveQuery } from './live-query';
@@ -80,8 +81,8 @@ export const requestHubCounts = async (
   return { live, recordings };
 };
 
-/** Whether this account follows that debater; null when it cannot. */
+/** Whether this account follows that debater; null when there is none to show. */
 export const requestDebaterFollow = (
   followerUserId: string,
   username: string,
-) => requestApp().database.readDebaterFollow({ followerUserId, username });
+) => profileFollowOf(requestApp().database, { followerUserId, username });

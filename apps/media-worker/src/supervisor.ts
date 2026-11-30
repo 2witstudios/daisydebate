@@ -1,3 +1,5 @@
+import type { LoopPass } from '@daisy/worker';
+
 type Session = { readonly roundId: string; readonly sessionId: string };
 /**
  * A capture process's exit status when the server definitely closed its
@@ -70,9 +72,10 @@ export function createCaptureSupervisor(input: {
     });
   };
   return {
-    async tick() {
+    /** One discovery pass: `worked` when it launched a capture process. */
+    async tick(): Promise<LoopPass> {
       const capacity = input.maxSessions - running.size;
-      if (stopped || capacity <= 0) return;
+      if (stopped || capacity <= 0) return 'idle';
       const found = await input.discover(
         Math.min(64, capacity),
         [
@@ -84,8 +87,9 @@ export function createCaptureSupervisor(input: {
         ].slice(-MAX_EXCLUDED_SESSIONS),
       );
       const now = input.nowMs();
+      let launched: LoopPass = 'idle';
       for (const session of found) {
-        if (stoppedNow() || running.size >= input.maxSessions) return;
+        if (stoppedNow() || running.size >= input.maxSessions) return launched;
         const retry = backoff.get(session.sessionId);
         if (
           running.has(session.sessionId) ||
@@ -102,7 +106,9 @@ export function createCaptureSupervisor(input: {
           (status) => exited(session.sessionId, status),
           () => exited(session.sessionId, 1),
         );
+        launched = 'worked';
       }
+      return launched;
     },
     async stop() {
       stopped = true;

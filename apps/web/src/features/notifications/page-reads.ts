@@ -1,9 +1,7 @@
 import { type NotificationsQuery } from './notifications';
 import { readNotificationItems } from './read-notifications';
-import { spectatorClockAt } from '../spectating/spectator-clock';
+import { audienceSettingsOf } from './audience-settings';
 import { requestApp } from '../../lib/page-reads';
-
-const WATCH_HISTORY_ROWS = 50;
 
 /** This account's stored notifications, as its list reads them. */
 export const requestNotifications = (
@@ -16,19 +14,6 @@ export const requestNotifications = (
     now: requestApp().clock.now(),
   });
 
-/** What this account keeps of its notification choices and watching. */
-export const requestAudienceSettings = async (userId: string) => {
-  const { database, clock } = requestApp();
-  const [preferences, presentation, history, messageRequestSetting] =
-    await Promise.all([
-      database.readNotificationPreferences({ userId }),
-      database.readNotificationPresentation({ userId }),
-      database.listWatchHistory({
-        userId,
-        clock: spectatorClockAt(clock.now()),
-        limit: WATCH_HISTORY_ROWS,
-      }),
-      database.readMessageRequestPolicy({ userId }),
-    ]);
-  return { preferences, presentation, history, messageRequestSetting };
-};
+/** What this account keeps of its notification choices and watching, each null when refused. */
+export const requestAudienceSettings = (userId: string) =>
+  audienceSettingsOf(requestApp(), userId);
