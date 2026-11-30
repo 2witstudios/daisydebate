@@ -35,12 +35,13 @@ const account = async (fixture: Fixture, createdAt: string) => {
 };
 
 /**
- * The one Stripe customer of a member or a club, in test mode. A subscription
- * counts only in its owner's customer's mode, which the reads give as test.
+ * The one Stripe customer of a member or a club, in `mode`. A subscription
+ * counts only in its owner's customer's mode; the reads give test.
  */
 const customer = async (
   fixture: Fixture,
   owner: { readonly user: string } | { readonly club: string },
+  mode: 'test' | 'live' = 'test',
 ) => {
   const id = createId();
   const at = '2000-01-01T00:00:00.000Z';
@@ -53,7 +54,7 @@ const customer = async (
   await fixture.sql`insert into billing_customers
     (id, user_id, organization_id, vendor_customer_id, mode, created_at, synchronization)
     values (${id}, ${'user' in owner ? owner.user : null}, ${'club' in owner ? owner.club : null},
-      ${`cus_${id}`}, 'test', ${at}, ${synchronization}::text::jsonb)`;
+      ${`cus_${id}`}, ${mode}, ${at}, ${synchronization}::text::jsonb)`;
   return id;
 };
 
@@ -213,8 +214,8 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
 
   test('counts activity, money, feature use and reports', async () => {
     // A second quiet period, clear of the first test's rows.
-    const at = (day: number, hour = 12) =>
-      `2004-02-${String(day).padStart(2, '0')}T${String(hour).padStart(2, '0')}:00:00.000Z`;
+    const at = (day: number, hour = 12, minute = 0) =>
+      `2004-02-${String(day).padStart(2, '0')}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00.000Z`;
     const readAt = () =>
       withDatabase(url, (database) =>
         database.readBusinessOverview({
@@ -264,10 +265,35 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
         detected_at: at(11, 10),
         ended_at: at(11, 11),
       });
+      // A debate the platform ended for lost speech: completed, no result.
+      const shortfall = await fixture.roundWithCast(
+        {
+          format_id: formatId,
+          status: 'completed',
+          started_at: at(10, 14),
+          completed_at: at(10, 14, 20),
+        },
+        [{ seat: 'speaker', actorId: adaActor }],
+      );
+      await fixture.sql`update rounds set platform_ending = 'capture_shortfall' where id = ${shortfall.id}`;
       await fixture.room(adaActor, formatId, {
         created_at: at(5),
         status: 'closed',
       });
+      // A closed Room whose only Round was abandoned before its clock started.
+      const emptied = await fixture.room(boActor, formatId, {
+        created_at: at(7),
+        status: 'closed',
+      });
+      await fixture.roundWithCast(
+        {
+          format_id: formatId,
+          room_id: emptied,
+          status: 'abandoned',
+          completed_at: at(7, 13),
+        },
+        [{ seat: 'speaker', actorId: boActor }],
+      );
       await fixture.room(boActor, formatId, { created_at: at(6) });
       await fixture.sql`insert into watch_history (user_id, round_id, watched_at)
         values (${bo}, ${played.id}, ${at(12)})`;
@@ -364,6 +390,23 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
       const liveCheckout = createId();
       await fixture.sql`insert into billing_purchases (id, user_id, mode, price_id, return_origin, admitted_at, state)
         values (${liveCheckout}, ${elsewhere}, 'live', 'price_overview', 'https://daisy.example', ${at(6)}, '{"kind":"admitted"}'::jsonb)`;
+      // A paying Premium in live mode, beside this deployment's test mode.
+      customers.push(await customer(fixture, { user: elsewhere }, 'live'));
+      const otherMode = createId();
+      await fixture.sql`insert into billing_subscriptions
+        (id, user_id, vendor_subscription_id, evidence, current, amount_minor, observed_at, created_at)
+        values (${otherMode}, ${elsewhere}, ${`sub_${otherMode}`}, ${{
+          lifecycle: 'active',
+          settlement: {
+            kind: 'paid',
+            invoiceId: 'in_business_overview_live',
+            period: {
+              subscriptionId: otherMode,
+              startsAt: at(9),
+              endsAt: '2004-03-20T12:00:00.000Z',
+            },
+          },
+        }}, true, 1000, ${at(9)}, ${at(9)})`;
       // One open checkout at a time per account.
       for (const [day, buyer] of [
         [4, ada],
@@ -381,15 +424,16 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
       await fixture.sql`insert into support_messages (id, form_id, fields_digest, topic, message, reply_email, member_user_id, next_attempt_at, created_at)
         values (${messageId}, ${messageId}, ${'a'.repeat(64)}, 'problem', 'It froze.', 'sam@example.test', ${ada}, ${at(8)}, ${at(8)})`;
 
-      const after = await readAt();
-      // Rows written past the fixture go before its purge: several restrict
-      // the Rounds and accounts it deletes.
-      await fixture.sql`delete from recordings where round_id = ${played.id}`;
-      await fixture.sql`delete from reports where reporter_actor_id in (${adaActor}, ${boActor})`;
-      await fixture.sql`delete from billing_purchases where user_id in (${ada}, ${bo}, ${elsewhere})`;
-      await fixture.sql`delete from billing_subscriptions where id in (${subscriptionId}, ${converted}, ${abandonedPremium})`;
-      await fixture.sql`delete from billing_customers where id in ${fixture.sql(customers)}`;
-      await fixture.sql`delete from support_messages where id = ${messageId}`;
+      // Rows written past the fixture go before its purge, even when the read
+      // fails: several restrict the Rounds and accounts it deletes.
+      const after = await readAt().finally(async () => {
+        await fixture.sql`delete from recordings where round_id = ${played.id}`;
+        await fixture.sql`delete from reports where reporter_actor_id in (${adaActor}, ${boActor})`;
+        await fixture.sql`delete from billing_purchases where user_id in (${ada}, ${bo}, ${elsewhere})`;
+        await fixture.sql`delete from billing_subscriptions where id in (${subscriptionId}, ${converted}, ${abandonedPremium}, ${otherMode})`;
+        await fixture.sql`delete from billing_customers where id in ${fixture.sql(customers)}`;
+        await fixture.sql`delete from support_messages where id = ${messageId}`;
+      });
       assert({
         given: 'two members and a bot debating, and a member who watched',
         should: 'count the humans by what they did and leave the bot out',
@@ -406,35 +450,45 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
       });
       assert({
         given:
-          'a Round with a bot seated, and one the platform ended after an incident',
+          'a Round with a bot seated, one the platform abandoned after an incident, and one it ended for lost speech',
         should:
-          "count each of them once, the platform's ending apart from debates the debaters left",
+          "count each of them once, the platform's endings apart from results and from debates the debaters left",
         actual: [
           after.rounds.withBot,
           after.rounds.platformEnded,
           after.rounds.incidents,
           after.rounds.abandoned,
+          after.rounds.completed,
+          after.rounds.medianMinutes,
+          after.weeks.find(
+            (week) => week.weekStart === '2004-02-09T00:00:00.000Z',
+          )?.roundsCompleted,
         ],
         expected: [
           { current: 1, previous: 0 },
-          { current: 1, previous: 0 },
+          { current: 2, previous: 0 },
           { current: 1, previous: 0 },
           { current: 0, previous: 0 },
+          { current: 1, previous: 0 },
+          60,
+          1,
         ],
       });
       assert({
-        given: 'two new Rooms, one closed and neither with a Round',
-        should: 'count both created, none started and one closed unstarted',
+        given:
+          'three new Rooms: one closed with no Round, one closed whose Round was abandoned before it started, and one open',
+        should:
+          'count all three created, none started and both closed ones as closed unstarted',
         actual: after.rounds.rooms,
         expected: {
-          created: { current: 2, previous: 0 },
+          created: { current: 3, previous: 0 },
           started: 0,
-          closedUnstarted: 1,
+          closedUnstarted: 2,
         },
       });
       assert({
         given:
-          'one paid Premium subscription with renewal off, one bought and cancelled, one never paid, and two open checkouts, beside a live-mode checkout',
+          'one paid Premium subscription with renewal off, one bought and cancelled, one never paid, and two open checkouts, beside a live-mode Premium and checkout',
         should:
           'add only the paying one to revenue and standing, count the two paid ones as Premium started, and the checkouts as not completed',
         actual: [
@@ -768,17 +822,18 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
         invitation('withdrawn', '2005-01-20T12:00:00.000Z', null),
       ])
         await fixture.insert('member_invitations', row);
-      const after = await readAt();
-      await fixture.sql`delete from tournament_hosting_purchases where id = ${hostingId}`;
-      await fixture.sql`delete from tournaments where lobby_id = ${lobbyId}`;
-      await fixture.sql`delete from lobbies where id = ${lobbyId}`;
-      await fixture.sql`delete from league_requests where id = ${requestId}`;
-      await fixture.sql`delete from friendships where low_actor_id = ${low} and high_actor_id = ${high}`;
-      await fixture.sql`delete from contact_pairs where low_actor_id = ${low} and high_actor_id = ${high}`;
-      await fixture.sql`delete from billing_purchases where id = ${paidCheckout}`;
-      await fixture.sql`delete from billing_subscriptions where id in (${clubPlan}, ${pastDue}, ${cancelled}, ${lapsed}, ${due}, ${unpaidClub})`;
-      await fixture.sql`delete from billing_customers where id in ${fixture.sql(customers)}`;
-      await fixture.sql`delete from organizations where id = ${clubId}`;
+      const after = await readAt().finally(async () => {
+        await fixture.sql`delete from tournament_hosting_purchases where id = ${hostingId}`;
+        await fixture.sql`delete from tournaments where lobby_id = ${lobbyId}`;
+        await fixture.sql`delete from lobbies where id = ${lobbyId}`;
+        await fixture.sql`delete from league_requests where id = ${requestId}`;
+        await fixture.sql`delete from friendships where low_actor_id = ${low} and high_actor_id = ${high}`;
+        await fixture.sql`delete from contact_pairs where low_actor_id = ${low} and high_actor_id = ${high}`;
+        await fixture.sql`delete from billing_purchases where id = ${paidCheckout}`;
+        await fixture.sql`delete from billing_subscriptions where id in (${clubPlan}, ${pastDue}, ${cancelled}, ${lapsed}, ${due}, ${unpaidClub})`;
+        await fixture.sql`delete from billing_customers where id in ${fixture.sql(customers)}`;
+        await fixture.sql`delete from organizations where id = ${clubId}`;
+      });
       assert({
         given:
           'a paid Club plan of six $10 seats, a Premium renewal not yet collected, a failed one, and a cancelled and a lapsed Premium',

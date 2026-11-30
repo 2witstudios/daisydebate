@@ -298,8 +298,9 @@ const weeksRead = (tx: Tx, f: Fragments) =>
       date_trunc('week', ${f.to} at time zone 'UTC') - make_interval(weeks => ${businessTrendWeeks - 1}),
       date_trunc('week', ${f.to} at time zone 'UTC'),
       interval '1 week') as utc(week)
+    -- The week in progress ends at the read, as every other measure does.
     cross join lateral (select utc.week at time zone 'UTC' as at,
-      (utc.week + interval '1 week') at time zone 'UTC' as next) w
+      least((utc.week + interval '1 week') at time zone 'UTC', ${f.to}) as next) w
     order by w.at`,
   );
 
@@ -446,6 +447,7 @@ const revenueRead = (tx: Tx, f: Fragments) => {
       and s.evidence->>'lifecycle' not in ${endedLifecycles}`;
   /** A renewal Stripe has not yet tried to collect keeps paying (LAUNCH-4.11). */
   const paying = sql`((${live('paid')}
+    and (s.evidence->'settlement'->'period'->>'startsAt')::timestamptz <= ${f.to}
     and (s.evidence->'settlement'->'period'->>'endsAt')::timestamptz > ${f.to})
     or ${live('renewal_due')})`;
   const planOf = (owner: SQL) => sql`
