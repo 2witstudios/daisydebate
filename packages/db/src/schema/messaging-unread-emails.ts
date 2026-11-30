@@ -16,6 +16,8 @@ export const messagingUnreadEmailErrorCodes = [
   'recipient-gone',
   'not-owed',
   'unconfigured',
+  // The member had their day's away mail (LAUNCH-11); Messages still holds them.
+  'daily-ceiling',
 ] as const;
 
 /**
@@ -24,7 +26,8 @@ export const messagingUnreadEmailErrorCodes = [
  * back to a quiet time after itself, never past a longest wait after the
  * first. At send time it counts the conversations still unread, and is
  * cancelled `not-owed` when none are. It holds no address, body, sender or
- * conversation: the email says only how many conversations wait. At most one
+ * conversation: the email says only how many conversations wait, and opens
+ * the conversation when only one does (LAUNCH-11). At most one
  * is queued per member. `id` is the provider idempotency key.
  */
 export const messagingUnreadEmails = pgTable(

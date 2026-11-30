@@ -33,7 +33,11 @@ export type MessagingUnreadEmailClaim = {
   readonly token: string;
 };
 
-/** What a claimed email should say now: how many conversations wait, no more. */
+/**
+ * What a claimed email should say now: how many conversations wait, and the
+ * one that waits when there is only one, so the email opens it. Never who
+ * wrote or what.
+ */
 export type MessagingUnreadEmailDelivery =
   | {
       readonly kind: 'send';
@@ -41,6 +45,8 @@ export type MessagingUnreadEmailDelivery =
       readonly userId: string;
       readonly actorId: string;
       readonly conversations: number;
+      /** The conversation, when it is the only one waiting. */
+      readonly channelId: string | null;
     }
   | {
       readonly kind: 'cancel';
@@ -167,8 +173,8 @@ export function messagingUnreadEmailOperations({
         const actor = sql`${member.actor_id}`;
         const [count] = await query(
           database,
-          z.object({ n: postgresInt8 }),
-          sql`select count(*) as n from (
+          z.object({ n: postgresInt8, one: z.string().nullable() }),
+          sql`select count(*) as n,min(c.channel_id) as one from (
               select channel_id from public.messaging_dm_pairs where ${actor} in (low_actor_id,high_actor_id)
               union select channel_id from public.messaging_group_grants
                 where actor_id=${actor} and revoked_at is null) c
@@ -188,7 +194,26 @@ export function messagingUnreadEmailOperations({
               userId: member.user_id,
               actorId: member.actor_id,
               conversations,
+              channelId: conversations === 1 ? (count?.one ?? null) : null,
             };
+      }),
+    /**
+     * How many unread-messages emails Daisy sent this member since `since`:
+     * Messaging's part of the daily away-mail ceiling (LAUNCH-11).
+     */
+    countMessagingUnreadEmailsSent: (input: {
+      readonly userId: string;
+      readonly since: string;
+    }): Promise<number> =>
+      instrumented(eventSink, 'countMessagingUnreadEmailsSent', async () => {
+        const [row] = await query(
+          database,
+          z.object({ n: postgresInt8 }),
+          sql`select count(*) as n from messaging_unread_emails
+            where user_id=${input.userId} and state='sent'
+              and completed_at>${input.since}::timestamptz`,
+        );
+        return Number(row?.n ?? 0);
       }),
     settleMessagingUnreadEmail: (input: {
       readonly id: string;

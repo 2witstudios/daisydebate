@@ -9,8 +9,7 @@ import { z } from 'zod';
 import type { Tx } from './tx';
 import { query } from './raw-rows';
 import { youthRoundSql } from './youth-round-sql';
-import { usageHoldingStates, usageKinds } from '@daisy/protocol/billing';
-import { listedWord, listedWords } from './lifecycle-sql';
+import { freeTrialHeld } from './free-trial-held';
 const instant = z
   .union([z.date(), z.string()])
   .transform((value) => new Date(value).toISOString());
@@ -46,9 +45,7 @@ export async function readRoundAnalysisFacts(
     exists(select 1 from round_transcript_freezes z where z.round_id=r.id and (a.freeze_revision is null or a.freeze_revision=z.revision)) as frozen,
     (select count(*) from utterances u where u.round_id=r.id) as lines,a.work as analysis,
     ${youthRoundSql(sql`r.id`)} as youth,
-    exists(select 1 from usage_reservations u join round_participants p on p.id=${seat.roundParticipantId}
-      where u.actor_id=p.actor_id and u.round_id=r.id and u.kind=${listedWord(usageKinds, 'round_analysis')}
-      and u.source->>'kind'='lifetime' and u.state->>'kind' in ${listedWords(usageHoldingStates, usageHoldingStates)}) as free_trial
+    ${freeTrialHeld('round_analysis', sql`(select p.actor_id from round_participants p where p.id=${seat.roundParticipantId})`, sql`r.id`)} as free_trial
     from rounds r left join round_analyses a on a.round_id=r.id and a.round_participant_id=${seat.roundParticipantId}
     where r.id=${seat.roundId}`,
   );

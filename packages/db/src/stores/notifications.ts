@@ -3,7 +3,7 @@ import { resourcesOf } from '../resource-handles';
 import type { DatabaseResources } from '../resources';
 import { namedLaneOperations } from '../instrumented';
 
-/** Notifications and their digests, on the social lane. */
+/** Notifications and their emails, on the social lane. */
 export const createNotificationsStore = (resources: DatabaseResources) => {
   const { lane, eventSink } = resourcesOf(resources);
   return namedLaneOperations(
