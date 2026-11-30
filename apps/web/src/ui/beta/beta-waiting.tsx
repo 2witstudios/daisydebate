@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { destinationHref } from '../../features/destinations/destinations';
 import { cn } from '../cn';
+import { Announcement } from '../components/announcement/announcement';
 import { Button } from '../components/button/button';
 import { OnboardingFrame } from '../onboarding/frame/frame';
 import {
@@ -193,10 +194,10 @@ export function BetaWaiting({
         </p>
       </div>
       {invitationRefused ? (
-        <p role="status" className="text-sm text-ink-muted">
+        <Announcement as="p" kind="problem" className="text-sm text-ink-muted">
           That invitation could not be accepted: it ended, or it is for a
           different email address.
-        </p>
+        </Announcement>
       ) : null}
       {invitation && acceptAction ? (
         <InvitationOffer invitation={invitation} action={acceptAction} />
