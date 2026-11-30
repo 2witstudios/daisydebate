@@ -176,3 +176,32 @@ test('a member’s home has exactly one h1 on a desktop and a phone (#919)', asy
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
   }
 });
+
+test('a newcomer’s Home and profiles pass axe and fit 200 percent zoom and a phone (LAUNCH-14.8)', async ({
+  page,
+  browser,
+}) => {
+  const other = await browser.newContext();
+  try {
+    const { username: stranger } = await signUpMember(other.request);
+    const { username } = await signUpMember(page.request);
+    const screens = ['/', `/profile/${username}`, `/profile/${stranger}`];
+    for (const path of screens) {
+      await page.goto(path);
+      await expect(page.getByRole('main')).toBeVisible();
+      await assertNoSeriousFindings(page);
+    }
+    for (const size of [ZOOMED, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      for (const path of screens) {
+        await page.goto(path);
+        await page.evaluate(() => document.fonts.ready);
+        expect(await scrollsSideways(page), `${path} at ${size.width}`).toBe(
+          false,
+        );
+      }
+    }
+  } finally {
+    await other.close();
+  }
+});
