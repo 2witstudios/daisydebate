@@ -6,7 +6,10 @@ behalf; slice interjections, tasks INTJ-1 to INTJ-14). Supersedes the
 points-of-information section of
 [ADR 0936](0936-points-of-information-and-one-prep-state.md) and amends
 DEC-98 for bench formats only. Closes ISSUE-1541, ISSUE-1542 and ISSUE-1545,
-and supersedes ISSUE-1544.
+and supersedes ISSUE-1544. Amended by
+[ADR 0950](0950-bots-in-interjections.md): bots take part in points of
+information where a Round froze `bot-interjections` on; its sentences that
+say bots take no part hold only where that fact is off.
 
 ## Context
 
@@ -271,8 +274,9 @@ cooldown after a later decline, withdrawal or lapse.
   judge who asked at 0:42"), which stays the same while the request stands.
   A viewer who may not know the judges (DEC-98, DEC-174) has no name or seat
   id to tell them apart by.
-- **Browser and concurrency proofs still to write:** a moderator-granted hand,
-  British Parliamentary's same-bench refusal in the browser, and concurrent
-  requests ordered by database time in integration (ISSUE-1565). The engine
-  tests prove the same rules today.
+- **Browser and concurrency proofs** (ISSUE-1565): `round-commands.e2e.ts`
+  plays a moderator-granted hand and British Parliamentary's same-bench
+  refusal in the browser, and `round-floor-request-order.integration.ts`
+  orders concurrent requests by database time, then seat order, against
+  PostgreSQL.
 - **The checkpoint keeps version 2**: the migration selects rows by key.

@@ -1,4 +1,7 @@
-import { defaultOfferOf } from '@daisy/protocol/interjection';
+import {
+  defaultOfferOf,
+  defaultSettingFor,
+} from '@daisy/protocol/interjection';
 import {
   foundationDefinition,
   oneOnOneDefinition,
@@ -97,10 +100,34 @@ export const pointsOfInformationChoice: ProofChoice = {
 };
 
 /**
- * The catalog's one-on-one, its speeches and its countdown, unjudged and with no prep so a
- * journey can play it out. Cross-examination has no floor to yield, so it runs its shortest
- * allowed clock.
+ * Points of information against a bot (BOTI-3, BOTI-4): both speeches at
+ * their shortest, one minute, offers open from the first second until 20 s
+ * before the end, a point runs at most 10 s, an unanswered offer lapses
+ * after 10 s, and no cooldown follows. A bot opponent's two offer instants
+ * fall 8–16 s and 24–32 s into the human's speech; a bot speaker accepts
+ * with at least 10 s of the window left.
  */
+export const botPointsChoice: ProofChoice = {
+  ...pointsOfInformationChoice,
+  preset: {
+    config: {
+      ...foundationChoice.preset.config,
+      interjections: [
+        {
+          kind: 'poi',
+          enabled: true,
+          maxDurationMs: 10_000,
+          protectedStartMs: 0,
+          protectedEndMs: 20_000,
+          requestLapseMs: 10_000,
+          requestCooldownMs: 0,
+        },
+      ],
+    },
+  },
+  segmentDurationOverrides: { AC: 60_000, NC: 60_000 },
+};
+
 /**
  * The proof format with a moot bench (INTJ-9): its judges ask during any
  * speech, granted at once, for at most 10 s, the clock running, so a journey
@@ -136,6 +163,40 @@ export const benchQuestionsChoice: ProofChoice = {
   segmentDurationOverrides: { AC: 120_000 },
 };
 
+const handOffer = defaultOfferOf('hand', foundationDefinition);
+
+/**
+ * The proof format with a moderator answering raised hands (INTJ-10): a judge
+ * raises a hand during any segment and only the moderator gives the floor, at
+ * Daisy's defaults (60 s a hand, a 30 s lapse, a 10 s cooldown, the clock
+ * running). The Room seats one judge beside the moderator.
+ */
+export const raisedHandsChoice: ProofChoice = {
+  definition: {
+    ...foundationDefinition,
+    seats: { ...foundationDefinition.seats, moderators: 1 },
+    configurable: {
+      ...foundationDefinition.configurable,
+      interaction: {
+        ...foundationDefinition.configurable.interaction,
+        interjections: [handOffer],
+      },
+    },
+  },
+  preset: {
+    config: {
+      ...foundationChoice.preset.config,
+      interjections: [defaultSettingFor(handOffer)],
+    },
+  },
+  segmentDurationOverrides: { AC: 120_000 },
+};
+
+/**
+ * The catalog's one-on-one, its speeches and its countdown, unjudged and with no prep so a
+ * journey can play it out. Cross-examination has no floor to yield, so it runs its shortest
+ * allowed clock.
+ */
 export const oneOnOneChoice: ProofChoice = {
   definition: oneOnOneDefinition,
   preset: { config: oneOnOneSettings },

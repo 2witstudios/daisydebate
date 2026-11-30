@@ -1038,3 +1038,229 @@ describe('a stopped clock leaves the window open for the next asker (INTJ-4, INT
     });
   });
 });
+
+describe('bot interjections, only where Start round froze them on (BOTI-6)', () => {
+  type WorldOptions = NonNullable<Parameters<typeof teamWorld>[0]>;
+  /** The team Round's first speech under way, with these seats bots'. */
+  const botWorld = (
+    bots: NonNullable<WorldOptions['bots']>,
+    botInterjections: boolean,
+    rules = teamRules(),
+    bench: NonNullable<WorldOptions['bench']> = {},
+  ) => {
+    const world = teamWorld({ rules, bots, bench, botInterjections });
+    world.activate({ at: at(0), now: at(0) });
+    world.tick(at(100_000));
+    return world;
+  };
+  const grant = (
+    world: ReturnType<typeof teamWorld>,
+    actorId: string,
+    requester: string,
+    ms: number,
+  ) =>
+    world.execute({
+      command: {
+        type: 'grant_floor',
+        sequence: firstSpeech,
+        requesterParticipantId: requester,
+      },
+      actorId,
+      now: at(ms),
+    });
+
+  test('off, every bot refusal stands word for word', async () => {
+    await assertRejects({
+      given:
+        'a person offering to a bot’s speech in a Round whose bots do not interject',
+      should: 'refuse: a bot speaker takes no points',
+      actual: () => offer(botWorld(['aff1'], false), teamActors.neg1, 100_000),
+      code: 'CONFLICT',
+      message: 'A bot speaker takes no points of information',
+    });
+    await assertRejects({
+      given: 'a bot debater offering in a Round whose bots do not interject',
+      should: 'refuse: a bot does not ask',
+      actual: () => offer(botWorld(['neg1'], false), teamActors.neg1, 100_000),
+      code: 'CONFLICT',
+      message: 'A bot does not ask for the floor',
+    });
+  });
+
+  test('on, a bot debater offers a point like a person, holds it and ends it', async () => {
+    const world = botWorld(['neg1'], true);
+    const offered = offer(world, teamActors.neg1, 100_000);
+    await assertRejects({
+      given: 'the same bot offering again while its offer stands',
+      should: 'refuse it as a person’s second offer is',
+      actual: () => offer(world, teamActors.neg1, 101_000),
+      code: 'CONFLICT',
+      message: 'This seat is already asking',
+    });
+    const granted = grant(world, teamActors.aff1, teamSeatIds.neg1, 102_000);
+    const ended = world.execute({
+      command: { type: 'end_interjection', sequence: firstSpeech },
+      actorId: teamActors.neg1,
+      now: at(110_000),
+    });
+    assert({
+      given:
+        'a bot debater offering in unprotected time, the person speaking accepting, and the bot concluding',
+      should: 'stand the offer, give the bot the floor and give it back',
+      actual: {
+        offered: offered.round?.checkpoint.interjection,
+        granted: granted.round?.checkpoint.interjection.phase,
+        ended: ended.round?.checkpoint.interjection,
+      },
+      expected: {
+        offered: {
+          phase: 'requested',
+          requests: [
+            {
+              participant_id: teamSeatIds.neg1,
+              kind: 'poi',
+              requested_at: at(100_000),
+            },
+          ],
+        },
+        granted: 'speaking',
+        ended: { phase: 'none' },
+      },
+    });
+    await assertRejects({
+      given: 'a bot debater offering inside the protected start',
+      should: 'refuse it as a person’s is',
+      actual: () => {
+        const early = teamWorld({ bots: ['neg1'], botInterjections: true });
+        early.activate({ at: at(0), now: at(0) });
+        return offer(early, teamActors.neg1, 40_000);
+      },
+      code: 'CONFLICT',
+      message: 'The protected start is still running',
+    });
+    await assertRejects({
+      given: 'a bot on the speaker’s own side offering',
+      should: 'refuse: only the other side offers',
+      actual: () => offer(botWorld(['aff2'], true), teamActors.aff2, 100_000),
+      code: 'CONFLICT',
+      message: 'Only the other side offers a point of information',
+    });
+  });
+
+  test('on, a person offers to a bot speaker, who accepts or declines', async () => {
+    const accepting = botWorld(['aff1'], true);
+    offer(accepting, teamActors.neg1, 100_000);
+    const accepted = grant(
+      accepting,
+      teamActors.aff1,
+      teamSeatIds.neg1,
+      101_000,
+    );
+    const declining = botWorld(['aff1'], true);
+    offer(declining, teamActors.neg1, 100_000);
+    const declined = declining.execute({
+      command: { type: 'decline_requests', sequence: firstSpeech },
+      actorId: teamActors.aff1,
+      now: at(101_000),
+    });
+    assert({
+      given:
+        'a person’s offer to a bot speaker, accepted in one Round and declined in another',
+      should: 'give the person the floor, or sit them down for their cooldown',
+      actual: {
+        accepted: accepted.round?.checkpoint.interjection.phase,
+        declined: declined.round?.checkpoint.interjection,
+        cooldowns: declined.round?.checkpoint.request_cooldowns,
+      },
+      expected: {
+        accepted: 'speaking',
+        declined: { phase: 'none' },
+        cooldowns: [
+          {
+            participant_id: teamSeatIds.neg1,
+            kind: 'poi',
+            until: at(106_000),
+          },
+        ],
+      },
+    });
+    await assertRejects({
+      given: 'a bot that is not the speaker accepting an offer',
+      should: 'refuse: only the one who answers grants',
+      actual: () => {
+        const world = botWorld(['aff2'], true);
+        offer(world, teamActors.neg1, 100_000);
+        return grant(world, teamActors.aff2, teamSeatIds.neg1, 101_000);
+      },
+      code: 'CONFLICT',
+      message: 'Only the one who answers this request grants it',
+    });
+  });
+
+  test('on, a bot speaker who has left answers nothing', async () => {
+    const world = botWorld(
+      ['aff1'],
+      true,
+      teamRules({ outcome: { kind: 'ranking', of: 'sides' } }),
+    );
+    world.execute({
+      command: { type: 'leave' },
+      actorId: teamActors.aff1,
+      now: at(100_000),
+    });
+    await assertRejects({
+      given: 'an offer to a bot speaker who has left the Round',
+      should: 'refuse it as an offer to an absent person is',
+      actual: () => offer(world, teamActors.neg1, 101_000),
+      code: 'CONFLICT',
+      message: 'The speaker has left the Round',
+    });
+  });
+
+  test('on, an AI judge never asks, for a bench question or a hand', async () => {
+    const bench = botWorld(
+      ['judge'],
+      true,
+      teamRules({ interjections: [interjectionDefaults.bench] }),
+    );
+    await assertRejects({
+      given: 'an AI judge asking a bench question where bots interject',
+      should: 'refuse: a bot does not ask',
+      actual: () => ask(bench, teamActors.judge, 100_000, 'bench'),
+      code: 'CONFLICT',
+      message: 'A bot does not ask for the floor',
+    });
+    const hand = botWorld(
+      ['judge'],
+      true,
+      teamRules({ interjections: [interjectionDefaults.hand], moderators: 1 }),
+      { moderator: true },
+    );
+    await assertRejects({
+      given: 'an AI judge raising a hand where bots interject',
+      should: 'refuse: a bot does not ask',
+      actual: () => ask(hand, teamActors.judge, 100_000, 'hand'),
+      code: 'CONFLICT',
+      message: 'A bot does not ask for the floor',
+    });
+  });
+
+  test('on, a bot debater never raises a hand', async () => {
+    const hand = botWorld(
+      ['neg1'],
+      true,
+      teamRules({
+        interjections: [interjectionDefaults.poi, interjectionDefaults.hand],
+        moderators: 1,
+      }),
+      { moderator: true },
+    );
+    await assertRejects({
+      given: 'a bot debater raising a hand where bots interject',
+      should: 'refuse: hands are seated judges’',
+      actual: () => ask(hand, teamActors.neg1, 100_000, 'hand'),
+      code: 'CONFLICT',
+      message: 'Only a seated judge asks',
+    });
+  });
+});

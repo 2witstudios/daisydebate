@@ -1,6 +1,5 @@
 import { isAbsentSeat, prepConsumedOf } from '@daisy/protocol/round';
 import {
-  benchOfSide,
   isDebatingSeat,
   isJudgeSeat,
   isModeratorSeat,
@@ -28,10 +27,13 @@ import {
   type ClockState,
 } from './round-clock-state';
 import {
-  cooldownUntilMs,
-  isRequesting,
+  askableAgainst,
   policiesIn,
   policyIn,
+} from '@daisy/protocol/interjection-coverage';
+import {
+  cooldownUntilMs,
+  isRequesting,
   requestWindowOf,
 } from './round-interjection';
 
@@ -43,6 +45,12 @@ export type RoundCommandFacts = {
   readonly participants: readonly RoundParticipantSeat[];
   readonly seat: RoundParticipantSeat | null;
   readonly nowMs: number;
+  /**
+   * Whether bots interject in this Round (BOTI-6), as its Start round froze
+   * it: a bot debater may ask for a point, and a bot speaker answers points.
+   * Off, bots take no part in interjections (DEC-512).
+   */
+  readonly botInterjections: boolean;
 };
 
 /** Why a command is illegal, as data; `applyRoundCommand` raises it. */
@@ -315,20 +323,56 @@ const interjectionContext = (
   };
 };
 
-/** A person in the Round who has not left it. */
-const presentPerson = (
+/**
+ * A seat in the Round that has not left it. A bot's seat is present on the
+ * same terms as a person's: until it leaves, it is in the Round.
+ */
+const presentSeat = (
   { state }: RoundCommandFacts,
   seat: RoundParticipantSeat | null | undefined,
 ): seat is RoundParticipantSeat =>
   seat !== null &&
   seat !== undefined &&
-  seat.kind === 'human' &&
   !isAbsentSeat(state.checkpoint, seat.id);
+
+/** A person in the Round who has not left it. */
+const presentPerson = (
+  facts: RoundCommandFacts,
+  seat: RoundParticipantSeat | null | undefined,
+): seat is RoundParticipantSeat =>
+  presentSeat(facts, seat) && seat.kind === 'human';
+
+/**
+ * Whether this present seat answers as the speaker: a person always, and a
+ * bot debater only where the Round's bots interject (BOTI-6).
+ */
+const answersAsSpeaker = (
+  facts: RoundCommandFacts,
+  owner: RoundParticipantSeat | null,
+): owner is RoundParticipantSeat =>
+  presentSeat(facts, owner) &&
+  // A seat is a person's or a bot's: a bot answers only as a debater, and
+  // only where the Round's bots interject.
+  (owner.kind === 'human' || (facts.botInterjections && isDebater(owner)));
+
+/**
+ * Whether a bot may ask for this kind of interjection: only a bot debater,
+ * only for a point of information, and only where the Round's bots
+ * interject (BOTI-6). A bot never asks a bench question or raises a hand,
+ * and an AI judge never asks at all.
+ */
+const botAsks = (
+  facts: RoundCommandFacts,
+  seat: RoundParticipantSeat,
+  policy: InterjectionPolicy,
+): boolean =>
+  facts.botInterjections && isDebater(seat) && policy.kind === 'poi';
 
 /**
  * Who answers a kind's requests in this segment: its scheduled seat, the
  * moderator, or nobody because the policy grants at once. Null when the one
- * who would answer is a bot, absent or missing, so nobody may ask.
+ * who would answer is absent or missing, or a bot where the Round's bots do
+ * not interject, so nobody may ask.
  */
 const granterOf = (
   facts: RoundCommandFacts,
@@ -339,7 +383,7 @@ const granterOf = (
     case 'auto':
       return 'auto';
     case 'speaker':
-      return presentPerson(facts, owner) ? owner : null;
+      return answersAsSpeaker(facts, owner) ? owner : null;
     case 'moderator': {
       const moderator = facts.participants.find((seat) =>
         isModeratorSeat(seat.seat),
@@ -363,7 +407,8 @@ const grants = (
 /**
  * Who may ask for this kind of interjection at all, whatever the clock
  * (INTJ-6, INTJ-10, DEC-522): the policy's requesters relative to the
- * segment's owner, a person, with someone there to answer. The refusal and
+ * segment's owner, a person (or, where the Round's bots interject, a bot
+ * debater asking a point), with someone there to answer. The refusal and
  * the option list both ask this.
  */
 const requesterRefusal = (
@@ -374,22 +419,22 @@ const requesterRefusal = (
 ): Refusal => {
   if (owner?.id === seat.id)
     return conflict('The floor’s owner does not ask for their own floor');
-  const seatSide = debateSideOf(seat);
-  const ownerSide = debateSideOf(owner);
+  const askable = askableAgainst(
+    facts.rules,
+    policy,
+    seat.seat,
+    owner?.seat ?? null,
+  );
   switch (policy.from) {
     case 'other-side':
       if (!isDebater(seat)) return conflict('Only a seated debater offers');
-      if (ownerSide !== null && seatSide === ownerSide)
+      if (!askable)
         return conflict('Only the other side offers a point of information');
       break;
     case 'other-bench':
-      if (!isDebater(seat) || seatSide === null)
+      if (!isDebater(seat) || debateSideOf(seat) === null)
         return conflict('Only a seated debater offers');
-      if (
-        ownerSide !== null &&
-        benchOfSide(facts.rules.sides, seatSide) ===
-          benchOfSide(facts.rules.sides, ownerSide)
-      )
+      if (!askable)
         return conflict('Only the other bench offers a point of information');
       break;
     case 'judges':
@@ -397,9 +442,14 @@ const requesterRefusal = (
       if (!isJudgeSeat(seat.seat)) return conflict('Only a seated judge asks');
       break;
   }
-  if (seat.kind === 'bot') return conflict('A bot does not ask for the floor');
+  if (seat.kind === 'bot' && !botAsks(facts, seat, policy))
+    return conflict('A bot does not ask for the floor');
   if (granterOf(facts, policy, owner) !== null) return null;
-  if (policy.grant === 'speaker' && owner?.kind === 'bot')
+  if (
+    policy.grant === 'speaker' &&
+    owner?.kind === 'bot' &&
+    !facts.botInterjections
+  )
     return conflict('A bot speaker takes no points of information');
   return policy.grant === 'speaker'
     ? conflict('The speaker has left the Round')

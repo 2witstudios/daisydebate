@@ -36,6 +36,10 @@ export function startRoundBotWorkers(input: {
    * self-wakes, call bounds and paced publication.
    */
   readonly waits: Waits;
+  /** The shared Round command path, which a seat presses its interjections through (BOTI-1). */
+  readonly roundCommand: Parameters<
+    typeof createSpeakingBotControl
+  >[0]['roundCommand'];
   readonly wake?: WorkWake | undefined;
   readonly reporter?: ErrorReporter;
 }) {
@@ -60,6 +64,7 @@ export function startRoundBotWorkers(input: {
         providerBusy: isProviderBudgetRefusal,
         ...input.botMedia,
         waits: input.waits,
+        roundCommand: input.roundCommand,
         nextId: () => app.ids.next(),
         nowMs: () => nowMs(app.clock),
         callTimeoutMs: policy.callTimeoutMs,

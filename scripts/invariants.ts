@@ -113,6 +113,7 @@ const round = (input: {
   createRoundRuntime({
     round: {
       id: roundId,
+      botInterjections: false,
       ...lifecycleIn(input.status ?? 'opening'),
       currentStage:
         input.status !== 'active'
@@ -185,7 +186,12 @@ const fixtures: Readonly<Record<string, Fixture>> = {
     }),
   'stage-matches-clock': () =>
     createRoundRuntime({
-      round: { id: roundId, ...lifecycleIn('active'), currentStage: 'live' },
+      round: {
+        id: roundId,
+        botInterjections: false,
+        ...lifecycleIn('active'),
+        currentStage: 'live',
+      },
       rules: rules(),
       participants: seats,
       checkpoint: freshCheckpoint,

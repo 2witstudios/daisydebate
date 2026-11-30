@@ -42,6 +42,7 @@ const snapshot = (prepMs: number | null, now: string) =>
       id: 'r'.repeat(24),
       status: 'opening',
       currentStage: null,
+      botInterjections: false,
       startedAt: null,
       completedAt: null,
       outcome: null,

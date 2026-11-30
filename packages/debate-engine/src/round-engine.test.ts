@@ -32,6 +32,7 @@ const openingState = (): RoundState =>
       rows: [],
     },
     cast: structuredClone(oneOnOneSeats),
+    botInterjections: false,
   });
 
 const refusalOf = (run: () => unknown): unknown => {

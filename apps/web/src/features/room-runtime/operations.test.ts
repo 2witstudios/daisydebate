@@ -191,6 +191,10 @@ test('Room runtime distinguishes Redis consent loss', async () => {
     aiSeats: () => ({ debater: true, judge: true }),
     botDebatesReleased: async () => true,
     botRelease: { keys: ['bot-debates'], decide: () => true },
+    botInterjectionRelease: {
+      keys: ['bot-debates', 'bot-interjections'],
+      decide: () => false,
+    },
     betaGrantsPremium: true,
     entropy: () => '01'.repeat(32),
   });
@@ -261,6 +265,10 @@ test('Room creation pins resolved rules and replays the accepted receipt before 
     aiSeats: () => ({ debater: true, judge: true }),
     botDebatesReleased: async () => true,
     botRelease: { keys: ['bot-debates'], decide: () => true },
+    botInterjectionRelease: {
+      keys: ['bot-debates', 'bot-interjections'],
+      decide: () => false,
+    },
     betaGrantsPremium: true,
     entropy: () => '01'.repeat(32),
   });
