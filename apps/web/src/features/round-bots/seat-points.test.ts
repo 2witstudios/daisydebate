@@ -190,12 +190,12 @@ describe('a bot speaker’s hold and reply (BOTI-3)', () => {
     });
     await clock.advance(250);
     const boundary = seat.boundary(new AbortController().signal);
-    let said: BotSpeechJob | null | 'held' = 'held';
+    const heard: { said: BotSpeechJob | null | 'held' } = { said: 'held' };
     void boundary.then((reply) => {
-      said = reply;
+      heard.said = reply;
     });
     await clock.advance(5_000);
-    const whileHeld = said;
+    const whileHeld = heard.said;
     store.stored = ended(130_000, 145_000);
     await clock.advance(500);
     await seat.stop();
@@ -206,8 +206,8 @@ describe('a bot speaker’s hold and reply (BOTI-3)', () => {
         'stay held, then hand back the prepared reply under a fresh line id',
       actual: {
         whileHeld,
-        text: (said as BotSpeechJob | null)?.text,
-        fresh: (said as BotSpeechJob | null)?.phraseId !== 'voiced',
+        text: heard.said === 'held' ? undefined : heard.said?.text,
+        fresh: heard.said !== 'held' && heard.said?.phraseId !== 'voiced',
       },
       expected: {
         whileHeld: 'held',

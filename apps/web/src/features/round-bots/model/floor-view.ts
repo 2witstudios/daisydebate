@@ -53,7 +53,7 @@ export type Offer = {
 };
 
 /** What changed between two reads, as the seat's duty hears it. */
-export type FloorEvent =
+type FloorEvent =
   | { readonly type: 'offered'; readonly offer: Offer }
   | {
       readonly type: 'granted';

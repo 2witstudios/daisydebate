@@ -23,7 +23,7 @@ export const offerInstants = (
 };
 
 /** The seat's draw for instant `i`, in [0, 1). */
-export const seatDraw = (
+const seatDraw = (
   seat: {
     readonly roundId: string;
     readonly sequence: number;

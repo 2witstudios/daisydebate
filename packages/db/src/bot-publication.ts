@@ -52,7 +52,6 @@ import { roundBotPublications } from './schema/round-bot-publications';
 export type { BotPublicationScope } from './bot-publication-context';
 export type { BotPhrase, BotPhraseEnd } from './bot-phrases';
 export type { BotSegmentRecord } from './bot-segment-record';
-export type { BotFloorRead } from './bot-floor-read';
 type Target = Pick<
   BotPublicationScope,
   'roundId' | 'roundParticipantId' | 'segmentId'

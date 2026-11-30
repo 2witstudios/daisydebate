@@ -19,9 +19,6 @@ import type { BotSpeechJob } from './publication';
 /** How often a played question is checked for audio still playing out. */
 const AUDIBLE_POLL_MS = 20;
 
-/** A line prepared for a point: its voiced job, kept until it is said or dropped. */
-export type PreparedLine = BotSpeechJob;
-
 /**
  * A bot seat's points of information (BOTI-1 to BOTI-5): the interpreter of
  * its pure point part (`model/point-part.ts`). It reads the stored Round on
@@ -48,12 +45,12 @@ export function createSeatPoints(input: {
   readonly prepare: (
     line: PointLine,
     signal: AbortSignal,
-  ) => Promise<PreparedLine | null>;
+  ) => Promise<BotSpeechJob | null>;
   /** Voices the fixed "Thank you." (the reply's stand-in), at the grant. */
-  readonly thanks: (signal: AbortSignal) => Promise<PreparedLine>;
+  readonly thanks: (signal: AbortSignal) => Promise<BotSpeechJob>;
   /** Plays the opponent's question; resolves when it ended, whole or not. */
   readonly ask: (
-    job: PreparedLine,
+    job: BotSpeechJob,
     signal: AbortSignal,
     stopAtMs: number,
   ) => Promise<unknown>;
@@ -72,8 +69,8 @@ export function createSeatPoints(input: {
   let last: FloorView | null = null;
   /** The database clock less the monotonic one, from the latest read. */
   let offsetMs = 0;
-  let line: PreparedLine | null = null;
-  let thanks: PreparedLine | null = null;
+  let line: BotSpeechJob | null = null;
+  let thanks: BotSpeechJob | null = null;
   let lineWork: AbortController | null = null;
   let timer: (() => void) | null = null;
   let changed: (() => void)[] = [];

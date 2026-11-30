@@ -70,7 +70,7 @@ export type SpeakerStep =
   /** The stored Round's points change, as the seat's next read will find them (BOTI-7). */
   | { readonly floor: FloorChange };
 /** A change to the stored points, in virtual ms (the database clock is the virtual one, offset). */
-export type FloorChange = {
+type FloorChange = {
   readonly interjection?:
     | { readonly phase: 'none' }
     | {
@@ -96,7 +96,7 @@ export type FloorChange = {
   }[];
 };
 /** A seat's part in its speech's points (BOTI-7): its role and what its lines take. */
-export type CorpusPoints = {
+type CorpusPoints = {
   readonly role: 'owner' | 'opponent';
   /** The stored points when the claim starts. */
   readonly floor?: FloorChange;

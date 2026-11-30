@@ -3,9 +3,9 @@ import type { Offer } from './floor-view';
 /** A speech this long or longer takes two points; a shorter one takes one (DEC: plan Decisions). */
 const LONG_SPEECH_MS = 7 * 60_000;
 /** The least time between the end of one point the bot took and its taking the next. */
-export const POINT_GAP_MS = 60_000;
+const POINT_GAP_MS = 60_000;
 /** A bot speaker answers this long before the earliest standing offer lapses, at the latest. */
-export const DECIDE_BEFORE_LAPSE_MS = 1_000;
+const DECIDE_BEFORE_LAPSE_MS = 1_000;
 
 /** What a speaker's point policy says, as far as its answer reads it. */
 export type PointPolicy = {
@@ -20,7 +20,7 @@ export const pointQuota = (speechMs: number): number =>
   speechMs >= LONG_SPEECH_MS ? 2 : 1;
 
 /** When an offer sits down by itself: its lapse, or the protected end if sooner. */
-export const offerLapsesAtMs = (
+const offerLapsesAtMs = (
   offer: Offer,
   policy: PointPolicy,
   dueAtMs: number,
