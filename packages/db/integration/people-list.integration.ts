@@ -433,6 +433,83 @@ test('the rest of the people list is read from the name index, never a scan of e
   }
 });
 
+test('the rest of the people list reads on past a batch of names it skips, in order (ISSUE-1595)', async () => {
+  const ctx = await open();
+  const prefix = ctx.me.userId.slice(0, 12);
+  // 120 named accounts still waiting for access sort before two members.
+  const waiting = Array.from({ length: 120 }, (_, index) => ({
+    userId: createId(),
+    actorId: createId(),
+    username: `${prefix}a${String(index).padStart(3, '0')}`,
+  }));
+  const listed = ['zb', 'zc'].map((tail) => ({
+    userId: createId(),
+    actorId: createId(),
+    username: `${prefix}${tail}`,
+  }));
+  try {
+    for (const other of [...waiting, ...listed]) {
+      await ctx.client.unsafe(
+        'insert into users(id,username,email_verified) values($1,$2,true)',
+        [other.userId, other.username],
+      );
+      await ctx.client.unsafe(
+        "insert into actors(id,kind,user_id) values($1,'human',$2)",
+        [other.actorId, other.userId],
+      );
+    }
+    await admitParticipants(
+      ctx.client,
+      listed.map((other) => other.userId),
+      ctx.now,
+    );
+    const base = { onlineActorIds: [], query: prefix };
+    const first = await page(ctx, { ...base, limit: 1 });
+    const row = first.rows[0];
+    const second = row
+      ? await page(ctx, {
+          ...base,
+          limit: 1,
+          after: {
+            friend: row.friend,
+            online: row.online,
+            username: row.username,
+            actorId: row.actorId,
+          },
+        })
+      : null;
+    assert({
+      given:
+        '120 waiting accounts whose names sort first, then two members, a page of one at a time',
+      should:
+        'read past the waiting names to the first member, then on from its name to the second',
+      actual: [
+        first.rows.map((person) => person.actorId),
+        second?.rows.map((person) => person.actorId),
+      ],
+      expected: [[listed[0]!.actorId], [listed[1]!.actorId]],
+    });
+  } finally {
+    for (const other of [...waiting, ...listed]) {
+      await ctx.client.unsafe('delete from actors where id = $1', [
+        other.actorId,
+      ]);
+      await ctx.client.unsafe(
+        'delete from account_beta_access where user_id = $1',
+        [other.userId],
+      );
+      await ctx.client.unsafe('delete from account_age where user_id = $1', [
+        other.userId,
+      ]);
+      await ctx.client.unsafe('delete from users where id = $1', [
+        other.userId,
+      ]);
+    }
+    await ctx.cleanup();
+    await ctx.client.close();
+  }
+});
+
 test('the people list leaves out a member who could not sign in', async () => {
   const listed = async (ctx: Awaited<ReturnType<typeof open>>) =>
     (await page(ctx)).rows.length;
