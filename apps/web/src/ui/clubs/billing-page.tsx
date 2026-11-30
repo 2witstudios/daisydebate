@@ -161,7 +161,10 @@ export function ClubBillingPage({
         title="Billing"
         lede={`One bill for ${club.name}. ${dollars(plan.seatPriceMinor)} per seat a month; every seat is Premium.`}
       />
-      {notice ? (
+      {/* Confirmation re-reads the page whatever notice came with it, so a
+          plan that is starting always settles; a pending purchase's notice
+          says what the confirmation already says. */}
+      {notice && !(confirming && notice === 'purchase-pending') ? (
         <Announcement
           as="p"
           kind="progress"
@@ -169,7 +172,8 @@ export function ClubBillingPage({
         >
           {clubBillingNotices[notice]}
         </Announcement>
-      ) : confirming ? (
+      ) : null}
+      {confirming ? (
         <PurchaseConfirming appears="your seats appear here" />
       ) : null}
       {waiting && active ? <ClubAdmission club={club.id} /> : null}

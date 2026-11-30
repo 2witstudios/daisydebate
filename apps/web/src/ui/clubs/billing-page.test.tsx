@@ -241,3 +241,28 @@ test('a paid club lets its waiting manager in, and hides what only a member can 
     ],
   });
 });
+
+test('a pending-purchase notice never stops a starting plan from confirming itself', () => {
+  const starting = { ...plan, state: 'starting' as const };
+  const view = renderAccessible(
+    <ClubBillingPage
+      view={{ ...billingView, plan: starting, invoices: [] }}
+      seating={{ ...seatsView, plan: starting }}
+      action={noAction}
+      now="2026-11-16T00:00:00.000Z"
+      notice="purchase-pending"
+    />,
+  );
+  assert({
+    given:
+      'a retried Checkout answered purchase-pending while the plan is starting',
+    should:
+      'show the self-confirming notice once, which re-reads the page, and no second Checkout',
+    actual: [
+      view.all('status').length,
+      view.text('status').includes('Your purchase is being checked.'),
+      view.textContent().includes('Continue to checkout'),
+    ],
+    expected: [1, true, false],
+  });
+});
