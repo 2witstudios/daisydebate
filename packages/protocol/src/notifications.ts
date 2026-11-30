@@ -218,7 +218,7 @@ type TournamentNotificationSubject =
   (typeof tournamentNotificationSubjects)[number];
 
 /** Tab's kinds: those about a tournament fixture, entry or judge (NTF-15). */
-export type TournamentNotificationKind = {
+type TournamentNotificationKind = {
   [K in NotificationKind]: SubjectOf<K> extends TournamentNotificationSubject
     ? K
     : never;
@@ -398,12 +398,21 @@ export const notificationShellSchema = z.strictObject({
 });
 export type NotificationShell = z.infer<typeof notificationShellSchema>;
 
-/** Tab's kinds, in catalogue order. */
-export const tournamentNotificationKinds = notificationKinds.filter((kind) =>
+/**
+ * Whether a kind is Tab's: about a tournament fixture, entry or judge
+ * invitation, so only Tab's own lobby-scoped read says whether it stands.
+ */
+export const isTournamentNotificationKind = (
+  kind: NotificationKind,
+): kind is TournamentNotificationKind =>
   (tournamentNotificationSubjects as readonly string[]).includes(
     subjectOf(kind),
-  ),
-) as readonly TournamentNotificationKind[];
+  );
+
+/** Tab's kinds, in catalogue order. */
+export const tournamentNotificationKinds = notificationKinds.filter(
+  isTournamentNotificationKind,
+);
 
 /** The account owed one notification and the actor it is about. */
 export type NotificationRecipient = {
