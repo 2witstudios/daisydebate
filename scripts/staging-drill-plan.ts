@@ -16,7 +16,7 @@ export type DrillComponent = (typeof drillComponents)[number];
 /** How long a component stays down when no hold is given: inside the recovery bound. */
 export const DEFAULT_HOLD_MS = 30_000;
 /** The longest hold a drill accepts. */
-export const MAX_HOLD_MS = 300_000;
+const MAX_HOLD_MS = 300_000;
 
 type Target = {
   /** The staging Fly app, and the only one this component's drill touches. */
