@@ -95,11 +95,59 @@ describe('spokenFloor: the stage', () => {
     });
   });
 
+  test('between speeches, the clock says what runs', () => {
+    const before = negative('opponent-speaking');
+    const waiting = (clock: RoundSnapshot['clock']): RoundSnapshot => ({
+      ...before,
+      phase: 'waiting',
+      liveIndex: 5,
+      micLive: false,
+      clock,
+    });
+    assert({
+      given:
+        'the countdown to the next speech, the first speech’s length shown before the Round starts, and the other side’s prep',
+      should:
+        'name the speech about to start, say nothing for a length that is only shown, and name the prep',
+      actual: [
+        said(
+          before,
+          waiting({
+            kind: 'countdown',
+            label: 'Starts in',
+            remainingMs: 9_000,
+          }),
+        ),
+        said(
+          before,
+          waiting({
+            kind: 'preview',
+            label: 'AC · Affirmative constructive',
+            remainingMs: 300_000,
+          }),
+        ),
+        said(
+          before,
+          waiting({
+            kind: 'prep',
+            label: 'Affirmative prep',
+            remainingMs: 60_000,
+          }),
+        ),
+      ],
+      expected: [
+        'Negative rebuttal is about to start.',
+        null,
+        'Affirmative prep is running.',
+      ],
+    });
+  });
+
   test('time passing alone says nothing', () => {
     const speech = negative('own-speech');
     const later: RoundSnapshot = {
       ...speech,
-      clock: { label: 'NR', remainingMs: 12_000 },
+      clock: { kind: 'speech', label: 'NR', remainingMs: 12_000 },
     };
     const unread: RoundSnapshot = { ...speech, clock: null };
     assert({
@@ -118,7 +166,10 @@ describe('spokenFloor: the stage', () => {
       actual: [
         spokenFloorKey(spokenFloor(speech)) ===
           spokenFloorKey(
-            spokenFloor({ ...speech, clock: { label: 'NR', remainingMs: 1 } }),
+            spokenFloor({
+              ...speech,
+              clock: { kind: 'speech', label: 'NR', remainingMs: 1 },
+            }),
           ),
         spokenFloorKey(spokenFloor(speech)) ===
           spokenFloorKey(spokenFloor(negative('judging'))),
@@ -179,6 +230,32 @@ describe('spokenFloor: interjections (LAUNCH-12.3)', () => {
         'Maya Okafor offers a point of information.',
         'Maya Okafor has the point of information.',
         'The point of information is over.',
+      ],
+    });
+  });
+
+  test('the speaker hears an offer go away by itself, and a point end before the next speech', () => {
+    const owner = negative('own-speech');
+    const offered = withInterjection(owner, {
+      role: 'owner',
+      requests: [{ ...maya, lapsesInMs: 10_000 }],
+    });
+    const held = withInterjection(owner, {
+      role: 'owner',
+      holder: { ...maya, remainingMs: 15_000, clockStopped: false },
+    });
+    assert({
+      given:
+        'an offer to the speaker that lapses or is withdrawn, and a held point when the speech closes',
+      should:
+        'say nobody waits any more, and say the point is over before the next speech',
+      actual: [
+        said(offered, withInterjection(owner, { role: 'owner' })),
+        said(held, negative('judging'), ['published', 'published']),
+      ],
+      expected: [
+        'Nobody is waiting for the floor now.',
+        'The point of information is over. The speeches are over. The judge is writing the ballot. Your microphone is live.',
       ],
     });
   });

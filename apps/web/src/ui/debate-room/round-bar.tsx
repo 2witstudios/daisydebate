@@ -34,7 +34,13 @@ function RoundDetails({ round }: { readonly round: RoundSnapshot }) {
   return (
     <details className="group min-w-0 flex-1">
       <summary className="flex min-h-room-target min-w-0 cursor-pointer list-none items-center gap-2">
-        <span className="flex min-w-0 items-baseline gap-2 font-display text-md">
+        {/* The h1 above already says the resolution; read once, the
+            summary is named for what it opens. */}
+        <span className="sr-only">Resolution and speech order</span>
+        <span
+          aria-hidden="true"
+          className="flex min-w-0 items-baseline gap-2 font-display text-md"
+        >
           <span className="shrink-0 font-body text-xs font-bold tracking-wide text-ink-muted uppercase">
             Resolution
           </span>

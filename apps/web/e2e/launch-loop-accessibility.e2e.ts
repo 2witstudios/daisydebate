@@ -1,5 +1,6 @@
 import { createId } from '@paralleldrive/cuid2';
 import { isNamedSeat } from '@daisy/protocol/round-view';
+import { sameSeat } from '@daisy/protocol/seats';
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/fixtures';
 import { resetRateLimits, signUpMember } from './support/accounts';
@@ -9,6 +10,7 @@ import {
   createFromPlay,
   reread,
   rosterSeatName,
+  seatFromLabel,
 } from './support/room-launch-flow';
 import { pressByKeyboard } from './support/round-voice';
 
@@ -90,12 +92,18 @@ test('the Lobby, a Room and its seat taken from the keyboard pass axe, and fit 2
       exact: true,
     });
     await pressByKeyboard(seat);
+    // The press took exactly the seat it names, for this member.
+    const pressed = seatFromLabel(created, 'Affirmative 1');
     await expect(async () => {
       const view = await reread(page.request, created.id);
       expect(
         view.participants
           .filter(isNamedSeat)
-          .some((participant) => participant.kind === 'human'),
+          .some(
+            (participant) =>
+              participant.kind === 'human' &&
+              sameSeat(participant.seat, pressed),
+          ),
       ).toBe(true);
     }).toPass({ timeout: 10_000 });
     await assertNoSeriousFindings(page);
@@ -103,6 +111,7 @@ test('the Lobby, a Room and its seat taken from the keyboard pass axe, and fit 2
     await page.setViewportSize(ZOOMED);
     for (const path of ['/lobby', `/rooms/${created.id}`]) {
       await page.goto(path);
+      await page.evaluate(() => document.fonts.ready);
       expect(await scrollsSideways(page), path).toBe(false);
     }
   } finally {

@@ -41,13 +41,24 @@ test('each ballot is one region by its name (#919)', () => {
   const view = renderAccessible(
     <RoundResult reportAction={() => {}} view={completed} />,
   );
-  const names = view.within('region', 'The decision').names('region');
+  const decision = view.within('region', 'The decision');
+  const names = decision.names('region');
   assert({
     given: 'a completed Round with a human and an AI ballot',
     should:
       'name each ballot’s region once, never one region inside another alike',
     actual: names.length === new Set(names).size && names.length >= 2,
     expected: true,
+  });
+  assert({
+    given: 'the same result',
+    should:
+      'group each ballot with its report and scores under its official decision',
+    actual: decision.names('group').filter((name) => name !== ''),
+    expected: [
+      'Official decision · Human judge',
+      'Official decision · AI judge',
+    ],
   });
 });
 

@@ -86,7 +86,10 @@ test('the clock’s marks keep one region while the clock comes and goes (LAUNCH
     await act(async () =>
       root.render(
         h(RoundControls, {
-          round: { ...speech, clock: { label: 'NR', remainingMs: 45_000 } },
+          round: {
+            ...speech,
+            clock: { kind: 'speech', label: 'NR', remainingMs: 45_000 },
+          },
         }),
       ),
     );

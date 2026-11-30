@@ -12,17 +12,22 @@ import {
 /**
  * One part of what a seat's screen reader is told about the live Round: a
  * key that changes exactly when the part does, and the sentence that says
- * it. A floor held or a request waiting has an `ended` sentence, said first
- * whenever it gives way, so the window's words or another's floor never
- * leave the reader believing it still stands. The one exception is this
- * seat's own request being taken (`takesOwnRequest`), which its own words
- * already say.
+ * it. A floor held or a request waiting has an `ended` sentence, said
+ * before anything else whenever it gives way, so a new stage, the window's
+ * words or another's floor never leave the reader believing it still
+ * stands. It stays unsaid only when a grant that follows already says it:
+ * this seat's own request taken (`unless: 'own-grant'`), or, for the one
+ * who answers requests, any grant (`unless: 'any-grant'`).
  */
 type Part = {
   readonly key: string;
   readonly text: string | null;
-  readonly ended?: string;
-  readonly takesOwnRequest?: true;
+  readonly ended?: {
+    readonly said: string;
+    readonly unless: 'own-grant' | 'any-grant' | null;
+  };
+  /** A floor granted: to this seat's own request, or to another's. */
+  readonly granted?: 'own' | 'other';
 };
 
 /**
@@ -66,7 +71,7 @@ const leadOf = (round: Snapshot) => {
 };
 
 const judgingText = (round: Snapshot) => {
-  if (round.clock?.label === 'Call ends')
+  if (round.clock?.kind === 'call')
     return 'The round is over. The call stays open until its time is up.';
   if (round.judge === 'human')
     return 'The speeches are over. The judge is writing the ballot.';
@@ -74,6 +79,35 @@ const judgingText = (round: Snapshot) => {
     return 'The speeches are over. The AI judge is deciding.';
   return 'The speeches are over.';
 };
+
+/**
+ * Between speeches the clock says what runs: a side's prep by its name,
+ * the countdown by the speech it leads to, and nothing while the first
+ * speech's length is only shown before the Round starts.
+ */
+function betweenSpeeches(round: Snapshot, key: string): Part {
+  const clock = round.clock;
+  if (clock === null) return { key, text: null };
+  switch (clock.kind) {
+    case 'prep':
+      return {
+        key: `${key}:prep:${clock.label}`,
+        text: `${clock.label} is running.`,
+      };
+    case 'countdown': {
+      const slot = round.speeches[round.liveIndex];
+      return {
+        key: `${key}:countdown`,
+        text: slot ? `${slot.name} is about to start.` : null,
+      };
+    }
+    case 'preview':
+    case 'speech':
+    case 'judging':
+    case 'call':
+      return { key: `${key}:${clock.kind}`, text: null };
+  }
+}
 
 function stageOf(round: Snapshot): Part {
   const slot = round.speeches[round.liveIndex];
@@ -84,7 +118,7 @@ function stageOf(round: Snapshot): Part {
   switch (round.phase) {
     case 'judging':
       return {
-        key: `${key}:${round.clock?.label === 'Call ends'}`,
+        key: `${key}:${round.clock?.kind === 'call'}`,
         text: judgingText(round),
       };
     case 'own-speech':
@@ -111,12 +145,7 @@ function stageOf(round: Snapshot): Part {
       };
     case 'prep':
     case 'waiting':
-      return round.clock
-        ? {
-            key: `${key}:${round.clock.label}`,
-            text: `${round.clock.label} is running.`,
-          }
-        : { key, text: null };
+      return betweenSpeeches(round, key);
   }
 }
 
@@ -132,8 +161,8 @@ function interjectionOf(round: Snapshot): Part {
         role === 'holder'
           ? `You have the floor for your ${words.one}.`
           : `${holder.name} has the ${words.one}.`,
-      ended: `The ${words.one} is over.`,
-      ...(role === 'holder' ? { takesOwnRequest: true as const } : {}),
+      ended: { said: `The ${words.one} is over.`, unless: null },
+      granted: role === 'holder' ? 'own' : 'other',
     };
   }
   const words = interjectionWords[kind];
@@ -146,13 +175,18 @@ function interjectionOf(round: Snapshot): Part {
         answerable.length === 1 && first
           ? `${words.asks(first.name)}.`
           : `${answerable.length} waiting: ${words.name.toLowerCase()}.`,
+      // Withdrawn or lapsed, an answerer is told nobody waits any more.
+      ended: {
+        said: 'Nobody is waiting for the floor now.',
+        unless: 'any-grant',
+      },
     };
   }
   if (role === 'requesting')
     return {
       key: 'requesting',
       text: `Your ${words.one} is waiting.`,
-      ended: `Your ${words.one} was not taken.`,
+      ended: { said: `Your ${words.one} was not taken.`, unless: 'own-grant' },
     };
   if (window === 'open')
     return { key: 'window:open', text: `${words.name} are open.` };
@@ -193,36 +227,51 @@ export const spokenFloorKey = (floor: SpokenFloor): string =>
     floor.called.key,
   ].join('|');
 
-const changedPart = (before: Part, after: Part): string | null => {
-  if (before.key === after.key) return null;
-  // What stood is said to be over first, unless what follows is this seat's
-  // own request taken (LAUNCH-12.3).
-  const ended = after.takesOwnRequest ? undefined : before.ended;
-  const said = [ended, after.text].filter((sentence) => sentence != null);
-  return said.length > 0 ? said.join(' ') : null;
+type Change = { readonly ended: string | null; readonly text: string | null };
+
+const unchanged: Change = { ended: null, text: null };
+
+const endedSaid = (before: Part, after: Part): string | null => {
+  const ended = before.ended;
+  if (!ended) return null;
+  if (ended.unless === 'own-grant' && after.granted === 'own') return null;
+  if (ended.unless === 'any-grant' && after.granted !== undefined) return null;
+  return ended.said;
 };
+
+const changedPart = (before: Part, after: Part): Change =>
+  before.key === after.key
+    ? unchanged
+    : { ended: endedSaid(before, after), text: after.text };
 
 /**
  * The one sentence said as the Round moves from `before` to `after`, or
- * null when nothing this seat hears has changed. The microphone is named
- * when it changes, and when a new stage leaves it open, since that is when
- * a member most needs to know whether they are heard: "live" only once it
- * is publishing, never on the grant alone.
+ * null when nothing this seat hears has changed. What ended is said first,
+ * then the new stage, then what now stands (LAUNCH-12.3). The microphone is
+ * named last, when it changes, and when a new stage leaves it open, since
+ * that is when a member most needs to know whether they are heard: "live"
+ * only once it is publishing, never on the grant alone.
  */
 export function spokenChange(
   before: SpokenFloor,
   after: SpokenFloor,
 ): string | null {
   const stage = changedPart(before.stage, after.stage);
+  const interjection = changedPart(before.interjection, after.interjection);
+  const called = changedPart(before.called, after.called);
+  const stageMoved = before.stage.key !== after.stage.key;
   const mic =
     before.microphone !== after.microphone ||
-    (stage !== null && microphoneOpen(after.microphone))
+    (stageMoved && stage.text !== null && microphoneOpen(after.microphone))
       ? microphoneSaid[after.microphone]
       : null;
   const said = [
-    stage,
-    changedPart(before.interjection, after.interjection),
-    changedPart(before.called, after.called),
+    interjection.ended,
+    called.ended,
+    stage.ended,
+    stage.text,
+    interjection.text,
+    called.text,
     mic,
   ].filter((sentence) => sentence !== null);
   return said.length > 0 ? said.join(' ') : null;

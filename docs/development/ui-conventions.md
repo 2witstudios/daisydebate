@@ -455,7 +455,10 @@ The room speaks the Round as it moves through one voice (LAUNCH-12.2):
 `RoundAnnouncer`, a visually hidden polite region rendered empty with the
 room, says each change of stage and who has the floor, an interjection
 asked, taken or over, prep a side called, and this seat's microphone,
-once, from the pure `spokenFloor` description of the seat's snapshot. It
+once, from the pure `spokenFloor` description of the seat's snapshot.
+What ended (a point, a waiting offer) is said before the new stage or the
+window's words, and the clock's own kind decides what a clock between
+speeches says, never its label. It
 never speaks on arrival and never moves focus: a debater is often typing or
 pressing a control mid-speech (the judge's room keeps its own rule, below).
 Nothing else in the room is a live region for the floor: the floor notices

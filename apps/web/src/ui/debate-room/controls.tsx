@@ -155,7 +155,8 @@ function MainClock({ round }: { readonly round: RoundSnapshot }) {
           </span>
         </div>
       )}
-      <ClockMilestones clock={clock} />
+      {/* The countdown has no marks: the announcer says the speech is about to start. */}
+      <ClockMilestones clock={clock?.kind === 'countdown' ? null : clock} />
     </>
   );
 }

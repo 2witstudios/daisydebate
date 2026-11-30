@@ -36,11 +36,17 @@ export function RoundResult({
               human judge or the AI judge.
             </p>
           </div>
-          {ballots.map((entry) => (
-            // A plain group: the ballot is its own region by this name, so
-            // a second one around it would name two regions alike (#919).
-            <div key={entry.title} className="flex min-w-0 flex-col gap-4">
-              <p className={ballotEyebrowClass}>
+          {ballots.map((entry, index) => (
+            // One group per ballot, named by its eyebrow, so its report and
+            // scores say which ballot they belong to. Not a region: the
+            // ballot inside is the region by its name (#919).
+            <div
+              key={entry.title}
+              role="group"
+              aria-labelledby={`result-ballot-${index}`}
+              className="flex min-w-0 flex-col gap-4"
+            >
+              <p id={`result-ballot-${index}`} className={ballotEyebrowClass}>
                 Official decision · {entry.author}
               </p>
               <BallotSummary
