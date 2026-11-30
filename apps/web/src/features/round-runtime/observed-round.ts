@@ -72,7 +72,14 @@ export type ObservedStage =
   | 'between'
   | 'judging';
 
-type ObservedClock = {
+/**
+ * A running clock and what it counts, as the debater's room carries it
+ * (PR #959): a speech or cross-examination, a prep, the countdown before a
+ * speech, or the judging window. Only a clock with a meaningful end has
+ * marks to say; the countdown says the speech it leads to (ISSUE-1581).
+ */
+export type ObservedClock = {
+  readonly kind: 'speech' | 'prep' | 'countdown' | 'judging';
   readonly label: string;
   readonly remainingMs: number;
 };
@@ -144,12 +151,15 @@ function clockOf(
   position: RoundPosition,
   nowMs: number,
 ): ObservedClock | null {
-  if (position.stage === 'awaiting_ballot')
-    return judgingClockOf(view.waitingOn, nowMs);
+  if (position.stage === 'awaiting_ballot') {
+    const judging = judgingClockOf(view.waitingOn, nowMs);
+    return judging && { kind: 'judging', ...judging };
+  }
   const open = position.openSegment;
   const holder = position.interjection?.holder ?? null;
   if (open)
     return {
+      kind: 'speech',
       label:
         open.type === 'cross_ex'
           ? `Cross-examination · ${leadName(view, open.lead)} asks`
@@ -160,11 +170,16 @@ function clockOf(
     };
   if (position.prep?.phase === 'running')
     return {
+      kind: 'prep',
       label: `${sideName(view.rules.sides, position.prep.side)} prep`,
       remainingMs: position.prep.remainingMs,
     };
   if (position.countdownRemainingMs !== null)
-    return { label: 'Starts in', remainingMs: position.countdownRemainingMs };
+    return {
+      kind: 'countdown',
+      label: 'Starts in',
+      remainingMs: position.countdownRemainingMs,
+    };
   return null;
 }
 
@@ -262,6 +277,7 @@ function openingOf(
     return {
       stage: 'opening-prep',
       clock: {
+        kind: 'prep',
         label: 'Prep before the round',
         remainingMs: Math.max(0, instantMs(step.endsAt) - nowMs),
       },

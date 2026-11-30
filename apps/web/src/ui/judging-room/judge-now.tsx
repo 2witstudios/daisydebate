@@ -87,8 +87,12 @@ export function JudgeNow({
             milestones={false}
           />
         ) : null}
-        {/* One marks region while the clock comes and goes (LAUNCH-12.4). */}
-        <ClockMilestones clock={observed.clock} />
+        {/* One marks region while the clock comes and goes (LAUNCH-12.4).
+            The countdown has no marks: the stage notice says the speech it
+            leads to (ISSUE-1581). */}
+        <ClockMilestones
+          clock={observed.clock?.kind === 'countdown' ? null : observed.clock}
+        />
       </div>
       <p
         ref={region}
