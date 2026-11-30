@@ -44,6 +44,8 @@ test('NotificationPreferencesForm', () => {
       'A friend request needs my approval | In Daisy',
       'Someone sends me a message request | In Daisy',
       'Someone sends me a message request | Email',
+      'Someone joins Daisy from my invitation | In Daisy',
+      'Someone joins Daisy from my invitation | Email',
       'I am assigned to judge | In Daisy',
       'My judging assignment is replaced | In Daisy',
       'I am unassigned from judging | In Daisy',

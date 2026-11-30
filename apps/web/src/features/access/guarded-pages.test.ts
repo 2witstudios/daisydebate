@@ -75,6 +75,7 @@ mock.module(
   join(import.meta.dir, '../member-invitations/page-reads.ts'),
   () => ({
     requestOwnInvitations: async () => null,
+    requestInvitationEmailOffered: async () => false,
   }),
 );
 mock.module(join(import.meta.dir, '../flags/page-reads.ts'), () => ({
