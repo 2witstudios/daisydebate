@@ -58,7 +58,7 @@ function InvitationBody({
               </span>
             </li>
             <li className="flex flex-col">
-              <strong>You can leave any time</strong>
+              <strong>Your account stays yours</strong>
               <span className="text-ink-muted">
                 You keep your account, ratings and Rounds. Premium ends when the
                 seat does.
