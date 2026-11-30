@@ -603,6 +603,18 @@ identifier is named. The step says what the cleanup is waiting on:
   is not confirmed. Check Stripe for the customer; a vendor error repeats in
   `billing.cleanup.failed`.
 
+The alert names only the oldest overdue cleanup. When more than one is
+overdue, list each with the state its step is read from, oldest first:
+
+```sql
+select subject_ref, created_at, billing_cleanup->>'kind' as kind,
+  billing_cleanup->>'turn' as turn, billing_cleanup->'invoiceDebt'->>'kind' as invoice_debt
+from privacy_jobs
+where vendor = 'stripe' and status = 'pending'
+  and created_at <= now() - interval '2 hours'
+order by created_at;
+```
+
 Never delete the customer or mark the job done by hand: the cleanup's own
 guard is what keeps a refund from being skipped. Fix the cause, and the next
 pass finishes the job.
