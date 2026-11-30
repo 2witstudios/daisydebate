@@ -13,4 +13,5 @@ export const emptySnapshot = (nowIso: string) =>
     workers: [],
     mailShed: { count: 0, windowMinutes: 10 },
     networkDenied: { count: 0, windowMinutes: 10 },
+    billingCleanupOverdue: null,
   }) satisfies AlertSnapshot;

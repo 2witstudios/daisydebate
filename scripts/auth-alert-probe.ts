@@ -144,6 +144,24 @@ export function composeAlertMessage(input: {
   return lines.join('\n');
 }
 
+/**
+ * Pure: the probe's own log line for the same alert. The job log is public,
+ * so it names each condition and its runbook but never a summary, which may
+ * name an account (`billing_cleanup_overdue`, LAUNCH-15.3); the summaries go
+ * only to Incidents.
+ */
+export function composeAlertLog(
+  input: Parameters<typeof composeAlertMessage>[0],
+): string {
+  return composeAlertMessage({
+    ...input,
+    conditions: input.conditions.map((condition) => ({
+      ...condition,
+      summary: 'details posted to Incidents',
+    })),
+  });
+}
+
 export type AlertConditionsResult =
   | {
       readonly ok: true;
@@ -158,23 +176,26 @@ export type AlertConditionsResult =
   | { readonly ok: false; readonly error: string };
 
 /**
- * Every condition id `evaluateAlerts` can fire. A new one must be added
- * here too; until it is, the probe reports its body as unreadable rather
- * than silently passing it through.
+ * Every condition id `evaluateAlerts` can fire. A condition missing here
+ * makes the probe report its body as unreadable rather than pass it through,
+ * so `auth-alert-probe-fail-closed.test.ts` holds this list to
+ * `alertConditionIds`; the key type says the same in an editor.
  */
-const ALERT_CONDITION_IDS = [
-  'storage_unavailable',
-  'limiter_unavailable',
-  'delivery_failures',
-  'auth_5xx_rate',
-  'cleanup_missed',
-  'observation_purges_missed',
-  'privacy_jobs_missed',
-  'file_maintenance_missed',
-  'profile_photo_deletions_missed',
-  'mail_shed',
-  'network_limited',
-] as const satisfies readonly AlertCondition['id'][];
+const ALERT_CONDITION_IDS: readonly string[] = Object.keys({
+  storage_unavailable: true,
+  limiter_unavailable: true,
+  delivery_failures: true,
+  auth_5xx_rate: true,
+  cleanup_missed: true,
+  observation_purges_missed: true,
+  privacy_jobs_missed: true,
+  file_maintenance_missed: true,
+  profile_photo_deletions_missed: true,
+  billing_cleanup_missed: true,
+  billing_cleanup_overdue: true,
+  mail_shed: true,
+  network_limited: true,
+} satisfies Record<AlertCondition['id'], true>);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -235,6 +256,8 @@ const UNEVALUATED_WITHOUT_ALERT_STATE = [
   'privacy_jobs_missed',
   'file_maintenance_missed',
   'profile_photo_deletions_missed',
+  'billing_cleanup_missed',
+  'billing_cleanup_overdue',
   'mail_shed',
   'network_limited',
 ] as const;
@@ -286,7 +309,22 @@ export async function fetchAlertConditions(
 
 export type ProbeOutcome =
   | { readonly healthy: true; readonly message: null }
-  | { readonly healthy: false; readonly message: string };
+  | {
+      readonly healthy: false;
+      /** Posted to Incidents. */
+      readonly message: string;
+      /** Written to the public job log: the message without summaries. */
+      readonly log: string;
+    };
+
+/** An unhealthy outcome: the full message for Incidents, the public log line beside it. */
+const unhealthy = (
+  alert: Parameters<typeof composeAlertMessage>[0],
+): ProbeOutcome => ({
+  healthy: false,
+  message: composeAlertMessage(alert),
+  log: composeAlertLog(alert),
+});
 
 /**
  * Pure: decides whether the probe run is healthy and, if not, the message
@@ -302,35 +340,29 @@ export function decideProbeOutcome(input: {
   readonly runUrl?: string;
 }): ProbeOutcome {
   if (!input.alertConditions.ok)
-    return {
-      healthy: false,
-      message: composeAlertMessage({
-        conditions: [],
-        originIssues: [
-          ...input.originProbe.issues,
-          `alert conditions unavailable: ${input.alertConditions.error}`,
-        ],
-        runUrl: input.runUrl,
-      }),
-    };
+    return unhealthy({
+      conditions: [],
+      originIssues: [
+        ...input.originProbe.issues,
+        `alert conditions unavailable: ${input.alertConditions.error}`,
+      ],
+      runUrl: input.runUrl,
+    });
   const { conditions, alertStateRead } = input.alertConditions;
   if (conditions.length === 0 && input.originProbe.ok && alertStateRead)
     return { healthy: true, message: null };
-  return {
-    healthy: false,
-    message: composeAlertMessage({
-      conditions,
-      originIssues: [
-        ...input.originProbe.issues,
-        ...(alertStateRead
-          ? []
-          : [
-              `alert state unread: /api/ops/alerts could not read its Redis alert state, so ${UNEVALUATED_WITHOUT_ALERT_STATE.join(', ')} were not evaluated`,
-            ]),
-      ],
-      runUrl: input.runUrl,
-    }),
-  };
+  return unhealthy({
+    conditions,
+    originIssues: [
+      ...input.originProbe.issues,
+      ...(alertStateRead
+        ? []
+        : [
+            `alert state unread: /api/ops/alerts could not read its Redis alert state, so ${UNEVALUATED_WITHOUT_ALERT_STATE.join(', ')} were not evaluated`,
+          ]),
+    ],
+    runUrl: input.runUrl,
+  });
 }
 
 const flag = (args: readonly string[], name: string): string | undefined => {
@@ -420,7 +452,7 @@ export async function runProbe(
       dependencies.log('AUTH-7.7 probe: healthy, nothing to report');
       return 0;
     }
-    dependencies.log(outcome.message);
+    dependencies.log(outcome.log);
     return dependencies.notify(outcome.message) ? 0 : 1;
   } catch (error) {
     const message = probeFailureMessage(error, config.runUrl);

@@ -23,6 +23,7 @@ import { createBillingInvoiceDiscovery } from './billing-invoice-discovery';
 import { createBillingInvoiceRecording } from './billing-invoice-recording';
 import { createBillingInvoiceIdentity } from './billing-invoice-identity';
 import { createBillingCleanupRechecks } from './billing-cleanup-rechecks';
+import { createBillingCleanupOverdue } from './billing-cleanup-overdue';
 import { privacyJobs } from './schema/privacy-jobs';
 import { billingCustomers } from './schema/billing-customers';
 import { readFrozenBillingOffer } from './billing-frozen-offer';
@@ -48,6 +49,7 @@ export function createBillingCleanup(input: {
     ...createBillingInvoiceRecording(input),
     ...createBillingInvoiceIdentity(input),
     ...createBillingCleanupRechecks(input),
+    ...createBillingCleanupOverdue(input),
     frozenOffer(
       jobId: string,
       claimId: string,

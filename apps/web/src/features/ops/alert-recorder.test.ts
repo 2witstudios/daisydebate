@@ -144,6 +144,45 @@ describe('createAlertRecorder (AUTH-7.7)', () => {
     });
   });
 
+  test('marks the oldest overdue closure cleanup by account and step (LAUNCH-15.3)', () => {
+    const { calls, redis } = fakeAlertRedis();
+    const recorder = createAlertRecorder({ redis, clock: fixedClock(NOW) });
+    const overdue = {
+      operation: 'billing.cleanup.refunds',
+      userId: 'u2b8ezx0ef3dbmfhhfmcqh1d',
+      oldestAgeMs: 7_300_000,
+      pending: 1,
+    };
+    recorder.observe('billing.cleanup.overdue', overdue);
+    recorder.observe('billing.cleanup.overdue', {
+      ...overdue,
+      operation: 'billing.cleanup.elsewhere',
+    });
+    recorder.observe('billing.cleanup.overdue', { ...overdue, pending: 0 });
+    assert({
+      given:
+        'an overdue cleanup event, and two that name no step or none overdue',
+      should:
+        'write one short-lived marker naming the account, step, age and count',
+      actual: calls,
+      expected: [
+        {
+          op: 'setEphemeral',
+          args: [
+            'alert-billing-cleanup-overdue',
+            JSON.stringify({
+              userId: 'u2b8ezx0ef3dbmfhhfmcqh1d',
+              step: 'refunds',
+              oldestAgeMs: 7_300_000,
+              pending: 1,
+            }),
+            300,
+          ],
+        },
+      ],
+    });
+  });
+
   test('counts auth-operation http completions into the current minute bucket, 5xx separately', () => {
     const { redis, calls } = fakeAlertRedis();
     const recorder = createAlertRecorder({ redis, clock: fixedClock(NOW) });

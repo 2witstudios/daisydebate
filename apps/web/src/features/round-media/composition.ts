@@ -43,7 +43,7 @@ const MEDIA_NODE_PROBE_MS = 1_000;
 
 type RoundMediaStop = { readonly stop: () => Promise<void> };
 
-/** Every round media runtime composed for an app, so its shutdown stops them all. */
+/** What an app's round media shutdown stops: its runtime's probe and its floor followers. */
 const RUNTIMES = heldKey<Set<RoundMediaStop>>('round-media/runtimes');
 const composedFor = (app: App) =>
   app.held(RUNTIMES, () => new Set<RoundMediaStop>());
@@ -72,8 +72,8 @@ const STOPPED = heldKey<{ stopped: boolean }>('round-media/stopped');
 const stoppedFor = (app: App) => app.held(STOPPED, () => ({ stopped: false }));
 
 /**
- * Stops the node probe of every round media runtime composed for `app` (the
- * process's own and the routes'); the process's shutdown awaits it. A
+ * Stops the node probe of the app's round media runtime and waits for the
+ * floor passes its followers started; the process's shutdown awaits it. A
  * runtime composed for the app afterwards starts no probe.
  */
 export const stopRoundMedia = async (app: App): Promise<void> => {
@@ -84,9 +84,9 @@ export const stopRoundMedia = async (app: App): Promise<void> => {
 /**
  * Optional configuration stays inert until a real media operation is
  * requested. Its node probe, once started, runs on `waits` until `stop`
- * (or `stopRoundMedia` for its app).
+ * (or `stopRoundMedia` for its app). Composed once per app (`roundMediaOf`).
  */
-export function createRoundMediaRuntime(
+function createRoundMediaRuntime(
   app: App,
   waits: Waits,
   reporter: ErrorReporter = noopErrorReporter,
@@ -247,16 +247,18 @@ export function createRoundMediaRuntime(
   };
 }
 
-const ROUTES_RUNTIME = heldKey<ReturnType<typeof createRoundMediaRuntime>>(
-  'round-media/routes-runtime',
+const RUNTIME = heldKey<ReturnType<typeof createRoundMediaRuntime>>(
+  'round-media/runtime',
 );
 /**
- * The one runtime an app's request handlers share: the media routes and the
- * Round commands that ask it to follow the floor (ADR 0937), so a session's
- * reads and floor requests join one polling loop in this process.
+ * The process's one round media runtime: the media and capture routes, the
+ * Round commands that ask it to follow the floor (ADR 0937), and the
+ * process's recovery and floor instants all share it. A session therefore has
+ * one polling loop in this process, never one per caller racing the others'
+ * claims (FAST-11).
  */
-const roundMediaRuntimeOf = (app: App) =>
-  app.held(ROUTES_RUNTIME, () => createRoundMediaRuntime(app, app.waits));
+export const roundMediaOf = (app: App) =>
+  app.held(RUNTIME, () => createRoundMediaRuntime(app, app.waits));
 
 /**
  * What a committed Round command tells media (FAST-1): follow the floor now,
@@ -265,7 +267,7 @@ const roundMediaRuntimeOf = (app: App) =>
  */
 export const followFloorOf = (app: App) => {
   if (!mediaConfigured(app.config)) return undefined;
-  const media = roundMediaRuntimeOf(app);
+  const media = roundMediaOf(app);
   const follower = createFloorFollower({
     floorMoved: (roundId) => media.operations().floorMoved(roundId),
     logger: app.logger,
@@ -285,7 +287,7 @@ export const floorGuardComposition = defineComposition(
   (app) => {
     let authentication:
       ReturnType<typeof createMediaWorkerAuthentication> | undefined;
-    const media = roundMediaRuntimeOf(app);
+    const media = roundMediaOf(app);
     return createFloorGuardHandlers({
       logger: app.logger,
       reporter: app.reporter,
@@ -306,6 +308,6 @@ export const floorGuardComposition = defineComposition(
 export const roundMediaComposition = defineComposition('round-media', (app) =>
   createRoundMediaHandlers({
     ...memberHttpBoundary(app),
-    operations: roundMediaRuntimeOf(app).operations,
+    operations: roundMediaOf(app).operations,
   }),
 );

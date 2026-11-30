@@ -38,8 +38,30 @@ since the floor moved (`reconcileClaim`, pure).
 It never skips the lease. The lease and the vendor-mutation journal stay the
 safety model ([ADR 0110](0110-disposable-vendor-room.md)): one owner writes a
 room at a time, and every write is journaled before it is sent. A pass
-already running re-reads the checkpoint before it opens anything, and the
-session's one polling loop claims within 25 ms of its release.
+already running re-reads the checkpoint before it opens anything. The
+session's one polling loop claims as that pass ends when it runs in this
+process, and within 25 ms of its release when another process holds it.
+
+### One runtime per process (FAST-11, DEC-551)
+
+Each web process composes one round media runtime (`roundMediaOf`). The
+media and capture routes, Round commands, the floor guard's resumes, and the
+process's recovery tick and floor instants all share it. A session therefore
+has one polling loop per process, and every waiter on it is served by the
+same passes. A claim that meets a lease held by a pass in this runtime waits
+until that pass's finish frees it, asking the store nothing meanwhile. The
+wait still ends at an admission's bound or abort, and after 1 s it asks the
+store again, so a stalled pass holds no waiter. A pass that serves a
+commit's, an instant's or the floor guard's floor request is logged with
+that request's mover, whoever's loop claimed it (DEC-552).
+
+The runtimes used to be composed per caller: the routes, capture and process
+work each had one. A floor instant or a tick then ran its pass in one runtime
+while browser reads, commits and capture holds polled a Round-locked claim
+every 25 ms from the others. With the instant timers on, Launch shard 4's
+claims held their database lane twice as long in sum: 30.7 s against
+13.8–16.5 s with the timers off. That load is ambient to every request,
+Round start included (FAST-11).
 
 Browser reads never stamp a floor request, so their pacing is unchanged.
 
@@ -107,9 +129,16 @@ it would be a second stored copy of what the checkpoint already implies.
   before, and a late answer settles it on its own.
 - A single write is a batch of one.
 - The room read and the participant list run concurrently.
-- A pass that closed nothing opens from the snapshot it read the room with,
-  without a second Round-locked read. Every open is still checked under the
-  lock.
+- A pass reads its snapshot once (FAST-7, DEC-553). The participant list
+  maps onto that snapshot: a participant connects only with a token signed
+  under an earlier lease, so its binding is already in it. Its closes and its
+  opens are planned from it too, since a close changes no checkpoint. Every
+  close and open is still checked under the Round lock against the freshest
+  checkpoint (FAST-2). Only a start gate the pass committed, or a room it
+  created, reads afresh. At n=10 in the Floor load workflow, the snapshot
+  read was the competitive lane's largest hold (about 10,000 a cell at
+  22–30 ms each), and a speech's end read it three times before the next
+  speaker's open.
 - The closing cleanup reads only `unsafe_at` and whether a write is unsettled
   (`mediaSessionUncertain`), not a locked snapshot. In CI, a pass's time was
   almost all its transactions (about 300–700 ms, against 5–10 ms in

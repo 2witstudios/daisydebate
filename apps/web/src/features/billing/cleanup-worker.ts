@@ -8,6 +8,7 @@ import { workerFailures } from '../../server/recoverable-failure';
 import { createScheduledWorker } from '../ops/scheduled-worker';
 import { createBillingCleanupDelivery } from './cleanup-delivery';
 import { createCleanupRechecks } from './cleanup-rechecks';
+import { createCleanupOverdue } from './cleanup-overdue';
 import { stripeCleanupPort } from './cleanup-vendor';
 import { createInvoicePassReader } from './invoice-pass-reader';
 import { createPaymentObservationReader } from './payment-observation-reader';
@@ -60,6 +61,7 @@ export function startBillingCleanup(input: {
     store,
     failed: (error, stage) => failed(error, `recheck_${stage}`),
   });
+  const overdue = createCleanupOverdue({ store, logger: app.logger });
   let stopped = false;
   /** Read at each use: `stop()` flips the flag while a pass awaits. */
   const isStopped = () => stopped;
@@ -114,12 +116,17 @@ export function startBillingCleanup(input: {
       if (!isStopped()) failed(error, 'due');
     },
   });
-  // Health and acknowledged-job revisits have their own bounded minute cadence; empty queues do not emit 1Hz heartbeats.
+  // Health, acknowledged-job revisits and overdue cleanups have their own bounded minute cadence; empty queues do not emit 1Hz heartbeats.
   const monitoring = pollWork({
     pass: async () => {
       if (isStopped()) return 'idle';
       await rechecks.run();
       if (!isStopped()) await health.run();
+      // A cleanup that cannot finish is named to the operator (LAUNCH-15.3).
+      if (!isStopped())
+        await overdue.run().catch((error: unknown) => {
+          if (!isStopped()) failed(error, 'overdue');
+        });
       return 'idle';
     },
     // A fixed minute cadence: it measures, it does not poll for work.

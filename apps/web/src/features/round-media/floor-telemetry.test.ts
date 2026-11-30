@@ -303,3 +303,105 @@ test("the tick's own floor request leaves the due instant to the clock", async (
     expected: 5_000,
   });
 });
+
+test("a pass a browser's loop claims for a commit's floor request names the commit (FAST-11)", async () => {
+  const { input, lines } = world();
+  const floor = observeFloor({
+    ...input,
+    store: {
+      ...input.store,
+      requestMediaFloor: async () => ({
+        kind: 'requested',
+        sessionId: 's',
+        version: 2,
+        requestedAt: at(5_002),
+      }),
+    },
+  } as unknown as MediaOperationInput);
+  const observed = floor.input;
+  await floor.asMover('command', () =>
+    observed.store.requestMediaFloor({ roundId: 'round' }),
+  );
+  // The session's one polling loop, started by a browser read, claims.
+  await claimed(observed);
+  await observed.media.publicationPermissions('room');
+  await observed.store.beginMediaMutation({
+    ...fence,
+    authorize: () => undefined,
+  } as never);
+  await observed.media.permissions(
+    'room',
+    'a',
+    permissions(['camera']) as never,
+  );
+  await observed.store.finishMediaReconcile({ ...fence } as never);
+  assert({
+    given:
+      "a commit's floor request served by a pass the browser's loop claimed",
+    should: 'log the move with the command as mover, due at its request',
+    actual: lines.find(({ event }) => event === 'round.media.floor_moved')
+      ?.fields,
+    expected: {
+      roundId: 'round',
+      mover: 'command',
+      dueAtMs: 5_002,
+      appliedAtMs: 5_070,
+    },
+  });
+});
+
+/** A floor request by `asker`, then a pass a browser's loop claims after `laterMs`. */
+const servedLater = async (asker: 'command' | 'guard', laterMs: number) => {
+  const { input, lines, later } = world();
+  const floor = observeFloor({
+    ...input,
+    store: {
+      ...input.store,
+      requestMediaFloor: async () => ({
+        kind: 'requested',
+        sessionId: 's',
+        version: 2,
+        requestedAt: at(5_002),
+      }),
+    },
+  } as unknown as MediaOperationInput);
+  const observed = floor.input;
+  await floor.asMover(asker, () =>
+    observed.store.requestMediaFloor({ roundId: 'round' }),
+  );
+  later(laterMs);
+  await claimed(observed);
+  await observed.media.publicationPermissions('room');
+  await observed.store.beginMediaMutation({
+    ...fence,
+    authorize: () => undefined,
+  } as never);
+  await observed.media.permissions(
+    'room',
+    'a',
+    permissions(['camera']) as never,
+  );
+  await observed.store.finishMediaReconcile({ ...fence } as never);
+  const moved = lines.find(({ event }) => event === 'round.media.floor_moved');
+  return { mover: moved?.fields.mover, dueAtMs: moved?.fields.dueAtMs };
+};
+
+test('a floor request no pass here claimed within a minute names no later pass', async () => {
+  assert({
+    given:
+      "a commit's floor request another process served, and a pass here 61 s later",
+    should: 'log that pass as its own loop’s, due when the clock moved',
+    actual: await servedLater('command', 61_000),
+    expected: { mover: 'browser', dueAtMs: 5_000 },
+  });
+});
+
+test("a floor guard's resume served by a browser's loop names the guard", async () => {
+  assert({
+    given:
+      'the guard asking for the floor when its lapse ended, served by a browser read’s loop',
+    should: 'log the move with the guard as mover, due at its request',
+    actual: await servedLater('guard', 0),
+    expected: { mover: 'guard', dueAtMs: 5_002 },
+  });
+});

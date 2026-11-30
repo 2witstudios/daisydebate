@@ -144,12 +144,17 @@ all run. An unmodelled call answers 404.
   routes, the real billing loops and PostgreSQL, and asserts
   `/api/billing/settings` after each step: the offer, Checkout at USD 10 under
   `daisy_premium_monthly_usd_10`, Premium, renewal, a failed renewal in grace,
-  recovery, cancel at period end, the period's end, the Portal, and closure
-  with the subscription cancelled and a payment Stripe took after closure
-  refunded in full. The customer's deletion after such a refund is not yet
-  reliable (ISSUE-1584); the billing cleanup suites prove the deletion. The world's
-  periods last a minute, so each boundary is reached in real database time;
-  Daisy verifies the price is monthly, not the period length.
+  recovery, cancel at period end, the period's end, the Portal, and closure:
+  the subscription cancelled, a payment Stripe took after closure refunded
+  once and in full, then the Stripe customer deleted. The world's periods last
+  a minute, so each boundary is reached in real database time; Daisy verifies
+  the price is monthly, not the period length.
+- `apps/web/integration/billing-closure-cleanup.integration.ts` walks the
+  other closure ordering (LAUNCH-15.2): Stripe collects the open renewal only
+  after the cleanup has cancelled the subscription and begun its invoice pass,
+  and the cleanup still refunds it in full and deletes the customer. Both
+  journeys share `billing-journey.test-support.ts` and must finish the cleanup
+  within `CLEANS_UP_WITHIN_MS`.
 - `apps/web/e2e/billing-journey.e2e.ts` (`playwright.billing.config.ts`, its
   own step in the browser job) runs the production server in launch
   configuration: Stripe configured with fixture values, `PREMIUM_BETA_GRANT`

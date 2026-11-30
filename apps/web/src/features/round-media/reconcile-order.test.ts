@@ -60,10 +60,32 @@ test('reconcile reads the session no more than it must before closing a stale mi
   assert({
     given: 'a floor change whose stale microphone must close first (ISSUE-572)',
     should:
-      'read the session for cleanup and for the publishers, and not again before the close',
+      'read the session once for the pass, whose publishers map onto it, and not again before the close',
     actual: world.journal.slice(0, close).filter((entry) => entry === 'read')
       .length,
-    expected: 2,
+    expected: 1,
+  });
+});
+
+test('a pass that closes and then opens reads the session once (FAST-7)', async () => {
+  const { world, operations, negative, judge, writes } = await floorChange();
+  await operations.reconcile(world.roundId);
+  assert({
+    given:
+      'a floor change that closes a stale microphone and then opens the next seat',
+    should:
+      'plan both from the pass’s one read, each write checked under the lock (the second read is the caller’s answer)',
+    actual: [
+      world.journal.filter((entry) => entry === 'read').length,
+      writes(),
+    ],
+    expected: [
+      2,
+      [
+        `permissions:${world.identity(judge.id)}:-`,
+        `permissions:${world.identity(negative.id)}:camera+microphone`,
+      ],
+    ],
   });
 });
 
@@ -174,7 +196,7 @@ test('a close the freshest checkpoint contradicts is refused under the lock, bef
   });
 });
 
-test('a pass that only opens reads the session twice: no rehydrate and no closing snapshot (FAST-4)', async () => {
+test('a pass that only opens reads the session once: no publishers read, no rehydrate and no closing snapshot (FAST-4)', async () => {
   const world = createMediaWorld();
   const read = world.input.store.readMediaSession;
   world.input.store.readMediaSession = (async (
@@ -192,12 +214,12 @@ test('a pass that only opens reads the session twice: no rehydrate and no closin
   assert({
     given: 'a floor change that only opens a seat',
     should:
-      'read the session for the pass and for the publishers only (the third read is the caller’s answer), then write the open',
+      'read the session for the pass only (the second read is the caller’s answer), then write the open',
     actual: [
       world.journal.filter((entry) => entry === 'read').length,
       world.connected.get(world.identity(negative.id))?.publish,
     ],
-    expected: [3, ['camera', 'microphone']],
+    expected: [2, ['camera', 'microphone']],
   });
 });
 

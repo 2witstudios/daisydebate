@@ -157,6 +157,8 @@ export function createMediaReconcileRun(
   input: MediaOperationInput,
   buildProjection: Parameters<Store['readMediaSession']>[0]['buildProjection'],
   readSnapshot: (roundId: string, actorId?: string) => Promise<MediaSnapshot>,
+  /** Told as a pass's finish has freed its lease, before the pass's tail. */
+  freed: (fence: Claim['fence']) => void = () => undefined,
 ) {
   // Raised from here, not the sweep, because a dead sweep is the likely cause.
   const heldAlerted = new Set<string>();
@@ -256,14 +258,21 @@ export function createMediaReconcileRun(
       throw error;
     }
   };
-  /** `listing` is a participant list already under way, read with the room. */
+  /**
+   * `listing` is a participant list already under way, read with the room;
+   * `read` is the pass's own snapshot, which the listing maps onto. A
+   * participant connects only with a token signed under an earlier lease, so
+   * its binding is in that snapshot, and every write is still checked under
+   * the Round lock (FAST-2). Only a room this pass created reads afresh.
+   */
   const knownPublishers = async (
     claim: Claim,
     listing?: Promise<KnownPublishers['current']>,
+    read?: MediaSnapshot,
   ): Promise<KnownPublishers> => {
     const current = await (listing ??
       input.deadline(input.media.publicationPermissions(claim.roomName)));
-    const state = await snapshot(claim.roundId);
+    const state = read ?? (await snapshot(claim.roundId));
     const known = current.flatMap((entry) => {
       const binding = state.bindings.find(
         (binding) => binding.identity === entry.identity,
@@ -386,9 +395,10 @@ export function createMediaReconcileRun(
     };
   /** Every open and change is one batch, after every stale microphone has closed. */
   /**
-   * `planned` is the snapshot the room was read with, when nothing closed since:
-   * every open is checked against the locked checkpoint anyway, so a second read
-   * would only delay the floor (FAST-4). After a close, rehydrate first.
+   * `planned` is the snapshot the room was read with. A close changes no
+   * checkpoint, and every open is checked against the locked checkpoint anyway,
+   * so a second read would only delay the floor (FAST-4, FAST-7). Only a start
+   * gate this pass committed rereads first.
    */
   const applyPermissions = async (
     claim: Claim,
@@ -526,7 +536,7 @@ export function createMediaReconcileRun(
         observation: roomObservation([], before),
         publishers: null,
       };
-    const publishers = await knownPublishers(claim, listing);
+    const publishers = await knownPublishers(claim, listing, before);
     const { current, state } = publishers;
     const observation = roomObservation(
       current,
@@ -574,14 +584,10 @@ export function createMediaReconcileRun(
       mediaPhaseOf(state) === 'round' && (await awaitCapture(current, state));
     const closed = await closeStale(claim, known, state);
     if (closed === 'failed') return { settled: false };
-    // The room's snapshot plans the opens only if nothing has moved since:
-    // no close written, and no start gate the capture wait may have committed.
+    // The room's snapshot plans the opens unless the capture wait may have
+    // committed a start gate since.
     return {
-      settled: await applyPermissions(
-        claim,
-        known,
-        closed === 'none' && !gated ? state : undefined,
-      ),
+      settled: await applyPermissions(claim, known, gated ? undefined : state),
     };
   };
   /** The caller's step under the lease; its failure is returned, not thrown. */
@@ -680,13 +686,15 @@ export function createMediaReconcileRun(
       } catch (error) {
         outcome = nextMediaPass(outcome, { type: 'closing-failed', error });
       }
-      const finished = await input.store.finishMediaReconcile({
-        mediaPhase,
-        ...claim.fence,
-        ...mediaPassCompletion(outcome),
-        roomFate,
-        roomVacancy: nextRoomVacancy,
-      });
+      const finished = await input.store
+        .finishMediaReconcile({
+          mediaPhase,
+          ...claim.fence,
+          ...mediaPassCompletion(outcome),
+          roomFate,
+          roomVacancy: nextRoomVacancy,
+        })
+        .finally(() => freed(claim.fence));
       // Best effort, outside the journal: no token names this room any more, and a create
       // inside the delete clears what a dead node left listed in LiveKit's Redis.
       if (finished.fate.kind === 'rotate' && finished.fate.cause === 'lost')

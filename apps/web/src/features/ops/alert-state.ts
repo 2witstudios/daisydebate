@@ -1,5 +1,7 @@
 import { instantMs, type Waits } from '@daisy/clock';
 import { withTimeout } from '@daisy/observability';
+import { cleanupSteps } from '@daisy/protocol/billing';
+import { z } from 'zod';
 import {
   SCHEDULED_WORKERS,
   type ScheduledWorkerName,
@@ -92,6 +94,8 @@ type ReadAlertSnapshot = {
     readonly count: number;
     readonly windowMinutes: number;
   };
+  /** The oldest closure cleanup still owed past its bound, while any is (LAUNCH-15.3). */
+  readonly billingCleanupOverdue: OverdueCleanupMark | null;
 };
 
 /**
@@ -122,6 +126,7 @@ type AlertConditionId =
   | 'auth_5xx_rate'
   | 'cleanup_missed'
   | WorkerAlertId
+  | 'billing_cleanup_overdue'
   | 'mail_shed'
   | 'network_limited';
 
@@ -142,9 +147,15 @@ const RUNBOOK_ANCHOR = {
   billing_cleanup_missed: '#scheduled-worker-missed',
   file_maintenance_missed: '#scheduled-worker-missed',
   profile_photo_deletions_missed: '#scheduled-worker-missed',
+  billing_cleanup_overdue: '#stripe-cleanup-overdue',
   mail_shed: '#auth-mail-shed-past-the-bound',
   network_limited: '#magic-link-requests-limited-per-network',
 } as const satisfies Record<AlertConditionId, string>;
+
+/** Every condition `evaluateAlerts` can fire; the probe's tests hold its own list to this. */
+export const alertConditionIds = Object.keys(
+  RUNBOOK_ANCHOR,
+) as readonly AlertConditionId[];
 
 const runbook = (id: AlertConditionId) =>
   `docs/operations/auth-delivery.md${RUNBOOK_ANCHOR[id]}`;
@@ -263,6 +274,20 @@ const checkNetworkLimited = (
       }
     : undefined;
 
+/** LAUNCH-15.3: a closed account's Stripe cleanup still owed past its bound, named by account and step. */
+const checkBillingCleanupOverdue = (
+  snapshot: ReadAlertSnapshot,
+): AlertCondition | undefined => {
+  const mark = snapshot.billingCleanupOverdue;
+  if (mark === null) return undefined;
+  const minutes = Math.floor(mark.oldestAgeMs / MINUTE_MS);
+  return {
+    id: 'billing_cleanup_overdue',
+    summary: `Stripe cleanup for account ${mark.userId} stuck at ${mark.step} for ${minutes} min (${mark.pending} overdue)`,
+    runbook: runbook('billing_cleanup_overdue'),
+  };
+};
+
 type AlertCheck = (snapshot: ReadAlertSnapshot) => AlertCondition | undefined;
 
 const ALERT_CHECKS: readonly AlertCheck[] = [
@@ -271,6 +296,7 @@ const ALERT_CHECKS: readonly AlertCheck[] = [
   checkDeliveryFailures,
   checkAuth5xxRate,
   checkCleanupMissed,
+  checkBillingCleanupOverdue,
   checkMailShed,
   checkNetworkLimited,
 ];
@@ -339,6 +365,32 @@ const HTTP_TOTAL_KEY = (bucket: number) => `alert-http-total-${bucket}`;
 const HTTP_5XX_KEY = (bucket: number) => `alert-http-5xx-${bucket}`;
 const MAIL_SHED_KEY = (bucket: number) => `alert-mail-shed-${bucket}`;
 const NETWORK_DENIED_KEY = (bucket: number) => `alert-network-denied-${bucket}`;
+/**
+ * The oldest closure cleanup still owed past its bound (LAUNCH-15.3), written
+ * by `alert-recorder.ts` from each `billing.cleanup.overdue` and expiring a few
+ * minutes after the last, so the alert stops once every cleanup finishes.
+ */
+export const BILLING_CLEANUP_OVERDUE_KEY = 'alert-billing-cleanup-overdue';
+export const overdueCleanupMarkSchema = z.strictObject({
+  userId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
+  step: z.enum(cleanupSteps),
+  oldestAgeMs: z.int().nonnegative(),
+  pending: z.int().positive(),
+});
+type OverdueCleanupMark = z.infer<typeof overdueCleanupMarkSchema>;
+/** A marker that does not parse names nothing, so it raises nothing. */
+const overdueCleanupMark = (
+  value: string | null,
+): OverdueCleanupMark | null => {
+  if (value === null) return null;
+  try {
+    const parsed = overdueCleanupMarkSchema.safeParse(JSON.parse(value));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+};
+
 /** One worker's last healthy run, written by `alert-recorder.ts`. */
 export const workerSuccessKey = (name: ScheduledWorkerName) =>
   `alert-worker-last-success-${name}`;
@@ -424,6 +476,7 @@ async function readRedisMarkers(
     workerValues,
     shedValues,
     networkValues,
+    cleanupOverdue,
     ...bucketValues
   ] = await Promise.all([
     redis.get('alert-unavailable-storage'),
@@ -435,6 +488,7 @@ async function readRedisMarkers(
     Promise.all(
       networkBuckets.map((bucket) => redis.get(NETWORK_DENIED_KEY(bucket))),
     ),
+    redis.get(BILLING_CLEANUP_OVERDUE_KEY),
     ...buckets.flatMap((bucket) => [
       redis.get(HTTP_TOTAL_KEY(bucket)),
       redis.get(HTTP_5XX_KEY(bucket)),
@@ -466,5 +520,6 @@ async function readRedisMarkers(
       count: sumOf(networkValues),
       windowMinutes: ALERT_THRESHOLDS.networkDeniedWindowMinutes,
     },
+    billingCleanupOverdue: overdueCleanupMark(cleanupOverdue),
   };
 }

@@ -19,8 +19,10 @@ import { requireProbeToken } from './probe-auth';
  * schedule, which is described in ADR 0046: GitHub's
  * `schedule` trigger measures 2-5 hours apart in production, not the 5
  * minutes `auth-alerts.yml` configures, and no new scheduler is planned for
- * staging. Every field is a count or a timestamp — no email, token, or
- * client address.
+ * staging. Every field is a count, a timestamp or a condition's name, except
+ * that an overdue Stripe cleanup names its Daisy account id and step
+ * (LAUNCH-15.3) — never an email, token, client address or Stripe identifier.
+ * The probe posts summaries only to Incidents, never to its public job log.
  */
 export function createAlertsHandler({
   logger,
