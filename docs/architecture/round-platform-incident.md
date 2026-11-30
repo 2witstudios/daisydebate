@@ -69,7 +69,8 @@ recovery pass's decision leaves it alone, and no countdown of any cause
 begins while web does not govern.
 
 A second failure during any countdown holds the same incident under the cause
-that failed now, so that failure's rule owns the resume. A held speech never
+that failed now in the checkpoint, so that failure's rule owns the resume and
+the notice; `round_incidents.cause` keeps the cause it opened with. A held speech never
 resumes from before its last resume. The proofs and the owner's drills are in
 [failure drills](../operations/failure-drills.md).
 

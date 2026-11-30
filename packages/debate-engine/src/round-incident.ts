@@ -65,9 +65,14 @@ const resumePointOf = (
     const resumedMs = instantMs(stop.to);
     return resumedMs <= event.atMs ? Math.max(since, resumedMs) : since;
   }, open.startedAtMs);
-  return Math.min(
-    event.atMs,
-    Math.max(event.confirmedUntilMs ?? runningSince, runningSince),
+  // A pause from just before the speech opened (a step can run its read past a
+  // lapse) still resumes from the speech's start, never before it.
+  return Math.max(
+    open.startedAtMs,
+    Math.min(
+      event.atMs,
+      Math.max(event.confirmedUntilMs ?? runningSince, runningSince),
+    ),
   );
 };
 

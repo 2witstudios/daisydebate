@@ -82,11 +82,13 @@ pass's decision leaves a control hold alone. It also gains one fact, whether
 web governs now, and no countdown of any cause begins while web does not.
 
 A second failure during any countdown holds the same incident again, from
-the same instants, under the cause that failed now. That failure's rule
-owns the resume. So a LiveKit failure during a control hold's countdown is
-resumed only by the LiveKit rules, never by the clock. A lapse that ended
-before a countdown began is already over, since every countdown begins only
-while web governs.
+the same instants, under the cause that failed now. The checkpoint's cause
+decides which rule resumes the Round and what members are told, so a LiveKit
+failure during a control hold's countdown is resumed only by the LiveKit
+rules, never by the clock. `round_incidents.cause` keeps the cause the
+incident opened with, and that is what the incident rate counts. A lapse that
+ended before a countdown began is already over, since every countdown begins
+only while web governs.
 
 ### What a member sees
 

@@ -335,3 +335,24 @@ test('a media failure during a control countdown is not undone by the clock (/co
     },
   });
 });
+
+test('a lapse that began just before the open speech started resumes it from its start (difference review)', () => {
+  // The step that opened this speech at 10 s ran its read past a lapse from 9.5 s.
+  const runtime = runtimeOf(lapse(40 * second, 9.5 * second));
+  const projection = runtime.tick(roundAt(60 * second));
+  assert({
+    given: 'a lapse from 9.5 s to 40 s and a speech that opened at 10 s',
+    should:
+      'resume from the speech’s start, returning exactly the 35 s it lost, with no speaking close before it opened',
+    actual: {
+      returns: projection.segmentReturns,
+      closes: (projection.speakingChanges ?? []).filter(
+        (change) => change.kind === 'close',
+      ),
+    },
+    expected: {
+      returns: [{ id: 'segment-1', returnedMs: 45 * second - START }],
+      closes: [{ kind: 'close', segmentId: 'segment-1', at: roundAt(START) }],
+    },
+  });
+});
