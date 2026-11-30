@@ -5,8 +5,10 @@ import {
 import {
   benchQuestionsChoice,
   pointsOfInformationChoice,
+  raisedHandsChoice,
 } from './support/human-round-selection';
 import {
+  MEDIA_POLL,
   expectConnected,
   grantMedia,
   grantedDebaters,
@@ -16,13 +18,22 @@ import { createRoomLaunchAccounts } from './support/room-launch-accounts';
 import {
   createHumanBallotRound,
   currentRoundForfeit,
+  openSequence,
+  postRoundCommand,
   readBallotRound,
 } from './support/human-ballot-round';
+import {
+  britishParliamentarySeats,
+  createBritishParliamentaryRound,
+  endEverySpeech,
+} from './support/british-parliamentary-round';
 import {
   affirmativeSide,
   isJudgeSeat,
   negativeSide,
+  sameSeat,
   sideOfSeat,
+  type SeatRef,
 } from '@daisy/protocol/seats';
 import { isNamedSeat, roundViewSchema } from '@daisy/protocol/round-view';
 import { roomViewSchema } from '@daisy/protocol/room-read';
@@ -465,6 +476,208 @@ test('a judge on a moot bench asks from the judge room, is heard while asking, a
     ).toBeNull();
     const own = seats.find((p) => sideOfSeat(p.seat) === affirmativeSide)!;
     await currentRoundForfeit(speaker!.context.request, round.id, own.id);
+  } finally {
+    await closeSettledLaunchContexts(accounts);
+  }
+});
+
+test('a seated judge raises a hand, the moderator gives them the floor, and they are heard until they say Done (INTJ-10, ISSUE-1565)', async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const accounts = await createRoomLaunchAccounts(browser, 4);
+  try {
+    // Affirmative, Negative, one judge and the moderator; hands at Daisy's defaults.
+    const round = await createHumanBallotRound(
+      accounts.members,
+      1,
+      0,
+      raisedHandsChoice,
+    );
+    await grantMedia(accounts.members);
+    const [speaker, , judge, moderator] = accounts.members;
+    const read = () => readBallotRound(speaker!.context.request, round.id);
+    const interjection = async () => (await read()).checkpoint?.interjection;
+    const judgeGrants = async () =>
+      (await readMediaState(judge!, round.id)).grants;
+    const [speakerPage, judgePage, moderatorPage] = await Promise.all(
+      [
+        [speaker!, 'Hand speaker'],
+        [judge!, 'Hand judge'],
+        [moderator!, 'Hand moderator'],
+      ].map(async ([member, label]) => {
+        const page = await openPage(
+          (member as typeof speaker)!.context,
+          label as string,
+        );
+        await page.goto(`/rounds/${round.id}/room`);
+        return page;
+      }),
+    );
+    await expectConnected(speakerPage!);
+    const raise = judgePage!.getByRole('button', {
+      name: 'Raise hand',
+      exact: true,
+    });
+    await expect(raise).toBeEnabled({ timeout: 30_000 });
+    // Until the floor is theirs, a judge is neither seen nor heard (DEC-98).
+    await expect
+      .poll(judgeGrants, MEDIA_POLL)
+      .toMatchObject({ publish: [], hidden: true });
+    await raise.click();
+    // The moderator alone answers a hand; the speaker is offered no grant.
+    const give = moderatorPage!.getByRole('button', {
+      name: /^Give floor to /,
+    });
+    await expect(give).toBeVisible();
+    await expect(
+      judgePage!.getByRole('button', { name: 'Lower hand', exact: true }),
+    ).toBeVisible();
+    await expect(
+      speakerPage!.getByRole('button', { name: /^Give floor to / }),
+    ).toHaveCount(0);
+    expect((await interjection())?.phase).toBe('requested');
+    await give.click();
+    await expect
+      .poll(async () => (await interjection())?.phase)
+      .toBe('speaking');
+    // Judges are anonymous to the speaker (DEC-98); the judge's own read names its seat.
+    const asJudge = await readBallotRound(judge!.context.request, round.id);
+    const ownJudgeSeat = asJudge.participants
+      .filter(isNamedSeat)
+      .find((p) => isJudgeSeat(p.seat));
+    expect(await interjection()).toMatchObject({
+      phase: 'speaking',
+      kind: 'hand',
+      holder_participant_id: ownJudgeSeat?.id,
+    });
+    // Holding the floor, the judge is seen and heard, on the speaker's stage too.
+    await expect
+      .poll(async () => (await judgeGrants()).publish, MEDIA_POLL)
+      .toContain('microphone');
+    expect((await judgeGrants()).hidden).toBe(false);
+    const seenBySpeaker = async () =>
+      ((await readMediaState(speaker!, round.id)).seenJudges ?? []).map(
+        (seen) => seen.microphone,
+      );
+    await expect.poll(seenBySpeaker, MEDIA_POLL).toContain(true);
+    // Each seat reads the hand in its own words.
+    const done = judgePage!.getByRole('button', { name: 'Done', exact: true });
+    await expect(done).toBeVisible();
+    for (const page of [speakerPage!, moderatorPage!])
+      await expect(
+        page.getByRole('button', { name: 'Take the floor back', exact: true }),
+      ).toBeVisible();
+    await done.click();
+    await expect.poll(async () => (await interjection())?.phase).toBe('none');
+    await expect
+      .poll(judgeGrants, MEDIA_POLL)
+      .toMatchObject({ publish: [], hidden: true });
+    // The clock ran through the hand: the constructive is still open.
+    const after = await read();
+    expect(
+      after.segments.find((s) => s.rulesSegmentKey === 'AC')?.endedAt,
+    ).toBeNull();
+    const own = after.participants
+      .filter(isNamedSeat)
+      .find((p) => sideOfSeat(p.seat) === affirmativeSide)!;
+    await currentRoundForfeit(speaker!.context.request, round.id, own.id);
+  } finally {
+    await closeSettledLaunchContexts(accounts);
+  }
+});
+
+test('in British Parliamentary only the other bench offers a point: the speaker’s own bench is offered none and refused (INTJ-6, INTJ-13, ISSUE-1565)', async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const accounts = await createRoomLaunchAccounts(
+    browser,
+    britishParliamentarySeats.length,
+  );
+  try {
+    const round = await createBritishParliamentaryRound(accounts.members);
+    // The Prime Minister (Opening Government) speaks first. Their partner and
+    // Closing Government, another team, sit on the government bench with
+    // them; Opening Opposition sits on the other.
+    const [primeMinister, partner, opposition, , closingGovernment] =
+      accounts.members;
+    const [, partnerSeat, oppositionSeat, , closingGovernmentSeat] =
+      britishParliamentarySeats;
+    const pageMembers = [primeMinister!, opposition!, closingGovernment!];
+    await grantMedia(pageMembers);
+    const read = () =>
+      readBallotRound(primeMinister!.context.request, round.id);
+    const seatId = async (seat: SeatRef) =>
+      (await read()).participants
+        .filter(isNamedSeat)
+        .find((p) => sameSeat(p.seat, seat))!.id;
+    const [speakerPage, otherBenchPage, sameBenchPage] = await Promise.all(
+      pageMembers.map(async (member, index) => {
+        const page = await openPage(
+          member.context,
+          ['BP speaker', 'BP other bench', 'BP same bench'][index]!,
+        );
+        await page.goto(`/rounds/${round.id}/room`);
+        return page;
+      }),
+    );
+    await expectConnected(speakerPage!);
+    const offerOn = (page: typeof speakerPage) =>
+      page!.getByRole('button', { name: 'Offer POI', exact: true });
+    // Points open 10 s into the Prime Minister's speech, for the other bench.
+    await expect(offerOn(otherBenchPage)).toBeEnabled({ timeout: 30_000 });
+    // Loaded with that speech open, the government bench is offered no point.
+    await sameBenchPage!.reload();
+    await expectConnected(sameBenchPage!);
+    await expect(offerOn(sameBenchPage)).toHaveCount(0);
+    await expect(offerOn(speakerPage)).toHaveCount(0);
+    // Sent anyway, by another team on the bench or by the speaker's partner,
+    // the point is refused as illegal and writes nothing.
+    for (const [member, seat] of [
+      [closingGovernment!, closingGovernmentSeat!],
+      [partner!, partnerSeat!],
+    ] as const) {
+      const participantId = await seatId(seat);
+      await expect(async () => {
+        const view = await read();
+        const refused = await postRoundCommand(
+          member.context.request,
+          round.id,
+          view.version,
+          {
+            type: 'request_floor',
+            participantId,
+            sequence: openSequence(view),
+            kind: 'poi',
+          },
+        );
+        expect([refused.status(), (await refused.json()).refusal]).toEqual([
+          409,
+          'illegal-command',
+        ]);
+      }).toPass({ timeout: 15_000 });
+    }
+    expect((await read()).checkpoint?.interjection.phase).toBe('none');
+    // The other bench offers, and the speaker is asked to answer it.
+    await offerOn(otherBenchPage).click();
+    await expect(
+      speakerPage!.getByRole('button', { name: /^Accept / }),
+    ).toBeVisible();
+    expect((await read()).checkpoint?.interjection).toMatchObject({
+      phase: 'requested',
+      requests: [
+        { participant_id: await seatId(oppositionSeat!), kind: 'poi' },
+      ],
+    });
+    await speakerPage!
+      .getByRole('button', { name: 'Decline', exact: true })
+      .click();
+    await expect
+      .poll(async () => (await read()).checkpoint?.interjection.phase)
+      .toBe('none');
+    // A four-team Round has no forfeit: every speaker ends their own speech.
+    await endEverySpeech(accounts.members, round.id);
   } finally {
     await closeSettledLaunchContexts(accounts);
   }

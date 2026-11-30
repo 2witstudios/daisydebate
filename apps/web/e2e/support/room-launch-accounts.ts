@@ -1,5 +1,5 @@
 import type { Browser } from '@playwright/test';
-import { origin, signUpBotDebater, signUpMember } from './accounts';
+import { adultBirth, origin, signUpBotDebater, signUpMember } from './accounts';
 import { createLaunchContexts } from './room-launch-contexts';
 import { settleLeftRounds } from './settle-left-round';
 
@@ -7,16 +7,25 @@ import { settleLeftRounds } from './settle-left-round';
 export async function createRoomLaunchAccounts(
   browser: Browser,
   count: number,
-  /** The accounts host bot debates: each gets the operator override (ADR 0921). */
-  options: { readonly botDebates?: boolean } = {},
+  options: {
+    /** The accounts host bot debates: each gets the operator override (ADR 0921). */
+    readonly botDebates?: boolean;
+    /** Their Rounds also freeze bots taking points: a second override (ADR 0950). */
+    readonly botInterjections?: boolean;
+  } = {},
 ) {
   const accounts = await createLaunchContexts(
     count,
     () => browser.newContext({ baseURL: origin, ignoreHTTPSErrors: false }),
     (context) =>
-      options.botDebates
-        ? signUpBotDebater(context.request)
-        : signUpMember(context.request),
+      options.botInterjections
+        ? signUpBotDebater(context.request, adultBirth, 'member', [
+            'bot-debates',
+            'bot-interjections',
+          ])
+        : options.botDebates
+          ? signUpBotDebater(context.request)
+          : signUpMember(context.request),
   );
   let closing: Promise<void> | undefined;
   return {

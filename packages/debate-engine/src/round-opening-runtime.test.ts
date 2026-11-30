@@ -25,6 +25,7 @@ const roundFacts = {
     id: 'round',
     status: 'opening' as const,
     currentStage: null,
+    botInterjections: false,
     startedAt: null,
     completedAt: null,
     outcome: null,

@@ -16,10 +16,10 @@ import { advanceRoundClock } from './round-clock';
 import {
   clockStoppedBy,
   liveDueAtMs,
-  policiesIn,
   requestLapsesAtMs,
   requestWindowOf,
 } from './round-interjection';
+import { policiesIn } from '@daisy/protocol/interjection-coverage';
 import {
   interjectionEndsAtMs,
   type InterjectionKind,

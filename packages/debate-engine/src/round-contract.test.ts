@@ -143,7 +143,7 @@ const walk = (
     segments: readonly HydratedSegment[],
   ): RoundRuntime =>
     createRoundRuntime({
-      round: { ...round, id: 'round-1' },
+      round: { ...round, id: 'round-1', botInterjections: false },
       rules,
       participants: seats,
       checkpoint: round.checkpoint,
@@ -225,7 +225,8 @@ const walk = (
       .filter((row) => actors.includes(row.actorId))
       .flatMap((seat) =>
         roundControlsAt({
-          round,
+          // The projection carries no frozen release fact: bots never interject here.
+          round: { ...round, botInterjections: false },
           segments,
           checkpoint: round.checkpoint,
           rules,

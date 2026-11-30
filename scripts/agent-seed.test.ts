@@ -14,6 +14,7 @@ const seedRuntime = () =>
       id: agentSeedRound.id,
       status: 'opening',
       currentStage: null,
+      botInterjections: false,
       startedAt: null,
       completedAt: null,
       outcome: null,
