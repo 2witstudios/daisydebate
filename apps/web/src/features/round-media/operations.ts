@@ -85,24 +85,13 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
   };
   /** Each pass's release, by its lease owner: the store freed the lease. */
   const releasing = new Map<string, () => void>();
+  // The lease is free once the finish commits, before the pass's tail (the
+  // incident report): its waiters claim from there.
   const runClaimed = createMediaReconcileRun(
-    {
-      ...input,
-      store: {
-        ...input.store,
-        // The lease is free once the finish commits, before the pass's tail
-        // (the incident report): its waiters claim from here.
-        finishMediaReconcile: async (finish) => {
-          try {
-            return await input.store.finishMediaReconcile(finish);
-          } finally {
-            releasing.get(finish.owner)?.();
-          }
-        },
-      },
-    },
+    input,
     buildProjection,
     snapshot,
+    ({ owner }) => releasing.get(owner)?.(),
   );
   /** Each session's lease held by a pass in this runtime: settles as it is freed. */
   const leases = new Map<string, Promise<void>>();

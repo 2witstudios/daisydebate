@@ -129,9 +129,16 @@ it would be a second stored copy of what the checkpoint already implies.
   before, and a late answer settles it on its own.
 - A single write is a batch of one.
 - The room read and the participant list run concurrently.
-- A pass that closed nothing opens from the snapshot it read the room with,
-  without a second Round-locked read. Every open is still checked under the
-  lock.
+- A pass reads its snapshot once (FAST-7, DEC-553). The participant list
+  maps onto that snapshot: a participant connects only with a token signed
+  under an earlier lease, so its binding is already in it. Its closes and its
+  opens are planned from it too, since a close changes no checkpoint. Every
+  close and open is still checked under the Round lock against the freshest
+  checkpoint (FAST-2). Only a start gate the pass committed, or a room it
+  created, reads afresh. At n=10 in the Floor load workflow, the snapshot
+  read was the competitive lane's largest hold (about 10,000 a cell at
+  22–30 ms each), and a speech's end read it three times before the next
+  speaker's open.
 - The closing cleanup reads only `unsafe_at` and whether a write is unsettled
   (`mediaSessionUncertain`), not a locked snapshot. In CI, a pass's time was
   almost all its transactions (about 300–700 ms, against 5–10 ms in
