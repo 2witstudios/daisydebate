@@ -241,7 +241,9 @@ answers the already-evaluated conditions computed by
 `apps/web/src/features/ops/alert-state.ts`'s `evaluateAlerts`. Whatever fires is
 posted to the drive's Incidents channel via the existing
 `scripts/notify-drive.ts incidents --message`, naming the condition's own
-runbook below.
+runbook below. The probe's own job log is public, so it names each condition
+and its runbook but never a summary (`composeAlertLog`): a summary may name an
+account (`billing_cleanup_overdue`), and goes only to Incidents.
 
 The origin probe checks the security headers only on a `200`. Any other
 status posts one `origin_probe` line naming the status, not one per missing

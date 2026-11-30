@@ -23,23 +23,23 @@ export async function finishInvoice(
     readonly witness: BillingPaymentObservation;
     readonly current: InvoicePass | null;
     readonly coverage: unknown;
-    readonly context: Parameters<typeof advanceCleanup>[2];
+    /** Only who and which job: every fact and instant it decides from is read here. */
+    readonly jobId: string;
+    readonly owner: { readonly userId: string; readonly closedAt: string };
   },
 ) {
-  const { current, context } = input;
+  const { current, jobId, owner } = input;
   if (
     current?.phase !== 'verify-invoice' ||
-    !context.observationOwner ||
     input.state.kind === 'acknowledged' ||
     !input.state.claim
   )
     throw createAppError('CONFLICT');
   const members = await currentPassMembers(tx, current);
-  const owner = context.observationOwner;
-  const at = await cleanupContext(tx, context.jobId, undefined);
+  const at = await cleanupContext(tx, jobId, undefined);
   const authority = {
     now: at.now,
-    jobId: context.jobId,
+    jobId,
     userId: owner.userId,
     claim: input.state.claim,
   };
@@ -61,8 +61,11 @@ export async function finishInvoice(
   // The next state is decided from the money facts this write left, which
   // are the facts the cleanup guard reads: read before it, the resolved
   // invoice still counted as owed, so the last invoice asked for a head
-  // restart the guard refused on every claim (ISSUE-1584).
+  // restart the guard refused on every claim (ISSUE-1584). Its instant is
+  // read after them too, as every other cleanup writer does, so the job's
+  // next due time is measured from its own write.
   const facts = await cleanupFacts(tx, owner.userId);
+  const decided = await cleanupContext(tx, jobId, facts.effects);
   return advanceCleanup(
     input.state,
     {
@@ -71,6 +74,6 @@ export async function finishInvoice(
       work: input.work,
       observation: result.observation,
     },
-    { ...at, effects: facts.effects, observationOwner: owner },
+    { ...decided, observationOwner: owner },
   );
 }

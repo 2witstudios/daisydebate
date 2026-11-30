@@ -196,6 +196,23 @@ describe('parseAlertsBody (ISSUE-209, ISSUE-225)', () => {
     });
   });
 
+  test('accepts both Stripe cleanup conditions, so they are posted rather than called unreadable (LAUNCH-15.3)', () => {
+    const parsed = parseAlertsBody({
+      conditions: [
+        { id: 'billing_cleanup_missed', summary: 's', runbook: 'r' },
+        { id: 'billing_cleanup_overdue', summary: 's', runbook: 'r' },
+      ],
+      snapshot: READ,
+    });
+    assert({
+      given:
+        'a read body firing billing_cleanup_missed and billing_cleanup_overdue',
+      should: 'accept both as known conditions',
+      actual: parsed.ok && parsed.conditions.map(({ id }) => id),
+      expected: ['billing_cleanup_missed', 'billing_cleanup_overdue'],
+    });
+  });
+
   test('accepts the shed and network conditions, so a flood is posted (ISSUE-220, AUTH-3.10)', () => {
     const parsed = parseAlertsBody({
       conditions: [
