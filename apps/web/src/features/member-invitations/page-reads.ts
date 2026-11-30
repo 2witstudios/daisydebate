@@ -49,3 +49,11 @@ export const requestOwnInvitations = async () => {
     });
   return { placesLeft: placesLeft(placesHeld), emailOffered, invitations };
 };
+
+/** Whether this member may send invitation emails (DEC-560); a Room's dialog offers email only then. */
+export const requestInvitationEmailOffered = async (): Promise<boolean> => {
+  const { principal } = await requestIdentity();
+  return principal.kind === 'user'
+    ? requestApp().database.memberInvitationEmailOffered(principal.userId)
+    : false;
+};

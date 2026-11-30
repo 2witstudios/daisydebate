@@ -29,14 +29,22 @@ export const memberInvitationStates = [
 ] as const;
 export type MemberInvitationState = (typeof memberInvitationStates)[number];
 
-/** What a reader is shown: the stored state, with a lapsed pending one expired. */
+/**
+ * What the inviter is shown. A superseded invitation never shows as one: its
+ * inviter sees it wait and then expire, exactly as when its person joined any
+ * other way, so nothing tells them the address they typed now has an account.
+ */
 export type MemberInvitationStatus =
-  Exclude<MemberInvitationState, 'pending'> | 'pending' | 'expired';
+  'pending' | 'accepted' | 'withdrawn' | 'expired';
+
+/** States the inviter sees as waiting until the expiry: pending, and superseded. */
+const looksPending = (state: MemberInvitationState): boolean =>
+  state === 'pending' || state === 'superseded';
 
 /**
  * How many invitations a member may hold at once (DEC-559): pending ones,
  * and accepted ones whose person has not yet reached a first Round. A
- * withdrawn, expired or superseded invitation gives its place back, and so
+ * withdrawn or expired invitation gives its place back, and so
  * does one whose person sat in a Round (point guard, 2026-11-30), so a member
  * who brings in real debaters keeps inviting. The one value: change it here
  * and nowhere else.
@@ -67,12 +75,22 @@ export const memberInvitationStatus = (
     readonly expiresAt: string;
   },
   at: string,
-): MemberInvitationStatus =>
-  invitation.state === 'pending' && !isMemberInvitationOpen(invitation, at)
-    ? 'expired'
-    : invitation.state;
+): MemberInvitationStatus => {
+  switch (invitation.state) {
+    case 'accepted':
+    case 'withdrawn':
+      return invitation.state;
+    case 'pending':
+    case 'superseded':
+      return isInstantBefore(at, invitation.expiresAt) ? 'pending' : 'expired';
+  }
+};
 
-/** Whether an invitation still holds one of its inviter's places. */
+/**
+ * Whether an invitation still holds one of its inviter's places. A superseded
+ * one holds it until its expiry, like a pending one, so the places left
+ * reveal nothing either.
+ */
 export const holdsAllowancePlace = (
   invitation: {
     readonly state: MemberInvitationState;
@@ -84,7 +102,8 @@ export const holdsAllowancePlace = (
 ): boolean =>
   invitation.state === 'accepted'
     ? !invitation.reachedFirstRound
-    : isMemberInvitationOpen(invitation, at);
+    : looksPending(invitation.state) &&
+      isInstantBefore(at, invitation.expiresAt);
 
 /** The address a member types: trimmed, case-insensitive, dots and plus tags kept. */
 export const memberInvitationEmailSchema = z

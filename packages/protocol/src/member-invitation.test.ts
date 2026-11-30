@@ -31,11 +31,36 @@ describe('member invitation status and allowance (DEC-559)', () => {
     });
   });
 
+  test('a superseded invitation reads to its inviter exactly as a waiting one', () => {
+    const times = [at, later];
+    const view = (state: 'pending' | 'superseded') =>
+      times.map((time) =>
+        memberInvitationStatus(
+          { state, expiresAt: '2026-12-05T00:00:00.000Z' },
+          time,
+        ),
+      );
+    assert({
+      given:
+        'a pending and a superseded invitation, before and after their expiry',
+      should:
+        'read the same, waiting then expired, so it never reveals that the address joined',
+      actual: view('superseded'),
+      expected: view('pending'),
+    });
+    assert({
+      given: 'those reads',
+      should: 'be waiting, then expired',
+      actual: view('pending'),
+      expected: ['pending', 'expired'],
+    });
+  });
+
   test('which invitations hold a place', () => {
     const base = { expiresAt: later, reachedFirstRound: false };
     assert({
       given:
-        'an open pending, an expired pending, an accepted one before and after its person reaches a first Round, a withdrawn and a superseded one',
+        'an open pending, an expired pending, an accepted one before and after its person reaches a first Round, a withdrawn one, and a superseded one before and after its expiry',
       should:
         'hold a place only while pending and open, or accepted with no Round yet',
       actual: [
@@ -51,8 +76,12 @@ describe('member invitation status and allowance (DEC-559)', () => {
         ),
         holdsAllowancePlace({ ...base, state: 'withdrawn' }, at),
         holdsAllowancePlace({ ...base, state: 'superseded' }, at),
+        holdsAllowancePlace(
+          { ...base, state: 'superseded', expiresAt: before },
+          at,
+        ),
       ],
-      expected: [true, false, true, false, false, false],
+      expected: [true, false, true, false, false, true, false],
     });
     assert({
       given: 'places held at zero, at the allowance and past it',

@@ -75,7 +75,7 @@ export function AssemblyHeader({
   commandIds,
   commandAction,
   invitationAction,
-  newcomerAction = null,
+  newcomer = null,
 }: {
   readonly view: RoomView;
   readonly actorId: string;
@@ -84,7 +84,10 @@ export function AssemblyHeader({
   readonly commandAction: FormAction<RoomFormState>;
   readonly invitationAction: FormAction<InvitationFormState>;
   /** Invite someone not on Daisy yet to this Room (LAUNCH-13.8). */
-  readonly newcomerAction?: FormAction<InviteFormState> | null;
+  readonly newcomer?: {
+    readonly action: FormAction<InviteFormState>;
+    readonly emailOffered: boolean;
+  } | null;
 }) {
   const hostOfOpenRoom =
     view.capabilities.host && isOpenRoomStatus(view.status);
@@ -133,11 +136,7 @@ export function AssemblyHeader({
               invitations={view.invitations}
               action={invitationAction}
               competitor={view.rules.sides.length > 0 ? 'side' : 'speaker'}
-              newcomer={
-                newcomerAction
-                  ? { roomId: view.id, action: newcomerAction }
-                  : null
-              }
+              newcomer={newcomer ? { roomId: view.id, ...newcomer } : null}
             />
           ) : null}
           {hostOfOpenRoom ? (

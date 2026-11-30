@@ -1,10 +1,11 @@
 'use server';
 
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { idSchema } from '@daisy/protocol/primitives';
 import { memberInvitationComposition } from '../../../features/member-invitations/composition';
+import { INVITATION_COOKIE } from '../../../features/member-invitations/link-token';
 import { inProcessFetch } from '../../../server/in-process-fetch';
 import { processRoute } from '../../../server/process-app';
 
@@ -33,5 +34,8 @@ export async function acceptInvitationAction(form: FormData): Promise<void> {
     body: JSON.stringify({ invitationId: invitationId.data }),
   });
   const answer = response.ok ? accepted.safeParse(await response.json()) : null;
-  redirect(answer?.success ? answer.data.href : '/beta?invitation=refused');
+  if (!answer?.success) redirect('/beta?invitation=refused');
+  // The link is spent; its cookie goes too, so a shared browser keeps nothing of it.
+  (await cookies()).delete(INVITATION_COOKIE);
+  redirect(answer.data.href);
 }

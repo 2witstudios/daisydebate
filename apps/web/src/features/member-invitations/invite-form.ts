@@ -139,8 +139,6 @@ export const invitationStatusWords = (
           : `@${member} joined`;
     case 'withdrawn':
       return 'Withdrawn';
-    case 'superseded':
-      return 'Joined from another invitation';
     case 'expired':
       return 'Expired';
   }

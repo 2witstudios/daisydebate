@@ -19,7 +19,8 @@ const byLink = listedWord(memberInvitationChannels, 'link');
  * A member invitation (LAUNCH-13): one member's offer to bring one person
  * into Daisy through the invite gate, by email (bound to that address) or
  * as a single-use link (only the SHA3-256 digest of its CSPRNG token is
- * stored, and only while it can be accepted). Optionally from a Room the
+ * stored, cleared when the link is withdrawn or accepted; an expired link's
+ * goes with its row). Optionally from a Room the
  * inviter hosts, naming a seat kind. Acceptance admits the accepting account
  * through the gate's one writer, records it, and clears the address: an
  * accepted invitation keeps only who invited whom. Expiry is read from
@@ -38,7 +39,7 @@ export const memberInvitations = pgTable(
       .notNull(),
     /** The normalized address an email invitation is bound to, until it is accepted. */
     email: text('email'),
-    /** SHA3-256 of a link invitation's token, while it can still be accepted. */
+    /** SHA3-256 of a link invitation's token: cleared when withdrawn or accepted; an expired link's goes with its row. */
     linkDigest: text('link_digest'),
     roomId: text('room_id').references(() => rooms.id, {
       onDelete: 'cascade',

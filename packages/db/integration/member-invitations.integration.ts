@@ -5,6 +5,7 @@ import { createId } from '@paralleldrive/cuid2';
 import { memberInvitationAllowance } from '@daisy/protocol/member-invitation';
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { createMemberInvitationStore } from '../src/stores/member-invitations';
+import { createMailStore } from '../src/stores/mail';
 import { openDatabaseResources } from '../src/resources';
 import { memberInvitationPrivacyAdopter } from '../src/member-invitation-privacy';
 import { drizzle } from 'drizzle-orm/bun-sql';
@@ -34,12 +35,16 @@ const approvedMember = async (f: Fixture, birthMonth = '1990-01') => {
 const withStore = (
   body: (
     f: Fixture,
-    store: ReturnType<typeof createMemberInvitationStore>,
+    store: ReturnType<typeof createMemberInvitationStore> &
+      Pick<ReturnType<typeof createMailStore>, 'readMailIntentDelivery'>,
   ) => Promise<void>,
 ) =>
   withFixture(url, async (f) => {
     const resources = openDatabaseResources({ url, waits: hostWaits });
-    const store = createMemberInvitationStore(resources);
+    const store = {
+      ...createMemberInvitationStore(resources),
+      readMailIntentDelivery: createMailStore(resources).readMailIntentDelivery,
+    };
     try {
       await body(f, store);
     } finally {
@@ -209,6 +214,62 @@ describe('member invitations (LAUNCH-13)', () => {
     });
   });
 
+  test('an invitee who reaches a first Round gives the place back and is counted', async () => {
+    await withStore(async (f, store) => {
+      const inviter = await approvedMember(f);
+      const newcomer = await pendingAccount(f);
+      const digest = sha3Hex(createId());
+      const created = await store.createMemberInvitation({
+        inviterUserId: inviter.userId,
+        command: link(),
+        linkDigest: digest,
+        at: at(),
+        nextId: createId,
+        admitted,
+      });
+      if (created.kind !== 'created') throw new Error('not created');
+      await store.acceptMemberInvitation({
+        userId: newcomer.userId,
+        invitationId: created.invitationId,
+        linkDigest: digest,
+        at: at(),
+        nextId: createId,
+        admitted,
+      });
+      const read = async () => ({
+        places: (
+          await store.listMemberInvitations({
+            inviterUserId: inviter.userId,
+            at: at(),
+            limit: 50,
+          })
+        ).placesHeld,
+        summary: await store.memberInvitationSummary({ at: at() }),
+      });
+      const before = await read();
+      const roundId = await f.round({});
+      await f.seat(roundId, 'affirmative', 0, newcomer.actorId);
+      const after = await read();
+      assert({
+        given:
+          'an accepted invitation, before and after its person sits in a Round',
+        should:
+          'hold a place until then and free it after, and count one more who reached a first Round',
+        actual: {
+          places: [before.places, after.places],
+          recent:
+            after.summary.recent.reachedFirstRound -
+            before.summary.recent.reachedFirstRound,
+          allTime:
+            after.summary.allTime.reachedFirstRound -
+            before.summary.allTime.reachedFirstRound,
+          accepted: after.summary.allTime.accepted >= 1,
+        },
+        expected: { places: [1, 0], recent: 1, allTime: 1, accepted: true },
+      });
+    });
+  });
+
   test('an email invitation admits its verified address and supersedes the others', async () => {
     await withStore(async (f, store) => {
       const first = await approvedMember(f);
@@ -241,6 +302,11 @@ describe('member invitations (LAUNCH-13)', () => {
         nextId: createId,
         admitted,
       });
+      const secondView = await store.listMemberInvitations({
+        inviterUserId: second.userId,
+        at: at(),
+        limit: 50,
+      });
       const rows = await f.sql`select id, state, email from member_invitations
         where id in ${f.sql([a.invitationId, b.invitationId])} order by created_at, id`;
       const mail =
@@ -263,13 +329,67 @@ describe('member invitations (LAUNCH-13)', () => {
             ),
           ),
           mail: mail.map((row: { state: string }) => row.state).sort(),
+          secondView: {
+            status: secondView.invitations[0]?.status,
+            placesHeld: secondView.placesHeld,
+          },
         },
         expected: {
           offered: a.invitationId,
           accepted: 'accepted',
           states: { a: ['accepted', null], b: ['superseded', address] },
           mail: ['cancelled', 'cancelled'],
+          // The other inviter learns nothing: theirs still waits and holds its place.
+          secondView: { status: 'pending', placesHeld: 1 },
         },
+      });
+    });
+  });
+
+  test('two workers never both mail one address: the earlier claim sends', async () => {
+    await withStore(async (f, store) => {
+      const first = await approvedMember(f);
+      const second = await approvedMember(f);
+      const address = `${createId()}@example.test`;
+      const owe = async (inviterUserId: string) => {
+        const created = await store.createMemberInvitation({
+          inviterUserId,
+          command: email(address),
+          linkDigest: null,
+          at: at(),
+          nextId: createId,
+          admitted,
+        });
+        if (created.kind !== 'created') throw new Error('not created');
+        const [intent] = await f.sql`select id from mail_intents
+          where member_invitation_id=${created.invitationId}`;
+        return String(intent?.id);
+      };
+      const ids = [await owe(first.userId), await owe(second.userId)].sort();
+      // The higher id is claimed first: order by claim, never by a random id.
+      const [low, high] = ids as [string, string];
+      const lease = (id: string, seconds: number) =>
+        f.sql`update mail_intents set state='leased', attempts=1,
+          lease_token_digest=${sha3Hex(createId())},
+          lease_expires_at=now() + (${seconds} * interval '1 second')
+          where id=${id}`;
+      await lease(high, 50);
+      const highAlone = await store.readMailIntentDelivery(high);
+      await lease(low, 60);
+      const lowAfter = await store.readMailIntentDelivery(low);
+      const highAgain = await store.readMailIntentDelivery(high);
+      assert({
+        given:
+          'two invitations to one address, the higher id claimed and read first, then the lower',
+        should:
+          'owe the earlier claim on every read and the later one nothing, whatever the ids',
+        actual: [highAlone, lowAfter, highAgain].map((read) =>
+          read.kind === 'member-invitation'
+            ? read.addressMailedRecently
+            : read.kind,
+        ),
+        // Already mailed means not owed: the earlier claim alone sends.
+        expected: [false, true, false],
       });
     });
   });

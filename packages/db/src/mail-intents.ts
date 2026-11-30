@@ -397,11 +397,13 @@ async function memberInvitationDelivery(
                 or (other.state=${listedWord(mailJobStates, 'failed')}
                   and other.last_error_code=${listedWord(mailIntentErrorCodes, 'delivery-unknown')}))
                 and other.completed_at > now() - (${MEMBER_INVITATION_ADDRESS_WINDOW_MS} * interval '1 millisecond'))
-              -- Held by another worker right now: the lower id sends, so two
-              -- workers never both reach the address.
-              or (other.state=${listedWord(mailJobStates, 'leased')} and other.id < ${intent.id})
+              -- Claimed before this one and still held: the earlier claim sends,
+              -- whatever order the reads run in, so two workers never both send.
+              or (other.state=${listedWord(mailJobStates, 'leased')}
+                and (other.lease_expires_at, other.id) < (mine.lease_expires_at, mine.id))
             )) as mailed_recently
       from member_invitations mi
+      join mail_intents mine on mine.id=${intent.id}
       left join users iu on iu.id=mi.inviter_user_id and iu.deleted_at is null
       where mi.id=${intent.invitationId}`,
   );

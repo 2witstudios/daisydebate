@@ -76,6 +76,46 @@ describe('the private operator API (ADR 0079)', () => {
     });
   });
 
+  test('the owner reads member invitation counts through a signed read (LAUNCH-13.6)', async () => {
+    const asked: string[] = [];
+    const summary = {
+      windowDays: 30 as const,
+      recent: { sent: 4, accepted: 2, reachedFirstRound: 1 },
+      allTime: { accepted: 9, reachedFirstRound: 6 },
+    };
+    const { handle } = api({
+      store: {
+        ...storeOf(),
+        flagCommand: async () => {
+          throw new Error('Unexpected flag command');
+        },
+        listBetaPreapprovals: async () => [],
+        preapprovalCommand: async () => {
+          throw new Error('unused');
+        },
+        memberInvitationSummary: async ({ at }) => {
+          asked.push(at);
+          return summary;
+        },
+      },
+    });
+    const path = '/operator/v1/member-invitations/summary';
+    const read = await handle(signed({ method: 'GET', path }));
+    const forged = await handle(signed({ method: 'GET', path, key: keyOf(9) }));
+    assert({
+      given: 'a signed summary read, then one signed with a wrong key',
+      should:
+        'answer the counts once, at the server’s own time, and refuse the forged one before the store',
+      actual: {
+        status: read.status,
+        body: await read.json(),
+        forged: forged.status,
+        asked: asked.length,
+      },
+      expected: { status: 200, body: summary, forged: 401, asked: 1 },
+    });
+  });
+
   test('a beta access command reaches the store with its semantic digest', async () => {
     const { handle, calls } = api();
     const first = await handle(put());

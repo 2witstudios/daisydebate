@@ -124,6 +124,8 @@ export function InvitePeople({
   readonly newcomer?: {
     readonly roomId: string;
     readonly action: FormAction<InviteFormState>;
+    /** False for a host under 18, who shares links only (DEC-560). */
+    readonly emailOffered: boolean;
   } | null;
 }) {
   const [opening, setOpening] = useState(0);
@@ -191,6 +193,7 @@ export function InvitePeople({
             <InviteSomeone
               action={newcomer.action}
               room={{ roomId: newcomer.roomId, competitor }}
+              emailOffered={newcomer.emailOffered}
             />
           </section>
         ) : null}

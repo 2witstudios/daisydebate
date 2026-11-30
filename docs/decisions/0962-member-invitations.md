@@ -23,8 +23,9 @@ newcomer waiting on `/beta`.
    `@daisy/protocol/member-invitation`, feature `member-invitations`). It is
    one member's offer to bring one person into Daisy. It is sent either by
    email, bound to that normalized address, or as a one-person link. The link
-   is 32 CSPRNG bytes; only their SHA3-256 digest is stored, and only while
-   the link can be accepted. It shares no table or type with an operator's
+   is 32 CSPRNG bytes; only their SHA3-256 digest is stored. It is cleared
+   when the link is withdrawn or accepted; an expired link's digest goes with
+   its row at the retention sweep. It shares no table or type with an operator's
    preapproval or a Room invitation.
 2. **It can come from a Room.** An invitation from a Room the inviter hosts
    while it gathers names that Room and a seat kind (debater or judge).
@@ -51,8 +52,10 @@ newcomer waiting on `/beta`.
    admission goes through `decideBetaAccessChange` and
    `writeBetaAccessChange` under the principal `invitation:<id>`. The
    address is cleared, the link spent, and every other open invitation to
-   that address is superseded. An account is admitted by at most one
-   invitation.
+   that address is superseded. A superseded invitation reads to its inviter
+   exactly as a waiting one, then expired, and holds its place until its
+   expiry, so nothing tells the inviter that the address joined. An account
+   is admitted by at most one invitation.
 6. **The arrival is the inviter's Room.** Once the admission commits, an
    invitation from a Room hands over to ADR 0124's own `inviteToRoom`, as the
    inviter, with every Room, lobby age and youth rule it keeps, and the

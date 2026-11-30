@@ -71,7 +71,10 @@ type Props = {
   readonly send: (form: FormData) => ReturnType<typeof submitAssembly>;
   readonly invitationAction: FormAction<InvitationFormState>;
   /** Invite someone not on Daisy yet to this Room (LAUNCH-13.8). */
-  readonly newcomerAction?: FormAction<InviteFormState>;
+  readonly newcomer?: {
+    readonly action: FormAction<InviteFormState>;
+    readonly emailOffered: boolean;
+  };
   /** The Room chat for this viewer, or null when they may not read it. */
   readonly chat: RoomChatProps | null;
 };
@@ -128,7 +131,7 @@ export function RoomLive(props: Props) {
         commandIds={ids.header}
         commandAction={props.commandAction}
         invitationAction={props.invitationAction}
-        newcomerAction={props.newcomerAction ?? null}
+        newcomer={props.newcomer ?? null}
       />
       <InvitedNotice
         view={view}

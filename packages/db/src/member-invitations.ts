@@ -270,7 +270,8 @@ export const memberInvitationOperations = ({
           z.object({ id: z.string() }),
           sql`update member_invitations set state=${word('withdrawn')}, ended_at=now(), link_digest=null
             where id=${input.invitationId} and inviter_user_id=${input.inviterUserId}
-              and state=${word('pending')}
+              -- A superseded one reads to its inviter as waiting, so it withdraws the same way.
+              and state in ${listedWords(memberInvitationStates, ['pending', 'superseded'])}
             returning id`,
         );
         if (ended.length === 0) return 'unchanged';
@@ -278,6 +279,19 @@ export const memberInvitationOperations = ({
         return 'withdrawn';
       }),
     );
+  },
+
+  /** Whether a member may send email invitations: an adult age record (DEC-560). */
+  memberInvitationEmailOffered: (inviterUserId: string): Promise<boolean> => {
+    requireId(inviterUserId);
+    return instrumented(eventSink, 'memberInvitationEmailOffered', async () => {
+      const [adult] = await query(
+        database,
+        z.object({ adult: z.boolean() }),
+        sql`select ${accountIsAdult(sql`${inviterUserId}::text`)} as adult`,
+      );
+      return adult?.adult === true;
+    });
   },
 
   /** The inviter's own invitations, newest first, and the places they hold now. */
