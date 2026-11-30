@@ -17,10 +17,6 @@ import { redisKey } from './redis-key';
 import { defineScript } from './script-registry';
 import type { RedisTransport } from './transport';
 export { redisKey } from './redis-key';
-export {
-  REDIS_COMMAND_DEADLINE_MS,
-  RedisCommandTimedOut,
-} from './command-deadline';
 export { type ObservationHint } from './observation-cache';
 export {
   createObservationSubscriber,

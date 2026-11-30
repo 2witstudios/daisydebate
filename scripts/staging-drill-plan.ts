@@ -20,8 +20,6 @@ export const machineComponents = [
   'media-worker',
 ] as const;
 export type MachineComponent = (typeof machineComponents)[number];
-export const drillComponents = [...machineComponents, 'redis'] as const;
-export type DrillComponent = (typeof drillComponents)[number];
 
 /** How long a component stays down when no hold is given: inside the recovery bound. */
 export const DEFAULT_HOLD_MS = 30_000;
