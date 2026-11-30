@@ -54,6 +54,14 @@ const operatorRoutes = [
     'cursor',
     'limit',
   ]),
+  // The owner's member invitation counts (LAUNCH-13.6): counts only.
+  staticRoute(
+    'operator',
+    'readInvitationSummary',
+    'GET',
+    /^\/operator\/v1\/member-invitations\/summary$/,
+    [],
+  ),
   parameterizedRoute(
     'operator',
     'setBetaAccess',

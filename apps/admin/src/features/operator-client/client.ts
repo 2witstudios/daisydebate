@@ -2,6 +2,7 @@ import { deadlineSignal, instantMs } from '@daisy/clock';
 import type { Clock, Waits } from '@daisy/clock';
 import { signOperatorRequest } from '@daisy/auth/operator-signature';
 import { betaAccessCommandResultSchema } from '@daisy/protocol/beta-access';
+import { memberInvitationSummarySchema } from '@daisy/protocol/member-invitation';
 import {
   moderationLiftResultSchema,
   operatorAccountsPageSchema,
@@ -223,6 +224,17 @@ export function createOperatorClient(deps: {
           ],
         },
         operatorAccountsPageSchema,
+      ),
+    /** The owner's member invitation counts (LAUNCH-13.6). */
+    readInvitationSummary: (operatorRef: string) =>
+      call(
+        operatorRef,
+        {
+          method: 'GET',
+          path: '/operator/v1/member-invitations/summary',
+          query: [],
+        },
+        memberInvitationSummarySchema,
       ),
     listReports: (operatorRef: string, page: { readonly limit: number }) =>
       call(

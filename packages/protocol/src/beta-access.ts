@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ageBandAdmitted } from './age-floor';
 
 /**
  * Beta access (ADR 0075): an account's own access state, a typed account
@@ -105,3 +106,22 @@ export function decideBetaAccessChange(input: {
     revision: current.revision + 1,
   };
 }
+
+/**
+ * The gate's one rule for a claim that admits a waiting account by itself,
+ * with no operator deciding (ADR 0075's preapproval claim, a member
+ * invitation's acceptance): only a fresh, verified, unrestricted, waiting
+ * account at the age floor.
+ */
+export const canBeAdmittedByClaim = (input: {
+  readonly verified: boolean;
+  readonly erased: boolean;
+  readonly restricted: boolean;
+  readonly state: string | null;
+  readonly ageBand: string | null;
+}): boolean =>
+  input.verified &&
+  !input.erased &&
+  !input.restricted &&
+  input.state === 'pending' &&
+  ageBandAdmitted(input.ageBand);

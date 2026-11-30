@@ -21,6 +21,7 @@ import { accountAgePrivacyAdopter } from '../account-age';
 import { accountTermsPrivacyAdopter } from '../age-step';
 import { betaAccessPrivacyAdopter } from '../beta-access-privacy';
 import { clubSeatPrivacyAdopter } from '../club-seat-privacy';
+import { memberInvitationPrivacyAdopter } from '../member-invitation-privacy';
 import { mediaReleasePrivacyAdopter } from '../media-release-privacy';
 import { documentsPrivacyAdopter } from '../documents-privacy';
 import { competitiveRecordPrivacyAdopter } from '../competitive-record-privacy';
@@ -108,6 +109,7 @@ export const subjectRightsAdoption = (
   accountTermsPrivacyAdopter,
   agreementSignaturePrivacyAdopter,
   betaAccessPrivacyAdopter,
+  memberInvitationPrivacyAdopter,
   clubSeatPrivacyAdopter,
   mediaReleasePrivacyAdopter,
   documentsPrivacyAdopter,

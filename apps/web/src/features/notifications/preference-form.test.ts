@@ -32,6 +32,7 @@ test('choicesFromForm', () => {
       friend_request_accepted: { in_app: false },
       friend_guardian_approval: { in_app: false },
       dm_request: { in_app: false, email: false },
+      member_invitation_accepted: { in_app: false, email: false },
       media_release_requested: { in_app: false },
       media_release_declined: { in_app: false },
       media_release_signed: { in_app: false },

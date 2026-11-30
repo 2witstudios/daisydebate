@@ -39,6 +39,7 @@ const EXPECTED: readonly string[] = [
   'retention.mail_intents',
   'retention.media_release_requests',
   'retention.media_releases',
+  'retention.member_invitations',
   'retention.messaging_unread_emails',
   'retention.moderation',
   'retention.notification_emails',

@@ -340,6 +340,24 @@
     "config": {}
   },
   {
+    "path": "/api/invitations",
+    "methods": ["POST"],
+    "runtime": "nodejs",
+    "config": {}
+  },
+  {
+    "path": "/api/invitations/accept",
+    "methods": ["POST"],
+    "runtime": "nodejs",
+    "config": {}
+  },
+  {
+    "path": "/api/invitations/withdraw",
+    "methods": ["POST"],
+    "runtime": "nodejs",
+    "config": {}
+  },
+  {
     "path": "/api/judge/assignments",
     "methods": ["GET"],
     "runtime": "nodejs",
@@ -1371,6 +1389,12 @@
     "path": "/foundation/share/[format]/[scheme]",
     "methods": ["GET"],
     "runtime": null,
+    "config": {}
+  },
+  {
+    "path": "/invite/link",
+    "methods": ["GET"],
+    "runtime": "nodejs",
     "config": {}
   },
   {
