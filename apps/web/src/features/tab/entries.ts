@@ -17,7 +17,11 @@ export const entryStatusLabels: Readonly<Record<EntryStatus, string>> = {
   declined: 'Declined',
   withdrawn: 'Withdrawn',
 };
-const entryStatusOf = (entry: ListedEntry): EntryStatus => {
+/**
+ * An entry's state as the host's roster names it: who it waits on, or how
+ * it ended. Only `not_answered` waits on the host.
+ */
+export const entryStatusOf = (entry: ListedEntry): EntryStatus => {
   switch (entry.status) {
     case 'withdrawn':
     case 'declined':

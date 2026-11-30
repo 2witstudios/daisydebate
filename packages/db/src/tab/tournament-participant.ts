@@ -112,8 +112,10 @@ async function loadTournament(tx: Tx, input: TournamentInput) {
       eventId: entries.eventId,
       name: entries.name,
       status: entries.status,
+      event: events.name,
     })
     .from(entries)
+    .innerJoin(events, eq(events.id, entries.eventId))
     .innerJoin(entryMembers, eq(entryMembers.entryId, entries.id))
     .where(
       and(
@@ -130,8 +132,10 @@ async function loadTournament(tx: Tx, input: TournamentInput) {
       eventId: entries.eventId,
       name: entries.name,
       status: entries.status,
+      event: events.name,
     })
     .from(entries)
+    .innerJoin(events, eq(events.id, entries.eventId))
     .where(
       and(
         eq(entries.lobbyId, lobby.id),

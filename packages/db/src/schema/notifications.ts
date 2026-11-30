@@ -152,9 +152,7 @@ export const notifications = pgTable(
       { onDelete: 'cascade' },
     ),
     /** A tournament entry its host answered, in its lobby (INTAKE-9). */
-    entryId: text('entry_id').references(() => entries.id, {
-      onDelete: 'cascade',
-    }),
+    entryId: text('entry_id'),
     /** An invitation to judge a tournament, in its lobby (INTAKE-8). */
     tournamentJudgeId: text('tournament_judge_id'),
     /** A media release request, release, or ask to a club (ADR 0151). */
@@ -247,6 +245,11 @@ export const notifications = pgTable(
     ),
     index('notifications_lobby_idx').on(table.notificationLobbyId),
     foreignKey({
+      name: 'notifications_entry_lobby_fk',
+      columns: [table.entryId, table.notificationLobbyId],
+      foreignColumns: [entries.id, entries.lobbyId],
+    }).onDelete('cascade'),
+    foreignKey({
       name: 'notifications_tournament_judge_lobby_fk',
       columns: [table.tournamentJudgeId, table.notificationLobbyId],
       foreignColumns: [tournamentJudges.id, tournamentJudges.lobbyId],
@@ -259,7 +262,10 @@ export const notifications = pgTable(
     uniqueIndex('notifications_tournament_judge_once')
       .on(table.userId, table.kind, table.tournamentJudgeId)
       .where(sql`${table.tournamentJudgeId} is not null`),
-    index('notifications_entry_idx').on(table.entryId),
+    index('notifications_entry_idx').on(
+      table.entryId,
+      table.notificationLobbyId,
+    ),
     index('notifications_tournament_judge_idx').on(
       table.tournamentJudgeId,
       table.notificationLobbyId,

@@ -194,7 +194,6 @@ describe('judge invitation', () => {
       {
         id: lobbyId,
         handle,
-        tournamentReadable: true,
         judgeInvitation: { tournamentJudgeId: id('judge') },
       },
       () => id(`command${(next += 1)}`),
@@ -214,7 +213,6 @@ describe('judge invitation', () => {
           {
             id: lobbyId,
             handle,
-            tournamentReadable: true,
             judgeInvitation: null,
           },
           () => commandId,
@@ -247,26 +245,16 @@ describe('judge invitation', () => {
   });
 
   test('an answered invitation lands where the judge can read', () => {
-    const answers = (tournamentReadable: boolean) =>
-      judgeInvitationResponses(
-        {
-          id: lobbyId,
-          handle,
-          tournamentReadable,
-          judgeInvitation: { tournamentJudgeId: id('judge') },
-        },
-        () => commandId,
-      ).map((response) => answeredInvitationPath(response.command));
     assert({
       given:
-        'an invitation answered from the tournament, and from a page that showed only the invitation (INTAKE-10)',
+        'an answer after which the judge may still read the tournament, and one after which they may not (INTAKE-10)',
       should:
-        'go back to the tournament, or to the directory, never to a page they can no longer read',
-      actual: [answers(true), answers(false)],
-      expected: [
-        [`/tournaments/${handle}`, `/tournaments/${handle}`],
-        ['/tournaments', '/tournaments'],
+        'go back to the tournament, or to the directory, never to a page that is a 404 to them',
+      actual: [
+        answeredInvitationPath(handle, true),
+        answeredInvitationPath(handle, false),
       ],
+      expected: [`/tournaments/${handle}`, '/tournaments'],
     });
   });
 });

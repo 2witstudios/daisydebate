@@ -69,6 +69,8 @@ export const directoryPageSchema = z.object({
 const participantEntry = z.object({
   entryId: idSchema,
   eventId: idSchema,
+  /** Its event's name, carried on the row so a page without the schedule can show it. */
+  event: name,
   name,
   status: z.enum(entryStatuses),
 });

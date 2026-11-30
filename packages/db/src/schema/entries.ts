@@ -76,6 +76,8 @@ export const entries = pgTable(
       table.lobbyId,
     ),
     unique('entries_id_status_unique').on(table.id, table.status),
+    // A notification names an entry in its own lobby (INTAKE-9).
+    unique('entries_id_lobby_unique').on(table.id, table.lobbyId),
     index('entries_event_idx').on(table.eventId, table.lobbyId),
     index('entries_school_idx').on(
       table.schoolOrganizationId,

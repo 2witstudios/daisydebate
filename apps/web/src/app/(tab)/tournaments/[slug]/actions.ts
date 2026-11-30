@@ -17,6 +17,7 @@ import {
   type JudgeInvitationResponseContext,
 } from '../../../../features/tab/judge-invitation-response-form';
 import { tabRoutes } from '../../../../features/tab/routes';
+import { storedTournament } from '../read-tournament';
 import type { ReplayCommandAction } from '../../../../ui/form-action/replay-command-form';
 import type { SettledCommandForm } from '../../../../features/tab/command-form-answer';
 import { POST } from '../../../api/tab/judges-command/route';
@@ -46,7 +47,11 @@ export async function answerJudgeInvitation(
   if (state.kind !== 'accepted') return state;
   const tournament = tabRoutes.tournament(context.handle);
   revalidatePath(tournament);
-  const next = answeredInvitationPath(context);
+  // Read again as the judge: their answer may have opened the tournament to
+  // them, or closed the only part of it they could see.
+  const readable =
+    (await storedTournament(context.handle).catch(() => null)) !== null;
+  const next = answeredInvitationPath(context.handle, readable);
   if (next !== tournament) return moveOn(incoming, next);
   return stayOn(incoming, tournament) ?? done();
 }

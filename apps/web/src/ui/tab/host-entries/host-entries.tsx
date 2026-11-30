@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import {
   entryStatusLabels,
+  type EntryStatus,
   type HostEntries as Read,
 } from '../../../features/tab/entries';
 import type { TimelineRail } from '../../../features/tab/tournament';
@@ -14,6 +15,15 @@ import { ListCard, ListRow } from '../list-card/list-card';
 import { EntriesTabs } from './entries-tabs';
 
 /** Every entry, grouped by the responsible adult who answers for it. */
+/** Accepted reads as done, one still waiting as live, an ended entry muted. */
+const entryStatusTone: Readonly<Record<EntryStatus, string>> = {
+  accepted: 'text-accent',
+  not_answered: 'text-live',
+  waiting_guardian: 'text-live',
+  declined: 'text-ink-muted',
+  withdrawn: 'text-ink-muted',
+};
+
 export function HostEntries({
   rail,
   entries,
@@ -80,9 +90,7 @@ export function HostEntries({
                         <span
                           className={cn(
                             'text-sm font-strong',
-                            entry.status === 'accepted'
-                              ? 'text-accent'
-                              : 'text-live',
+                            entryStatusTone[entry.status],
                           )}
                         >
                           {entryStatusLabels[entry.status]}

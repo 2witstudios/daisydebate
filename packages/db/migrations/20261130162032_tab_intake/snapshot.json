@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "25cee3f3-6357-48e0-bf46-01f4367c88f4",
+  "id": "cf6b0f70-92ad-4b67-9e13-35b05725ef1e",
   "prevIds": [
     "d9c90607-bce7-4344-b18c-137472c7ac1b"
   ],
@@ -33758,6 +33758,13 @@
           "asc": true,
           "nullsFirst": false,
           "opclass": null
+        },
+        {
+          "value": "notification_lobby_id",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
         }
       ],
       "isUnique": false,
@@ -45251,23 +45258,6 @@
     {
       "nameExplicit": false,
       "columns": [
-        "entry_id"
-      ],
-      "schemaTo": "public",
-      "tableTo": "entries",
-      "columnsTo": [
-        "id"
-      ],
-      "onUpdate": "NO ACTION",
-      "onDelete": "CASCADE",
-      "name": "notifications_entry_id_entries_id_fkey",
-      "entityType": "fks",
-      "schema": "public",
-      "table": "notifications"
-    },
-    {
-      "nameExplicit": false,
-      "columns": [
         "media_release_request_id"
       ],
       "schemaTo": "public",
@@ -45403,6 +45393,25 @@
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "notifications_command_lobby_fk",
+      "entityType": "fks",
+      "schema": "public",
+      "table": "notifications"
+    },
+    {
+      "nameExplicit": true,
+      "columns": [
+        "entry_id",
+        "notification_lobby_id"
+      ],
+      "schemaTo": "public",
+      "tableTo": "entries",
+      "columnsTo": [
+        "id",
+        "lobby_id"
+      ],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "name": "notifications_entry_lobby_fk",
       "entityType": "fks",
       "schema": "public",
       "table": "notifications"
@@ -51639,6 +51648,18 @@
       ],
       "nullsNotDistinct": false,
       "name": "entries_id_status_unique",
+      "entityType": "uniques",
+      "schema": "public",
+      "table": "entries"
+    },
+    {
+      "nameExplicit": true,
+      "columns": [
+        "id",
+        "lobby_id"
+      ],
+      "nullsNotDistinct": false,
+      "name": "entries_id_lobby_unique",
       "entityType": "uniques",
       "schema": "public",
       "table": "entries"

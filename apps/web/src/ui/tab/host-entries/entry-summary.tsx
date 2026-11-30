@@ -45,6 +45,7 @@ export function EntrySummary({
       .flatMap((group) =>
         kind === 'self'
           ? group.entries.map((entry) => ({
+              id: entry.id,
               title: entry.name,
               detail: `${entry.facts} · ${entryStatusLabels[entry.status]}`,
               action: null,
@@ -54,6 +55,7 @@ export function EntrySummary({
             }))
           : [
               {
+                id: `${group.kind} ${group.name}`,
                 title: group.name,
                 detail: `${group.enteredBy ?? ''} · ${group.entries.length} entries · ${group.summary}`,
                 action: null,

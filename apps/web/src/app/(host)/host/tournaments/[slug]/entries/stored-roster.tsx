@@ -28,6 +28,7 @@ import { hostRosterViewSchema } from '@daisy/protocol/lobby/entry-read';
 import { readOwnRoute } from '../../../../../../server/render-read';
 import { commandAction, linkTo } from '../../../../../../features/tab/action';
 import {
+  entryStatusOf,
   hostEntriesOf,
   hostJudgesOf,
 } from '../../../../../../features/tab/entries';
@@ -153,7 +154,9 @@ export async function StoredRoster({
       ? Object.fromEntries(
           view.entries.groups
             .flatMap((group) => group.entries)
-            .filter((entry) => entry.status === 'pending')
+            // Only an entry waiting on the host gets its answer here: one
+            // waiting on a guardian is not the host's to answer yet.
+            .filter((entry) => entryStatusOf(entry) === 'not_answered')
             .map((entry) => [
               entry.id,
               <div key={entry.id} className="flex flex-wrap gap-2">

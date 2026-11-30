@@ -33,13 +33,11 @@ export function participantEntriesOf(
     actorId,
     entries,
     submitted,
-    schedule,
     registration,
   } = tournament;
   const listed = (entry: (typeof entries)[number]) => ({
     ...entry,
     answer: participantEntryWords[entry.status],
-    event: schedule.find((row) => row.eventId === entry.eventId)?.event,
   });
   return {
     name,

@@ -16,12 +16,6 @@ export const judgeInvitationResponseContextSchema = z.strictObject({
   tournamentJudgeId: idSchema,
   commandId: idSchema,
   response: z.enum(['accept', 'decline']),
-  /**
-   * The page showed only the member's own business (a draft, or an audience
-   * that leaves them out), so once answered the tournament may no longer be
-   * theirs to read.
-   */
-  invitationOnly: z.boolean(),
 });
 export type JudgeInvitationResponseContext = z.infer<
   typeof judgeInvitationResponseContextSchema
@@ -33,23 +27,21 @@ const responseLabels = {
 } as const;
 
 /**
- * Where an answered invitation goes: back to the tournament, or, where the
- * page showed only the invitation, to the directory, since the tournament
- * would no longer be readable to them (INTAKE-10).
+ * Where an answered invitation goes (INTAKE-10): back to the tournament when
+ * the judge may still read it, as one who accepted into a participants-only
+ * tournament may, and otherwise to the directory, never to a page that would
+ * be a 404 to them now.
  */
 export const answeredInvitationPath = (
-  context: Pick<JudgeInvitationResponseContext, 'handle' | 'invitationOnly'>,
-): string =>
-  context.invitationOnly
-    ? tabRoutes.tournaments
-    : tabRoutes.tournament(context.handle);
+  handle: string,
+  readable: boolean,
+): string => (readable ? tabRoutes.tournament(handle) : tabRoutes.tournaments);
 
 /** Both answers to one invitation, each with its own command identity. */
 export const judgeInvitationResponses = (
   tournament: {
     readonly id: string;
     readonly handle: string;
-    readonly tournamentReadable: boolean;
     readonly judgeInvitation: { readonly tournamentJudgeId: string } | null;
   },
   nextId: () => string,
@@ -65,7 +57,6 @@ export const judgeInvitationResponses = (
         tournamentJudgeId: invitation.tournamentJudgeId,
         commandId: nextId(),
         response,
-        invitationOnly: !tournament.tournamentReadable,
       },
       response === 'accept',
     ),
