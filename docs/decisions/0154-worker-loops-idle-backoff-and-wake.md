@@ -90,8 +90,8 @@ loop retried every tick and filled Sentry with deadline-expired errors
    as `cause`, tries again after 1 s, doubling to a minute, and every loop
    still runs meanwhile. The capture worker logs the same event (`operation`
    `media.discovery`) but does not try again: until it restarts, its
-   discovery runs at the 1 s idle cap, the pace it had before the `media`
-   wake (ISSUE-1590). A shared retrying listener for both processes is
+   discovery backs off to its 1 s idle cap, the pace it had before the
+   `media` wake (ISSUE-1590), and keeps the 200 ms pace while it launches. A shared retrying listener for both processes is
    ISSUE-1598. A LISTEN that has started is re-established by the driver.
 6. **Not polls.** Availability's one-second lease renewal and health sample
    is per-second evidence by contract (one `availability_samples` row a second, ADR 0033), so it keeps its cadence.

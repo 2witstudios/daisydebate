@@ -10,6 +10,7 @@ const refused = () =>
   Promise.reject(refuseCapacity({ lane: 'social', reason: 'expired' }));
 type Reads = {
   readonly preferences?: () => Promise<unknown>;
+  readonly presentation?: () => Promise<unknown>;
   readonly history?: () => Promise<unknown>;
   readonly messageRequests?: () => Promise<unknown>;
 };
@@ -19,7 +20,8 @@ const app = (reads: Reads = {}) => ({
   database: {
     readNotificationPreferences:
       reads.preferences ?? (async () => 'preferences'),
-    readNotificationPresentation: async () => 'presentation',
+    readNotificationPresentation:
+      reads.presentation ?? (async () => 'presentation'),
     listWatchHistory: reads.history ?? (async () => []),
     readMessageRequestPolicy:
       reads.messageRequests ?? (async () => 'message requests'),
@@ -75,6 +77,18 @@ test('an audience read failing for any other reason still fails Settings', async
   await expect(
     audienceSettingsOf(
       app({ history: () => Promise.reject(new Error('down')) }),
+      'member',
+    ),
+  ).rejects.toThrow('down');
+});
+
+test('a refused notification read never hides the other one failing', async () => {
+  await expect(
+    audienceSettingsOf(
+      app({
+        preferences: refused,
+        presentation: () => Promise.reject(new Error('down')),
+      }),
       'member',
     ),
   ).rejects.toThrow('down');

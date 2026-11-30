@@ -27,13 +27,22 @@ export const audienceSettingsOf = async (
   userId: string,
 ) => {
   const [notifications, history, messageRequestSetting] = await Promise.all([
-    readUnlessRefused(async () => {
-      const [preferences, presentation] = await Promise.all([
-        database.readNotificationPreferences({ userId }),
-        database.readNotificationPresentation({ userId }),
-      ]);
-      return { preferences, presentation };
-    }, null),
+    // Each notification read is refused on its own, so a refusal of one
+    // never hides a real failure of the other.
+    Promise.all([
+      readUnlessRefused(
+        () => database.readNotificationPreferences({ userId }),
+        null,
+      ),
+      readUnlessRefused(
+        () => database.readNotificationPresentation({ userId }),
+        null,
+      ),
+    ]).then(([preferences, presentation]) =>
+      preferences !== null && presentation !== null
+        ? { preferences, presentation }
+        : null,
+    ),
     readUnlessRefused(
       () =>
         database.listWatchHistory({
