@@ -55,7 +55,7 @@ test('accepting a seat of a paid club lets a waiting invitee in, once (ADR 0974,
   });
 });
 
-test('a seat of an unpaid club is taken but lets no one in (ADR 0974, LAUNCH-19.9)', async () => {
+test('a waiting member cannot take a seat of an unpaid club: the invitation stays open (ADR 0977, LAUNCH-19.9)', async () => {
   await withClub(
     async ({ sql, organizationId, paid, post, person, answerPost }) => {
       const invitee = await person();
@@ -70,14 +70,15 @@ test('a seat of an unpaid club is taken but lets no one in (ADR 0974, LAUNCH-19.
         'accept',
       );
       const [facts] =
-        await sql`select (select state from account_beta_access where user_id=${invitee.userId}) as state,(select count(*)::int from club_seats where organization_id=${organizationId} and user_id=${invitee.userId}) as seats,(select count(*)::int from account_access_events where user_id=${invitee.userId} and principal like 'club:%') as admissions`;
+        await sql`select (select state from account_beta_access where user_id=${invitee.userId}) as state,(select count(*)::int from club_seats where organization_id=${organizationId} and user_id=${invitee.userId}) as seats,(select count(*)::int from club_seat_invitations where organization_id=${organizationId}) as invitations`;
       assert({
         given: 'a waiting adult accepting a seat after the club plan ended',
-        should: 'take the seat and leave them waiting',
+        should:
+          'refuse by name, take no seat and leave the invitation open, so no one waits with a seat',
         actual: [await accepted.json(), { ...facts }],
         expected: [
-          { kind: 'changed' },
-          { state: 'pending', seats: 1, admissions: 0 },
+          { kind: 'refused', reason: 'seat-not-paid-yet' },
+          { state: 'pending', seats: 0, invitations: 1 },
         ],
       });
     },
@@ -105,7 +106,7 @@ test('recycling a freed seat never lets in more members than the seats paid for 
       given:
         'a 2-seat paid club whose freed seat is offered to a third waiting member',
       should:
-        'let the first two in and leave the third waiting: admissions never exceed the paid seats',
+        'let the first two in and refuse the third its seat: admissions never exceed the paid seats',
       actual: states,
       expected: ['approved', 'approved', 'pending'],
     });

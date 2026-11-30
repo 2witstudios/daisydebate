@@ -1,4 +1,5 @@
 import { canBeAdmittedByClaim } from './beta-access';
+import type { ClubSeatingRefusal } from './club-seats';
 
 /**
  * A paid club admits an account through the invite gate (ADR 0974, DEC-568):
@@ -92,4 +93,27 @@ export function decideSeatAdmission(input: {
   if (input.admittedBySeats >= input.seatCount)
     return { kind: 'skip', reason: 'admissions-spent' };
   return { kind: 'admit' };
+}
+
+/**
+ * Why a waiting account may not take a seat now (ADR 0977): a seat that
+ * cannot let its holder in is never taken by someone still waiting, so no
+ * one is left seated outside the gate. The invitation stays open, and can be
+ * accepted once the club has paid, or bought more seats. Null lets the
+ * accept go ahead: the seat admits, or the account is not waiting at all.
+ */
+export function seatAcceptRefusal(
+  admission: SeatAdmission,
+): ClubSeatingRefusal | null {
+  if (admission.kind === 'admit') return null;
+  switch (admission.reason) {
+    case 'not-waiting':
+      return null;
+    case 'not-paid':
+      return 'seat-not-paid-yet';
+    case 'admissions-spent':
+      return 'seat-admissions-spent';
+    case 'not-admissible':
+      return 'seat-cannot-admit';
+  }
 }

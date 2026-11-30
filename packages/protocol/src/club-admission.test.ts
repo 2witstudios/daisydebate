@@ -2,6 +2,7 @@ import { assert, setupRitewayBun, test } from 'riteway/bun';
 import {
   decideClubManagerAdmission,
   decideSeatAdmission,
+  seatAcceptRefusal,
 } from './club-admission';
 
 setupRitewayBun();
@@ -138,6 +139,29 @@ test('a club lets in no more members than the seats it pays for (LAUNCH-19.9)', 
       { kind: 'admit' },
       { kind: 'skip', reason: 'admissions-spent' },
       { kind: 'admit' },
+    ],
+  });
+});
+
+test('seatAcceptRefusal: no one waits with a seat (ADR 0977)', () => {
+  assert({
+    given:
+      'a seat that admits, an account not waiting, an unpaid plan, spent admissions and a refusal by the claim rule',
+    should:
+      'let the first two accept and refuse the rest by name, leaving the invitation open',
+    actual: [
+      seatAcceptRefusal({ kind: 'admit' }),
+      seatAcceptRefusal({ kind: 'skip', reason: 'not-waiting' }),
+      seatAcceptRefusal({ kind: 'skip', reason: 'not-paid' }),
+      seatAcceptRefusal({ kind: 'skip', reason: 'admissions-spent' }),
+      seatAcceptRefusal({ kind: 'skip', reason: 'not-admissible' }),
+    ],
+    expected: [
+      null,
+      null,
+      'seat-not-paid-yet',
+      'seat-admissions-spent',
+      'seat-cannot-admit',
     ],
   });
 });

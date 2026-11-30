@@ -96,6 +96,15 @@ export type ClubSeatingRefusal =
   | 'unexpected-release'
   /** The manager owns the club and cannot leave it; they free their seat as manager. */
   | 'manager-cannot-leave'
+  /**
+   * A waiting account's seat would not let it in (ADR 0977): the club has let
+   * in as many members as the seats it pays for. The invitation stays open.
+   */
+  | 'seat-admissions-spent'
+  /** A waiting account's seat would not let it in yet: the club's plan is not paid. */
+  | 'seat-not-paid-yet'
+  /** A waiting account's seat cannot let it in by the gate's own rule. */
+  | 'seat-cannot-admit'
   // Decided where the plan and mail are read, not by these pure rules:
   /** The club has no paid plan that grants access now. */
   | 'no-active-plan'

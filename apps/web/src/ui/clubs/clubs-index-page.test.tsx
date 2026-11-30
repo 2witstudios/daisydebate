@@ -1,9 +1,15 @@
+import { mock } from 'bun:test';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { renderAccessible } from '../../test-support/rendered/accessible';
-import { ClubsIndexPage } from './clubs-index-page';
 import { noAction } from './club-view.test-support';
 
 setupRitewayBun();
+const navigation = await import('next/navigation');
+mock.module('next/navigation', () => ({
+  ...navigation,
+  useRouter: () => ({ replace: () => {}, push: () => {}, refresh: () => {} }),
+}));
+const { ClubsIndexPage } = await import('./clubs-index-page');
 const id = (letter: string) => letter.repeat(24);
 const hrefs = (view: ReturnType<typeof renderAccessible>) =>
   view.all('link').map((link) => link.getAttribute('href'));
@@ -101,5 +107,27 @@ test('a seat holder can leave the club, its consequence said first (LAUNCH-19.12
       view.textContent().includes('ends at the end of today (UTC)'),
     ],
     expected: [true, true],
+  });
+});
+
+test('a manager holding a seat in their own club is led to free it on Seats (LAUNCH-19.12)', () => {
+  const id = 'n'.repeat(24);
+  const view = renderAccessible(
+    <ClubsIndexPage
+      view={{
+        clubs: [{ id, name: 'Northside Debate', kind: 'school' }],
+        seat: { id, club: 'Northside Debate', manager: 'Ms Rivera' },
+        startable: true,
+      }}
+    />,
+  );
+  assert({
+    given: 'the manager of Northside Debate holding one of its seats',
+    should: 'offer no leave, and link to freeing the seat on Seats',
+    actual: [
+      view.has('button', 'Leave Northside Debate'),
+      view.attribute('link', 'Free your seat on Seats', 'href'),
+    ],
+    expected: [false, `/clubs/${id}/seats`],
   });
 });

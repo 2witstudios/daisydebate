@@ -1,6 +1,9 @@
 import type { BillingStore } from '@daisy/db/stores/billing';
 import { decideClubSeating } from '@daisy/protocol/club-seats';
-import { decideSeatAdmission } from '@daisy/protocol/club-admission';
+import {
+  decideSeatAdmission,
+  seatAcceptRefusal,
+} from '@daisy/protocol/club-admission';
 import { subscriptionAccess } from '@daisy/auth/authorization';
 import type { MemberCaller } from '../auth/member-boundary';
 
@@ -50,6 +53,9 @@ export function runClubInviteeCommand(
               admittedBySeats: loaded.admittedBySeats,
             })
           : null;
+      // A waiting account takes the seat only when it lets them in (ADR 0977).
+      const blocked = admission ? seatAcceptRefusal(admission) : null;
+      if (blocked) return { kind: 'refused', reason: blocked };
       await loaded.apply(decision.state, {
         admit: admission?.kind === 'admit',
       });

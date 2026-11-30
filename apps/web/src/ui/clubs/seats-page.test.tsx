@@ -220,8 +220,11 @@ test('a waiting manager of a paid club lets themselves in before giving seats (A
 
 test('a paid club holds a Round in the official lobby that fits each ladder (LAUNCH-19.10)', () => {
   const rounds = [
-    { ladder: 'youth' as const, lobby: { id: 'y'.repeat(24), name: 'Youth' } },
-    { ladder: 'open' as const, lobby: { id: 'o'.repeat(24), name: 'Open' } },
+    {
+      ladders: ['youth' as const],
+      lobby: { id: 'y'.repeat(24), name: 'Youth' },
+    },
+    { ladders: ['open' as const], lobby: { id: 'o'.repeat(24), name: 'Open' } },
   ];
   const paid = renderAccessible(
     <ClubSeatsPage
@@ -260,5 +263,33 @@ test('a paid club holds a Round in the official lobby that fits each ladder (LAU
       true,
       false,
     ],
+  });
+});
+
+test('one lobby admitting anyone holds the whole squad in one Room (LAUNCH-19.10)', () => {
+  const view = renderAccessible(
+    <ClubSeatsPage
+      view={seatsView}
+      filter="everyone"
+      action={noAction}
+      rounds={[
+        {
+          ladders: ['youth', 'open'],
+          lobby: { id: 'a'.repeat(24), name: 'Daisy' },
+        },
+      ]}
+    />,
+  );
+  const panel = view.within('region', 'Hold a Round');
+  assert({
+    given: 'Youth and Open both resolving to one lobby',
+    should: 'offer one Room naming every holder',
+    actual: [
+      panel.all('link').length,
+      panel.attribute('link', 'Open a Room', 'href'),
+      panel.textContent().includes('@sam') &&
+        panel.textContent().includes('@leo'),
+    ],
+    expected: [1, `/play/room?lobby=${'a'.repeat(24)}`, true],
   });
 });

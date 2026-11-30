@@ -394,7 +394,10 @@ export function ClubSeatsPage({
         <HoldARound
           ladders={rounds.flatMap((round) => {
             const holders = view.seats.filter(
-              (seat) => seat.funded && seat.ladder === round.ladder,
+              (seat) =>
+                seat.funded &&
+                seat.ladder !== null &&
+                round.ladders.includes(seat.ladder),
             );
             return holders.length > 0 ? [{ ...round, holders }] : [];
           })}

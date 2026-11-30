@@ -78,6 +78,13 @@ export function ClubsIndexPage({
           </p>
           {leaveAction ? (
             <LeaveClubForm club={view.seat.club} action={leaveAction} />
+          ) : view.clubs.some((club) => club.id === view.seat?.id) ? (
+            <Link
+              href={`/clubs/${view.seat.id}/seats`}
+              className="self-start font-strong underline"
+            >
+              Free your seat on Seats
+            </Link>
           ) : null}
         </section>
       ) : null}

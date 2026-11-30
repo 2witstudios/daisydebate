@@ -36,30 +36,35 @@ promised a leave that did not exist.
    are counted from its own `club:<id>` access events, excluding its manager,
    under the club row lock, so concurrent accepts count in turn. Removing a
    holder and inviting someone else never opens the gate again for free.
-   Buying more seats raises the bound, because payment is the signal. A seat
-   past the bound is still taken; its holder waits as before.
-3. **Admission is part of the accept.** The seat accept already takes the
+   Buying more seats raises the bound, because payment is the signal. An
+   index on the access events' principal keeps the count cheap.
+3. **No one waits with a seat.** A waiting account takes a seat only when
+   the seat lets it in (`seatAcceptRefusal`). Otherwise the accept is
+   refused by name and the invitation stays open: `seat-not-paid-yet` for an
+   unpaid plan, `seat-admissions-spent` past the bound, `seat-cannot-admit`
+   by the gate's rule. It can accept once the club has paid or bought more
+   seats. An account already admitted takes a seat on any plan, as before.
+4. **Admission is part of the accept.** The seat accept already takes the
    invitee's account fence, then the club, then its billing rows. Admission
-   is written in that same transaction once the seat is taken. If the plan
-   is unpaid, the seat is still taken and the account keeps waiting.
-4. **Where a waiting invitee reaches.** `/clubs` is one access area,
+   is written in that same transaction once the seat is taken.
+5. **Where a waiting invitee reaches.** `/clubs` is one access area,
    `club`: a participant, or an account awaiting approval. Invitations are
    inside it, and their read and answer routes admit waiting accounts. A new
    invitee who lands on `/beta` from the invitation email is led on to the
    invitation. ISSUE-1580's sentences go.
-5. **A first official Round** (LAUNCH-19.10). On a paid plan, an admitted
+6. **A first official Round** (LAUNCH-19.10). On a paid plan, an admitted
    manager sees Hold a Round on Seats. For each ladder with funded holders it
    shows the official standing lobby that fits them (`defaultStandingLobby`:
    Youth for under-18, Open for adults) and a link to `/play/room?lobby=<id>`.
    The Room's create path rechecks the lobby in its transaction, and club
    staff may host Youth. Holders are named by username for the Room's Invite
    people dialog. No new command.
-6. **The youth path** (LAUNCH-19.11). The open invitation view carries the
+7. **The youth path** (LAUNCH-19.11). The open invitation view carries the
    invitee's ladder, never an age (ADR 0151 §8). A Youth invitee is told the
    media release comes next. On accept they move to Settings › Media release,
    which asks a parent or the club. Playing in Youth needs no guardian. A
    guardian-addressed notification waits for counsel (ISSUE-1623).
-7. **Leaving** (LAUNCH-19.12). `decideClubLeave` frees the leaver's seat as
+8. **Leaving** (LAUNCH-19.12). `decideClubLeave` frees the leaver's seat as
    a removal does and refuses the manager. The leave runs in the club order:
    holders' fences, then the club, then billing rows. It rewrites the grants,
    so Premium lasts to the end of the UTC day, and ends the membership through

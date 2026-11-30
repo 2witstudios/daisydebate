@@ -4,9 +4,14 @@ import { buttonClass } from '../components/button/button-class';
 
 type Seat = ClubSeatsView['seats'][number];
 
-/** One ladder's official lobby and the seat holders who debate on it. */
+type Ladder = 'youth' | 'open';
+
+/**
+ * One official lobby and the seat holders who debate in it: the ladders it
+ * fits, both when a single lobby admits anyone.
+ */
 export type RoundLadder = {
-  readonly ladder: 'youth' | 'open';
+  readonly ladders: readonly Ladder[];
   /** The official standing lobby that fits this ladder (ADR 0162). */
   readonly lobby: { readonly id: string; readonly name: string };
   readonly holders: readonly Pick<Seat, 'userId' | 'name' | 'username'>[];
@@ -14,6 +19,10 @@ export type RoundLadder = {
 
 const ladderName = { youth: 'Youth', open: 'Open' } as const;
 const roomName = { youth: 'a Youth Room', open: 'an Open Room' } as const;
+const label = (ladders: readonly Ladder[]) =>
+  ladders.map((ladder) => ladderName[ladder]).join(' and ');
+const room = (ladders: readonly Ladder[]) =>
+  ladders.length === 1 ? roomName[ladders[0]!] : 'a Room';
 
 /**
  * Hold a first official Round from the club (LAUNCH-19.10): for each ladder
@@ -36,10 +45,10 @@ export function HoldARound({
         Hold a Round
       </h2>
       <ul className="flex flex-col gap-4">
-        {ladders.map(({ ladder, lobby, holders }) => (
-          <li key={ladder} className="flex flex-col gap-2">
+        {ladders.map(({ ladders: fits, lobby, holders }) => (
+          <li key={lobby.id} className="flex flex-col gap-2">
             <strong>
-              {ladderName[ladder]} · {lobby.name}
+              {label(fits)} · {lobby.name}
             </strong>
             <span className="text-sm text-ink-muted">
               Invite from the Room:{' '}
@@ -53,7 +62,7 @@ export function HoldARound({
               href={`/play/room?lobby=${encodeURIComponent(lobby.id)}`}
               className={`${buttonClass('primary')} self-start`}
             >
-              Open {roomName[ladder]}
+              Open {room(fits)}
             </Link>
           </li>
         ))}
