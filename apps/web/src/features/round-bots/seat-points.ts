@@ -31,6 +31,9 @@ const AUDIBLE_POLL_MS = 20;
  * answers standing offers there, holds the speech while a point holds the
  * floor, and hands back the reply to say before the speech resumes.
  */
+/** Whether `signal` has aborted, read at the call rather than narrowed from an earlier read. */
+const abortedNow = (signal: AbortSignal): boolean => signal.aborted;
+
 export function createSeatPoints(input: {
   readonly rules: PointRules;
   /** The seat's read of its speech's points, as stored. */
@@ -232,7 +235,8 @@ export function createSeatPoints(input: {
     line = null;
     thanks = null;
     step({ type: 'line-said' });
-    return job === null || signal.aborted
+    // Read live: the abort can land while the stand-in is awaited.
+    return job === null || abortedNow(signal)
       ? null
       : { ...job, phraseId: input.nextId() };
   };
