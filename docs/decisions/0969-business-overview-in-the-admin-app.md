@@ -2,7 +2,9 @@
 
 Status: accepted. The owner asked for the metrics and visibility needed to
 make business decisions, shown in the admin app, and asked the builder to
-decide on their behalf (2026-11-29). This applies
+decide on their behalf (2026-11-29). The point guard adopted it into the
+launch epic (2026-11-30, slice business-overview, tasks LAUNCH-17 to
+LAUNCH-17.6), which added §7 and §8. This applies
 [ADR 0036](0036-privacy-by-design.md),
 [ADR 0043](0043-no-admin-surface-in-participant-app.md),
 [ADR 0077](0077-admin-app-architecture.md) and
@@ -67,6 +69,34 @@ Trends are recomputed from the rows on each read. Where a source table is
 purged by retention (watch history after a year, support messages after a
 year, reports after their evidence period), the overview's reach ends with
 it. A rollup table would be a new retention decision and is not made here.
+
+### 7. The launch numbers are read through their owners
+
+At launch the owner reads sign-ups, invitations sent and accepted, first
+Rounds, free-trial use and Premium conversion, so the page shows them first,
+under **Launch**. A measure another feature defines is read through that
+feature's own spelling, never re-spelled here:
+
+- Invitations (ADR 0962) are `memberInvitationCountsSql` in
+  `packages/db/src/member-invitations.ts`: of the invitations sent in a
+  window, how many were accepted and how many of those people reached a first
+  Round. The Accounts summary reads the same function for its 30 days.
+- A free-trial use (ADR 0941) is `freeTrialUse` beside `freeTrialHeld`: held
+  from the lifetime source, in a holding state. Use of every kind counts only
+  holding states, so an abandoned Round's given-back reservation is not use.
+- A first Round is a member's first seat in any Round, by when that Round
+  started. Trial-to-Premium conversion is a cohort: the members whose first
+  trial use fell in the window, and of them those who bought a Premium
+  subscription afterwards and paid its first period. Premium and Club plans
+  bought are counted apart.
+- A renewal Stripe has not yet collected (`renewal_due`, LAUNCH-4.11) still
+  counts as paying, as access does.
+
+### 8. The privacy notice names the purpose
+
+Counting members' rows to see how the service is used is a purpose of its
+own, under legitimate interest. The served privacy notice names it among the
+legitimate interests, and the record of processing says the same.
 
 ## Consequences
 
