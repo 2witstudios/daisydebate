@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { cpus, loadavg, platform, totalmem } from 'node:os';
 import { SQL } from 'bun';
 import { percentile } from './report';
 
@@ -22,9 +23,12 @@ export function startSystemSampler(databaseUrl: string) {
   const client = new SQL(databaseUrl, { max: 1 });
   const connections: number[] = [];
   const lockWaits: number[] = [];
+  /** The host's one-minute load average, sampled with the database. */
+  const load1m: number[] = [];
   const stealStart = stealTicks();
   let failed = 0;
   const timer = setInterval(() => {
+    load1m.push(loadavg()[0]!);
     client`
       select
         (select count(*)::int from pg_stat_activity
@@ -51,6 +55,17 @@ export function startSystemSampler(databaseUrl: string) {
         connectionsMax: connections.length ? Math.max(...connections) : null,
         lockWaitsP95: percentile(lockWaits, 95),
         lockWaitsMax: lockWaits.length ? Math.max(...lockWaits) : null,
+        host: {
+          platform: platform(),
+          cpus: cpus().length,
+          cpuModel: cpus()[0]?.model ?? 'unknown',
+          memoryGb: Math.round(totalmem() / 2 ** 30),
+          load1mMin: load1m.length ? Math.min(...load1m) : null,
+          load1mMean: load1m.length
+            ? load1m.reduce((a, b) => a + b, 0) / load1m.length
+            : null,
+          load1mMax: load1m.length ? Math.max(...load1m) : null,
+        },
         cpuStealShare:
           stealStart && stealEnd && stealEnd.total > stealStart.total
             ? (stealEnd.steal - stealStart.steal) /

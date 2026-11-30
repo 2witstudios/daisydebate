@@ -688,7 +688,10 @@ cascades into browser reds.
   (`launch-1` to `launch-5`), each on its own machine, slot and stack. The
   shards are cut by `PWTEST_SHARD_WEIGHTS` in `e2e.yml`, test counts chosen
   from measured test minutes; re-measure them when a Launch file or test is
-  added.
+  added. The weights must add up to the suite's test count, which
+  `scripts/browser-gates.test.ts` pins: weights one short move every shard
+  boundary by a test, so a journey that ran warm becomes a shard's first and
+  pays the server's and the browser's cold start (FAST-11).
 - **Drills.** The nightly run adds three cohorts on the Launch harness: node
   kill (`bun drill:node-kill`, disposable local nodes), first word
   (`bun drill:first-word`, on the local OpenRouter stub) and bot Freestyle

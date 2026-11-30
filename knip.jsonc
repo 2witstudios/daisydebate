@@ -43,6 +43,8 @@
         "scripts/bots-sabotage.ts",
         // Bundled by the staging-only manual workflow and piped to Fly stdin.
         "scripts/staging-transcript-proof.ts",
+        // Run by the dispatch-only Floor load workflow, in its slot checkout.
+        "scripts/floor-driver/summarize.ts",
       ],
     },
     // The e2e production server is started by Playwright's webServer command.
