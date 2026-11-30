@@ -450,6 +450,49 @@ describe('member invitations (LAUNCH-13)', () => {
     });
   });
 
+  test('a first send whose reply was lost and that waits to retry still holds the address (ISSUE-1592)', async () => {
+    await withStore(async (f, store) => {
+      const first = await approvedMember(f);
+      const second = await approvedMember(f);
+      const address = `${createId()}@example.test`;
+      const owe = async (inviterUserId: string) => {
+        const created = await store.createMemberInvitation({
+          inviterUserId,
+          command: email(address),
+          linkDigest: null,
+          at: at(),
+          nextId: createId,
+          admitted,
+        });
+        if (created.kind !== 'created') throw new Error('not created');
+        const [intent] = await f.sql`select id from mail_intents
+          where member_invitation_id=${created.invitationId}`;
+        return String(intent?.id);
+      };
+      const retrying = await owe(first.userId);
+      const sibling = await owe(second.userId);
+      // The first send's reply was lost: it waits in the queue to retry, unended.
+      await f.sql`update mail_intents set state='queued', attempts=1,
+        last_error_code='delivery-unknown', next_attempt_at=now() + interval '5 minutes'
+        where id=${retrying}`;
+      await f.sql`update mail_intents set state='leased', attempts=1,
+        lease_token_digest=${sha3Hex(createId())},
+        lease_expires_at=now() + interval '1 minute'
+        where id=${sibling}`;
+      const read = await store.readMailIntentDelivery(sibling);
+      assert({
+        given:
+          'an invitation email to an address whose sibling first send ended delivery-unknown and is queued for retry',
+        should: 'count the sibling as perhaps sent to that address',
+        actual:
+          read.kind === 'member-invitation'
+            ? [read.addressBusy, read.addressMailedRecently]
+            : read.kind,
+        expected: [false, true],
+      });
+    });
+  });
+
   test('the /beta offer skips an invitation whose inviter is no longer admitted', async () => {
     await withStore(async (f, store) => {
       const revoked = await approvedMember(f);

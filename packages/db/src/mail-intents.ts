@@ -403,10 +403,14 @@ async function memberInvitationDelivery(
         mi.inviter_user_id, iu.username as inviter, ${accountIsAdult(sql`mi.inviter_user_id`)} as inviter_adult,
         exists(select 1 from mail_intents other join member_invitations oi on oi.id=other.member_invitation_id
           where other.id <> ${intent.id} and oi.email=mi.email
-            -- Sent, or perhaps sent (a provider reply lost, however it ended), in the window.
+            -- Sent, or perhaps sent (a provider reply lost, however it ended or
+            -- while it waits to retry), in the window. One that ended counts from
+            -- its end, at or after its last attempt; one not ended yet was
+            -- attempted no later than now (ISSUE-1592).
             and (other.state=${listedWord(mailJobStates, 'sent')}
               or other.last_error_code=${listedWord(mailIntentErrorCodes, 'delivery-unknown')})
-            and other.completed_at > now() - (${MEMBER_INVITATION_ADDRESS_WINDOW_MS} * interval '1 millisecond')
+            and coalesce(other.completed_at, clock_timestamp())
+              > now() - (${MEMBER_INVITATION_ADDRESS_WINDOW_MS} * interval '1 millisecond')
         ) as mailed_recently,
         -- Claimed before this one and still held, live: the earlier claim
         -- decides first, whatever order the reads run in.

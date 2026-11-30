@@ -74,14 +74,19 @@ newcomer waiting on `/beta`.
    unless the invitation is open and its inviter is an admitted adult with a
    username. It is also withheld when another invitation email reached the
    address in the last 24 hours (a lost provider reply counts as reached,
-   however that send ended). One claimed first and still held makes this one
+   however that send ended, and while it still waits to retry; ISSUE-1592).
+   One claimed first and still held makes this one
    wait, unspent, for a minute, so the earlier claim's outcome decides and two
-   workers never both send. It is also withheld when an account at the address is
+   workers never both send. That one-send guarantee holds only while a claim's
+   lease is live: a worker that dies mid-send leaves its lease to lapse, and
+   until the next claim records the lapse as a lost reply, a sibling may send
+   too. It is also withheld when an account at the address is
    already approved, paused or restricted. The inviter's answer is the same
    either way, so nothing reveals whether an address has an account. The
    email names the inviter by username and links to `/beta`, never a secret.
-   It stops 23 hours after it was owed: one never tried ends not owed,
-   one tried before ends perhaps sent, as an operator invitation does.
+   It stops 23 hours after it was owed, decided on one reading of the clock:
+   one never tried ends not owed, one tried before ends perhaps sent, as an
+   operator invitation does.
 9. **A shared link moves into a cookie.** `/invite/link?token=…` is the one
    request that carries the token in a URL, as a query value, which the
    telemetry scrubbers remove from every reported URL; never a path segment. It sets an HttpOnly cookie for
