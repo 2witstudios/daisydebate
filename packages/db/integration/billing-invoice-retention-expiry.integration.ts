@@ -1,4 +1,5 @@
 import { hostWaits } from '@daisy/worker/host';
+import { addMs } from '@daisy/clock';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { requireTestServices } from '@daisy/config';
 import { assertRejects } from '@daisy/errors/testing';
@@ -41,34 +42,36 @@ test(
         )
           throw Error('Missing fair observation turn');
         await fixture.sql`select pg_sleep(greatest(0,extract(epoch from retry_at-clock_timestamp()))+.01) from privacy_jobs where id=${jobId}`;
-        const [row] =
-          await fixture.sql`select billing_cleanup,clock_timestamp() as at from privacy_jobs where id=${jobId}`;
-        const claimed = advanceCleanup(
-          row!.billing_cleanup,
-          { kind: 'claim', claimId: createId() },
-          { jobId, now: row!.at.toISOString(), closed: true },
-        );
-        if (
-          claimed.kind !== 'claimed' ||
-          claimed.state.kind !== 'scanning' ||
-          !claimed.state.claim
-        )
-          throw Error('Missing short initial claim');
-        // The claim keeps its own expiry through the setup below; the short
-        // window starts only once the write's table is held (ISSUE-1614: a
-        // 700 ms window from the claim ran out during setup on a slow runner,
-        // so the call was refused at its first authority check and never
-        // reached the lock).
-        await fixture.sql`update privacy_jobs set billing_cleanup=${JSON.stringify(claimed.state)}::text::jsonb where id=${jobId}`;
+        // The write's table is held first, and only then is the claim taken
+        // with its short window: the setup never spends it (ISSUE-1614: a
+        // 700 ms window taken before the reserved connection, begin and lock
+        // ran out on a slow runner, so the call was refused at its first
+        // authority check and never reached the lock). A live claim cannot
+        // be edited (the cleanup guard refuses it), so it is taken last.
         const holder = await fixture.sql.reserve();
         let observed: Promise<unknown> | undefined;
         try {
           await holder`begin`;
           await holder`lock table billing_payment_observations in share mode`;
           const [backend] = await holder`select pg_backend_pid() as pid`;
-          await fixture.sql`update privacy_jobs set billing_cleanup=jsonb_set(billing_cleanup, '{claim,expiresAt}',
-            to_jsonb(to_char((clock_timestamp() + (${CLAIM_WINDOW_MS} * interval '1 millisecond')) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')))
-            where id=${jobId}`;
+          const [row] =
+            await fixture.sql`select billing_cleanup,clock_timestamp() as at from privacy_jobs where id=${jobId}`;
+          const claimed = advanceCleanup(
+            row!.billing_cleanup,
+            { kind: 'claim', claimId: createId() },
+            { jobId, now: row!.at.toISOString(), closed: true },
+          );
+          if (
+            claimed.kind !== 'claimed' ||
+            claimed.state.kind !== 'scanning' ||
+            !claimed.state.claim
+          )
+            throw Error('Missing short initial claim');
+          claimed.state.claim.expiresAt = addMs(
+            claimed.state.claim.claimedAt,
+            CLAIM_WINDOW_MS,
+          );
+          await fixture.sql`update privacy_jobs set billing_cleanup=${JSON.stringify(claimed.state)}::text::jsonb where id=${jobId}`;
           const [before] =
             await fixture.sql`select attempts,retry_at,billing_cleanup from privacy_jobs where id=${jobId}`;
           const result = cleanup.retainInvoice(
