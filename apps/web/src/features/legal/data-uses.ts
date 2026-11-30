@@ -1,5 +1,10 @@
 import { FLOOR_OUTAGE_BOUND_MS } from '@daisy/protocol/floor-guard';
 import { premiumOfferPrice } from '../billing/premium-price';
+import { CHALLENGE_TTL_MS } from '../challenges/operations';
+import { dec251ContactsPolicy } from '../contacts/request-policy';
+import { INVITATION_DAYS } from '../parental-controls/guardian-invitation';
+import { OFFICIALS_RECORDING_RETENTION_MS } from '../recording/audience';
+import { REPORT_EVIDENCE_RETENTION_MS } from '../reports/operations';
 import {
   casualAiJudgeCostText,
   freeTrialText,
@@ -18,6 +23,22 @@ import { privacyDocument, termsDocument } from './documents';
 
 type ServedDocument = 'privacy' | 'terms';
 
+const DAY_MS = 86_400_000;
+const MINUTE_MS = 60_000;
+const countWords = [
+  'zero',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+];
+
 /** Words a served section must contain. */
 type Disclosure = {
   readonly document: ServedDocument;
@@ -34,8 +55,15 @@ export type DataUse =
 type RetentionUse =
   /** The words name the target's own window, as `periodPhrases` spells it. */
   | { readonly kind: 'stated'; readonly disclosure: Disclosure }
-  /** The target deletes at each row's own expiry, which the words state. */
-  | { readonly kind: 'own-expiry'; readonly disclosure: Disclosure }
+  /**
+   * The target deletes at each row's own expiry; `windowMs` is the owning
+   * code's named value for it, which the words must spell.
+   */
+  | {
+      readonly kind: 'own-expiry';
+      readonly windowMs: number;
+      readonly disclosure: Disclosure;
+    }
   /** Nothing a member can see or would recognise; why. */
   | { readonly kind: 'internal'; readonly reason: string };
 
@@ -280,16 +308,48 @@ const stated = (section: string, words: string): RetentionUse => ({
  * target's window from the sweep and requires its words to contain one of
  * these, so a changed window fails until the served sentence changes too.
  */
-export const periodPhrases = (days: number): readonly string[] =>
-  days === 1
-    ? ['24 hours']
-    : days === 365
-      ? ['365 days', 'one year']
-      : days === 1095
-        ? ['three years']
-        : [`${days} days`];
-const ownExpiry = (section: string, words: string): RetentionUse => ({
+export const periodPhrases = (windowMs: number): readonly string[] => {
+  const days = windowMs / DAY_MS;
+  const minutes = windowMs / MINUTE_MS;
+  if (Number.isInteger(days))
+    return days === 1
+      ? ['24 hours']
+      : days === 365
+        ? ['365 days', 'one year']
+        : days === 1095
+          ? ['three years']
+          : [`${days} days`];
+  if (Number.isInteger(minutes) && minutes < 60)
+    return [`${countWords[minutes] ?? minutes} minutes`, `${minutes} minutes`];
+  return [`${windowMs} ms`];
+};
+
+/** A period some code owns as a named value, and the words that state it. */
+type BoundPeriod = {
+  readonly windowMs: number;
+  readonly disclosure: Disclosure;
+};
+
+/**
+ * Periods the served text states that no sweep target measures: each is the
+ * owning code's named value, so the test binds the words to it.
+ */
+export const boundPeriods: Readonly<Record<string, BoundPeriod>> = {
+  'The officials’ casual recording (TAB-6.15)': {
+    windowMs: OFFICIALS_RECORDING_RETENTION_MS,
+    disclosure: said(
+      'how-long',
+      'shown to its judges, moderators and host for 14 days after the round ends',
+    ),
+  },
+};
+const ownExpiry = (
+  windowMs: number,
+  section: string,
+  words: string,
+): RetentionUse => ({
   kind: 'own-expiry',
+  windowMs,
   disclosure: said(section, words),
 });
 
@@ -310,10 +370,12 @@ export const retentionUses: Readonly<Record<string, RetentionUse>> = {
     'Service health samples; no member data.',
   ),
   'retention.challenges': ownExpiry(
+    CHALLENGE_TTL_MS,
     'how-long',
-    'a challenge goes once its two minutes are up',
+    'A challenge goes once its two minutes are up',
   ),
   'retention.child_account_requests': ownExpiry(
+    INVITATION_DAYS * DAY_MS,
     'young-members',
     'can be claimed for 14 days, and then its contact details are cleared',
   ),
@@ -369,6 +431,7 @@ export const retentionUses: Readonly<Record<string, RetentionUse>> = {
     'An unfinished sign-up is deleted after 24 hours',
   ),
   'retention.reports': ownExpiry(
+    REPORT_EVIDENCE_RETENTION_MS,
     'how-long',
     'A report is kept while it is open and for 365 days after it closes',
   ),
@@ -415,8 +478,9 @@ export const retentionUses: Readonly<Record<string, RetentionUse>> = {
     'expired sessions are deleted within 24 hours',
   ),
   'retention.social_declines': ownExpiry(
+    dec251ContactsPolicy.requests.declineBlockMs,
     'how-long',
-    'When you decline a friend request, we remember it for 30 days',
+    'they cannot send you another request for 30 days',
   ),
   'retention.social_requests': internal(
     'The 24-hour count of requests an account sent, kept to rate-limit them.',

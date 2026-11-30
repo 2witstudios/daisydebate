@@ -7,6 +7,7 @@ import {
   productFacts,
   retentionUses,
   servedDocuments,
+  boundPeriods,
   periodPhrases,
   type DataUse,
 } from './data-uses';
@@ -60,10 +61,10 @@ const missingWords = (
       .map((word) => `${document}#${section}: ${word}`),
   );
 
-/** Whether any of the words spells a window of `days`. */
-const saysWindow = (words: readonly string[], days: number | null) =>
-  days !== null &&
-  periodPhrases(days).some((phrase) =>
+/** Whether any of the words spells a window of `windowMs`. */
+const saysWindow = (words: readonly string[], windowMs: number | null) =>
+  windowMs !== null &&
+  periodPhrases(windowMs).some((phrase) =>
     words.some((each) => each.includes(phrase)),
   );
 
@@ -96,18 +97,18 @@ const measuredWindows = async () => {
     target = each.name;
     await each.purge({ now, limit: 1 });
   }
-  const windowDays = (cutoff: unknown): number | null => {
+  const cutoffWindow = (cutoff: unknown): number | null => {
     const before =
       typeof cutoff === 'object' && cutoff !== null && 'before' in cutoff
         ? cutoff.before
         : null;
     return typeof before === 'string'
-      ? (instantMs(now) - instantMs(before)) / DAY_MS
+      ? instantMs(now) - instantMs(before)
       : null;
   };
   return {
     names: targets.map(({ name }) => name),
-    days: (name: string) => windowDays(cutoffs.get(name)),
+    windowMs: (name: string) => cutoffWindow(cutoffs.get(name)),
   };
 };
 
@@ -157,7 +158,7 @@ describe('the legal register (LAUNCH-6.1)', () => {
   });
 
   test('every sweep target is in the register, with the window it states', async () => {
-    const { names, days: windowOf } = await measuredWindows();
+    const { names, windowMs: windowOf } = await measuredWindows();
     const stated = Object.entries(retentionUses).flatMap(([name, use]) =>
       use.kind === 'stated' ? [{ name, use }] : [],
     );
@@ -177,7 +178,7 @@ describe('the legal register (LAUNCH-6.1)', () => {
           )
           .map(
             ({ name, use }) =>
-              `${name}: sweeps ${windowOf(name)} days, says "${use.disclosure.words.join('; ')}"`,
+              `${name}: sweeps ${(windowOf(name) ?? 0) / DAY_MS} days, says "${use.disclosure.words.join('; ')}"`,
           ),
         words: missingWords(
           Object.values(retentionUses).flatMap((use) =>
@@ -190,7 +191,7 @@ describe('the legal register (LAUNCH-6.1)', () => {
   });
 
   test('a stated period that drifts from the sweep fails', async () => {
-    const { days } = await measuredWindows();
+    const { windowMs: days } = await measuredWindows();
     const watchHistory = retentionUses['retention.watch_history'];
     const words =
       watchHistory?.kind === 'stated' ? watchHistory.disclosure.words : [];
@@ -200,7 +201,47 @@ describe('the legal register (LAUNCH-6.1)', () => {
       should: 'pass only for the window the sweep applies',
       actual: [
         saysWindow(words, days('retention.watch_history')),
-        saysWindow(words, 180),
+        saysWindow(words, 180 * DAY_MS),
+      ],
+      expected: [true, false],
+    });
+  });
+
+  test('a period the code owns as a named value is the one the words state', () => {
+    const owned = [
+      ...Object.entries(retentionUses).flatMap(([name, use]) =>
+        use.kind === 'own-expiry' ? [{ name, ...use }] : [],
+      ),
+      ...Object.entries(boundPeriods).map(([name, period]) => ({
+        name,
+        ...period,
+      })),
+    ];
+    assert({
+      given:
+        'each own-expiry target and each bound period, with the owning code’s value',
+      should: 'find that value spelled in the words it points at',
+      actual: owned
+        .filter(
+          ({ windowMs, disclosure }) => !saysWindow(disclosure.words, windowMs),
+        )
+        .map(({ name, windowMs }) => `${name}: owns ${windowMs} ms`),
+      expected: [],
+    });
+    assert({
+      given: 'the words for bound periods',
+      should: 'still be served where they point',
+      actual: missingWords(
+        Object.values(boundPeriods).map(({ disclosure }) => disclosure),
+      ),
+      expected: [],
+    });
+    assert({
+      given: 'a challenge that stands two minutes, then ten',
+      should: 'match only the two the notice states',
+      actual: [
+        saysWindow(['its two minutes are up'], 120_000),
+        saysWindow(['its two minutes are up'], 600_000),
       ],
       expected: [true, false],
     });

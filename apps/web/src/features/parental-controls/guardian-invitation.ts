@@ -14,7 +14,8 @@ import { ageBand } from '@daisy/auth';
  */
 
 /** How long an invitation can be claimed. */
-const INVITATION_DAYS = 14;
+/** How long a parent's invitation to create a child's account can be claimed. */
+export const INVITATION_DAYS = 14;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const invitationExpiresAt = (createdAt: string): string =>
