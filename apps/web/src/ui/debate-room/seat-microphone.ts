@@ -4,8 +4,8 @@ import type { LocalPublication } from '../../features/round-media/model/media-pu
  * This seat's microphone as the room states it, shown on the controls and
  * said by the room's announcer alike: the server's grant until this device's
  * media session reports, then what the microphone is actually doing. A
- * released connection matters only to a seat whose turn it is; a seat
- * without the floor has no microphone to lose (ISSUE-881).
+ * released connection or a missing track matters only to a seat whose turn
+ * it is; a seat without the floor has no microphone to lose (ISSUE-881).
  */
 export type SeatMicrophone =
   'permitted' | 'closed' | Exclude<LocalPublication, null>;
@@ -14,8 +14,13 @@ export function seatMicrophone(
   micLive: boolean,
   publication: LocalPublication,
 ): SeatMicrophone {
-  const released = publication === 'ill' || publication === 'disconnected';
-  const shown = released && !micLive ? null : publication;
+  // Off the floor, a connection lost or a track not yet taken down is no
+  // microphone lost: the seat's microphone is simply closed.
+  const offFloorNoise =
+    publication === 'ill' ||
+    publication === 'disconnected' ||
+    publication === 'absent';
+  const shown = offFloorNoise && !micLive ? null : publication;
   if (shown === null) return micLive ? 'permitted' : 'closed';
   return shown;
 }

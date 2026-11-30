@@ -13,7 +13,7 @@ describe('seatMicrophone', () => {
     assert({
       given: 'no media report, then each report, with and without the floor',
       should:
-        'read the grant, then the evidence, ignoring a lost connection off the floor',
+        'read the grant, then the evidence, ignoring a lost connection or a missing track off the floor',
       actual: [
         seatMicrophone(true, null),
         seatMicrophone(false, null),
@@ -21,6 +21,8 @@ describe('seatMicrophone', () => {
         seatMicrophone(true, 'ill'),
         seatMicrophone(false, 'ill'),
         seatMicrophone(false, 'disconnected'),
+        seatMicrophone(false, 'absent'),
+        seatMicrophone(true, 'absent'),
         seatMicrophone(false, 'muted'),
       ],
       expected: [
@@ -30,6 +32,8 @@ describe('seatMicrophone', () => {
         'ill',
         'closed',
         'closed',
+        'closed',
+        'absent',
         'muted',
       ],
     });

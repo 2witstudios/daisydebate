@@ -13,7 +13,7 @@ import {
 } from './room-launch-flow';
 import { expectRoundResult } from './round-result-proof';
 import { assertNoSeriousFindings } from './axe';
-import { spoken } from './round-voice';
+import { expectSaid, listenToRoomVoice } from './round-voice';
 import {
   assemble,
   expectAutomaticRoundEntry,
@@ -83,6 +83,9 @@ export async function proveMvpJourney(browser: Browser) {
   await provePendingDenied(browser);
   const accounts = await createRoomLaunchAccounts(browser, 3);
   try {
+    // The affirmative's room voice, on every page its context opens
+    // (playEveryTurn reopens it mid-Round).
+    await listenToRoomVoice(accounts.members[0]!.context);
     const [aff, neg, judge] = await openThreePlayers(
       accounts.members,
       'ISSUE-639',
@@ -121,9 +124,7 @@ export async function proveMvpJourney(browser: Browser) {
     await expect(
       played.affirmative.getByRole('region', { name: 'Ballots' }),
     ).toBeVisible();
-    await expect(spoken(played.affirmative)).toContainText(
-      'The speeches are over.',
-    );
+    await expectSaid(played.affirmative, 'The speeches are over.');
     await assertNoSeriousFindings(played.affirmative);
     await judgeBallot(judge, roundId);
     for (const page of [played.affirmative, played.negative])
