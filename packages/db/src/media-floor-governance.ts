@@ -29,9 +29,11 @@ export const floorGovernanceOperations = ({
       z.object({ governed_until: postgresInstantMs }),
       sql`
         with clock as (select clock_timestamp() as now),
+        -- The statement's snapshot: the instant before this renewal, whichever
+        -- sub-statement runs first. Two renewals that both find it run out
+        -- record one lapse, by its key.
         prior as (
-          select governed_until from media_floor_governance
-          where singleton for update),
+          select governed_until from media_floor_governance where singleton),
         lapse as (
           insert into media_floor_lapses (lapsed_from, lapsed_to)
           select prior.governed_until, clock.now from prior, clock
