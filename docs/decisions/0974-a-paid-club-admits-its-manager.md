@@ -30,8 +30,10 @@ in at all.
    only a school or a family (a club) to a waiting account; a league also
    needs an admitted account and the hosting plan. `canPurchaseClub` is
    `canManageBilling` and organizer access. Premium stays participant-only.
-3. **Where it reaches.** The page access table gains the `organizer`
-   requirement. `/clubs` is `organizer`; `/clubs/invitations` stays
+3. **Where it reaches.** On the web side, a waiting account means
+   `awaitsApproval` (`@daisy/auth`): waitlisted and `pending`, never paused or
+   missing its age record, matching `organizerAccess`. The page access table
+   gains the `organizer` requirement. `/clubs` is `organizer`; `/clubs/invitations` stays
    `participant`, so a waiting invitee is still sent to `/beta`. A route opts
    in by name with `admitsWaiting`: the clubs list, a club's seats and billing
    reads, and the admission. Checkout, the portal and starting a club are
