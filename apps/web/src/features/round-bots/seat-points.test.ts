@@ -113,6 +113,7 @@ describe('a bot speaker’s presses through its seat (BOTI-1, DEC-538)', () => {
             phase: 'speaking',
             holderParticipantId: 'a',
             grantedAtMs: 128_000,
+            point: true,
           },
         };
         return lost();
@@ -147,6 +148,7 @@ describe('a bot speaker’s presses through its seat (BOTI-1, DEC-538)', () => {
             phase: 'speaking',
             holderParticipantId: 'a',
             grantedAtMs: 128_300,
+            point: true,
           },
         };
         return Promise.resolve();
@@ -171,7 +173,12 @@ describe('a bot speaker’s hold and reply (BOTI-3)', () => {
   const granted = (grantedAtMs: number): Omit<FloorView, 'nowMs'> => ({
     ...base,
     version: 6,
-    interjection: { phase: 'speaking', holderParticipantId: 'a', grantedAtMs },
+    interjection: {
+      phase: 'speaking',
+      holderParticipantId: 'a',
+      grantedAtMs,
+      point: true,
+    },
   });
   const ended = (from: number, to: number): Omit<FloorView, 'nowMs'> => ({
     ...base,
@@ -247,7 +254,12 @@ describe('a bot speaker’s stand-in and its waits (BOTI-3)', () => {
   const granted = (grantedAtMs: number): Omit<FloorView, 'nowMs'> => ({
     ...base,
     version: 6,
-    interjection: { phase: 'speaking', holderParticipantId: 'a', grantedAtMs },
+    interjection: {
+      phase: 'speaking',
+      holderParticipantId: 'a',
+      grantedAtMs,
+      point: true,
+    },
   });
   const ended = (version: number): Omit<FloorView, 'nowMs'> => ({
     ...base,

@@ -92,10 +92,12 @@ const offered = (
 const heldBy = (
   holderParticipantId: string,
   grantedAtMs: number,
+  point = true,
 ): FloorView['interjection'] => ({
   phase: 'speaking',
   holderParticipantId,
   grantedAtMs,
+  point,
 });
 
 describe('a bot speaker’s points (BOTI-1, BOTI-2, BOTI-3)', () => {
@@ -248,6 +250,31 @@ describe('a bot speaker’s points (BOTI-1, BOTI-2, BOTI-3)', () => {
         presses: presses(stale.effects),
       },
       expected: { held: [true, true], presses: [] },
+    });
+  });
+
+  test('a bench question or a raised hand is not a point', () => {
+    const bench = run(owner, [
+      view({
+        version: 6,
+        nowMs: 121_400,
+        interjection: heldBy('judge', 121_000, false),
+      }),
+    ]);
+    assert({
+      given:
+        'a judge holding the floor with a bench question in the bot’s speech',
+      should: 'not yield, prepare a reply or hold the speech',
+      actual: {
+        effects: bench.effects,
+        holds: holdsSpeech(bench.part),
+        part: bench.part,
+      },
+      expected: {
+        effects: [],
+        holds: false,
+        part: { role: 'owner', phase: 'speaking', answeredAt: null },
+      },
     });
   });
 
@@ -489,8 +516,9 @@ describe('a bot opponent’s points (BOTI-4, BOTI-5)', () => {
         at({ interjection: offered('mate', first - 100) }),
         at({ cooldowns: [{ participantId: 'bot', untilMs: first + 1 }] }),
         at({ interjection: heldBy('other', first - 100) }),
+        at({ interjection: heldBy('judge', first - 100, false) }),
       ],
-      expected: [[], [], []],
+      expected: [[], [], [], []],
     });
     assert({
       given: 'a partner’s point already accepted this speech',

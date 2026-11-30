@@ -8,6 +8,7 @@ import {
 } from '@daisy/protocol/interjection';
 import type { BotPublicationScope } from './bot-publication-context';
 import { postgresInstantMs, query } from './raw-rows';
+import { isDebatingSeatSql } from './seat-columns';
 import type { Tx } from './tx';
 
 /** The interjection commands a bot seat presses, as `round_commands` types. */
@@ -23,7 +24,8 @@ const pressTypes = [
  * alone, so the seat decides every press from what the database says: the
  * Round's version, the database clock, the speech's length and due instant,
  * the checkpoint's interjection and cooldowns (points only), this seat's own
- * interjection commands in the segment, and each point held in it.
+ * interjection commands in the segment, and each point held in it. A bench
+ * question or a raised hand is read as a holder that is no point.
  */
 export type BotFloorRead = {
   readonly version: number;
@@ -42,6 +44,8 @@ export type BotFloorRead = {
         readonly phase: 'speaking';
         readonly holderParticipantId: string;
         readonly grantedAtMs: number;
+        /** A point of information, not a bench question or a raised hand. */
+        readonly point: boolean;
       };
   readonly cooldowns: readonly {
     readonly participantId: string;
@@ -121,11 +125,15 @@ export async function readBotFloor(
       started_at: postgresInstantMs,
       ended_at: postgresInstantMs.nullable(),
     }),
-    sql`select round_participant_id, started_at, ended_at
-      from round_speaking_intervals
-      where round_id=${scope.roundId} and segment_id=${scope.segmentId}
-        and round_participant_id <> ${owner}
-      order by started_at`,
+    // Only a debater's interval beside the owner's is a point: a judge's
+    // bench question or hand never enters the record (ADR 0939).
+    sql`select i.round_participant_id, i.started_at, i.ended_at
+      from round_speaking_intervals i
+      join round_participants p on p.id=i.round_participant_id and p.round_id=i.round_id
+      where i.round_id=${scope.roundId} and i.segment_id=${scope.segmentId}
+        and i.round_participant_id <> ${owner}
+        and ${isDebatingSeatSql(sql`p.seat_kind`)}
+      order by i.started_at`,
   );
   const { interjection } = row;
   return {
@@ -149,6 +157,7 @@ export async function readBotFloor(
               phase: 'speaking',
               holderParticipantId: interjection.holder_participant_id,
               grantedAtMs: instantMs(interjection.granted_at),
+              point: interjection.kind === 'poi',
             },
     cooldowns: row.cooldowns
       .filter((one) => one.kind === 'poi')

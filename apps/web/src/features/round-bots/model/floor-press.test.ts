@@ -115,6 +115,7 @@ describe('floorEvents (BOTI-1)', () => {
             phase: 'speaking',
             holderParticipantId: 'a',
             grantedAtMs: 30,
+            point: true,
           }),
         ),
         floorEvents(
@@ -122,6 +123,7 @@ describe('floorEvents (BOTI-1)', () => {
             phase: 'speaking',
             holderParticipantId: 'a',
             grantedAtMs: 30,
+            point: true,
           }),
           view({ phase: 'none' }),
         ),

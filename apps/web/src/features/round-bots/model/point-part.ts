@@ -216,8 +216,14 @@ export const replyToSay = (part: PointPart): 'reply' | 'thanks' | null =>
       : 'thanks'
     : null;
 
+/** Who holds the floor beside its owner, a point or not. */
 const holderOf = (view: FloorView): string | null =>
   view.interjection.phase === 'speaking'
+    ? view.interjection.holderParticipantId
+    : null;
+/** Who holds a point of information: a bench question or a hand is not one. */
+const pointHolderOf = (view: FloorView): string | null =>
+  view.interjection.phase === 'speaking' && view.interjection.point
     ? view.interjection.holderParticipantId
     : null;
 
@@ -276,7 +282,7 @@ function ownerRead(
   view: FloorView,
   rules: PointRules,
 ): Step {
-  const holder = holderOf(view);
+  const holder = pointHolderOf(view);
   // A point granted to someone else: the speech yields to it.
   if (holder !== null && holder !== rules.self)
     return part.phase === 'yielded' && part.holder === holder
@@ -500,7 +506,7 @@ function waiting(at: Opponent, from: Instant): Step {
 
 /** Once its question is said, the holder ends its own point while the Round says it holds it. */
 const endOwnPoint = (at: Opponent): Step =>
-  holderOf(at.view) === at.rules.self
+  pointHolderOf(at.view) === at.rules.self
     ? opponent(
         {
           role: 'opponent',
@@ -543,7 +549,8 @@ function opponentStep(
     rules,
   };
   const holds =
-    view.interjection.phase === 'speaking' && holderOf(view) === rules.self;
+    view.interjection.phase === 'speaking' &&
+    pointHolderOf(view) === rules.self;
   switch (part.phase) {
     case 'waiting':
     case 'questioning':

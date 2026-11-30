@@ -847,6 +847,7 @@ function corpusPoints(
                       phase: 'speaking',
                       holderParticipantId: interjection.who,
                       grantedAtMs: db(interjection.atMs),
+                      point: true,
                     },
           }),
       ...(to.commands === undefined

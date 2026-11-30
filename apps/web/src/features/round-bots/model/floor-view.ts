@@ -24,6 +24,12 @@ export type FloorView = {
         readonly phase: 'speaking';
         readonly holderParticipantId: string;
         readonly grantedAtMs: number;
+        /**
+         * Whether the holder holds a point of information. A bench question
+         * or a raised hand also holds the floor, so nobody offers meanwhile,
+         * but it is no point: the speaker never yields to it or replies.
+         */
+        readonly point: boolean;
       };
   /** Seats that may not offer again yet, and until when. */
   readonly cooldowns: readonly {
@@ -67,7 +73,7 @@ type FloorEvent =
 const offersOf = (view: FloorView | null): readonly Offer[] =>
   view?.interjection.phase === 'requested' ? view.interjection.requests : [];
 const holderOf = (view: FloorView | null): string | null =>
-  view?.interjection.phase === 'speaking'
+  view?.interjection.phase === 'speaking' && view.interjection.point
     ? view.interjection.holderParticipantId
     : null;
 
