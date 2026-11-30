@@ -1,3 +1,4 @@
+import { emptyInvitationSummary } from './invitation-summary.test-support';
 import { instantMs } from '@daisy/clock';
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { createAppError } from '@daisy/errors';
@@ -167,6 +168,7 @@ describe('the private operator API (ADR 0079)', () => {
   test('malformed, oversize, unknown and conflicting requests map to their codes', async () => {
     const conflicting = api({
       store: {
+        memberInvitationSummary: async () => emptyInvitationSummary,
         flagCommand: async () => {
           throw new Error('Unexpected flag command');
         },
@@ -285,6 +287,7 @@ test('an unexpected handler failure reaches the error reporter; a refusal does n
   const broken = api({
     reporter,
     store: {
+      memberInvitationSummary: async () => emptyInvitationSummary,
       flagCommand: async () => {
         throw new Error('Unexpected flag command');
       },
@@ -359,6 +362,7 @@ describe('the report routes (ADR 0103)', () => {
     const seen: unknown[] = [];
     const { handle } = api({
       store: {
+        memberInvitationSummary: async () => emptyInvitationSummary,
         flagCommand: async () => {
           throw new Error('Unexpected flag command');
         },
@@ -391,6 +395,7 @@ describe('the report routes (ADR 0103)', () => {
     const seen: Record<string, unknown>[] = [];
     const { handle } = api({
       store: {
+        memberInvitationSummary: async () => emptyInvitationSummary,
         flagCommand: async () => {
           throw new Error('Unexpected flag command');
         },
@@ -471,6 +476,7 @@ describe('the report routes (ADR 0103)', () => {
     const lifted: string[] = [];
     const { handle } = api({
       store: {
+        memberInvitationSummary: async () => emptyInvitationSummary,
         flagCommand: async () => {
           throw new Error('Unexpected flag command');
         },
