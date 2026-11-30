@@ -100,7 +100,11 @@ export const dataClassUses: Readonly<Record<string, DataUse>> = {
   ),
   'Casual recordings': disclosed(
     said('rounds', 'only when its host chose that'),
-    said('how-long', 'A casual recording is kept until any participant'),
+    said(
+      'how-long',
+      'A casual recording is kept until any participant',
+      'shown to its judges, moderators and host for 14 days after the round ends',
+    ),
   ),
   'Agreement signatures': disclosed(
     said('how-long', 'signed ranked content waiver'),
@@ -167,12 +171,23 @@ export const dataClassUses: Readonly<Record<string, DataUse>> = {
     said('how-long', 'A support message'),
   ),
   'Media release requests': disclosed(
-    said('how-long', 'A request to a parent to sign a media release'),
+    said(
+      'how-long',
+      'A request to a parent to sign a media release',
+      'unless it produced a release that is still active',
+      'an address that asked us to stop is remembered, as a one-way hash, until it asks again',
+    ),
   ),
   'Media releases': disclosed(
     said('young-members', 'three years after it is withdrawn'),
   ),
-  'Email delivery': disclosed(said('how-long', 'Email delivery records')),
+  'Email delivery': disclosed(
+    said(
+      'how-long',
+      'Email delivery records',
+      'a one-way hash of an address that bounced or complained, which we keep so we never mail it again',
+    ),
+  ),
   Moderation: disclosed(said('how-long', 'A report is kept while it is open')),
   'Content moderation records': disclosed(
     said('what-we-keep', 'any report you file or that names you'),
@@ -295,8 +310,8 @@ export const retentionUses: Readonly<Record<string, RetentionUse>> = {
     'Service health samples; no member data.',
   ),
   'retention.challenges': ownExpiry(
-    'what-we-keep',
-    'friends, follows, blocks, challenges and invitations',
+    'how-long',
+    'a challenge goes once its two minutes are up',
   ),
   'retention.child_account_requests': ownExpiry(
     'young-members',
@@ -400,8 +415,8 @@ export const retentionUses: Readonly<Record<string, RetentionUse>> = {
     'expired sessions are deleted within 24 hours',
   ),
   'retention.social_declines': ownExpiry(
-    'what-we-keep',
-    'friends, follows, blocks, challenges and invitations',
+    'how-long',
+    'When you decline a friend request, we remember it for 30 days',
   ),
   'retention.social_requests': internal(
     'The 24-hour count of requests an account sent, kept to rate-limit them.',
@@ -471,6 +486,12 @@ export const productFacts: Readonly<Record<string, readonly Disclosure[]>> = {
       'An adult cannot send a message request to a member under 18',
     ),
     termsSay('your-content', 'Youth ranked content waiver'),
+  ],
+  'The under-13 refusal cookie': [
+    said(
+      'young-members',
+      'a cookie for 24 hours that records only that sign-up was refused',
+    ),
   ],
   'A judge is never broadcast (ISSUE-1494)': [
     said(

@@ -5,47 +5,8 @@ import {
   freeTrialText,
 } from '../pricing/free-trial-text';
 import { PRIVACY_CONTACT } from './contact';
+import { counsel, owner, type LegalDocument } from './legal-document';
 import { PRIVACY_VERSION, TERMS_VERSION } from './versions';
-
-/**
- * A served sentence that needs a judgment the text cannot make: a lawyer's
- * (`counsel`) or a business fact only the owner holds (`owner`). It is never
- * served; `docs/legal/*.md` renders it beside the sentence as
- * `[COUNSEL: …]` or `[OWNER: …]`, and the counsel brief lists it.
- */
-export type ReviewMark = {
-  readonly who: 'counsel' | 'owner';
-  /** Served verbatim, once, in the same section (documents.test.ts). */
-  readonly sentence: string;
-  readonly ask: string;
-};
-
-type LegalSection = {
-  /** Anchor id, unique within the document. */
-  readonly id: string;
-  readonly heading: string;
-  readonly paragraphs: readonly string[];
-  readonly review?: readonly ReviewMark[];
-};
-
-export type LegalDocument = {
-  readonly title: string;
-  readonly version: string;
-  readonly lede: string;
-  readonly sections: readonly LegalSection[];
-};
-
-/** A sentence for counsel to judge, and the question. */
-export const counsel = (sentence: string, ask: string): ReviewMark => ({
-  who: 'counsel',
-  sentence,
-  ask,
-});
-const owner = (sentence: string, ask: string): ReviewMark => ({
-  who: 'owner',
-  sentence,
-  ask,
-});
 
 /** "11 seconds": the outage bound ADR 0943 holds web and the floor guard to. */
 const outageBound = `${Math.ceil(FLOOR_OUTAGE_BOUND_MS / 1000)} seconds`;
@@ -135,6 +96,10 @@ export const termsDocument: LegalDocument = {
           youthNoLicence,
           'Can a minor, or a parent for them, give a valid media release for reuse (NY Civ. Rights §§50-51, Cal. Civ. §3344), and can the minor disaffirm it? Does the Youth waiver itself need a parent’s assent (PYL-20)?',
         ),
+        counsel(
+          'You give Daisy Debate permission to store it, show it to the people in the round and to the audience where the room allows, and keep a recording when the host opted in and the room says so.',
+          'The scope of this licence for non-ranked content, and any notice-and-takedown process it needs.',
+        ),
       ],
     },
     {
@@ -174,6 +139,12 @@ export const termsDocument: LegalDocument = {
         'You can close your account at any time. Your username stays on the results you took part in, marked closed, so other people’s results remain accurate, and nobody else can take it. Ranked video and transcripts stay too, as the ladder’s record.',
         'We may suspend or remove an account that breaks these terms. We tell you why, and you can answer.',
       ],
+      review: [
+        owner(
+          'nobody else can take it',
+          'Whether the terms should reserve names and reclaim or change a username that impersonates or infringes; no mechanism exists yet, so the served terms promise none.',
+        ),
+      ],
     },
     {
       id: 'limits',
@@ -186,6 +157,10 @@ export const termsDocument: LegalDocument = {
         counsel(
           'Daisy Debate is provided as it is.',
           'Limitation of liability, indemnity, consumer-law carve-outs, governing law, venue and dispute resolution; and the contracting entity, which the owner names.',
+        ),
+        counsel(
+          'we cannot promise the service will never be interrupted',
+          'Daisy runs as an invite-only early release: does it need a beta or early-access disclaimer, and notice wording for any data reset?',
         ),
       ],
     },
@@ -242,7 +217,7 @@ export const privacyDocument: LegalDocument = {
         'An adult cannot send a message request to a member under 18. The adult sends a friend request first, which carries no text, and may message the minor only once they accept it, or when the adult is staff at the minor’s club or school or the minor’s linked parent or guardian. A member under 18 may message an adult.',
         'A direct message is seen only by the people in it. A report about a member records its reason and where it happened, never a copy of a conversation. A message request tells the person you asked in their notifications, and by email when they are away; that email names the request and your username, never the message.',
         'Where group conversations are offered, they are invite-only. Accepting an invitation opens the group’s whole history, and its members see what you post there. A group never mixes adults and members under 18.',
-        'Room chat is read by anyone who can open the room; in a Youth room only the people in it may post. Floor chat is for a round’s debaters and host. Audience chat is public to a broadcast’s audience as soon as you post. Judges read chat and never post in it.',
+        'Room chat is read by anyone who can open the room; in a Youth room only the people in it may post. Floor chat is for a round’s debaters and host only. Audience chat is public to a broadcast’s audience as soon as you post. Judges read room chat and never post in it.',
         'Your direct and group messages are kept until you delete them or close your account. When you close it, your messages go, and the people you wrote to keep their own. Room chat is deleted 180 days after the room started or closed, floor chat 180 days after its round ended, and audience chat and reactions 180 days after they were posted.',
       ],
       review: [
@@ -343,6 +318,12 @@ export const privacyDocument: LegalDocument = {
         'Signed in, necessary cookies keep your session. Optional analytics stays off unless you say yes. Session replay stays disabled.',
         'Your browser also keeps, on this device only: your theme and navigation choices, your microphone and camera choices for a round and an unsaved ballot until the tab closes, and copies of unsaved prep edits for up to seven days.',
       ],
+      review: [
+        counsel(
+          'Your browser also keeps, on this device only:',
+          'Confirm this description of browser storage and its retention for a shared computer (DEC-290).',
+        ),
+      ],
     },
     {
       id: 'analytics',
@@ -378,8 +359,8 @@ export const privacyDocument: LegalDocument = {
       id: 'how-long',
       heading: 'How long we keep it',
       paragraphs: [
-        'Account data is kept while the account is open. Sign-in links and expired sessions are deleted within 24 hours. Prep material follows the visibility you chose, and you can delete it. A casual recording is kept until any participant removes it, and then the whole recording goes. Transcripts of casual rounds are deleted after 180 days. Ranked video and transcripts are kept for as long as Daisy runs ranked seasons. Your watch history is kept for one year after your last visit, and audience chat and reactions for 180 days.',
-        'An unfinished sign-up is deleted after 24 hours. A notification is deleted 90 days after you read it, and a room or club seat invitation 30 days after it ends. Email delivery records, and the emails we queue for you, go after 30 days. A support message, and a request to talk about running a league, are deleted 365 days after they were sent. A request to a parent to sign a media release is deleted 30 days after it ends. A report is kept while it is open and for 365 days after it closes; a warning, suspension or ban stays with the account, and for 365 days after the account is closed.',
+        'Account data is kept while the account is open. Sign-in links and expired sessions are deleted within 24 hours. Prep material follows the visibility you chose, and you can delete it. A casual recording is kept until any participant removes it, and then the whole recording goes. A recording the host kept only for a tournament’s officials is shown to its judges, moderators and host for 14 days after the round ends, and then to no one. Transcripts of casual rounds are deleted after 180 days. Ranked video and transcripts are kept for as long as Daisy runs ranked seasons. Your watch history is kept for one year after your last visit, and audience chat and reactions for 180 days.',
+        'An unfinished sign-up is deleted after 24 hours. When you decline a friend request, we remember it for 30 days so the same request cannot be sent again at once, and a challenge goes once its two minutes are up. A notification is deleted 90 days after you read it, and a room or club seat invitation 30 days after it ends. Email delivery records, and the emails we queue for you, go after 30 days, except a one-way hash of an address that bounced or complained, which we keep so we never mail it again. A support message, and a request to talk about running a league, are deleted 365 days after they were sent. A request to a parent to sign a media release is deleted 30 days after it ends, unless it produced a release that is still active; an address that asked us to stop is remembered, as a one-way hash, until it asks again. A report is kept while it is open and for 365 days after it closes; a warning, suspension or ban stays with the account, and for 365 days after the account is closed.',
         `When you close your account we delete your email, sign-in, private profile, messages, audience chat and reactions, follows, watch history and what you said in casual rounds, and any casual recording you took part in goes whole. ${keptRecord} Ranked video and transcripts, and your signed ranked content waiver, stay too: Daisy owns ranked content. One exception: a recording taken down under an open report is kept hidden until the report closes or 90 days pass, then deleted.`,
       ],
       review: [
@@ -415,12 +396,16 @@ export const privacyDocument: LegalDocument = {
       id: 'young-members',
       heading: 'Members aged 13 to 17',
       paragraphs: [
-        `You must be 13 or older to have an account. If you say you are younger, we keep nothing you entered. ${noParentAtSignUp} Daisy is not directed to children under 13.`,
+        `You must be 13 or older to have an account. If you say you are younger, we keep nothing you entered, and this browser keeps a cookie for 24 hours that records only that sign-up was refused. ${noParentAtSignUp} Daisy is not directed to children under 13.`,
         'Members under 18 play ranked in the Youth lobby, or in an adult lobby that a linked parent or guardian allows for them. A Youth round is public under the same rules as any other, but Daisy takes no licence to its content. Nobody downloads it, clips it or streams it on until a parent, guardian or club gives a media release for every debater under 18 in it, and any of them, or an adult linked to them, can take its recording down.',
         `A parent, guardian or club can give a media release, and withdraw it at any time. ${releaseKept}`,
         'Where parental controls are offered, a linked parent or guardian can see your Youth rounds and set limits on friends, message requests and ranked play. Daisy keeps a record of who agreed to the link, when and to which notice, even after the link ends. A parent’s invitation to create your account can be claimed for 14 days, and then its contact details are cleared.',
       ],
       review: [
+        counsel(
+          'this browser keeps a cookie for 24 hours that records only that sign-up was refused.',
+          'Is that age-refusal record personal data on a shared device, and is 24 hours proportionate?',
+        ),
         counsel(
           noParentAtSignUp,
           'Is Daisy a “social media platform” under any state law requiring parental consent for 13 to 15 (NY SAFE for Kids, TX SCOPE, FL HB 3, UT, OH, MS, TN, LA, GA), and what do COPPA, the UK Children’s Code and GDPR Art. 8 require for UK and EU members under 18 (YLS-9)?',

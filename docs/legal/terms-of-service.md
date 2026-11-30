@@ -36,7 +36,7 @@ If you are under 18, Daisy takes no ownership of what you say or show, whichever
 
 A judge’s camera and voice are never broadcast or recorded.
 
-In any other round, your content stays with you and the other participants. You give Daisy Debate permission to store it, show it to the people in the round and to the audience where the room allows, and keep a recording when the host opted in and the room says so.
+In any other round, your content stays with you and the other participants. You give Daisy Debate permission to store it, show it to the people in the round and to the audience where the room allows, and keep a recording when the host opted in and the room says so. [COUNSEL: The scope of this licence for non-ranked content, and any notice-and-takedown process it needs.]
 
 Your profile’s display name, bio and photo are public. Prep material and drives stay yours on every kind of round, and are private to you until you share them with a person or a team you choose.
 
@@ -58,13 +58,13 @@ Honours and certificates are recognition only and never change a rating.
 
 ## Leaving, and being removed
 
-You can close your account at any time. Your username stays on the results you took part in, marked closed, so other people’s results remain accurate, and nobody else can take it. Ranked video and transcripts stay too, as the ladder’s record.
+You can close your account at any time. Your username stays on the results you took part in, marked closed, so other people’s results remain accurate, and nobody else can take it. [OWNER: Whether the terms should reserve names and reclaim or change a username that impersonates or infringes; no mechanism exists yet, so the served terms promise none.] Ranked video and transcripts stay too, as the ladder’s record.
 
 We may suspend or remove an account that breaks these terms. We tell you why, and you can answer.
 
 ## What we do not promise
 
-Daisy Debate is provided as it is. [COUNSEL: Limitation of liability, indemnity, consumer-law carve-outs, governing law, venue and dispute resolution; and the contracting entity, which the owner names.] We work to keep rounds running and fair, but we cannot promise the service will never be interrupted, and we are not liable for losses that follow an interruption.
+Daisy Debate is provided as it is. [COUNSEL: Limitation of liability, indemnity, consumer-law carve-outs, governing law, venue and dispute resolution; and the contracting entity, which the owner names.] We work to keep rounds running and fair, but we cannot promise the service will never be interrupted, and we are not liable for losses that follow an interruption. [COUNSEL: Daisy runs as an invite-only early release: does it need a beta or early-access disclaimer, and notice wording for any data reset?]
 
 If Daisy’s web service stops during a round, every microphone and camera in it is switched off within 11 seconds, and the round resumes or ends by its own rules once the service is back.
 

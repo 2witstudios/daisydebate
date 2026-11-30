@@ -1,14 +1,13 @@
 import type { AgeBand } from '@daisy/protocol/ladder';
-import { counsel, type LegalDocument } from './documents';
+import { counsel, type LegalDocument } from './legal-document';
 
 /**
  * What a member agrees to before play, each text with the version and the
  * words a signature records. None of it has been reviewed by counsel, and it
  * says so; legal review blocks nothing. Changing a text means changing its
  * version (agreements.test.ts pins each pair).
- * Source of truth for the wording: docs/legal/ranked-content-waiver.md,
- * docs/legal/youth-ranked-content-waiver.md and
- * docs/legal/ranked-content-policy.md.
+ * This file is the source of the wording; docs/legal/*.md is its rendering
+ * with the review marks (scripts/legal-docs.ts, LAUNCH-6.5).
  */
 export const CONTENT_WAIVER_VERSION = 'draft-5';
 /** The Youth lobby's waiver (ADR 0161): no licence, signed in place of the Open one. */
