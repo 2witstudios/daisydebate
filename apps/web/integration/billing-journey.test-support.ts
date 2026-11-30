@@ -47,7 +47,7 @@ export const PERIOD_MS = 4 * SETTLES_WITHIN_MS;
  * cleanup-worker.test.ts's), so a cleanup that makes progress finishes well
  * inside it; one that cannot is what ISSUE-1584 was.
  */
-export const CLEANS_UP_WITHIN_MS = 240_000;
+const CLEANS_UP_WITHIN_MS = 240_000;
 export const iso = (ms: number) => new Date(ms).toISOString();
 
 type Sql = Parameters<Parameters<typeof withSql>[0]>[0];
