@@ -73,8 +73,9 @@ export type PeerActivity =
  * them. A speech buys one provider answer and keeps it through every failure
  * until it is delivered, so a retry resumes at the failed phrase and no answer
  * is bought twice; a phrase cut by a failure is said again whole, as a new
- * line. An answer that stops short is spoken to its last whole phrase and
- * ends there. Refused authority and refused pool admission wait without
+ * line. A claim that starts over a speech its seat has already begun buys
+ * one continuation instead, which never repeats a line said (ADR 0950). An
+ * answer that stops short is spoken to its last whole phrase and ends there. Refused authority and refused pool admission wait without
  * spending an attempt, and the speaker wakes itself again shortly; a final
  * refusal ends the speech. The speaker never issues floor commands or touches
  * control receipts.

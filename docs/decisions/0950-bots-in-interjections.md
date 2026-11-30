@@ -4,7 +4,8 @@ Status: accepted (owner instruction of 2026-11-29, product decisions
 DEC-510 to DEC-512 delegated; DEC-538 to DEC-544 recorded by the builder;
 slice bot-interjections, tasks BOTI-1 to BOTI-7 and INTX-20; closes
 ISSUE-1543). Amends [ADR 0122](0122-authored-bot-speech.md) (a speech holds
-and resumes, and a bot hears in a speech),
+and resumes, a bot hears in a speech, and a restarted speech buys one
+continuation, the exception to its decision 3, DEC-395),
 [ADR 0920](0920-bot-speech-machines.md) (a restart rebuilds from the stored
 Round) and [ADR 0921](0921-bot-debates-release.md) (a second release flag,
 frozen the same way). Supersedes the sentences of

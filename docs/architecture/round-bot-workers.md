@@ -237,7 +237,11 @@ nothing is bought twice. The answer's usage is recorded once, when its stream
 ends. The stream has no bound on its whole length: it is stopped when no text
 has arrived for the policy's `callTimeoutMs`, which is a provider failure. An answer that stops short is spoken to its last whole phrase and ends
 there; nothing is bought in its place, and the database refuses a second
-answer for a speech segment in which the seat has already said a line.
+answer for a speech segment in which the seat has already said a line. The
+one exception is a restart: a claim that starts over a speech its seat has
+already begun buys one continuation, which carries the lines already said and
+goes on after the last whole one (ADR 0950, DEC-540). A point's question or
+reply is a line of its own, bought beside the speech's answer.
 
 Each phrase is authorized before any of its audio (`beginRoundBotPhrase`):
 for every phrase after the first, while the phrase before it still plays,
