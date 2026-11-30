@@ -10,10 +10,15 @@ import { withSelectedInvoice } from './billing-invoice-retention.test-support';
 requireTestServices(process.env);
 setupRitewayBun();
 
-/** How long the claim lives once the write's table is held. */
-const CLAIM_WINDOW_MS = 3_000;
+/**
+ * How long the claim lives once the write's table is held: the INSERT waits
+ * on the lock about this long, so it stays under the runtime pool's 2 s
+ * lock_timeout (RUNTIME_SESSION), or the wait ends as a timeout, never the
+ * expiry this test is about.
+ */
+const CLAIM_WINDOW_MS = 1_500;
 /** How soon the write must be seen waiting on the lock: well inside the window. */
-const BLOCKED_WITHIN_MS = 1_500;
+const BLOCKED_WITHIN_MS = 1_000;
 
 test(
   'invoice write wait crossing claim expiry rolls back retained witness and exact cursor',
