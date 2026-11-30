@@ -109,6 +109,7 @@ export function createRoomRuntimeOperations({
   aiSeats,
   botDebatesReleased,
   botRelease,
+  botInterjectionRelease,
   betaGrantsPremium,
   entropy,
   linkedAdults,
@@ -122,6 +123,10 @@ export function createRoomRuntimeOperations({
   readonly botDebatesReleased: BotDebatesReleased;
   /** The trusted `bot-debates` closure the Round freeze requires (ADR 0921). */
   readonly botRelease: Parameters<Store['executeRoomCommand']>[0]['botRelease'];
+  /** The trusted `bot-interjections` closure the Round freeze records (BOTI-6). */
+  readonly botInterjectionRelease: Parameters<
+    Store['executeRoomCommand']
+  >[0]['botInterjectionRelease'];
   /** Whether a beta-sourced premium grant counts (`PREMIUM_BETA_GRANT`). */
   readonly betaGrantsPremium: boolean;
   /** 32 CSPRNG bytes as hex, for a draw's seed and salt; fixed in tests. */
@@ -670,6 +675,7 @@ export function createRoomRuntimeOperations({
       aiSeats,
       botDebatesReleased,
       botRelease,
+      botInterjectionRelease,
       betaGrantsPremium,
       consentTtlMs,
       eligible,
