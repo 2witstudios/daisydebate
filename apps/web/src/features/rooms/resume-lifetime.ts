@@ -6,6 +6,7 @@ import {
   readOwnership,
   readTakeover,
   recordTakeover,
+  type ResumeTakeover,
   releaseOwnership,
   resumeOwnershipHeartbeatMs,
   sweepExpiredClaims,
@@ -42,14 +43,16 @@ export function createResumeLifetime(input: {
     owns = value;
     input.changed(value);
   };
-  const claim = () => {
+  /** `carried`: the predecessor document's takeover, which this one continues. */
+  const claim = (carried: ResumeTakeover | null = null) => {
     const held = readOwnership(input.storage, input.actorId, input.roundId);
     const nowMs = input.now();
     claimOwnership({ ...input, nowMs });
     recordTakeover({
       ...input,
-      nowMs,
-      displaced: held.owner === input.tabId ? null : held.owner,
+      nowMs: carried?.atMs ?? nowMs,
+      displaced:
+        carried?.displaced ?? (held.owner === input.tabId ? null : held.owner),
     });
   };
   const lateOver = (takerTabId: string, held: ResumeOwnership) =>
@@ -88,8 +91,11 @@ export function createResumeLifetime(input: {
   input.predecessor.clear();
   if (inherited !== null) {
     const held = readOwnership(input.storage, input.actorId, input.roundId);
-    // A late write can land while the tab that took over reloads.
-    if (held.owner === inherited || lateOver(inherited, held)) claim();
+    const prior = readTakeover(input.storage, input.actorId, input.roundId);
+    // A reload right after a takeover continues it: the displaced holder's
+    // late write may land before this document or after it.
+    const carried = prior?.owner === inherited ? prior : null;
+    if (held.owner === inherited || lateOver(inherited, held)) claim(carried);
   }
   const unsubscribe = input.subscribe(check);
   const cancel = input.schedule(check, resumeOwnershipHeartbeatMs);

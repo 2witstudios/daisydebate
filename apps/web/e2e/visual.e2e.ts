@@ -15,6 +15,7 @@ import {
   reachSentState,
   requestConfirmLink,
 } from './support/confirm-page';
+import { hydrated } from './support/hydration';
 import type { Theme } from './support/theme';
 
 type Viewport = {
@@ -136,11 +137,13 @@ for (const screen of shellScreens) {
             ? await signUpMember(page.context().request)
             : null;
         await page.goto(screen.path);
-        // Hydrated first, so React writes back neither the random name nor
-        // the hidden Live now.
+        // Quiet and hydrated first, so React writes back neither the random
+        // name nor the hidden Live now.
         await page.waitForLoadState('networkidle');
-        if (member)
+        if (member) {
+          await hydrated(page.getByLabel('Display name', { exact: true }));
           await pinDynamicText(page, member.username, 'visual-member');
+        }
         // Live now shows only while another spec has a Round live (LAUNCH-14.5),
         // so the frame is taken without it, as the baseline was. The nonce CSP
         // refuses an injected stylesheet (page.addStyleTag), and rightly so; a
