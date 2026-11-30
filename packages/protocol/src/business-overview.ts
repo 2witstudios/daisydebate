@@ -130,7 +130,12 @@ export const businessOverviewSchema = z.strictObject({
     /** Distinct members seated to debate in a Round that started in the window. */
     debaters: comparedSchema,
     judges: comparedSchema,
-    /** Members whose first seat in any Round was in a Round that started in the window. */
+    /**
+     * Members whose first seat of any kind (debater, judge or moderator) in a
+     * Round that started was in a Round that started in the window. The
+     * invitations' "reached a first Round" also counts a seat in a Round that
+     * never started: that is the invitation feature's own rule.
+     */
     firstRound: comparedSchema,
     /** Distinct members whose latest visit to a watched Round is in the window. */
     spectators: comparedSchema,

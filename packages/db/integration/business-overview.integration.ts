@@ -299,6 +299,14 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
             },
           },
         }}, true, 1000, ${at(14)}, ${at(14)})`;
+      // Ada opened a second Premium after her trial and never paid for it.
+      const abandonedPremium = createId();
+      await fixture.sql`insert into billing_subscriptions
+        (id, user_id, vendor_subscription_id, evidence, current, amount_minor, observed_at, created_at)
+        values (${abandonedPremium}, ${ada}, ${`sub_${abandonedPremium}`}, ${{
+          lifecycle: 'incomplete',
+          settlement: { kind: 'unpaid' },
+        }}, false, 1000, ${at(15)}, ${at(15)})`;
 
       const subscriptionId = createId();
       const evidence = {
@@ -339,7 +347,7 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
       await fixture.sql`delete from recordings where round_id = ${played.id}`;
       await fixture.sql`delete from reports where reporter_actor_id in (${adaActor}, ${boActor})`;
       await fixture.sql`delete from billing_purchases where user_id in (${ada}, ${bo})`;
-      await fixture.sql`delete from billing_subscriptions where id in (${subscriptionId}, ${converted})`;
+      await fixture.sql`delete from billing_subscriptions where id in (${subscriptionId}, ${converted}, ${abandonedPremium})`;
       await fixture.sql`delete from support_messages where id = ${messageId}`;
       assert({
         given: 'two members and a bot debating, and a member who watched',
@@ -384,9 +392,9 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
       });
       assert({
         given:
-          'one paid Premium subscription with renewal off, one bought and cancelled, and two open checkouts',
+          'one paid Premium subscription with renewal off, one bought and cancelled, one never paid, and two open checkouts',
         should:
-          'add only the paying one to revenue and standing, count both as Premium started, and the checkouts as not completed',
+          'add only the paying one to revenue and standing, count the two paid ones as Premium started, and the checkouts as not completed',
         actual: [
           after.revenue.mrrMinor - before.revenue.mrrMinor,
           after.revenue.premium.active - before.revenue.premium.active,
@@ -434,7 +442,7 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
       });
       assert({
         given:
-          'two members on the free trial, one of whom bought Premium after it, and a trial use given back',
+          'two members on the free trial, one of whom bought Premium after it, one who opened Premium after it and never paid, and a trial use given back',
         should:
           'count the uses that hold by kind, both members, and the one who subscribed',
         actual: after.freeTrial,
@@ -568,6 +576,14 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
             period: period(lapsed, 1, at(20)),
           },
         }}, true, 1200, ${at(1)}, ${at(1)})`;
+      // A second Club plan the club opened and never paid for.
+      const unpaidClub = createId();
+      await fixture.sql`insert into billing_subscriptions
+        (id, organization_id, vendor_subscription_id, evidence, current, amount_minor, seat_count, observed_at, created_at)
+        values (${unpaidClub}, ${clubId}, ${`sub_${unpaidClub}`}, ${{
+          lifecycle: 'incomplete',
+          settlement: { kind: 'unpaid' },
+        }}, false, 1000, 4, ${at(5)}, ${at(5)})`;
       // A renewal Stripe has not collected yet: still paying (LAUNCH-4.11).
       const dueOwner = await fixture.user();
       const due = createId();
@@ -708,7 +724,7 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
       await fixture.sql`delete from friendships where low_actor_id = ${low} and high_actor_id = ${high}`;
       await fixture.sql`delete from contact_pairs where low_actor_id = ${low} and high_actor_id = ${high}`;
       await fixture.sql`delete from billing_purchases where id = ${paidCheckout}`;
-      await fixture.sql`delete from billing_subscriptions where id in (${clubPlan}, ${pastDue}, ${cancelled}, ${lapsed}, ${due})`;
+      await fixture.sql`delete from billing_subscriptions where id in (${clubPlan}, ${pastDue}, ${cancelled}, ${lapsed}, ${due}, ${unpaidClub})`;
       await fixture.sql`delete from organizations where id = ${clubId}`;
       assert({
         given:
@@ -738,8 +754,8 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
       });
       assert({
         given:
-          'four Premium subscriptions and a Club plan bought and paid in the window',
-        should: 'count Premium apart from the Club',
+          'four Premium subscriptions and a Club plan bought and paid in the window, and a Club plan never paid',
+        should: 'count the paid ones, Premium apart from the Club',
         actual: [after.revenue.premiumStarted, after.revenue.clubStarted],
         expected: [
           { current: 4, previous: 0 },
@@ -805,6 +821,56 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
           { current: 1, previous: 0 },
           { current: 1, previous: 0 },
         ],
+      });
+    });
+  });
+
+  test('counts a judge who leaves and returns in one Round once', async () => {
+    const readAt = () =>
+      withDatabase(url, (database) =>
+        database.readBusinessOverview({
+          now: '2006-03-01T00:00:00.000Z',
+          days: 28,
+        }),
+      );
+    await withFixture(url, async (fixture) => {
+      const judge = await account(fixture, '2006-02-05T09:00:00.000Z');
+      const judgeActor = await fixture.actor(judge);
+      const judged = resolveRoomConfiguration(
+        oneOnOneDefinition,
+        oneOnOneSettings,
+      );
+      if (!judged.ok) throw new Error('The judged format did not compile');
+      // Assigned, replaced and assigned again: two judge rows, one Round.
+      await fixture.roundWithCast(
+        {
+          format_id: 'one-on-one',
+          format_version: 2,
+          rules_snapshot: judged.rules,
+          status: 'completed',
+          winning_side: 'affirmative',
+          started_at: '2006-02-10T10:00:00.000Z',
+          completed_at: '2006-02-10T10:45:00.000Z',
+        },
+        [
+          { seat: 'affirmative' },
+          { seat: 'negative' },
+          { seat: 'judge', actorId: judgeActor },
+          { seat: 'judge', actorId: judgeActor },
+        ],
+        { rules: judged.rules },
+      );
+      const after = await readAt();
+      assert({
+        given: 'a new member who holds two judge rows in one completed Round',
+        should: 'count one Round taken and completed, and no second Round',
+        actual: [
+          after.activation.signedUp,
+          after.activation.seated,
+          after.activation.completedRound,
+          after.activation.completedSecondRound,
+        ],
+        expected: [1, 1, 1, 0],
       });
     });
   });
