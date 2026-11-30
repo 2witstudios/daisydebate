@@ -16,6 +16,7 @@ import { cn } from '../../cn';
 import { liveHref } from '../../../features/watch/routes';
 import { MediaPageLink } from '../../round-media/media-page-link';
 import { profileHref } from '../../layout/app-shell/components/destinations';
+import { destinationHref } from '../../../features/destinations/destinations';
 import { ProfileActions } from '../profile-actions/profile-actions';
 import { profilePhotoSrc } from '../photo-src';
 import { recordResults } from '../record-result';
@@ -146,6 +147,44 @@ function RecordSummary({ profile }: { readonly profile: MemberProfile }) {
   );
 }
 
+/** Whether any completed Round counts on the record; a 0–0 card says nothing. */
+const counted = (profile: MemberProfile) =>
+  profile.record.wins + profile.record.losses > 0;
+
+/**
+ * An empty history page: an older page that ran out, someone else's
+ * profile with no public Round, or the owner's own first visit, which
+ * offers its one way on.
+ */
+function EmptyHistory({
+  paged,
+  me,
+}: {
+  readonly paged: boolean;
+  readonly me: boolean;
+}) {
+  if (paged)
+    return <p className="text-base text-ink-muted">No older rounds.</p>;
+  if (!me)
+    return <p className="text-base text-ink-muted">No public rounds yet.</p>;
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <p className="text-base text-ink-muted">
+        You have no completed rounds yet.
+      </p>
+      <Link
+        href={destinationHref('lobby')}
+        className={cn(
+          buttonClass('primary'),
+          'no-underline hover:no-underline',
+        )}
+      >
+        Find a round
+      </Link>
+    </div>
+  );
+}
+
 /** What a live member chose to show; a closed account shows none of it. */
 const shownOf = (profile: ProfileView) =>
   profile.closed
@@ -254,17 +293,11 @@ export function ProfilePage({
         </p>
       ) : null}
       {ratings}
-      <RecordSummary profile={profile} />
+      {counted(profile) ? <RecordSummary profile={profile} /> : null}
       <section aria-label="Match history" className={card}>
         <h2 className={heading}>Match history</h2>
         {profile.history.length === 0 ? (
-          <p className="text-base text-ink-muted">
-            {paged
-              ? 'No older rounds.'
-              : profile.me
-                ? 'You have no completed rounds yet.'
-                : 'No public rounds yet.'}
-          </p>
+          <EmptyHistory paged={paged} me={profile.me} />
         ) : (
           <ul className="divide-y divide-border">
             {profile.history.map((entry) => (

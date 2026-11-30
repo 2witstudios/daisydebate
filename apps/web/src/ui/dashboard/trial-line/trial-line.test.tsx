@@ -1,6 +1,5 @@
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { renderAccessible } from '../../../test-support/rendered/accessible';
-import { renderMarkup } from '../../../test-support/rendered/markup';
 import { TrialLine } from './trial-line';
 
 setupRitewayBun();
@@ -46,8 +45,10 @@ describe('TrialLine', () => {
       given: 'a Premium holder and a line with nothing true to say',
       should: 'state Premium plainly, and render nothing for none',
       actual: [
-        renderAccessible(<TrialLine line={{ kind: 'premium' }} />).textContent(),
-        renderMarkup(<TrialLine line={{ kind: 'none' }} />),
+        renderAccessible(
+          <TrialLine line={{ kind: 'premium' }} />,
+        ).textContent(),
+        renderAccessible(<TrialLine line={{ kind: 'none' }} />).textContent(),
       ],
       expected: ['You have Premium.', ''],
     });

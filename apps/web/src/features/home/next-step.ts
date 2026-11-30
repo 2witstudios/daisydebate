@@ -1,3 +1,4 @@
+import { tryInstantMs } from '@daisy/clock';
 import type { ActiveRoom } from '@daisy/protocol/active-room';
 import type { SeatKind } from '@daisy/protocol/seats';
 import type { FinishedRound, OwnRecord } from '../profile/read-profile';
@@ -38,8 +39,10 @@ export type NextStep =
 export const RECENT_RESULT_MS = 7 * 24 * 60 * 60 * 1000;
 
 const recent = (round: FinishedRound, now: string): boolean => {
-  const age = Date.parse(now) - Date.parse(round.completedAt);
-  return Number.isFinite(age) && age >= 0 && age <= RECENT_RESULT_MS;
+  const [at, completed] = [tryInstantMs(now), tryInstantMs(round.completedAt)];
+  if (at === undefined || completed === undefined) return false;
+  const age = at - completed;
+  return age >= 0 && age <= RECENT_RESULT_MS;
 };
 
 /** Home's next step, from its facts at `now`; total and pure. */

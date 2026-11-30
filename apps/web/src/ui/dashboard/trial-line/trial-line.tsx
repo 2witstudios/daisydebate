@@ -27,8 +27,7 @@ export function TrialLine({ line }: { readonly line: HomeTrialLine }) {
     case 'trial':
       return (
         <p className={lineClass}>
-          Free to try: {line.left.map((kind) => kindWords[kind]).join(' and ')}
-          .
+          Free to try: {line.left.map((kind) => kindWords[kind]).join(' and ')}.
         </p>
       );
     case 'spent':

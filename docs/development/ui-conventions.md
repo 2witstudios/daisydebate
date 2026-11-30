@@ -254,9 +254,22 @@ visitor's hero also links Learn about Daisy under the join. More, in the rail
 and in the phone's sheet, lists About Daisy beside Help, so a phone reaches it
 too.
 
-A phone has no Home hero and no opening tournament, Live now or About strip. A member
-sees the menu, and the hero returns only while they hold a Room, because it
-carries Return to room. A visitor sees only the join form, plainly on the page.
+A member's hero is their next step (LAUNCH-14), chosen by one pure function
+(`features/home/next-step.ts`) from the features that own each input: the
+Room they hold (Return to room), a Room a host has invited them to (the host,
+the seat and Go to the room), a Round they finished in the last week (its
+result and See the result), their first Round when they have finished none
+(Welcome to Daisy and Find your first round), otherwise Welcome back and the
+Lobby. A waiting challenge is not repeated there: the challenge cards on every
+page own it. Under the hero, one line states the free trial (what is left to
+try, or that it is used, with See Premium) or that the member has Premium; a
+Youth account, one with no adult age record, or a failed read gets none. Home
+shows no placeholder panel: Live now appears only while something is live.
+
+A phone has no About strip or Live now. A member sees the menu, and the hero
+stays above it whenever their next step is more than the Lobby, because it
+carries that step's way on. A visitor sees only the join form, plainly on the
+page.
 
 ## App shell
 

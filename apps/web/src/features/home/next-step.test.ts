@@ -1,3 +1,4 @@
+import { addMs } from '@daisy/clock';
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import {
   nextStep,
@@ -11,7 +12,7 @@ import type { FinishedRound } from '../profile/read-profile';
 setupRitewayBun();
 
 const now = '2026-11-30T12:00:00.000Z';
-const ago = (ms: number) => new Date(Date.parse(now) - ms).toISOString();
+const ago = (ms: number) => addMs(now, -ms);
 
 const heldRoom: HeldRoom = {
   id: 'room_held',

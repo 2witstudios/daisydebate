@@ -336,6 +336,28 @@ describe('ProfilePage', () => {
     });
   });
 
+  test('a newcomer’s own profile', () => {
+    const newcomer = render(
+      profile({ history: [], me: true, record: { wins: 0, losses: 0 } }),
+    );
+    const stranger = render(
+      profile({ history: [], record: { wins: 0, losses: 0 } }),
+    );
+    assert({
+      given:
+        'a member who has finished no Round, seen by themself and by another',
+      should:
+        'show no empty Record to either, and give only the owner one way to a first Round',
+      actual: [
+        newcomer.has('region', 'Record'),
+        newcomer.attribute('link', 'Find a round', 'href'),
+        stranger.has('region', 'Record'),
+        stranger.has('link', 'Find a round'),
+      ],
+      expected: [false, '/lobby', false, false],
+    });
+  });
+
   test('someone live in a public Round', () => {
     const live = renderAccessible(
       h(ProfilePage, {
