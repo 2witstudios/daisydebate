@@ -896,7 +896,7 @@ function corpusPoints(
         throw error;
       });
     },
-    prepare: async (line) => {
+    prepareLine: async (line) => {
       const call = lines++;
       log(`prepare ${line.kind}`);
       await reply('line', points.lines);
