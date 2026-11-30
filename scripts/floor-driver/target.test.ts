@@ -79,18 +79,46 @@ test('arguments state N and a profile, with no default to measure by accident', 
   assert({
     given: 'N and a profile',
     should: 'read them with the 500 deadline floor',
-    actual: parseDriverArgs(['--n', '10', '--profile', 'held']),
+    actual: parseDriverArgs(['--n', '20', '--profile', 'held']),
     expected: {
-      n: 10,
+      n: 20,
       profile: 'held',
       deadlines: 500,
-      countdownMs: 1_000,
+      countdownMs: 10_000,
       holdMs: 500,
       pollMs: 50,
       maxMinutes: 60,
+      rampMs: 500,
+      barrierMarginMs: 120_000,
       control: false,
       controlBoundMs: 500,
     },
+  });
+  assert({
+    given: 'more deadlines than N Rounds can give with headroom',
+    should: 'refuse: a Round out of speeches mid-window would break N',
+    actual: (() => {
+      try {
+        return parseDriverArgs(['--n', '1', '--profile', 'live']);
+      } catch (error) {
+        return (error as Error).message;
+      }
+    })(),
+    expected:
+      '--deadlines 500 needs --n of at least 17: each Round gives at most 31 measured boundaries with headroom',
+  });
+  assert({
+    given: 'exactly the headroom limit',
+    should: 'accept it',
+    actual: parseDriverArgs([
+      '--n',
+      '10',
+      '--profile',
+      'live',
+      '--deadlines',
+      '310',
+    ]).deadlines,
+    expected: 310,
   });
   assert({
     given: 'an unknown profile',
