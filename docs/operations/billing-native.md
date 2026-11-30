@@ -145,8 +145,10 @@ all run. An unmodelled call answers 404.
   `/api/billing/settings` after each step: the offer, Checkout at USD 10 under
   `daisy_premium_monthly_usd_10`, Premium, renewal, a failed renewal in grace,
   recovery, cancel at period end, the period's end, the Portal, and closure
-  with the subscription cancelled and the customer deleted. The world's
-  periods last seconds, so each boundary is reached in real database time;
+  with the subscription cancelled and a payment Stripe took after closure
+  refunded in full. The customer's deletion after such a refund is not yet
+  reliable (ISSUE-1584); the billing cleanup suites prove the deletion. The world's
+  periods last a minute, so each boundary is reached in real database time;
   Daisy verifies the price is monthly, not the period length.
 - `apps/web/e2e/billing-journey.e2e.ts` (`playwright.billing.config.ts`, its
   own step in the browser job) runs the production server in launch
