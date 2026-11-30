@@ -126,15 +126,22 @@ const beginResume = (
   );
 };
 
-/** A second failure during the countdown holds the same incident again. */
-const pauseAgain = (state: ClockState): ClockTransition => {
+/**
+ * A second failure during the countdown holds the same incident again, from the same
+ * instants, under the cause that failed now: that failure's rule owns the resume, so a
+ * media failure during a control hold's countdown is never resumed by the clock alone.
+ */
+const pauseAgain = (
+  state: ClockState,
+  event: Extract<IncidentEvent, { kind: 'pause' }>,
+): ClockTransition => {
   const { incident } = state.checkpoint;
   if (incident.phase !== 'resuming') return stay(state);
   return stay(
     withIncident(state, {
       phase: 'paused',
       since: incident.since,
-      cause: incident.cause,
+      cause: event.cause,
       resume_point: incident.resume_point,
     }),
   );
@@ -201,7 +208,7 @@ const transitions: Readonly<
     end,
   },
   resuming: {
-    pause: pauseAgain,
+    pause: (state, _rules, event) => pauseAgain(state, event),
     begin_resume: stay,
     end,
   },

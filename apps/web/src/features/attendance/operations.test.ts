@@ -68,7 +68,7 @@ const facts = (
       status: 'active',
       currentStage: 'live',
       botInterjections: false,
-      control: { governedUntil: null, lapses: [], confirmedUntil: null },
+      control: { lapses: [] },
       version: 1,
       startedAt: iso(openedAtMs - rules.countdownMs),
       completedAt: null,

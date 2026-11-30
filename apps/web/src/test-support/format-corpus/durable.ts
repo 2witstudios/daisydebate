@@ -77,7 +77,7 @@ export const hydrate = (
     round: {
       id: 'round-1',
       botInterjections: false,
-      control: { governedUntil: null, lapses: [], confirmedUntil: null },
+      control: { lapses: [] },
       ...durable.round,
     },
     rules,

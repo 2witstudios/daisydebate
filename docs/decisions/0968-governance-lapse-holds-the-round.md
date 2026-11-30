@@ -40,29 +40,35 @@ bound and refund. It is not a new pause.
 
 - **Facts.** A renewal that finds governance already run out records the
   lapse it ends as a row of `media_floor_lapses`: `lapsed_from` (the instant
-  governance ran out) and `lapsed_to` (the renewal). It keeps every one. A
-  Round need not be stepped between two close lapses (web back for a few
-  seconds while its tick backs off), and it must be held through both. Hydration reads governance under
-  the Round lock as `HydratedRound.control`: the instant governance runs out,
-  and every lapse since the launch, oldest first. It reads both only as far as they concern this Round,
-  so it ignores governance that ran out before the Round launched (a
-  deployment without media) and a lapse that began before it. It also reads
-  the holder's last confirmed audio when a hold may begin: governance within
-  2 s of running out, or any lapse since the launch (so a Round that ran
-  through one reads it on every step for the rest of its life). The renewal
-  that records a lapse drops those older than a day, longer than any Round.
+  governance ran out) and `lapsed_to` (the renewal). It keeps every one,
+  because a Round need not be stepped between two close lapses (web back for
+  a few seconds while its tick backs off) and must be held through both. The
+  renewal that records a lapse drops those older than a day, longer than any
+  Round. Hydration reads governance under the Round lock as
+  `HydratedRound.control`: every lapse since the launch, oldest first. If
+  governance has run out by the database's own clock at that read, the last
+  lapse is open (`to` null). So no caller compares an instant with its own
+  clock, and a web host's clock skew cannot show or hide a hold. A lapse that
+  began before the launch was never this Round's, and neither was governance
+  that ran out before it (a deployment without media). Each lapse after the
+  Round's last finished hold carries the speakers' last audio confirmed
+  before that lapse began, never audio capture confirmed after it.
 - **Rule.** `controlHold` (`packages/debate-engine/src/round-control-hold.ts`)
-  is pure, and the runtime applies it before every event, read-only positions
-  included. A step at instant `t` honours every recorded lapse in order, then
-  governance run out by `t` (a lapse in progress). A running Round
-  not already held through it catches its clock up to the lapse instant and
-  pauses there. Its resume point is the holder's last confirmed audio, as for
-  every incident.
+  is pure, and the runtime applies it before every event, read-only
+  positions included. It takes the lapses in order. A lapse that a finished
+  hold spans, or one older than the hold now in force, is over. A running
+  Round not yet held through a lapse catches its clock up to the lapse
+  instant and pauses there. Its resume point is the speaker's last confirmed
+  audio before the lapse. It is never earlier than the speech's start, never
+  earlier than its last resume (that time was returned already), and never
+  later than the pause, for every incident cause.
 - **Why it cannot be skipped.** Every Round-locked step reads governance in
-  its own transaction. A step during the lapse sees the instant behind its
-  own. A step after the return sees the recorded span. So no step, in any web
-  process, whether or not a renewal has run first, can move a Round's clock
-  across a lapse without holding it there first.
+  its own transaction. A step during the lapse finds it open. A step after
+  the return finds the recorded span. So no step, in any web process,
+  whether or not a renewal has run first, can move a Round's clock across a
+  lapse without holding it there first. The exception is that a step can
+  run its own read's duration (milliseconds) past a lapse that begins after
+  that read; the next step holds the Round from the lapse instant.
 
 ### Return (LAUNCH-8.2)
 
@@ -75,9 +81,12 @@ lapse), the Round instead ends at that instant as the platform's:
 pass's decision leaves a control hold alone. It also gains one fact, whether
 web governs now, and no countdown of any cause begins while web does not.
 
-A lapse during a countdown holds the same incident again, under its original
-cause. A lapse that ended before a countdown began is already over, since
-every countdown begins only while web governs.
+A second failure during any countdown holds the same incident again, from
+the same instants, under the cause that failed now. That failure's rule
+owns the resume. So a LiveKit failure during a control hold's countdown is
+resumed only by the LiveKit rules, never by the clock. A lapse that ended
+before a countdown began is already over, since every countdown begins only
+while web governs.
 
 ### What a member sees
 
@@ -101,8 +110,8 @@ socket is down and re-read on reconnect. Attendance reads the span as
   holds every live Round rather than running its clock on. A deploy that
   takes 90 s or more ends them as the platform's.
 - Two more reads per Round-locked step (the governance row and the lapses
-  since the launch, an indexed range). The confirmed audio is read only for a
-  Round near or after a lapse.
+  since the launch, an indexed range). The confirmed audio is read only for
+  a lapse the Round has not yet been held through.
 - `round_incidents.cause` admits `control_unreachable`, so the incident rate
   (`bun incident:rate`) counts Daisy's own outages beside LiveKit's.
 - CI proves the database case with real PostgreSQL behind a fault proxy

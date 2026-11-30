@@ -92,10 +92,21 @@ async function speaking(f: Fixture) {
   return roundId;
 }
 
-/** Governance as no web has held it, so no other suite's Rounds are held by this one's. */
-async function ungoverned(f: Fixture) {
-  await f.sql`update media_floor_governance set governed_until=to_timestamp(0)`;
-  await f.sql`delete from media_floor_lapses`;
+/**
+ * Governance as this suite found it, to put back afterwards: other suites share
+ * the database, so it restores the instant it found and removes only the lapses
+ * it caused.
+ */
+async function governanceAsFound(f: Fixture) {
+  const [found] =
+    (await f.sql`select governed_until, clock_timestamp() as now from media_floor_governance`) as {
+      governed_until: Date;
+      now: Date;
+    }[];
+  return async () => {
+    await f.sql`update media_floor_governance set governed_until=${found!.governed_until}`;
+    await f.sql`delete from media_floor_lapses where lapsed_from >= ${found!.now}`;
+  };
 }
 
 type SpeechRow = {
@@ -142,6 +153,7 @@ async function until(fact: () => Promise<boolean>, withinMs: number) {
 
 test('a database severed mid-speech holds the Round at the lapse, and its return resumes the speech with its time back (LAUNCH-8.3)', async () => {
   await withRoomRuntime(async (f) => {
+    const restore = await governanceAsFound(f);
     const roundId = await speaking(f);
     const web = severableWeb(roundId);
     try {
@@ -222,13 +234,14 @@ test('a database severed mid-speech holds the Round at the lapse, and its return
       });
     } finally {
       await web.stop();
-      await ungoverned(f);
+      await restore();
     }
   });
 }, 120_000);
 
 test('a database severed past the recovery bound ends the Round as the platformâ€™s (LAUNCH-8.3)', async () => {
   await withRoomRuntime(async (f) => {
+    const restore = await governanceAsFound(f);
     const roundId = await speaking(f);
     const web = severableWeb(roundId);
     try {
@@ -275,7 +288,7 @@ test('a database severed past the recovery bound ends the Round as the platformâ
       });
     } finally {
       await web.stop();
-      await ungoverned(f);
+      await restore();
     }
   });
 }, 200_000);

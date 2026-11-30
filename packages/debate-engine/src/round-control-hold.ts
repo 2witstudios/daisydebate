@@ -11,38 +11,15 @@ import {
   type RoundStep,
 } from './round-step';
 
-/** A span in which no web governed: `toMs` null while it lasts. */
-type Lapse = { readonly fromMs: number; readonly toMs: number | null };
+type Lapse = RoundControl['lapses'][number];
 
-/**
- * The lapses a step at `atMs` must honour, oldest first: every one web came
- * back from, then governance run out by then (a lapse still in progress).
- */
-const lapsesAt = (control: RoundControl, atMs: number): readonly Lapse[] => {
-  const { governedUntil, lapses } = control;
-  const ended = lapses.map((lapse) => ({
-    fromMs: instantMs(lapse.from),
-    toMs: instantMs(lapse.to),
-  }));
-  return governedUntil !== null && instantMs(governedUntil) <= atMs
-    ? [...ended, { fromMs: instantMs(governedUntil), toMs: null }]
-    : ended;
-};
-
-const pauseAt = (
-  step: RoundStep,
-  rules: RoundRules,
-  control: RoundControl,
-  lapse: Lapse,
-) =>
+const pauseAt = (step: RoundStep, rules: RoundRules, lapse: Lapse) =>
   incidentStep(step, rules, {
     kind: 'pause',
-    atMs: lapse.fromMs,
+    atMs: instantMs(lapse.from),
     cause: 'control_unreachable',
     confirmedUntilMs:
-      control.confirmedUntil === null
-        ? null
-        : instantMs(control.confirmedUntil),
+      lapse.confirmedUntil === null ? null : instantMs(lapse.confirmedUntil),
   });
 
 /** A finished hold already spans the lapse: the Round was held through it. */
@@ -52,51 +29,35 @@ const heldThrough = (step: RoundStep, fromMs: number) =>
   );
 
 /**
- * A Round runs only while web governs it (LAUNCH-8.1, ADR 0943's governance).
- * Nothing moves a Round while no web process governs, so a lapse is a platform
- * incident held from the lapse instant (`control_unreachable`): the clock catches
- * up to that instant and stops there, and the held speaker's time runs from their
- * last confirmed audio (ADR 0110). Once web governs again, the hold counts down
- * from the instant it returned, or, past the recovery bound, ends the Round as
- * the platform's (LAUNCH-8.2). Pure and total: a Round held through the lapse
- * already, or held for another cause, is left as it is, and so is a lapse that
- * ended before a countdown began.
+ * One lapse's hold, taken on the Round as the lapses before it left it. A lapse a
+ * finished hold spans, or one older than the hold now in force, is over.
  */
-export const controlHold = (
-  step: RoundStep,
-  rules: RoundRules,
-  control: RoundControl,
-  atMs: number,
-): RoundStep =>
-  lapsesAt(control, atMs).reduce(
-    (held, lapse) => holdThrough(held, rules, control, lapse),
-    step,
-  );
-
-/** One lapse's hold, taken on the Round as the lapses before it left it. */
 const holdThrough = (
   step: RoundStep,
   rules: RoundRules,
-  control: RoundControl,
   lapse: Lapse,
 ): RoundStep => {
   const clock = clockOf(step);
-  if (!isRoundRunning(clock.lifecycle.status)) return step;
-  const { fromMs } = lapse;
+  const fromMs = instantMs(lapse.from);
+  if (!isRoundRunning(clock.lifecycle.status) || heldThrough(step, fromMs))
+    return step;
   const { incident } = clock.checkpoint;
   const holdAgain = (held: RoundStep) =>
     clockOf(held).checkpoint.incident.phase === 'paused'
-      ? holdThrough(held, rules, control, lapse)
+      ? holdThrough(held, rules, lapse)
       : held;
   switch (incident.phase) {
     case 'none':
-      return heldThrough(step, fromMs)
-        ? step
-        : holdAgain(pauseAt(step, rules, control, lapse));
+      return holdAgain(pauseAt(step, rules, lapse));
     case 'paused': {
-      if (incident.cause !== 'control_unreachable' || lapse.toMs === null)
+      // Only the clock resumes a control hold, and only from a lapse it is holding.
+      if (
+        incident.cause !== 'control_unreachable' ||
+        fromMs < instantMs(incident.since) ||
+        lapse.to === null
+      )
         return step;
-      const backMs = lapse.toMs;
+      const backMs = instantMs(lapse.to);
       return backMs - instantMs(incident.since) >=
         roundIncidentPolicy.recoveryBoundMs
         ? incidentStep(step, rules, { kind: 'end', atMs: backMs })
@@ -110,20 +71,28 @@ const holdThrough = (
       // Every countdown begins while web governs, so a lapse from before it began is over.
       const beganMs =
         instantMs(incident.until) - roundIncidentPolicy.resumeCountdownMs;
-      return fromMs < beganMs
-        ? step
-        : holdAgain(pauseAt(step, rules, control, lapse));
+      return fromMs < beganMs ? step : holdAgain(pauseAt(step, rules, lapse));
     }
   }
 };
 
-/** The instant an event happens at. */
-const eventAtMs = (event: RoundEvent): number =>
-  event.kind === 'start_gate'
-    ? event.gate.atMs
-    : event.kind === 'incident'
-      ? event.incident.atMs
-      : event.atMs;
+/**
+ * A Round runs only while web governs it (LAUNCH-8.1, ADR 0968, on ADR 0943's
+ * governance). Nothing moves a Round while no web process governs, so each lapse
+ * is a platform incident held from the lapse instant (`control_unreachable`): the
+ * clock catches up to that instant and stops there, and the held speaker's time
+ * runs from their last audio confirmed before it (ADR 0110). Once web governs
+ * again, the hold counts down from the instant it returned, or, past the recovery
+ * bound, ends the Round as the platform's (LAUNCH-8.2). The lapses are the
+ * database's own reading, so no caller's clock decides whether one is in
+ * progress. Pure and total.
+ */
+export const controlHold = (
+  step: RoundStep,
+  rules: RoundRules,
+  control: RoundControl,
+): RoundStep =>
+  control.lapses.reduce((held, lapse) => holdThrough(held, rules, lapse), step);
 
 /** Two steps in order, as one: the second began from the first's state. */
 const followedBy = (first: RoundStep, second: RoundStep): RoundStep => ({
@@ -144,6 +113,6 @@ export const stepGovernedRound = (
   control: RoundControl,
   event: RoundEvent,
 ): RoundStep => {
-  const held = controlHold(stepFrom(state), rules, control, eventAtMs(event));
+  const held = controlHold(stepFrom(state), rules, control);
   return followedBy(held, stepRound(held.state, rules, event));
 };

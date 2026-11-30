@@ -95,19 +95,19 @@ export function createRoundRuntime(input: {
   };
 
   /** The clock as web governed it: a read sees any control hold the next step would take. */
-  const governedClock = (atMs: number) =>
-    validClockOf(
-      controlHold(stepFrom(state), rules, control, atMs).state.clock,
-    );
+  const governedClock = () =>
+    validClockOf(controlHold(stepFrom(state), rules, control).state.clock);
 
   return {
     position(now: string): RoundPosition {
-      const atMs = instantMs(now);
-      return positionAtState(governedClock(atMs), rules, atMs);
+      return positionAtState(governedClock(), rules, instantMs(now));
     },
     debateOverAt(now): boolean {
-      const atMs = instantMs(now);
-      const advanced = advanceRoundClock(governedClock(atMs), rules, atMs);
+      const advanced = advanceRoundClock(
+        governedClock(),
+        rules,
+        instantMs(now),
+      );
       return debateHasEnded(advanced.state, rules.segments.length);
     },
     execute: ({ command, actorId, now }) =>

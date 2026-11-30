@@ -5,14 +5,6 @@ import { confirmedUntil } from './round-confirmed-audio';
 import { postgresInstantMs, query } from './raw-rows';
 import type { Tx } from './tx';
 
-/**
- * How close to running out governance must be before a read takes the
- * speakers' confirmed audio with it. Web renews every second to 5 s ahead, so
- * a healthy read never is; a step taken just after the read can still find it
- * run out, so the margin covers that step.
- */
-const NEAR_LAPSE_MS = 2_000;
-
 /** Governance as the database clock read it, and every lapse it recorded. */
 export type GovernanceRead = {
   readonly nowMs: number;
@@ -23,44 +15,58 @@ export type GovernanceRead = {
   }[];
 };
 
+/** A lapse as this Round reads it, and whether a hold may still begin from it. */
+type RoundLapse = {
+  readonly from: string;
+  readonly to: string | null;
+  /** After the Round's last finished hold, so its speakers' audio is needed. */
+  readonly mayHold: boolean;
+};
+
 const iso = (ms: number) => new Date(ms).toISOString();
 
 /**
- * What web's governance means for one Round (LAUNCH-8.1): only what happened
- * since it launched. Governance that ran out before the launch was never this
- * Round's, and neither was a lapse that began before it. Pure.
+ * What web's governance means for one Round (LAUNCH-8.1): every lapse since it
+ * launched, oldest first, the last open while governance is run out by the
+ * database's own clock now. Governance that ran out before the launch was never
+ * this Round's (a deployment without media), and neither was a lapse that began
+ * before it. A lapse a finished hold already spans needs no audio. Pure.
  */
-export const roundControlOf = (
+export const roundLapsesOf = (
   read: GovernanceRead | null,
-  launchedAtMs: number,
-): {
-  readonly control: Omit<RoundControl, 'confirmedUntil'>;
-  /** A hold may begin, so the speakers' confirmed audio is needed. */
-  readonly mayHold: boolean;
-} => {
-  if (read === null)
-    return { control: { governedUntil: null, lapses: [] }, mayHold: false };
-  const governed = read.governedUntilMs > launchedAtMs;
-  const lapses = read.lapses
-    .filter((lapse) => lapse.fromMs > launchedAtMs)
-    .slice()
-    .sort((a, b) => a.fromMs - b.fromMs)
-    .map((lapse) => ({ from: iso(lapse.fromMs), to: iso(lapse.toMs) }));
-  return {
-    control: {
-      governedUntil: governed ? iso(read.governedUntilMs) : null,
-      lapses,
-    },
-    mayHold:
-      lapses.length > 0 ||
-      (governed && read.governedUntilMs - read.nowMs < NEAR_LAPSE_MS),
-  };
+  round: { readonly launchedAtMs: number; readonly heldUntilMs: number },
+): readonly RoundLapse[] => {
+  if (read === null) return [];
+  const spans = [
+    ...read.lapses
+      .filter((lapse) => lapse.fromMs > round.launchedAtMs)
+      .slice()
+      .sort((a, b) => a.fromMs - b.fromMs),
+    ...(read.governedUntilMs > round.launchedAtMs &&
+    read.governedUntilMs <= read.nowMs
+      ? [{ fromMs: read.governedUntilMs, toMs: null }]
+      : []),
+  ];
+  return spans.map((span) => ({
+    from: iso(span.fromMs),
+    to: span.toMs === null ? null : iso(span.toMs),
+    mayHold: span.fromMs > round.heldUntilMs,
+  }));
 };
 
-/** Web's governance as a running Round reads it, under its lock. */
+/**
+ * Web's governance as a running Round reads it, under its lock. A step taken in
+ * the same transaction runs at most this read's duration past a lapse that
+ * begins after it; the next step holds the Round from the lapse instant.
+ */
 export async function readRoundControl(
   tx: Tx,
-  round: { readonly id: string; readonly launchedAtMs: number },
+  round: {
+    readonly id: string;
+    readonly launchedAtMs: number;
+    /** The end of the Round's last finished hold (`clock_stops`), if any. */
+    readonly heldUntilMs: number;
+  },
 ): Promise<RoundControl> {
   const [governance] = await query(
     tx,
@@ -69,7 +75,7 @@ export async function readRoundControl(
       select clock_timestamp() as now, governed_until
       from media_floor_governance`,
   );
-  const lapses = await query(
+  const recorded = await query(
     tx,
     z.object({ lapsed_from: postgresInstantMs, lapsed_to: postgresInstantMs }),
     sql`
@@ -77,21 +83,25 @@ export async function readRoundControl(
       where lapsed_from > (select created_at from rounds where id = ${round.id})
       order by lapsed_from`,
   );
-  const { control, mayHold } = roundControlOf(
+  const lapses: RoundControl['lapses'][number][] = [];
+  for (const { mayHold, ...lapse } of roundLapsesOf(
     governance
       ? {
           nowMs: governance.now,
           governedUntilMs: governance.governed_until,
-          lapses: lapses.map((row) => ({
+          lapses: recorded.map((row) => ({
             fromMs: row.lapsed_from,
             toMs: row.lapsed_to,
           })),
         }
       : null,
-    round.launchedAtMs,
-  );
-  return {
-    ...control,
-    confirmedUntil: mayHold ? await confirmedUntil(tx, round.id) : null,
-  };
+    round,
+  ))
+    lapses.push({
+      ...lapse,
+      confirmedUntil: mayHold
+        ? await confirmedUntil(tx, round.id, lapse.from)
+        : null,
+    });
+  return { lapses };
 }

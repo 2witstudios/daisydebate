@@ -23,23 +23,21 @@ import type {
  * Whether web governed this Round (ADR 0943's governance, read by Rounds as a
  * named input under the Round lock). While no web process governs, nothing
  * moves a Round, so its clock is held from the instant governance lapsed
- * (LAUNCH-8.1).
+ * (LAUNCH-8.1, ADR 0968).
  */
 export type RoundControl = {
   /**
-   * When web's governance runs out, on the database clock: in the future while
-   * web governs. Null when it had run out before this Round launched, so no web
-   * ever governed the Round (a deployment without media).
+   * Every span since the Round launched in which no web governed, oldest
+   * first, as the database clock read them: the last has `to` null while it
+   * lasts. All of them, because a Round need not have been stepped between
+   * two. Each carries the current speakers' last audio confirmed before it
+   * began, read only for a lapse after the Round's last finished hold.
    */
-  readonly governedUntil: string | null;
-  /**
-   * Every span since the Round launched in which no web governed and that web
-   * came back from, oldest first. All of them, because a Round need not have
-   * been stepped between two.
-   */
-  readonly lapses: readonly { readonly from: string; readonly to: string }[];
-  /** The current speakers' last confirmed audio, read when a hold may begin. */
-  readonly confirmedUntil: string | null;
+  readonly lapses: readonly {
+    readonly from: string;
+    readonly to: string | null;
+    readonly confirmedUntil: string | null;
+  }[];
 };
 
 /** The hydrated round row the runtime starts from: one lifecycle, never a mix of two. */

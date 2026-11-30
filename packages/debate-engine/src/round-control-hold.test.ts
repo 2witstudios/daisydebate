@@ -1,3 +1,4 @@
+import { instantMs } from '@daisy/clock';
 import type { RoundControl, HydratedSegment } from '@daisy/protocol/runtime';
 import type { RuntimeCheckpoint } from '@daisy/protocol/round';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
@@ -33,21 +34,16 @@ const speech = (over: Partial<HydratedSegment> = {}): HydratedSegment => ({
   ...over,
 });
 
-/** Governance renewed past every step these tests take. */
-const GOVERNING = 10_000 * second;
+/** A lapse from `from` to `to` (null: still in progress), last heard at 97 s. */
+const span = (from: number, to: number | null) => ({
+  from: roundAt(from),
+  to: to === null ? null : roundAt(to),
+  confirmedUntil: roundAt(CONFIRMED),
+});
 /** Web lapsed at `from`, and governs again from `to` (null: not yet). */
-const lapse = (to: number | null, from = LAPSE): RoundControl =>
-  to === null
-    ? {
-        governedUntil: roundAt(from),
-        lapses: [],
-        confirmedUntil: roundAt(CONFIRMED),
-      }
-    : {
-        governedUntil: roundAt(GOVERNING),
-        lapses: [{ from: roundAt(from), to: roundAt(to) }],
-        confirmedUntil: roundAt(CONFIRMED),
-      };
+const lapse = (to: number | null, from = LAPSE): RoundControl => ({
+  lapses: [span(from, to)],
+});
 
 const runtimeOf = (
   control: RoundControl,
@@ -96,7 +92,7 @@ test('a lapse still in progress holds the Round from its instant (LAUNCH-8.1)', 
   });
 });
 
-test('a read sees the hold before any step takes it', () => {
+test('a read sees the hold before any step takes it, whatever clock it reads at', () => {
   const runtime = runtimeOf(lapse(null));
   const position = runtime.position(roundAt(DUE + 60 * second));
   assert({
@@ -194,28 +190,25 @@ test('a lapse that ended before a countdown began leaves the countdown alone', (
   });
 });
 
-test('a lapse during a countdown holds the same incident again', () => {
+test('a lapse during a countdown holds the same incident again, now under the control cause', () => {
   const runtime = runtimeOf(lapse(null, 147 * second), counting(150 * second));
   runtime.tick(roundAt(170 * second));
   assert({
     given: 'web’s governance lapsing 2 s into a countdown',
-    should: 'hold the Round again under the incident it was resuming from',
+    should:
+      'hold the Round again from the same instants, under the lapse, whose return the clock resumes from',
     actual: runtime.checkpoint().incident,
     expected: {
       phase: 'paused',
       since: roundAt(50 * second),
-      cause: 'room_retired',
+      cause: 'control_unreachable',
       resume_point: roundAt(47 * second),
     },
   });
 });
 
 test('a Round web governed throughout is untouched', () => {
-  const runtime = runtimeOf({
-    governedUntil: roundAt(GOVERNING),
-    lapses: [],
-    confirmedUntil: null,
-  });
+  const runtime = runtimeOf({ lapses: [] });
   const projection = runtime.tick(roundAt(DUE + 1 * second));
   assert({
     given: 'no lapse and a step past the speech’s end',
@@ -228,12 +221,7 @@ test('a Round web governed throughout is untouched', () => {
 test('two lapses the Round was not stepped between are each held, and only the time lost comes back (review: codex P2, /review major)', () => {
   // Out 100–140 s, back for 10 s with no step of this Round, out again 150–160 s.
   const runtime = runtimeOf({
-    governedUntil: roundAt(GOVERNING),
-    lapses: [
-      { from: roundAt(LAPSE), to: roundAt(140 * second) },
-      { from: roundAt(150 * second), to: roundAt(160 * second) },
-    ],
-    confirmedUntil: roundAt(CONFIRMED),
+    lapses: [span(LAPSE, 140 * second), span(150 * second, 160 * second)],
   });
   const projection = runtime.tick(roundAt(200 * second));
   const { incident, clock_stops } = runtime.checkpoint();
@@ -270,12 +258,7 @@ test('two lapses the Round was not stepped between are each held, and only the t
 
 test('a second lapse inside the first one’s countdown holds the same incident on', () => {
   const runtime = runtimeOf({
-    governedUntil: roundAt(GOVERNING),
-    lapses: [
-      { from: roundAt(LAPSE), to: roundAt(140 * second) },
-      { from: roundAt(143 * second), to: roundAt(160 * second) },
-    ],
-    confirmedUntil: roundAt(CONFIRMED),
+    lapses: [span(LAPSE, 140 * second), span(143 * second, 160 * second)],
   });
   runtime.tick(roundAt(200 * second));
   assert({
@@ -284,5 +267,71 @@ test('a second lapse inside the first one’s countdown holds the same incident 
       'keep one hold from the first lapse and count down from the second return',
     actual: runtime.checkpoint().clock_stops,
     expected: [{ from: roundAt(LAPSE), to: roundAt(165 * second) }],
+  });
+});
+
+test('an older lapse never resumes a newer hold (/code-review: wedged Round)', () => {
+  // Back from 100–140 s (held 100–145 s), then saved as held for a lapse from 150 s still running.
+  const resumed = runtimeOf(lapse(140 * second));
+  resumed.tick(roundAt(146 * second));
+  const returnedMs = 145 * second - CONFIRMED;
+  const held = runtimeOf(
+    { lapses: [span(LAPSE, 140 * second), span(150 * second, null)] },
+    resumed.checkpoint(),
+    [speech({ returnedMs })],
+  );
+  held.tick(roundAt(151 * second));
+  const later = runtimeOf(
+    { lapses: [span(LAPSE, 140 * second), span(150 * second, null)] },
+    held.checkpoint(),
+    [speech({ returnedMs })],
+  );
+  const projection = later.tick(roundAt(170 * second));
+  assert({
+    given:
+      'a Round held for a lapse still running, and an older lapse it already came back from',
+    should: 'stay held, and write nothing',
+    actual: {
+      incident: later.checkpoint().incident,
+      changes: projection.incidentChanges ?? [],
+      returns: projection.segmentReturns ?? [],
+    },
+    expected: {
+      incident: {
+        phase: 'paused',
+        since: roundAt(150 * second),
+        cause: 'control_unreachable',
+        resume_point: roundAt(145 * second),
+      },
+      changes: [],
+      returns: [],
+    },
+  });
+});
+
+test('a media failure during a control countdown is not undone by the clock (/code-review)', () => {
+  const back = LAPSE + 40 * second;
+  const counting = runtimeOf(lapse(back));
+  counting.tick(roundAt(back + 1 * second));
+  counting.applyIncident({
+    kind: 'pause',
+    atMs: instantMs(roundAt(back + 2 * second)),
+    cause: 'vendor_unreachable',
+    confirmedUntilMs: null,
+  });
+  const next = runtimeOf(lapse(back), counting.checkpoint());
+  next.tick(roundAt(back + 10 * second));
+  assert({
+    given:
+      'the media server unreachable 2 s into the countdown after web came back',
+    should:
+      'stay held under the media failure, whose rule owns the resume, not count down again from the lapse',
+    actual: next.checkpoint().incident,
+    expected: {
+      phase: 'paused',
+      since: roundAt(LAPSE),
+      cause: 'vendor_unreachable',
+      resume_point: roundAt(CONFIRMED),
+    },
   });
 });

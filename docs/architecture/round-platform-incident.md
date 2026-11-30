@@ -55,18 +55,22 @@ hold, with the clock stopped. A resume already due settles before a new failure 
 Nothing moves a Round while no web process governs it: web is gone, or it
 cannot reach PostgreSQL (ADR 0943's governance lapsed). So the Round is held
 from the lapse instant. A renewal that finds governance run out records the
-lapse it ends in `media_floor_lapses`, every one, since a Round need not be
-stepped between two close lapses. Hydration
-reads governance under the Round lock (`HydratedRound.control`), and
-`controlHold` (`packages/debate-engine/src/round-control-hold.ts`) applies it
-before every event. Every step sees it first: a step during the lapse finds
-governance run out by its own instant, and a step after the return finds the
-recorded span, and the hold takes the recorded lapses in order. The hold is
-the clock's own. It counts down from the instant
-web governed again, or ends the Round as the platform's at that instant if
-that was at least `recoveryBoundMs` after the lapse. The recovery pass's
-decision leaves it alone, and no countdown of any cause begins while web does
-not govern. The proofs and the owner's drills are in
+lapse it ends in `media_floor_lapses`. It keeps every one, since a Round need
+not be stepped between two close lapses. Hydration reads the lapses under the
+Round lock (`HydratedRound.control`), the last open while governance is run
+out by the database's own clock. Each lapse carries the speakers' last audio
+confirmed before it began. `controlHold`
+(`packages/debate-engine/src/round-control-hold.ts`) takes them in order
+before every event, and skips any that a finished hold spans or that are
+older than the hold in force. The hold is the clock's own. It counts down
+from the instant web governed again, or ends the Round as the platform's at
+that instant if that was at least `recoveryBoundMs` after the lapse. The
+recovery pass's decision leaves it alone, and no countdown of any cause
+begins while web does not govern.
+
+A second failure during any countdown holds the same incident under the cause
+that failed now, so that failure's rule owns the resume. A held speech never
+resumes from before its last resume. The proofs and the owner's drills are in
 [failure drills](../operations/failure-drills.md).
 
 A healthy pass takes no Round lock. A planned drain produces none of this. One

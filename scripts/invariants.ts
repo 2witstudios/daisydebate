@@ -115,7 +115,7 @@ const round = (input: {
       id: roundId,
       botInterjections: false,
       // Web governs throughout: no outage holds the Round (ADR 0968).
-      control: { governedUntil: null, lapses: [], confirmedUntil: null },
+      control: { lapses: [] },
       ...lifecycleIn(input.status ?? 'opening'),
       currentStage:
         input.status !== 'active'
@@ -192,7 +192,7 @@ const fixtures: Readonly<Record<string, Fixture>> = {
         id: roundId,
         botInterjections: false,
         // Web governs throughout: no outage holds the Round (ADR 0968).
-        control: { governedUntil: null, lapses: [], confirmedUntil: null },
+        control: { lapses: [] },
         ...lifecycleIn('active'),
         currentStage: 'live',
       },

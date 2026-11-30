@@ -75,13 +75,40 @@ async function main() {
   }
   const killedAt = performance.now();
   print('drill.killed', { component: drill.component, app: target.app });
-  await fly(drill, { kind: 'kill', machine: machine.id });
-  await Bun.sleep(drill.holdMs);
-  const byProxy = machineStarted(
-    JSON.parse(await fly(drill, { kind: 'list' })),
-    machine.id,
-  );
-  if (!byProxy) await fly(drill, { kind: 'start', machine: machine.id });
+  // From the kill on, the machine is started again however the drill ends: a failed
+  // fly call, or the owner's Ctrl-C during the hold, never leaves staging down.
+  const startAgain = async () => {
+    const byProxy = machineStarted(
+      JSON.parse(await fly(drill, { kind: 'list' })),
+      machine.id,
+    );
+    if (!byProxy) await fly(drill, { kind: 'start', machine: machine.id });
+    return byProxy;
+  };
+  const restartCommand = flyCommand(drill, {
+    kind: 'start',
+    machine: machine.id,
+  }).join(' ');
+  const interrupted = () => {
+    console.error(`Interrupted: starting ${target.app} again.`);
+    void startAgain()
+      .catch(() => console.error(`Start it by hand now: ${restartCommand}`))
+      .finally(() => process.exit(130));
+  };
+  process.once('SIGINT', interrupted);
+  let byProxy: boolean;
+  try {
+    await fly(drill, { kind: 'kill', machine: machine.id });
+    await Bun.sleep(drill.holdMs);
+    byProxy = await startAgain();
+  } catch (error) {
+    await startAgain().catch(() =>
+      console.error(`Start it by hand now: ${restartCommand}`),
+    );
+    throw error;
+  } finally {
+    process.off('SIGINT', interrupted);
+  }
   const startedAt = performance.now();
   print('drill.started', {
     heldMs: Math.round(startedAt - killedAt),

@@ -123,11 +123,7 @@ export const lifecycleIn = (status: RoundStatus): RoundLifecycle => {
 };
 
 /** Web governed the Round throughout: no outage holds it (LAUNCH-8.1). */
-export const governedThroughout: HydratedRound['control'] = {
-  governedUntil: null,
-  lapses: [],
-  confirmedUntil: null,
-};
+export const governedThroughout: HydratedRound['control'] = { lapses: [] };
 
 /** The Round row a clock hydrates from: its lifecycle with the stage its clock derives. */
 export const hydratedRound = (

@@ -845,3 +845,25 @@ test('the microphone opens just before the clock, for the next human speaker onl
     expected: [false, true, false],
   });
 });
+
+test('a different failure in the countdown holds the same incident under its own cause', () => {
+  const runtime = runtimeOf([speech()]);
+  runtime.applyIncident({
+    ...pause(40_000, 37_000),
+    cause: 'control_unreachable',
+  });
+  runtime.applyIncident(beginResume(41_000));
+  runtime.applyIncident(pause(43_000, 42_000));
+  assert({
+    given: 'the media room failing during a control hold’s countdown',
+    should:
+      'hold the same incident from the same instants, now under the media failure, whose rule owns the resume',
+    actual: runtime.checkpoint().incident,
+    expected: {
+      phase: 'paused',
+      since: roundAt(40_000),
+      cause: 'room_retired',
+      resume_point: roundAt(37_000),
+    },
+  });
+});

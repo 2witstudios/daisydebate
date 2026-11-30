@@ -36,7 +36,7 @@ const route = (
             outcome: null,
             currentStage: null,
             botInterjections: false,
-            control: { governedUntil: null, lapses: [], confirmedUntil: null },
+            control: { lapses: [] },
             rules,
             participants: [],
             checkpoint: emptyRuntimeCheckpointFor(rules),

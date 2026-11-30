@@ -1,3 +1,4 @@
+import { instantMs } from '@daisy/clock';
 import { currentRoundParticipant } from './round-current-participant';
 import { createAppError } from '@daisy/errors';
 import {
@@ -123,11 +124,14 @@ export const roundLifecycleOfRow = (
 };
 
 /** A Round that has ended holds nothing more. */
-const over: RoundControl = {
-  governedUntil: null,
-  lapses: [],
-  confirmedUntil: null,
-};
+const over: RoundControl = { lapses: [] };
+
+/** The end of the Round's last finished hold, from its stored checkpoint. */
+const heldUntilMs = (checkpoint: RuntimeCheckpoint) =>
+  checkpoint.clock_stops.reduce(
+    (latest, stop) => Math.max(latest, instantMs(stop.to)),
+    Number.NEGATIVE_INFINITY,
+  );
 
 /** How often a read is taken again when a write lands between its statements. */
 const HYDRATION_ATTEMPTS = 4;
@@ -198,6 +202,7 @@ async function readRoundRows(
     ? await readRoundControl(tx, {
         id: row.id,
         launchedAtMs: row.createdAt.getTime(),
+        heldUntilMs: heldUntilMs(row.runtimeState),
       })
     : over;
   return {
