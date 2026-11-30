@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import { sql } from 'drizzle-orm';
 import { createAppError } from '@daisy/errors';
-import { decideBetaAccessChange } from '@daisy/protocol/beta-access';
+import {
+  betaAccessStates,
+  decideBetaAccessChange,
+} from '@daisy/protocol/beta-access';
+import { listedWord } from './lifecycle-sql';
 import { loadAuthorizationAccount } from './authorization';
 import { writeBetaAccessChange } from './beta-access-change';
 import { query } from './raw-rows';
@@ -50,7 +54,7 @@ export async function readSeatAdmissions(
     tx,
     z.object({ admitted: z.number() }),
     sql`select count(*)::int as admitted from account_access_events
-      where principal=${`club:${club.id}`} and to_state='approved'
+      where principal=${`club:${club.id}`} and to_state=${listedWord(betaAccessStates, 'approved')}
         and user_id<>${club.ownerUserId}`,
   );
   return row?.admitted ?? 0;
