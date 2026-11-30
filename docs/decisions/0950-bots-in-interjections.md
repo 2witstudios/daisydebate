@@ -104,6 +104,7 @@ its AgentRuns, since an agent's command stores its service, not an actor.
   - the unprotected time left is at least the policy's maximum.
 
   Otherwise it **declines every offer**.
+
 - **Hold.** Playback holds at the boundary. The bought answer, its voiced
   phrases and the cursor are kept, never dropped.
 - **Hear and reply.** It hears the holder only while the point lasts. At
@@ -129,6 +130,7 @@ its AgentRuns, since an agent's command stores its service, not an actor.
   with uᵢ the first 32 bits of SHA3-256(round, sequence, seat, i) / 2³².
   They are replayable from the stored Round, yet differ from Round to
   Round, so a speaker cannot learn them.
+
 - **When it skips an instant:**
   - its side or bench already had a point accepted this speech;
   - another offer from its side is standing;
@@ -136,6 +138,7 @@ its AgentRuns, since an agent's command stores its service, not an actor.
   - it is speaking.
 
   At most one of its points is accepted per speech.
+
 - **The question** has 15 words or fewer. It is generated from the
   transcript 10 s before the instant and fully voiced before the offer is
   sent. If it is not ready by the instant, the bot skips that instant.
