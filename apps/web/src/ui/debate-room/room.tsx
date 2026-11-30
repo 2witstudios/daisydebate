@@ -168,7 +168,7 @@ export function DebateRoom({ round, sync, ...props }: RoomProps) {
   return (
     <div ref={root} className="flex room-frame flex-col bg-background text-ink">
       <RoundBar round={round} leave={props.leave ?? noLeave} />
-      <RoundAnnouncer round={round} />
+      <RoundAnnouncer round={round} publication={props.publication ?? null} />
       {props.notices}
       <RoundFloorNotice round={round} />
       <section

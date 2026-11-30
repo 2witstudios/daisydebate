@@ -1,6 +1,13 @@
 import { sameSeat } from '@daisy/protocol/seats';
 import { interjectionWords } from '../../features/debate-room/vocabulary';
+import type { LocalPublication } from '../../features/round-media/model/media-publication';
 import type { RoundSnapshot } from './round';
+import {
+  microphoneOpen,
+  microphoneSaid,
+  seatMicrophone,
+  type SeatMicrophone,
+} from './seat-microphone';
 
 /**
  * One part of what a seat's screen reader is told about the live Round: a
@@ -23,7 +30,8 @@ type Part = {
  */
 export type SpokenFloor = {
   readonly stage: Part;
-  readonly micLive: boolean;
+  /** As the controls show it: the grant, then the device's evidence. */
+  readonly microphone: SeatMicrophone;
   readonly interjection: Part;
   readonly called: Part;
 };
@@ -161,9 +169,12 @@ function calledOf(round: Snapshot): Part {
 }
 
 /** What this seat's screen reader is told about the Round now. */
-export const spokenFloor = (round: Snapshot): SpokenFloor => ({
+export const spokenFloor = (
+  round: Snapshot,
+  publication: LocalPublication = null,
+): SpokenFloor => ({
   stage: stageOf(round),
-  micLive: round.micLive,
+  microphone: seatMicrophone(round.micLive, publication),
   interjection: interjectionOf(round),
   called: calledOf(round),
 });
@@ -172,7 +183,7 @@ export const spokenFloor = (round: Snapshot): SpokenFloor => ({
 export const spokenFloorKey = (floor: SpokenFloor): string =>
   [
     floor.stage.key,
-    floor.micLive,
+    floor.microphone,
     floor.interjection.key,
     floor.called.key,
   ].join('|');
@@ -185,20 +196,19 @@ const changedPart = (before: Part, after: Part): string | null => {
 /**
  * The one sentence said as the Round moves from `before` to `after`, or
  * null when nothing this seat hears has changed. The microphone is named
- * when it changes, and when a new stage leaves it live, since that is when
- * a member most needs to know they are heard.
+ * when it changes, and when a new stage leaves it open, since that is when
+ * a member most needs to know whether they are heard: "live" only once it
+ * is publishing, never on the grant alone.
  */
 export function spokenChange(
   before: SpokenFloor,
   after: SpokenFloor,
 ): string | null {
   const stage = changedPart(before.stage, after.stage);
-  const micChanged = before.micLive !== after.micLive;
   const mic =
-    micChanged || (stage !== null && after.micLive)
-      ? after.micLive
-        ? 'Your microphone is live.'
-        : 'Your microphone is closed.'
+    before.microphone !== after.microphone ||
+    (stage !== null && microphoneOpen(after.microphone))
+      ? microphoneSaid[after.microphone]
       : null;
   const said = [
     stage,

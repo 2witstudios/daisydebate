@@ -3,6 +3,7 @@
 import { useMemo, useRef } from 'react';
 import { useAnswer } from '../edge/use-answer';
 import { Announcement } from '../components/announcement/announcement';
+import type { LocalPublication } from '../../features/round-media/model/media-publication';
 import type { RoundSnapshot } from './round';
 import {
   spokenChange,
@@ -20,8 +21,18 @@ export const ROUND_ANNOUNCER_ID = 'round-announcer';
  * microphone once. It never moves focus. Time passing is the clock's own
  * marks (`RoundClock`), never this region.
  */
-export function RoundAnnouncer({ round }: { readonly round: RoundSnapshot }) {
-  const floor = useMemo(() => spokenFloor(round), [round]);
+export function RoundAnnouncer({
+  round,
+  publication,
+}: {
+  readonly round: RoundSnapshot;
+  /** This device's actual microphone, as the controls read it. */
+  readonly publication: LocalPublication;
+}) {
+  const floor = useMemo(
+    () => spokenFloor(round, publication),
+    [round, publication],
+  );
   const region = useRef<HTMLParagraphElement>(null);
   const heard = useRef<SpokenFloor>(floor);
   useAnswer(spokenFloorKey(floor), () => {

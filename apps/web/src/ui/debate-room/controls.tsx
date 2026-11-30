@@ -10,6 +10,7 @@ import { Icon } from '../components/icon/icon';
 import type { RoundSnapshot } from './round';
 import { ClockMilestones, RoundClock } from './round-clock';
 import { toneInk } from './side-tone';
+import { microphoneChip, seatMicrophone } from './seat-microphone';
 
 type Props = {
   readonly round: RoundSnapshot;
@@ -159,17 +160,6 @@ function MainClock({ round }: { readonly round: RoundSnapshot }) {
   );
 }
 
-const micState: Record<
-  Exclude<LocalPublication, null>,
-  readonly [label: string, tinted: boolean]
-> = {
-  published: ['Mic live', true],
-  muted: ['Mic muted', false],
-  ill: ['Mic reconnecting', false],
-  disconnected: ['Mic not connected', false],
-  absent: ['Mic not captured', false],
-};
-
 /**
  * Three columns: the mic the server controls and both prep clocks; the
  * clock; the phase action and Tech issue. No Mute.
@@ -184,19 +174,8 @@ export function RoundControls({
   readonly publication?: LocalPublication;
   readonly placement?: ActionsPlacement;
 }) {
-  // Before a client media session reports, the seat's server grant is all
-  // that is known: the label keeps carrying that phase-derived permission,
-  // not capture health. A released connection matters only to a seat whose
-  // turn it is; a seat without the floor has no microphone to lose.
-  const released = publication === 'ill' || publication === 'disconnected';
-  const shown = released && !round.micLive ? null : publication;
-  const micLabel =
-    shown === null
-      ? round.micLive
-        ? ('Mic permitted' as const)
-        : ('Mic closed' as const)
-      : micState[shown][0];
-  const micTinted = shown === null ? false : micState[shown][1];
+  const [micLabel, micTinted] =
+    microphoneChip[seatMicrophone(round.micLive, publication)];
   return (
     <nav
       aria-label="Round controls"

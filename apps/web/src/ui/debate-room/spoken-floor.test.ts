@@ -1,5 +1,6 @@
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { sampleRound } from '../mock/debate-room.test-support';
+import type { LocalPublication } from '../../features/round-media/model/media-publication';
 import type { RoundSnapshot } from './round';
 import { spokenChange, spokenFloor, spokenFloorKey } from './spoken-floor';
 
@@ -8,8 +9,15 @@ setupRitewayBun();
 const negative = (phase: Parameters<typeof sampleRound>[0]) =>
   sampleRound(phase, 'casual');
 
-const said = (before: RoundSnapshot, after: RoundSnapshot) =>
-  spokenChange(spokenFloor(before), spokenFloor(after));
+const said = (
+  before: RoundSnapshot,
+  after: RoundSnapshot,
+  publications: readonly [LocalPublication, LocalPublication] = [null, null],
+) =>
+  spokenChange(
+    spokenFloor(before, publications[0]),
+    spokenFloor(after, publications[1]),
+  );
 
 type Interjection = NonNullable<RoundSnapshot['interjection']>;
 
@@ -45,7 +53,10 @@ describe('spokenFloor: the stage', () => {
         'name the speech and its speaker, then the seat’s own speech with its live microphone',
       actual: [
         said(before, negative('opponent-speaking')),
-        said(negative('opponent-speaking'), negative('own-speech')),
+        said(negative('opponent-speaking'), negative('own-speech'), [
+          null,
+          'published',
+        ]),
       ],
       expected: [
         'First affirmative rebuttal: Maya Okafor, Affirmative, has the floor.',
@@ -57,10 +68,11 @@ describe('spokenFloor: the stage', () => {
   test('cross-examination says who asks', () => {
     assert({
       given: 'a cross-examination this seat leads',
-      should: 'say the seat asks, and that its microphone is live',
+      should:
+        'say the seat asks, and that its microphone is granted but not yet heard',
       actual: said(negative('opponent-speaking'), negative('cross-ex')),
       expected:
-        'Cross-examination of the affirmative: you ask the questions. Your microphone is live.',
+        'Cross-examination of the affirmative: you ask the questions. Your microphone is permitted; it is not yet heard.',
     });
   });
 
@@ -117,14 +129,26 @@ describe('spokenFloor: the stage', () => {
 });
 
 describe('spokenFloor: the microphone', () => {
-  test('a microphone that opens or closes mid-stage is named', () => {
+  test('the grant, then the device’s evidence, as the controls show them', () => {
     const speech = negative('own-speech');
     const closed: RoundSnapshot = { ...speech, micLive: false };
     assert({
-      given: 'the seat’s grant closing, then opening, within its speech',
-      should: 'say the microphone closed, then that it is live',
-      actual: [said(speech, closed), said(closed, speech)],
-      expected: ['Your microphone is closed.', 'Your microphone is live.'],
+      given:
+        'a granted speech whose microphone starts publishing, then drops, then the grant closes',
+      should:
+        'say live only once it publishes, then reconnecting, then closed; a seat off the floor never hears its connection',
+      actual: [
+        said(speech, speech, [null, 'published']),
+        said(speech, speech, ['published', 'ill']),
+        said(speech, closed, ['ill', null]),
+        said(closed, closed, [null, 'ill']),
+      ],
+      expected: [
+        'Your microphone is live.',
+        'Your microphone is reconnecting.',
+        'Your microphone is closed.',
+        null,
+      ],
     });
   });
 });
