@@ -9,6 +9,7 @@ import { PageHeader } from '../components/page-header/page-header';
 import { TabLinks } from '../components/tab-links/tab-links';
 import { ClubFrame, type ClubReleaseTabs } from './club-frame';
 import { ClubAdmission } from './club-admission';
+import { HoldARound, type RoundLadder } from './hold-a-round';
 import { dollars, seatTally, shortDay } from './club-copy';
 import type { ClubFormState } from './club-form-state';
 import {
@@ -194,7 +195,13 @@ export function ClubSeatsPage({
   action,
   releases = null,
   waiting = false,
+  rounds = [],
 }: {
+  /**
+   * The official lobby that fits each ladder the club's seat holders debate
+   * on, for Hold a Round (LAUNCH-19.10); empty where none is open.
+   */
+  readonly rounds?: readonly Omit<RoundLadder, 'holders'>[];
   /** The media release tabs, while releases are open (ADR 0151). */
   readonly releases?: ClubReleaseTabs | null;
   /** The manager still waits at the invite gate, which a paid club opens (ADR 0974). */
@@ -382,6 +389,16 @@ export function ClubSeatsPage({
             </Link>
           </div>
         </section>
+      ) : null}
+      {seatsOpen ? (
+        <HoldARound
+          ladders={rounds.flatMap((round) => {
+            const holders = view.seats.filter(
+              (seat) => seat.funded && seat.ladder === round.ladder,
+            );
+            return holders.length > 0 ? [{ ...round, holders }] : [];
+          })}
+        />
       ) : null}
       {seatsOpen ? (
         <section

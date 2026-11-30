@@ -217,3 +217,48 @@ test('a waiting manager of a paid club lets themselves in before giving seats (A
     expected: [true, false, false, false, false, false],
   });
 });
+
+test('a paid club holds a Round in the official lobby that fits each ladder (LAUNCH-19.10)', () => {
+  const rounds = [
+    { ladder: 'youth' as const, lobby: { id: 'y'.repeat(24), name: 'Youth' } },
+    { ladder: 'open' as const, lobby: { id: 'o'.repeat(24), name: 'Open' } },
+  ];
+  const paid = renderAccessible(
+    <ClubSeatsPage
+      view={seatsView}
+      filter="everyone"
+      action={noAction}
+      rounds={rounds}
+    />,
+  );
+  const waiting = renderAccessible(
+    <ClubSeatsPage
+      view={seatsView}
+      filter="everyone"
+      action={noAction}
+      rounds={rounds}
+      waiting
+    />,
+  );
+  const panel = paid.within('region', 'Hold a Round');
+  assert({
+    given:
+      'a paid club with Youth and Open seat holders, then its manager still waiting',
+    should:
+      'link each ladder to a Room in its official lobby, naming its holders, and offer nothing before admission',
+    actual: [
+      panel.attribute('link', 'Open a Youth Room', 'href'),
+      panel.attribute('link', 'Open an Open Room', 'href'),
+      panel.textContent().includes('@sam'),
+      panel.textContent().includes('@leo'),
+      waiting.has('region', 'Hold a Round'),
+    ],
+    expected: [
+      `/play/room?lobby=${'y'.repeat(24)}`,
+      `/play/room?lobby=${'o'.repeat(24)}`,
+      true,
+      true,
+      false,
+    ],
+  });
+});
