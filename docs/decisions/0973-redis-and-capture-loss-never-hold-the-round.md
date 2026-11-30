@@ -44,10 +44,15 @@ the Round owns was lost.
 
 - **A deadline on every command.** `createRedis` takes the process's
   injected `Waits` (required), and each step of a command, its connect and the
-  command itself, is refused after `REDIS_COMMAND_DEADLINE_MS` (1 s), so one
-  operation waits at most 2 s. A command past its deadline abandons its
-  connection, since a stalled connection may still answer the command it lost
-  into a later one, and the next command dials afresh.
+  command itself, is refused after `REDIS_COMMAND_DEADLINE_MS` (3 s), so one
+  operation waits at most 6 s. That is well above a loaded Redis's queue: the
+  AUTH-3.10 flood of thousands of requests a second is still answered. A
+  command past its deadline abandons its connection only if that connection
+  has answered nothing since the command was sent: a silent connection may
+  still answer the command it lost into a later one, so the next command
+  dials afresh. A busy connection that is still answering keeps its other
+  commands. With the Round budget's short-circuit below, a Round request pays
+  the deadline at most once per outage.
 - **The Round's own budget survives.** Every route composed by
   `composeRoundMemberDependencies` (the Round's read, view and command, its
   ballots, analysis and AI-judge trial, and the attendance check-in) and the

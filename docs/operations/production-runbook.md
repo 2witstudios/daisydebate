@@ -882,7 +882,7 @@ and the owner's drills):
 - **Realtime.** The Round **continues** untouched. Pages read it every 5 s and
   reconnect within 30 s of realtime's return.
 - **Redis.** The Round **continues** untouched, whether Redis is gone,
-  stalled or emptied (ADR 0973). Each Redis command is refused after 1 s, the
+  stalled or emptied (ADR 0973). Each Redis command is refused after 3 s, the
   Round's routes count their budget in each web process meanwhile, and web
   stays ready. What Redis held is rebuilt by its writers within 20 s of its
   return: capture's heard reports within 10 s, presence within 20 s,

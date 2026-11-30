@@ -136,3 +136,43 @@ test('a transport method that throws at once', async () => {
     expected: ['Invalid key', 0, 1, false],
   });
 });
+
+test('a busy connection still answering (AUTH-3.10)', async () => {
+  const waits = virtualClock();
+  let dials = 0;
+  let closed = false;
+  let answerSecond = (_: string) => {};
+  const busy = fakeConnection('busy', () => false);
+  const transport = withCommandDeadline({
+    dial: () => {
+      dials += 1;
+      return {
+        ...busy.transport,
+        // The first command waits behind a queue; the second is answered meanwhile.
+        get: (key) =>
+          key === 'first'
+            ? new Promise<string | null>(() => {})
+            : new Promise<string | null>((resolve) => {
+                answerSecond = resolve;
+              }),
+        close: () => {
+          closed = true;
+        },
+      };
+    },
+    waits,
+    deadlineMs: 1_000,
+  });
+  const first = outcome(transport.get('first'));
+  const second = transport.get('second');
+  await waits.advance(500);
+  answerSecond('answered');
+  await waits.advance(500);
+  assert({
+    given:
+      'a command past its deadline on a connection that answered another since',
+    should: 'refuse that command only, and keep the busy connection',
+    actual: [await first, await second, dials, closed],
+    expected: [{ refused: true }, 'answered', 1, false],
+  });
+});
