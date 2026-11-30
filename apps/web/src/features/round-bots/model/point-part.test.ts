@@ -100,7 +100,10 @@ const heldBy = (
 
 describe('a bot speaker’s points (BOTI-1, BOTI-2, BOTI-3)', () => {
   test('answering at the sentence boundary', () => {
-    const standing = view({ nowMs: 120_000, interjection: offered('a', 119_000) });
+    const standing = view({
+      nowMs: 120_000,
+      interjection: offered('a', 119_000),
+    });
     assert({
       given: 'an offer read mid-sentence, then the sentence ending',
       should:
@@ -113,6 +116,7 @@ describe('a bot speaker’s points (BOTI-1, BOTI-2, BOTI-3)', () => {
           role: 'owner',
           phase: 'answering',
           version: 5,
+          granting: true,
           answer: 'pending',
         },
         effects: [
@@ -141,7 +145,9 @@ describe('a bot speaker’s points (BOTI-1, BOTI-2, BOTI-3)', () => {
           view({
             nowMs: 200_000,
             interjection: offered('a', 199_000),
-            points: [{ participantId: 'b', startedAtMs: 90_000, endedAtMs: 105_000 }],
+            points: [
+              { participantId: 'b', startedAtMs: 90_000, endedAtMs: 105_000 },
+            ],
           }),
           { type: 'boundary', nowMs: 200_500 },
         ]).effects,
@@ -151,13 +157,23 @@ describe('a bot speaker’s points (BOTI-1, BOTI-2, BOTI-3)', () => {
   });
 
   test('every press is decided from the stored Round (DEC-538)', () => {
-    const standing = view({ nowMs: 120_000, interjection: offered('a', 119_000) });
-    const pressed = run(owner, [standing, { type: 'boundary', nowMs: 121_000 }]);
+    const standing = view({
+      nowMs: 120_000,
+      interjection: offered('a', 119_000),
+    });
+    const pressed = run(owner, [
+      standing,
+      { type: 'boundary', nowMs: 121_000 },
+    ]);
     const committed = run(
       owner,
       [
         { type: 'answered', outcome: 'unknown' },
-        view({ version: 6, nowMs: 121_400, interjection: heldBy('a', 121_000) }),
+        view({
+          version: 6,
+          nowMs: 121_400,
+          interjection: heldBy('a', 121_000),
+        }),
         { type: 'boundary', nowMs: 122_000 },
       ],
       pressed,
@@ -190,7 +206,11 @@ describe('a bot speaker’s points (BOTI-1, BOTI-2, BOTI-3)', () => {
         { type: 'answered', outcome: 'refused' },
         view({ nowMs: 121_400, interjection: offered('a', 119_000) }),
         { type: 'boundary', nowMs: 122_000 },
-        view({ version: 7, nowMs: 122_400, interjection: offered('b', 122_100) }),
+        view({
+          version: 7,
+          nowMs: 122_400,
+          interjection: offered('b', 122_100),
+        }),
         { type: 'boundary', nowMs: 123_000 },
       ],
       pressed,
@@ -202,6 +222,32 @@ describe('a bot speaker’s points (BOTI-1, BOTI-2, BOTI-3)', () => {
         effect.kind === 'press' ? [effect.expectedVersion] : [],
       ),
       expected: [7],
+    });
+  });
+
+  test('a grant holds the speech from the boundary it was given at', () => {
+    const standing = view({
+      nowMs: 120_000,
+      interjection: offered('a', 119_000),
+    });
+    const granting = run(owner, [
+      standing,
+      { type: 'boundary', nowMs: 121_000 },
+    ]);
+    const stale = run(
+      owner,
+      [{ type: 'answered', outcome: 'committed' }, standing],
+      granting,
+    );
+    assert({
+      given:
+        'a grant pressed at a sentence boundary, its commit answered, and a read not yet past it',
+      should: 'keep the speech held, pressing nothing more',
+      actual: {
+        held: [holdsSpeech(granting.part), holdsSpeech(stale.part)],
+        presses: presses(stale.effects),
+      },
+      expected: { held: [true, true], presses: [] },
     });
   });
 
@@ -228,7 +274,9 @@ describe('a bot speaker’s points (BOTI-1, BOTI-2, BOTI-3)', () => {
         view({
           version: 7,
           nowMs: 136_000,
-          points: [{ participantId: 'a', startedAtMs: 121_000, endedAtMs: 136_000 }],
+          points: [
+            { participantId: 'a', startedAtMs: 121_000, endedAtMs: 136_000 },
+          ],
         }),
       ],
       granted,
@@ -242,7 +290,7 @@ describe('a bot speaker’s points (BOTI-1, BOTI-2, BOTI-3)', () => {
       },
       expected: {
         say: 'reply',
-        after: { role: 'owner', phase: 'speaking', refusedAt: null },
+        after: { role: 'owner', phase: 'speaking', answeredAt: null },
       },
     });
     const late = run(
@@ -300,7 +348,8 @@ describe('a bot opponent’s points (BOTI-4, BOTI-5)', () => {
       { type: 'due', nowMs: first },
     ]);
     assert({
-      given: 'the instant ten seconds away, the question voiced, and the instant',
+      given:
+        'the instant ten seconds away, the question voiced, and the instant',
       should: 'prepare the question first and offer only once it is in hand',
       actual: {
         prepared: prepared.effects.some(
@@ -314,7 +363,11 @@ describe('a bot opponent’s points (BOTI-4, BOTI-5)', () => {
       opponentRules,
       [
         { type: 'answered', outcome: 'committed' },
-        view({ version: 6, nowMs: first + 3_000, interjection: heldBy('bot', first + 3_000) }),
+        view({
+          version: 6,
+          nowMs: first + 3_000,
+          interjection: heldBy('bot', first + 3_000),
+        }),
       ],
       prepared,
     );
@@ -374,7 +427,9 @@ describe('a bot opponent’s points (BOTI-4, BOTI-5)', () => {
       actual: run(opponentRules, [
         view({
           nowMs: first,
-          points: [{ participantId: 'mate', startedAtMs: 90_000, endedAtMs: 100_000 }],
+          points: [
+            { participantId: 'mate', startedAtMs: 90_000, endedAtMs: 100_000 },
+          ],
         }),
       ]).part,
       expected: { role: 'opponent', phase: 'done' },
@@ -412,14 +467,12 @@ describe('a bot opponent’s points (BOTI-4, BOTI-5)', () => {
     });
     const lost = run(
       opponentRules,
-      [
-        { type: 'answered', outcome: 'unknown' },
-        view({ nowMs: first + 400 }),
-      ],
+      [{ type: 'answered', outcome: 'unknown' }, view({ nowMs: first + 400 })],
       offering,
     );
     assert({
-      given: 'an offer submitted but never stored, read inside the instant’s grace',
+      given:
+        'an offer submitted but never stored, read inside the instant’s grace',
       should: 'decide afresh and offer once',
       actual: presses(lost.effects),
       expected: ['request_floor'],
@@ -451,7 +504,10 @@ describe('a bot opponent’s points (BOTI-4, BOTI-5)', () => {
       given: 'a seat restarted holding its point, its question not yet said',
       should: 'say its question',
       actual: run(opponentRules, [
-        view({ nowMs: first + 4_000, interjection: heldBy('bot', first + 3_000) }),
+        view({
+          nowMs: first + 4_000,
+          interjection: heldBy('bot', first + 3_000),
+        }),
       ]).effects,
       expected: [{ kind: 'ask' }],
     });
@@ -459,10 +515,12 @@ describe('a bot opponent’s points (BOTI-4, BOTI-5)', () => {
       given: 'a seat restarted holding its point, its question already stored',
       should: 'end the point, saying nothing again',
       actual: presses(
-        run(
-          { ...opponentRules, ownLinesEndedAtMs: [first + 6_000] },
-          [view({ nowMs: first + 7_000, interjection: heldBy('bot', first + 3_000) })],
-        ).effects,
+        run({ ...opponentRules, ownLinesEndedAtMs: [first + 6_000] }, [
+          view({
+            nowMs: first + 7_000,
+            interjection: heldBy('bot', first + 3_000),
+          }),
+        ]).effects,
       ),
       expected: ['end_interjection'],
     });

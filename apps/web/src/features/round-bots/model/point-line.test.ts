@@ -8,7 +8,10 @@ describe('oneSentence (BOTI-3, BOTI-4)', () => {
     assert({
       given: 'a question followed by more',
       should: 'keep only the first sentence',
-      actual: oneSentence(' Is that not a contradiction? You said otherwise. ', 15),
+      actual: oneSentence(
+        ' Is that not a contradiction? You said otherwise. ',
+        15,
+      ),
       expected: 'Is that not a contradiction?',
     });
     assert({

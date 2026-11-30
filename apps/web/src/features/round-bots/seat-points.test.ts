@@ -79,6 +79,7 @@ const seatOver = (input: {
       input.prepare ? input.prepare(line) : job(line.kind),
     thanks: async () => job('Thank you.'),
     ask: async () => undefined,
+    audible: () => false,
     maxDurationMs: policy.maxDurationMs,
     nextId: () => `id${++ids}`.padEnd(24, 'x'),
     waits: input.clock,
@@ -121,8 +122,7 @@ describe('a bot speaker’s presses through its seat (BOTI-1, DEC-538)', () => {
     assert({
       given:
         'an offer due an answer, a grant submitted, and its answer lost after it committed',
-      should:
-        'read the stored Round again and never press a second time',
+      should: 'read the stored Round again and never press a second time',
       actual: presses.map((envelope) => envelope.command.type),
       expected: ['grant_floor'],
     });
@@ -200,8 +200,10 @@ describe('a bot speaker’s hold and reply (BOTI-3)', () => {
     await clock.advance(500);
     await seat.stop();
     assert({
-      given: 'the speech at a sentence boundary while a point holds the floor, then the point ending',
-      should: 'stay held, then hand back the prepared reply under a fresh line id',
+      given:
+        'the speech at a sentence boundary while a point holds the floor, then the point ending',
+      should:
+        'stay held, then hand back the prepared reply under a fresh line id',
       actual: {
         whileHeld,
         text: (said as BotSpeechJob | null)?.text,
@@ -229,9 +231,7 @@ describe('a bot speaker’s hold and reply (BOTI-3)', () => {
     store.stored = ended(130_000, 131_000);
     await clock.advance(250);
     const endedAt = clock.nowMs();
-    const reply = await clock.run(
-      seat.boundary(new AbortController().signal),
-    );
+    const reply = await clock.run(seat.boundary(new AbortController().signal));
     await seat.stop();
     assert({
       given: 'a point that ended with its reply still being prepared',

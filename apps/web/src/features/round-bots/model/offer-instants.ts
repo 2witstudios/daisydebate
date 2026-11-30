@@ -18,9 +18,7 @@ export const offerInstants = (
 ): readonly [number, number] => {
   const spanMs = Math.max(0, window.closesAtMs - window.opensAtMs);
   const at = (i: 1 | 2, from: number) =>
-    Math.round(
-      window.opensAtMs + spanMs * (from + 0.2 * seatDraw(seat, i)),
-    );
+    Math.round(window.opensAtMs + spanMs * (from + 0.2 * seatDraw(seat, i)));
   return [at(1, 0.2), at(2, 0.6)];
 };
 
@@ -34,9 +32,9 @@ export const seatDraw = (
   i: number,
 ): number =>
   Number.parseInt(
-    sha3Hex(`${seat.roundId}:${seat.sequence}:${seat.participantId}:${i}`).slice(
-      0,
-      8,
-    ),
+    sha3Hex(
+      `${seat.roundId}:${seat.sequence}:${seat.participantId}:${i}`,
+    ).slice(0, 8),
     16,
-  ) / 2 ** 32;
+  ) /
+  2 ** 32;

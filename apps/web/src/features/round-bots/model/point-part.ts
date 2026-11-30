@@ -1,11 +1,7 @@
 import type { FloorPress, PressOutcome } from './floor-press';
 import { floorEvents, orderedOffers, type FloorView } from './floor-view';
 import { offerInstants } from './offer-instants';
-import {
-  answerDueAtMs,
-  pointAnswer,
-  type PointPolicy,
-} from './point-decision';
+import { answerDueAtMs, pointAnswer, type PointPolicy } from './point-decision';
 
 /**
  * A bot seat's part in its speech's points of information (BOTI-1 to
@@ -19,68 +15,86 @@ import {
  */
 export type PointPart = OwnerPart | OpponentPart;
 
-type OwnerPart = { readonly role: 'owner' } & (
+type OwnerPart = { readonly role: 'owner' } &
   /**
    * Speaking, answering standing offers at its next sentence end or before
-   * they lapse. `refusedAt` is the Round version a press was refused at:
-   * that decision is final, so nothing is pressed again until the Round moves.
+   * they lapse. `answeredAt` is the Round version a press was answered at,
+   * committed or refused: a refusal is final for that decision and a commit
+   * moves the Round, so nothing is pressed again until a read shows the
+   * Round past that version. A press whose answer was lost leaves it unset,
+   * and is decided afresh from what is stored.
    */
-  | { readonly phase: 'speaking'; readonly refusedAt: number | null }
-  /**
-   * A grant or a decline sent at this version. Once its answer is in, the
-   * owner waits for a fresh read of the stored Round before deciding again,
-   * so a press whose answer was lost is never repeated on a stale read.
-   */
-  | {
-      readonly phase: 'answering';
-      readonly version: number;
-      readonly answer: 'pending' | PressOutcome;
-    }
-  /** A point holds the floor: the speech is held at its sentence boundary, its reply prepared. */
-  | { readonly phase: 'yielded'; readonly holder: string; readonly reply: Reply }
-  /** The point ended: the reply is said at the boundary the speech is held at, then it resumes. */
-  | {
-      readonly phase: 'replying';
-      readonly holder: string;
-      readonly reply: Reply | 'thanks';
-      /** When the fixed "Thank you." stands in for a reply not ready in time (database ms). */
-      readonly fallbackAtMs: number;
-    }
-);
+  (
+    | { readonly phase: 'speaking'; readonly answeredAt: number | null }
+    /**
+     * A grant or a decline sent at this version. Once its answer is in, the
+     * owner waits for a fresh read of the stored Round before deciding again,
+     * so a press whose answer was lost is never repeated on a stale read.
+     */
+    | {
+        readonly phase: 'answering';
+        readonly version: number;
+        /** A grant holds the speech at the boundary it was given at; a decline does not. */
+        readonly granting: boolean;
+        readonly answer: 'pending' | PressOutcome;
+      }
+    /** A point holds the floor: the speech is held at its sentence boundary, its reply prepared. */
+    | {
+        readonly phase: 'yielded';
+        readonly holder: string;
+        readonly reply: Reply;
+      }
+    /** The point ended: the reply is said at the boundary the speech is held at, then it resumes. */
+    | {
+        readonly phase: 'replying';
+        readonly holder: string;
+        readonly reply: Reply | 'thanks';
+        /** When the fixed "Thank you." stands in for a reply not ready in time (database ms). */
+        readonly fallbackAtMs: number;
+      }
+  );
 
 /** The reply to a point: being prepared, or voiced and in hand. */
 type Reply = 'preparing' | 'ready';
 
-type OpponentPart = { readonly role: 'opponent' } & (
+type OpponentPart = { readonly role: 'opponent' } &
   /** Waiting for instant `next` to come near enough to prepare for it. */
-  | { readonly phase: 'waiting'; readonly next: Instant }
-  /**
-   * The question for instant `next`, being prepared (`ready` false) or
-   * generated and fully voiced (`ready` true): it is offered only in hand.
-   */
-  | {
-      readonly phase: 'questioning';
-      readonly next: Instant;
-      readonly ready: boolean;
-    }
-  /**
-   * Its offer at instant `next` sent. Once its answer is in, the seat waits
-   * for a fresh read before deciding again.
-   */
-  | {
-      readonly phase: 'offering';
-      readonly next: Instant;
-      readonly answer: 'pending' | PressOutcome;
-    }
-  /** Its offer at instant `next` stands. */
-  | { readonly phase: 'offered'; readonly next: Instant }
-  /** Its point granted: the question plays, then it ends the point itself. */
-  | { readonly phase: 'asking' }
-  /** The question said: it ends the point while the Round says it still holds it. */
-  | { readonly phase: 'ending'; readonly pressing: boolean }
-  /** Nothing more to offer in this speech. */
-  | { readonly phase: 'done' }
-);
+  (
+    | { readonly phase: 'waiting'; readonly next: Instant }
+    /**
+     * The question for instant `next`, being prepared (`ready` false) or
+     * generated and fully voiced (`ready` true): it is offered only in hand.
+     */
+    | {
+        readonly phase: 'questioning';
+        readonly next: Instant;
+        readonly ready: boolean;
+      }
+    /**
+     * Its offer at instant `next` sent. Once its answer is in, the seat waits
+     * for a fresh read before deciding again.
+     */
+    | {
+        readonly phase: 'offering';
+        readonly next: Instant;
+        /** The Round version the offer was sent against. */
+        readonly version: number;
+        readonly answer: 'pending' | PressOutcome;
+      }
+    /** Its offer at instant `next` stands. */
+    | { readonly phase: 'offered'; readonly next: Instant }
+    /** Its point granted: the question plays, then it ends the point itself. */
+    | { readonly phase: 'asking' }
+    /** The question said: it ends the point while the Round says it still holds it. */
+    | {
+        readonly phase: 'ending';
+        /** The Round version the end was sent against. */
+        readonly version: number;
+        readonly answer: 'pending' | PressOutcome;
+      }
+    /** Nothing more to offer in this speech. */
+    | { readonly phase: 'done' }
+  );
 
 /** One of the opponent's two seeded instants. */
 type Instant = 0 | 1;
@@ -152,7 +166,7 @@ export const REPLY_WAIT_MS = 1_500;
 
 export const initialPointPart = (rules: PointRules): PointPart =>
   rules.role === 'owner'
-    ? { role: 'owner', phase: 'speaking', refusedAt: null }
+    ? { role: 'owner', phase: 'speaking', answeredAt: null }
     : { role: 'opponent', phase: 'waiting', next: 0 };
 
 /** The speech's window for offers: its protected start to its protected end. */
@@ -162,10 +176,14 @@ export const offerWindow = (view: FloorView, policy: PointPolicy) => ({
   closesAtMs: view.segment.dueAtMs - policy.protectedEndMs,
 });
 
-/** Whether the owner's speech is held at its sentence boundary now. */
+/**
+ * Whether the owner's speech is held at its sentence boundary now: from the
+ * grant it gave there until the point ends and its reply is ready.
+ */
 export const holdsSpeech = (part: PointPart): boolean =>
   part.role === 'owner' &&
   (part.phase === 'yielded' ||
+    (part.phase === 'answering' && part.granting) ||
     (part.phase === 'replying' && part.reply === 'preparing'));
 
 /** What the owner says at the boundary it is held at, once the point has ended. */
@@ -195,7 +213,10 @@ function ownerAnswer(
 ): Step {
   const offers = orderedOffers(view, (id) => rules.seatOrder.indexOf(id));
   const dueAtMs = answerDueAtMs(offers, rules.policy, view.segment.dueAtMs);
-  if (dueAtMs === null || part.refusedAt === view.version)
+  if (
+    dueAtMs === null ||
+    (part.answeredAt !== null && view.version <= part.answeredAt)
+  )
     return NOTHING(part);
   if (!atBoundary && nowMs < dueAtMs)
     return { part, effects: [{ kind: 'wake-at', atMs: dueAtMs }] };
@@ -222,6 +243,7 @@ function ownerAnswer(
       role: 'owner',
       phase: 'answering',
       version: view.version,
+      granting: answer.kind === 'accept',
       answer: 'pending',
     },
     effects: [{ kind: 'press', press, expectedVersion: view.version }],
@@ -267,21 +289,25 @@ function ownerRead(
         part.reply === 'ready' ? [] : [{ kind: 'wake-at', atMs: fallbackAtMs }],
     };
   }
-  // A press answered: the decision is made again from this fresh read. A
-  // refusal is final for that decision, so it is not pressed again until
-  // the Round moves; an unknown answer is decided again from what is stored.
+  // A press answered: the decision is made again from this fresh read, but
+  // not on the version it was answered at; an unknown answer is decided
+  // again from what is stored.
   if (part.phase === 'answering' && part.answer !== 'pending')
-    return ownerAnswer(
-      {
-        role: 'owner',
-        phase: 'speaking',
-        refusedAt: part.answer === 'refused' ? part.version : null,
-      },
-      view,
-      rules,
-      view.nowMs,
-      false,
-    );
+    // A committed press moved the Round: a read not yet past it is stale,
+    // and a grant keeps the speech held until the point shows.
+    return part.answer === 'committed' && view.version <= part.version
+      ? NOTHING(part)
+      : ownerAnswer(
+          {
+            role: 'owner',
+            phase: 'speaking',
+            answeredAt: part.answer === 'unknown' ? null : part.version,
+          },
+          view,
+          rules,
+          view.nowMs,
+          false,
+        );
   return part.phase === 'speaking'
     ? ownerAnswer(part, view, rules, view.nowMs, false)
     : NOTHING(part);
@@ -324,7 +350,7 @@ function ownerStep(
     case 'line-said':
       return part.phase === 'replying' && part.reply !== 'preparing'
         ? {
-            part: { role: 'owner', phase: 'speaking', refusedAt: null },
+            part: { role: 'owner', phase: 'speaking', answeredAt: null },
             effects: [],
           }
         : NOTHING(part);
@@ -411,13 +437,22 @@ function question(at: Opponent, next: Instant, ready: boolean): Step {
   // At the instant: a question not ready by then, or a skip, lets it pass.
   if (!ready || at.nowMs >= atMs + OFFER_GRACE_MS || skipsInstant(at))
     return passOn(at, next, ready);
-  return opponent({ role: 'opponent', phase: 'offering', next, answer: 'pending' }, [
+  return opponent(
     {
-      kind: 'press',
-      press: { type: 'request_floor' },
-      expectedVersion: at.view.version,
+      role: 'opponent',
+      phase: 'offering',
+      next,
+      version: at.view.version,
+      answer: 'pending',
     },
-  ]);
+    [
+      {
+        kind: 'press',
+        press: { type: 'request_floor' },
+        expectedVersion: at.view.version,
+      },
+    ],
+  );
 }
 
 /** Before its question is prepared: it starts `PREPARE_LEAD_MS` ahead of the instant. */
@@ -438,13 +473,21 @@ function waiting(at: Opponent, from: Instant): Step {
 /** Once its question is said, the holder ends its own point while the Round says it holds it. */
 const endOwnPoint = (at: Opponent): Step =>
   holderOf(at.view) === at.rules.self
-    ? opponent({ role: 'opponent', phase: 'ending', pressing: true }, [
+    ? opponent(
         {
-          kind: 'press',
-          press: { type: 'end_interjection' },
-          expectedVersion: at.view.version,
+          role: 'opponent',
+          phase: 'ending',
+          version: at.view.version,
+          answer: 'pending',
         },
-      ])
+        [
+          {
+            kind: 'press',
+            press: { type: 'end_interjection' },
+            expectedVersion: at.view.version,
+          },
+        ],
+      )
     : opponent(DONE, [{ kind: 'drop-line' }]);
 
 function opponentStep(
@@ -471,7 +514,8 @@ function opponentStep(
     ),
     rules,
   };
-  const holds = view.interjection.phase === 'speaking' && holderOf(view) === rules.self;
+  const holds =
+    view.interjection.phase === 'speaking' && holderOf(view) === rules.self;
   switch (part.phase) {
     case 'waiting':
     case 'questioning':
@@ -492,12 +536,16 @@ function opponentStep(
         ? endOwnPoint(at)
         : NOTHING(part);
     case 'ending':
-      if (event.type === 'answered')
-        return event.outcome === 'refused'
-          ? opponent(DONE, [{ kind: 'drop-line' }])
-          : opponent({ role: 'opponent', phase: 'ending', pressing: false });
-      // An end whose answer was lost is decided again from a fresh read.
-      return part.pressing || event.type !== 'read'
+      if (part.answer === 'pending')
+        return event.type !== 'answered'
+          ? NOTHING(part)
+          : event.outcome === 'refused'
+            ? opponent(DONE, [{ kind: 'drop-line' }])
+            : opponent({ ...part, answer: event.outcome });
+      // An end whose answer was lost is decided again from a fresh read; a
+      // committed one moved the Round, so a read not yet past it is stale.
+      return event.type !== 'read' ||
+        (part.answer === 'committed' && view.version <= part.version)
         ? NOTHING(part)
         : endOwnPoint(at);
     case 'done':
@@ -529,8 +577,10 @@ function opponentAsks(
       // Answered: the next read decides. Refused is final for that instant;
       // committed or unknown, the stored Round says whether its offer stands.
       if (event.type !== 'read') return NOTHING(part);
-      return part.answer === 'refused'
-        ? passOn(at, part.next, true)
+      if (part.answer === 'refused') return passOn(at, part.next, true);
+      // A committed offer moved the Round: a read not yet past it is stale.
+      return part.answer === 'committed' && at.view.version <= part.version
+        ? NOTHING(part)
         : question(at, part.next, true);
     case 'offered':
       // Declined, withdrawn or lapsed: the question is kept for the next instant.

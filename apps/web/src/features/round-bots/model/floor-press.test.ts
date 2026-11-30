@@ -94,15 +94,24 @@ describe('floorEvents (BOTI-1)', () => {
   test('the changes between two reads', () => {
     assert({
       given: 'nothing, then two offers, then a grant to one, then its end',
-      should: 'hear offered twice, granted with the other lapsed, then point-ended',
+      should:
+        'hear offered twice, granted with the other lapsed, then point-ended',
       actual: [
         floorEvents(view({ phase: 'none' }), offers),
         floorEvents(
           offers,
-          view({ phase: 'speaking', holderParticipantId: 'a', grantedAtMs: 30 }),
+          view({
+            phase: 'speaking',
+            holderParticipantId: 'a',
+            grantedAtMs: 30,
+          }),
         ),
         floorEvents(
-          view({ phase: 'speaking', holderParticipantId: 'a', grantedAtMs: 30 }),
+          view({
+            phase: 'speaking',
+            holderParticipantId: 'a',
+            grantedAtMs: 30,
+          }),
           view({ phase: 'none' }),
         ),
       ],

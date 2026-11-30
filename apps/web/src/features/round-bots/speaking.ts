@@ -15,8 +15,16 @@ import { createBotSeat } from './seat';
 import { createBotSpeaker } from './speaker';
 import { createSeatPoints } from './seat-points';
 import { pointRulesOf } from './point-rules';
-import { oneSentence, pointLineWords, THANKS, type PointLine } from './model/point-line';
-import type { RoundCommandEnvelope, RoundCommandPrincipal } from '@daisy/protocol/round-command';
+import {
+  oneSentence,
+  pointLineWords,
+  THANKS,
+  type PointLine,
+} from './model/point-line';
+import type {
+  RoundCommandEnvelope,
+  RoundCommandPrincipal,
+} from '@daisy/protocol/round-command';
 type Claim = Awaited<ReturnType<RoundWorkerStore['claimRoundBotWorker']>>;
 const ACTIVITY_POLL_MS = 50;
 const MAX_TOKENS = 2000;
@@ -120,14 +128,16 @@ export function createSpeakingBotControl(input: {
     );
     let text: string | null;
     try {
-      text = answer.value.phrases.ready(0) ?? (await answer.value.phrases.at(0));
+      text =
+        answer.value.phrases.ready(0) ?? (await answer.value.phrases.at(0));
     } finally {
       // One sentence is all a point says: the rest is never written.
       answer.abandon();
     }
     await answer.settle();
     await answer.close();
-    const said = text === null ? null : oneSentence(text, pointLineWords[line.kind]);
+    const said =
+      text === null ? null : oneSentence(text, pointLineWords[line.kind]);
     return said === null ? null : voiced(claim, said, signal);
   };
   const voiced = async (claim: Claim, text: string, signal: AbortSignal) => {
@@ -161,11 +171,14 @@ export function createSpeakingBotControl(input: {
       monotonicNowMs: input.waits.nowMs,
       observed: input.hearingObserved,
     });
-    const hearHolder = holderHearing(claim, playing, point.policy.maxDurationMs);
+    const hearHolder = holderHearing(
+      claim,
+      playing,
+      point.policy.maxDurationMs,
+    );
     const seat = createSeatPoints({
       rules,
-      readFloor: () =>
-        input.store.readRoundBotFloor(scope, token, point.owner),
+      readFloor: () => input.store.readRoundBotFloor(scope, token, point.owner),
       press: (envelope) =>
         input.roundCommand(
           {
@@ -182,12 +195,15 @@ export function createSpeakingBotControl(input: {
         if (line.kind === 'point-reply') {
           // The reply answers the holder's words: heard to their end, then in the transcript.
           const spokeUntilMs = await hearHolder(line.holder, signal);
-          if (spokeUntilMs !== null) await heard(line.holder, spokeUntilMs, signal);
+          if (spokeUntilMs !== null)
+            await heard(line.holder, spokeUntilMs, signal);
         }
         return pointLine(claim, line, signal);
       },
       thanks: (signal) => voiced(claim, THANKS, signal),
-      ask: (job, signal, stopAtMs) => publication.publish(job, signal, stopAtMs),
+      ask: (job, signal, stopAtMs) =>
+        publication.publish(job, signal, stopAtMs),
+      audible: publication.audible,
       maxDurationMs: point.policy.maxDurationMs,
       nextId: input.nextId,
       waits: input.waits,

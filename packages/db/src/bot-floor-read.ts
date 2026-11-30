@@ -47,7 +47,10 @@ export type BotFloorRead = {
     readonly participantId: string;
     readonly untilMs: number;
   }[];
-  readonly commands: readonly { readonly type: string; readonly atMs: number }[];
+  readonly commands: readonly {
+    readonly type: string;
+    readonly atMs: number;
+  }[];
   readonly points: readonly {
     readonly participantId: string;
     readonly startedAtMs: number;

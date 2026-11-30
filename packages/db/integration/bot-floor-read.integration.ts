@@ -47,7 +47,11 @@ test('a bot seat reads its speech’s points as stored, its own commands matched
         values(${'i'.repeat(24)},${target.roundId},${target.segmentId},${peer.id},${at(2000)}::timestamptz,${at(4000)}::timestamptz,4,5)`;
       const [round] =
         await fixture.sql`select version from rounds where id=${target.roundId}`;
-      const read = await operations.readFloor(claim.scope, claim.token, 'o'.repeat(24));
+      const read = await operations.readFloor(
+        claim.scope,
+        claim.token,
+        'o'.repeat(24),
+      );
       assert({
         given:
           'an offer stored under the seat’s earlier claim, a peer’s cooldown, another seat’s grant and a point the peer held',

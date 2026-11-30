@@ -1,0 +1,245 @@
+0 generate opening
+0 settle answer 1
+0 tts "Sentence 1."
+0 tts "Sentence 2."
+0 tts "Sentence 3."
+0 settle tts "Sentence 1."
+0 settle tts "Sentence 2."
+0 settle tts "Sentence 3."
+0 verify
+0 verify
+0 token
+0 join TR_0
+0 begin id1 6000ms in=0 at=2027-01-15T08:00:00.000Z room
+0 begin id3 6000ms in=6000 at=2027-01-15T08:00:06.000Z room
+0 reveal id1 room at=2027-01-15T08:00:00.000Z
+0 frames TR_0 x31
+10..240 frames TR_0 x24 every 10ms
+250 floor room
+250..490 frames TR_0 x25 every 10ms
+500 floor room
+500..740 frames TR_0 x25 every 10ms
+750 floor room
+750..990 frames TR_0 x25 every 10ms
+1000 floor room
+1000..1240 frames TR_0 x25 every 10ms
+1250 floor room
+1250..1490 frames TR_0 x25 every 10ms
+1500 floor room
+1500..1740 frames TR_0 x25 every 10ms
+1750 floor room
+1750..1990 frames TR_0 x25 every 10ms
+2000 floor room
+2000..2240 frames TR_0 x25 every 10ms
+2250 floor room
+2250..2490 frames TR_0 x25 every 10ms
+2500 floor room
+2500..2740 frames TR_0 x25 every 10ms
+2750 floor room
+2750..2990 frames TR_0 x25 every 10ms
+3000 floor room
+3000..3240 frames TR_0 x25 every 10ms
+3250 floor room
+3250..3490 frames TR_0 x25 every 10ms
+3500 floor room
+3500..3740 frames TR_0 x25 every 10ms
+3750 floor room
+3750..3990 frames TR_0 x25 every 10ms
+4000 floor room
+4000..4240 frames TR_0 x25 every 10ms
+4250 floor room
+4250..4490 frames TR_0 x25 every 10ms
+4500 floor room
+4500..4740 frames TR_0 x25 every 10ms
+4750 floor room
+4750..4990 frames TR_0 x25 every 10ms
+5000 floor room
+5000..5240 frames TR_0 x25 every 10ms
+5250 floor room
+5250..5490 frames TR_0 x25 every 10ms
+5500 floor room
+5500..5680 frames TR_0 x19 every 10ms
+5690 tts "Sentence 4."
+5690 settle tts "Sentence 4."
+5690 begin id5 6000ms in=6310 at=2027-01-15T08:00:12.000Z room
+5690..5930 frames TR_0 x25 every 10ms
+5940 floor room
+5940..5990 frames TR_0 x6 every 10ms
+6000 end id1 whole
+6000 reveal id3 room at=2027-01-15T08:00:06.000Z
+6000..6180 frames TR_0 x19 every 10ms
+6190 floor room
+6190..6430 frames TR_0 x25 every 10ms
+6440 floor room
+6440..6680 frames TR_0 x25 every 10ms
+6690 floor room
+6690..6930 frames TR_0 x25 every 10ms
+6940 floor room
+6940..7180 frames TR_0 x25 every 10ms
+7190 floor room
+7190..7430 frames TR_0 x25 every 10ms
+7440 floor room
+7440..7680 frames TR_0 x25 every 10ms
+7690 floor room
+7690..7930 frames TR_0 x25 every 10ms
+7940 floor room
+7940..8180 frames TR_0 x25 every 10ms
+8190 floor room
+8190..8430 frames TR_0 x25 every 10ms
+8440 floor room
+8440..8680 frames TR_0 x25 every 10ms
+8690 floor room
+8690..8930 frames TR_0 x25 every 10ms
+8940 floor room
+8940..9180 frames TR_0 x25 every 10ms
+9190 floor room
+9190..9430 frames TR_0 x25 every 10ms
+9440 floor room
+9440..9680 frames TR_0 x25 every 10ms
+9690 floor room
+9690..9930 frames TR_0 x25 every 10ms
+9940 floor room
+9940..10180 frames TR_0 x25 every 10ms
+10190 floor room
+10190..10430 frames TR_0 x25 every 10ms
+10440 floor room
+10440..10680 frames TR_0 x25 every 10ms
+10690 floor room
+10690..10930 frames TR_0 x25 every 10ms
+10940 floor room
+10940..11180 frames TR_0 x25 every 10ms
+11190 floor room
+11190..11430 frames TR_0 x25 every 10ms
+11440 floor room
+11440..11680 frames TR_0 x25 every 10ms
+11690 tts "Sentence 5."
+11690 settle tts "Sentence 5."
+11690 floor room
+11690 begin id8 6000ms in=6310 at=2027-01-15T08:00:18.000Z room
+11690..11930 frames TR_0 x25 every 10ms
+11940 floor room
+11940..11990 frames TR_0 x6 every 10ms
+12000 end id3 whole
+12000 reveal id5 room at=2027-01-15T08:00:12.000Z
+12000..12180 frames TR_0 x19 every 10ms
+12190 floor room
+12190..12430 frames TR_0 x25 every 10ms
+12440 floor room
+12440..12680 frames TR_0 x25 every 10ms
+12690 floor room
+12690..12930 frames TR_0 x25 every 10ms
+12940 floor room
+12940..13180 frames TR_0 x25 every 10ms
+13190 floor room
+13190..13430 frames TR_0 x25 every 10ms
+13440 floor room
+13440..13680 frames TR_0 x25 every 10ms
+13690 floor room
+13690..13930 frames TR_0 x25 every 10ms
+13940 floor room
+13940..14180 frames TR_0 x25 every 10ms
+14190 floor room
+14190..14430 frames TR_0 x25 every 10ms
+14440 floor room
+14440..14680 frames TR_0 x25 every 10ms
+14690 floor room
+14690..14930 frames TR_0 x25 every 10ms
+14940 floor room
+14940..15180 frames TR_0 x25 every 10ms
+15190 floor room
+15190..15430 frames TR_0 x25 every 10ms
+15440 floor room
+15440..15680 frames TR_0 x25 every 10ms
+15690 floor room
+15690..15930 frames TR_0 x25 every 10ms
+15940 floor room
+15940..16180 frames TR_0 x25 every 10ms
+16190 floor room
+16190..16430 frames TR_0 x25 every 10ms
+16440 floor room
+16440..16680 frames TR_0 x25 every 10ms
+16690 floor room
+16690..16930 frames TR_0 x25 every 10ms
+16940 floor room
+16940..17180 frames TR_0 x25 every 10ms
+17190 floor room
+17190..17430 frames TR_0 x25 every 10ms
+17440 floor room
+17440..17680 frames TR_0 x25 every 10ms
+17690 floor room
+17690 begin id10 6000ms in=6310 at=2027-01-15T08:00:24.000Z room
+17690..17930 frames TR_0 x25 every 10ms
+17940 floor room
+17940..17990 frames TR_0 x6 every 10ms
+18000 end id5 whole
+18000 reveal id8 room at=2027-01-15T08:00:18.000Z
+18000..18180 frames TR_0 x19 every 10ms
+18190 floor room
+18190..18430 frames TR_0 x25 every 10ms
+18440 floor room
+18440..18680 frames TR_0 x25 every 10ms
+18690 floor room
+18690..18930 frames TR_0 x25 every 10ms
+18940 floor room
+18940..19180 frames TR_0 x25 every 10ms
+19190 floor room
+19190..19430 frames TR_0 x25 every 10ms
+19440 floor room
+19440..19680 frames TR_0 x25 every 10ms
+19690 floor room
+19690..19930 frames TR_0 x25 every 10ms
+19940 floor room
+19940..20180 frames TR_0 x25 every 10ms
+20190 floor room
+20190..20430 frames TR_0 x25 every 10ms
+20440 floor room
+20440..20680 frames TR_0 x25 every 10ms
+20690 floor room
+20690..20930 frames TR_0 x25 every 10ms
+20940 floor room
+20940..20990 frames TR_0 x6 every 10ms
+21000 floor requested
+21000..21180 frames TR_0 x19 every 10ms
+21190 floor room
+21190..21430 frames TR_0 x25 every 10ms
+21440 floor room
+21440..21680 frames TR_0 x25 every 10ms
+21690 floor room
+21690..21930 frames TR_0 x25 every 10ms
+21940 floor room
+21940..22180 frames TR_0 x25 every 10ms
+22190 floor room
+22190..22430 frames TR_0 x25 every 10ms
+22440 floor room
+22440..22680 frames TR_0 x25 every 10ms
+22690 floor room
+22690..22930 frames TR_0 x25 every 10ms
+22940 floor room
+22940..23180 frames TR_0 x25 every 10ms
+23190 floor room
+23190..23430 frames TR_0 x25 every 10ms
+23440 floor room
+23440..23680 frames TR_0 x25 every 10ms
+23690 press decline_requests v3
+23690 floor room
+23690..23790 frames TR_0 x11 every 10ms
+23800 floor none
+23800..23930 frames TR_0 x14 every 10ms
+23940 floor room
+23940..23990 frames TR_0 x6 every 10ms
+24000 end id8 whole
+24000 reveal id10 room at=2027-01-15T08:00:24.000Z
+24000..24180 frames TR_0 x19 every 10ms
+24190 floor room
+24190..24430 frames TR_0 x25 every 10ms
+24440 floor room
+24440..24680 frames TR_0 x25 every 10ms
+24690 floor room
+24690..24930 frames TR_0 x25 every 10ms
+24940 floor room
+24940..24990 frames TR_0 x6 every 10ms
+25000 abandon answer 1
+25000 clear TR_0 queued=310
+25000 end id10 cut 1000ms ""
+25000 close TR_0
+25000 frames TR_0 x1

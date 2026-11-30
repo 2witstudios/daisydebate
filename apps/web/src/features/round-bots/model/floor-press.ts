@@ -61,7 +61,8 @@ export const pressEnvelope = (
 export type PressOutcome = 'committed' | 'refused' | 'unknown';
 
 export const pressOutcomeOf = (
-  answer: { readonly ok: true } | { readonly ok: false; readonly error: unknown },
+  answer:
+    { readonly ok: true } | { readonly ok: false; readonly error: unknown },
 ): PressOutcome => {
   if (answer.ok) return 'committed';
   const { error } = answer;

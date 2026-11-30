@@ -228,7 +228,12 @@ export function createBotPublicationOperations(input: {
 
               writing();
               // Read after the takeover closed the lost worker's lines.
-              const record = await readBotSegmentRecord(tx, round, seat, target);
+              const record = await readBotSegmentRecord(
+                tx,
+                round,
+                seat,
+                target,
+              );
               writing();
               state = {
                 kind: 'settled',

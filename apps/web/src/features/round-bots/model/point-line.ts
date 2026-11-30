@@ -23,7 +23,11 @@ export const THANKS = 'Thank you.';
  * is nothing to say.
  */
 export const oneSentence = (text: string, maxWords: number): string | null => {
-  const sentence = text.trim().match(/^[^.!?]*[.!?]?/u)?.[0]?.trim() ?? '';
+  const sentence =
+    text
+      .trim()
+      .match(/^[^.!?]*[.!?]?/u)?.[0]
+      ?.trim() ?? '';
   const words = sentence.split(/\s+/u).filter((word) => word.length > 0);
   if (words.length === 0) return null;
   if (words.length <= maxWords) return words.join(' ');
@@ -31,5 +35,7 @@ export const oneSentence = (text: string, maxWords: number): string | null => {
     .slice(0, maxWords)
     .join(' ')
     .replace(/[,;:\-–—]+$/u, '');
-  return /[.!?]$/u.test(kept) ? kept : `${kept}${sentence.endsWith('?') ? '?' : '.'}`;
+  return /[.!?]$/u.test(kept)
+    ? kept
+    : `${kept}${sentence.endsWith('?') ? '?' : '.'}`;
 };

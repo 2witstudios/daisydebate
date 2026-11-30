@@ -16,6 +16,9 @@ import {
 import type { PointLine } from './model/point-line';
 import type { BotSpeechJob } from './publication';
 
+/** How often a played question is checked for audio still playing out. */
+const AUDIBLE_POLL_MS = 20;
+
 /** A line prepared for a point: its voiced job, kept until it is said or dropped. */
 export type PreparedLine = BotSpeechJob;
 
@@ -54,6 +57,8 @@ export function createSeatPoints(input: {
     signal: AbortSignal,
     stopAtMs: number,
   ) => Promise<unknown>;
+  /** Whether audio handed to the claim's track is still playing out. */
+  readonly audible: () => boolean;
   /** The point's end on this scale, from its grant: the question's hard stop. */
   readonly maxDurationMs: number;
   readonly nextId: () => string;
@@ -170,6 +175,9 @@ export function createSeatPoints(input: {
           stopped.signal,
           stopAtMs,
         );
+      // The line finishes when its audio has played out, not when it was handed over.
+      while (input.audible() && !stopped.signal.aborted)
+        await input.waits.sleep(AUDIBLE_POLL_MS, stopped.signal);
     } catch (error) {
       input.failed(error, 'ask');
     }

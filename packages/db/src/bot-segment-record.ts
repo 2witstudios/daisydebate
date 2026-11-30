@@ -80,9 +80,7 @@ function pointPartOf(
       ? benchOfSide(round.rules.sides, side)
       : side;
   };
-  const debaters = round.participants.filter((one) =>
-    isDebatingSeat(one.seat),
-  );
+  const debaters = round.participants.filter((one) => isDebatingSeat(one.seat));
   const owner = debaters.find((one) => sameSeat(one.seat, lead));
   const group = groupOf(seat.seat);
   const role = sameSeat(seat.seat, lead)
