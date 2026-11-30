@@ -8,15 +8,18 @@ import { withRoomRuntime } from './round-runtime.test-support';
 setupRitewayBun();
 requireTestServices(process.env);
 
-/** What a press came to: committed, refused by the Round, or failed. */
+/**
+ * What a press came to: committed, or the refusal's code and reason. The
+ * Round's legality refuses as a CONFLICT `illegal-command`; an AUTHORIZATION
+ * would mean the agent's own binding failed, a different fault.
+ */
 const outcomeOf = async (press: Promise<unknown>) => {
   try {
     await press;
     return 'committed';
   } catch (error) {
-    return isAppError(error) &&
-      (error.code === 'CONFLICT' || error.code === 'AUTHORIZATION')
-      ? 'refused'
+    return isAppError(error)
+      ? `${error.code}:${'reason' in error ? String(error.reason) : ''}`
       : 'failed';
   }
 };
@@ -90,7 +93,7 @@ test('a bot speaker grants a point through the shared Round command path as its 
         commands,
       },
       expected: {
-        off: 'refused',
+        off: 'CONFLICT:illegal-command',
         on: 'committed',
         holder: person.id,
         commands: [
