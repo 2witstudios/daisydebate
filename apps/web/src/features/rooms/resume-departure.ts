@@ -4,6 +4,7 @@ import {
   markClaimLeft,
   resumeHeirPrefix,
   resumeOwnershipPrefix,
+  resumeTakeoverPrefix,
 } from './resume-ownership';
 import { resumeTabFlag } from './resume-tab-flag';
 
@@ -42,7 +43,7 @@ const removeWithPrefix = (storage: Storage, prefix: string) => {
   for (const key of doomed) storage.removeItem(key);
 };
 
-/** An ended account leaves no departure, nor an advisory claim a crash stranded. */
+/** An ended account leaves no departure, nor an advisory claim or takeover a crash stranded. */
 export function clearAccountResumeRecords(
   session?: Storage,
   local?: Storage,
@@ -52,7 +53,9 @@ export function clearAccountResumeRecords(
     removeWithPrefix(tab, departurePrefix);
     removeWithPrefix(tab, resumeHeirPrefix);
     removeWithPrefix(tab, resumeAttemptPrefix);
-    removeWithPrefix(local ?? window.localStorage, resumeOwnershipPrefix);
+    const shared = local ?? window.localStorage;
+    removeWithPrefix(shared, resumeOwnershipPrefix);
+    removeWithPrefix(shared, resumeTakeoverPrefix);
   } catch {
     // Storage disabled: it holds no records to clear.
   }
