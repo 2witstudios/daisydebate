@@ -253,6 +253,61 @@ describe('a bot speaker’s points (BOTI-1, BOTI-2, BOTI-3)', () => {
     });
   });
 
+  test('after its speech is said, it declines every offer (BOTI-2)', () => {
+    const standing = view({
+      nowMs: 200_000,
+      interjection: offered('a', 199_000),
+    });
+    const said = run(owner, [standing, { type: 'speech-done' }]);
+    const later = run(
+      owner,
+      [
+        { type: 'answered', outcome: 'committed' },
+        view({
+          version: 5,
+          nowMs: 200_200,
+          interjection: offered('a', 199_000),
+        }),
+        view({
+          version: 7,
+          nowMs: 230_000,
+          interjection: offered('b', 229_000),
+        }),
+        { type: 'answered', outcome: 'committed' },
+        view({
+          version: 8,
+          nowMs: 230_300,
+          interjection: heldBy('b', 230_100),
+        }),
+      ],
+      said,
+    );
+    assert({
+      given:
+        'an offer standing when its last phrase was said, a later offer, then a point someone else granted',
+      should:
+        'decline each offer once, at once, never take or yield to a point, and never hold a speech it no longer has',
+      actual: {
+        presses: [...presses(said.effects), ...presses(later.effects)],
+        holds: holdsSpeech(later.part),
+        part: later.part.role === 'owner' ? later.part.phase : null,
+      },
+      expected: {
+        presses: ['decline_requests', 'decline_requests'],
+        holds: false,
+        part: 'done',
+      },
+    });
+    assert({
+      given: 'its speech said with nothing standing',
+      should: 'press nothing',
+      actual: presses(
+        run(owner, [view({ nowMs: 300_000 }), { type: 'speech-done' }]).effects,
+      ),
+      expected: [],
+    });
+  });
+
   test('a bench question or a raised hand is not a point', () => {
     const bench = run(owner, [
       view({

@@ -219,6 +219,23 @@ export function createSeatPoints(input: {
       signal.removeEventListener('abort', abort);
     }
   };
+  /** Holds while a point holds the speech, then hands back the reply (or "Thank you.") to say. */
+  const heldReply = async (
+    signal: AbortSignal,
+  ): Promise<BotSpeechJob | null> => {
+    while (holdsSpeech(part) && !signal.aborted && !stopped.signal.aborted)
+      await nextChange(signal);
+    const say = replyToSay(part);
+    if (say === null || signal.aborted) return null;
+    const job = say === 'reply' ? line : await standIn(signal);
+    // Each point's reply and stand-in are its own: neither outlives it.
+    line = null;
+    thanks = null;
+    step({ type: 'line-said' });
+    return job === null || signal.aborted
+      ? null
+      : { ...job, phraseId: input.nextId() };
+  };
   return {
     start() {
       poller = repeatEvery({
@@ -235,18 +252,21 @@ export function createSeatPoints(input: {
      */
     async boundary(signal: AbortSignal): Promise<BotSpeechJob | null> {
       step({ type: 'boundary', nowMs: dbNow() });
-      while (holdsSpeech(part) && !signal.aborted && !stopped.signal.aborted)
-        await nextChange(signal);
-      const say = replyToSay(part);
-      if (say === null || signal.aborted) return null;
-      const job = say === 'reply' ? line : await standIn(signal);
-      // Each point's reply and stand-in are its own: neither outlives it.
-      line = null;
-      thanks = null;
-      step({ type: 'line-said' });
-      return job === null || signal.aborted
-        ? null
-        : { ...job, phraseId: input.nextId() };
+      return heldReply(signal);
+    },
+    /**
+     * The owner's speech said its last phrase: a point it granted is let
+     * finish and its reply comes back to be said; from then on it takes no
+     * point and declines each offer at once (BOTI-2).
+     */
+    async finished(signal: AbortSignal): Promise<BotSpeechJob | null> {
+      const reply = await heldReply(signal);
+      step({ type: 'speech-done' });
+      return reply;
+    },
+    /** The owner's speech ended with nothing more to say: it declines every offer from now on. */
+    over() {
+      step({ type: 'speech-done' });
     },
     async stop() {
       stopped.abort();

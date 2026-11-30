@@ -47,6 +47,18 @@ type OwnerPart = { readonly role: 'owner' } &
         readonly holder: string;
         readonly reply: Reply;
       }
+    /**
+     * Its speech is said: it takes no point it could not resume after, and
+     * declines each offer at once rather than let one lapse (BOTI-2). `press`
+     * is its decline in flight or answered, at the version it was sent at.
+     */
+    | {
+        readonly phase: 'done';
+        readonly press: {
+          readonly version: number;
+          readonly answer: 'pending' | PressOutcome;
+        } | null;
+      }
     /** The point ended: the reply is said at the boundary the speech is held at, then it resumes. */
     | {
         readonly phase: 'replying';
@@ -141,7 +153,9 @@ export type PointEvent =
   /** It could not be prepared. */
   | { readonly type: 'line-failed' }
   /** The question or the reply was said (the reply: handed to the speech to say). */
-  | { readonly type: 'line-said' };
+  | { readonly type: 'line-said' }
+  /** The owner's speech has nothing more to say: its last phrase was said, or it ended. */
+  | { readonly type: 'speech-done' };
 
 export type PointEffect =
   | {
@@ -276,12 +290,45 @@ function ownerAnswer(
   };
 }
 
+/** After its speech: each offer standing is declined once, from a read past its last decline. */
+function declineAfterSpeech(
+  part: Extract<OwnerPart, { phase: 'done' }>,
+  view: FloorView,
+): Step {
+  const { press } = part;
+  if (
+    press !== null &&
+    (press.answer === 'pending' ||
+      ((press.answer === 'committed' || press.answer === 'refused') &&
+        view.version <= press.version))
+  )
+    return NOTHING(part);
+  return view.interjection.phase === 'requested' &&
+    view.interjection.requests.length > 0
+    ? {
+        part: {
+          role: 'owner',
+          phase: 'done',
+          press: { version: view.version, answer: 'pending' },
+        },
+        effects: [
+          {
+            kind: 'press',
+            press: { type: 'decline_requests' },
+            expectedVersion: view.version,
+          },
+        ],
+      }
+    : NOTHING(part);
+}
+
 function ownerRead(
   part: OwnerPart,
   before: FloorView | null,
   view: FloorView,
   rules: PointRules,
 ): Step {
+  if (part.phase === 'done') return declineAfterSpeech(part, view);
   const holder = pointHolderOf(view);
   // A point granted to someone else: the speech yields to it.
   if (holder !== null && holder !== rules.self)
@@ -366,9 +413,29 @@ function ownerStep(
         ? ownerAnswer(part, last, rules, event.nowMs, event.type === 'boundary')
         : NOTHING(part);
     case 'answered':
+      if (part.phase === 'done' && part.press?.answer === 'pending')
+        return {
+          part: { ...part, press: { ...part.press, answer: event.outcome } },
+          effects: [],
+        };
       return part.phase === 'answering' && part.answer === 'pending'
         ? { part: { ...part, answer: event.outcome }, effects: [] }
         : NOTHING(part);
+    case 'speech-done': {
+      // A decline already in flight is kept; anything else is decided again
+      // from the last read: a point it can no longer resume after is never taken.
+      const done: Extract<OwnerPart, { phase: 'done' }> = {
+        role: 'owner',
+        phase: 'done',
+        press:
+          part.phase === 'answering' && !part.granting
+            ? { version: part.version, answer: part.answer }
+            : part.phase === 'done'
+              ? part.press
+              : null,
+      };
+      return last === null ? NOTHING(done) : declineAfterSpeech(done, last);
+    }
     case 'line-ready':
       return (part.phase === 'yielded' || part.phase === 'replying') &&
         part.reply === 'preparing'

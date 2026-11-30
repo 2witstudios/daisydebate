@@ -142,6 +142,13 @@ export function createBotSpeaker(input: {
    */
   readonly points?: {
     readonly boundary: (signal: AbortSignal) => Promise<BotSpeechJob | null>;
+    /**
+     * After the speech's last phrase: a point it granted is let finish and
+     * its reply handed back; from then on it declines every offer.
+     */
+    readonly finished: (signal: AbortSignal) => Promise<BotSpeechJob | null>;
+    /** The speech ended with nothing more to say, however it ended. */
+    readonly over: () => void;
   };
   readonly nextId: () => string;
   readonly maxAttempts: number;
@@ -412,6 +419,15 @@ export function createBotSpeaker(input: {
           throw createAppError('CONFLICT', STOPPED);
         case 'finish': {
           dropAhead();
+          // A point granted during the last phrase is still answered.
+          if (input.points) {
+            work('publish');
+            const reply = await unlessStopped(
+              input.points.finished(signal),
+              signal,
+            );
+            if (reply !== null) await sayReply(reply, signal);
+          }
           const cut = phrases.cutBy();
           if (cut && reportsCut(state)) {
             record({ type: 'cut-reported', generation });
@@ -501,6 +517,8 @@ export function createBotSpeaker(input: {
   };
   const apply = (event: DutyEvent) => {
     for (const kind of record({ type: 'duty', event, rules })) effect(kind);
+    // A speech over, however it ended, takes no point it could not resume after.
+    if (state.duty.status === 'over') input.points?.over();
   };
   const recover = (error: unknown, stage: string) => {
     const phrases = goods.generated?.value.phrases;

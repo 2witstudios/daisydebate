@@ -950,6 +950,30 @@ const pointCases: readonly CorpusScript[] = [
     },
   ),
   speaker(
+    'a bot speaker answers a point granted during its last phrase',
+    'speech',
+    [
+      wake,
+      advance(6_500),
+      offerAt(6_500),
+      advance(4_200),
+      heldBy('peer', 10_600),
+      advance(5_000),
+      pointEnded('peer', 10_600, 15_600),
+      advance(3_000),
+    ],
+    {
+      answers: [{ phrases: long(2) }],
+      points: { role: 'owner', lines: [slow(400)] },
+    },
+  ),
+  speaker(
+    'a bot speaker declines an offer made after its last phrase',
+    'speech',
+    [wake, advance(12_500), offerAt(12_500), advance(1_000)],
+    { answers: [{ phrases: long(2) }], points: { role: 'owner' } },
+  ),
+  speaker(
     'a bot opponent offers a voiced question at its instant',
     'speech',
     [
