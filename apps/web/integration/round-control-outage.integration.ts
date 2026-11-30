@@ -47,9 +47,18 @@ function severableWeb(roundId: string) {
     waits: hostWaits,
     renew: (lapseMs) => store.floorGovernance.renewFloorGovernance(lapseMs),
   });
-  const quiet = () => undefined;
+  // What each loop refused, kept so a failed proof says why rather than timing out.
+  const failures: string[] = [];
+  const failed = (loop: string) => (error: unknown) => {
+    const line = `${loop}: ${error instanceof Error ? `${error.name} ${(error as { code?: string }).code ?? ''} ${error.message}` : String(error)}`;
+    if (failures.length < 8 && !failures.includes(line)) failures.push(line);
+  };
   const loops = [
-    startFloorGovernance({ governance, waits: hostWaits, failed: quiet }),
+    startFloorGovernance({
+      governance,
+      waits: hostWaits,
+      failed: failed('governance'),
+    }),
     repeatEvery({
       waits: hostWaits,
       everyMs: 500,
@@ -59,11 +68,12 @@ function severableWeb(roundId: string) {
           roundId,
           buildProjection: roundTickProjection(createId),
         }),
-      failed: quiet,
+      failed: failed('tick'),
     }),
   ];
   return {
     proxy,
+    failures,
     async stop() {
       for (const loop of loops) await loop.stop();
       proxy.close();
@@ -135,23 +145,41 @@ test('a database severed mid-speech holds the Round at the lapse, and its return
     const roundId = await speaking(f);
     const web = severableWeb(roundId);
     try {
-      await until(
+      const opened = await until(
         async () => (await firstSpeech(f, roundId)) !== undefined,
         10_000,
       );
+      assert({
+        given: 'web ticking and renewing through the path the suite will sever',
+        should: 'open the first speech and renew without a refusal',
+        actual: { opened, failures: web.failures },
+        expected: { opened: true, failures: [] },
+      });
       const before = (await firstSpeech(f, roundId))!;
       const severedAt = await databaseNow(f);
       web.proxy.pause();
       // Past the lapse, and long enough that a running clock would visibly have moved.
       await Bun.sleep(FLOOR_GOVERNANCE_LAPSE_MS + 5_000);
       const during = await roundRow(f, roundId);
+      web.failures.length = 0;
       web.proxy.resume();
       const restoredAt = await databaseNow(f);
       await until(
         async () => (await incidentRow(f, roundId))?.resumed_at != null,
         30_000,
       );
-      const incident = (await incidentRow(f, roundId))!;
+      const incident = await incidentRow(f, roundId);
+      assert({
+        given: 'the severed path restored',
+        should:
+          'hold and resume the Round, with webâ€™s loops refusing nothing once it is back',
+        actual: {
+          resumed: incident?.resumed_at != null,
+          failures: web.failures,
+        },
+        expected: { resumed: true, failures: [] },
+      });
+      if (!incident) return;
       const after = (await firstSpeech(f, roundId))!;
       const heldFromMs = incident.detected_at.getTime() - severedAt.getTime();
       assert({
@@ -197,21 +225,28 @@ test('a database severed mid-speech holds the Round at the lapse, and its return
       await ungoverned(f);
     }
   });
-});
+}, 120_000);
 
 test('a database severed past the recovery bound ends the Round as the platformâ€™s (LAUNCH-8.3)', async () => {
   await withRoomRuntime(async (f) => {
     const roundId = await speaking(f);
     const web = severableWeb(roundId);
     try {
-      await until(
+      const opened = await until(
         async () => (await firstSpeech(f, roundId)) !== undefined,
         10_000,
       );
+      assert({
+        given: 'web ticking and renewing through the path the suite will sever',
+        should: 'open the first speech and renew without a refusal',
+        actual: { opened, failures: web.failures },
+        expected: { opened: true, failures: [] },
+      });
       web.proxy.pause();
       await Bun.sleep(
         FLOOR_GOVERNANCE_LAPSE_MS + roundIncidentPolicy.recoveryBoundMs + 2_000,
       );
+      web.failures.length = 0;
       web.proxy.resume();
       await until(
         async () => (await roundRow(f, roundId)).status !== 'active',
@@ -228,12 +263,14 @@ test('a database severed past the recovery bound ends the Round as the platformâ
           ending: round.platform_ending,
           cause: incident?.cause,
           ended: incident?.ended_at != null,
+          failures: web.failures,
         },
         expected: {
           status: 'abandoned',
           ending: 'recovery_bound',
           cause: 'control_unreachable',
           ended: true,
+          failures: [],
         },
       });
     } finally {
@@ -241,4 +278,4 @@ test('a database severed past the recovery bound ends the Round as the platformâ
       await ungoverned(f);
     }
   });
-});
+}, 200_000);
