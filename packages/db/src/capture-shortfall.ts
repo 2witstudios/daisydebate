@@ -5,6 +5,7 @@ import {
 import { type FrozenCapture } from '@daisy/protocol/capture-judging-limit';
 import { and, eq, ne, sql } from 'drizzle-orm';
 import { closedStreamGaps, streamKey } from './capture-gaps';
+import { readCaptureLapses } from './capture-lapses';
 import { roundSpeakingIntervals } from './schema/round-speaking-intervals';
 import { transcriptSegments } from './schema/transcript-segments';
 import { z } from 'zod';
@@ -51,14 +52,20 @@ export async function readCaptureShortfall(
       partialReasonsStateLoss(stream.partialReasons) ||
       stream.partialReasons.includes('other-worker-evidence'),
   );
-  const found = await closedStreamGaps(tx, roundId, closed, rule);
+  const found = await closedStreamGaps(
+    tx,
+    roundId,
+    closed,
+    rule,
+    await readCaptureLapses(tx, roundId),
+  );
   const isLost = (stream: (typeof closed)[number]) => lost.includes(stream);
-  /** Every gap capture can measure, for the transcript and the judge. */
   // Speech owed while no capture worker held the session is the platform's too (ADR 0973).
   const platformLost = (
     stream: (typeof closed)[number],
     gap: { readonly lapsed: boolean },
   ) => isLost(stream) || gap.lapsed;
+  /** Every gap capture can measure, for the transcript and the judge. */
   const stated = closed.flatMap((stream) =>
     (found.get(streamKey(stream)) ?? []).map(({ edge, lapsed, ...gap }) => ({
       segmentId: stream.segmentId,

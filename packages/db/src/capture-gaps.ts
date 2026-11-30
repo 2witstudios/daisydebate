@@ -8,7 +8,6 @@ import { roundSegments } from './schema/round-segments';
 import { roundSpeakingIntervals } from './schema/round-speaking-intervals';
 import { transcriptObservations } from './schema/transcript-segments';
 import type { Tx } from './tx';
-import { readCaptureLapses } from './capture-lapses';
 
 type Stream = {
   readonly segmentId: string;
@@ -33,6 +32,12 @@ export async function closedStreamGaps(
   roundId: string,
   streams: readonly Stream[],
   rule: CaptureRule,
+  /**
+   * Spans no capture worker held the Round's sessions, as epoch milliseconds:
+   * a gap is split at them, and its parts inside are `lapsed` (ADR 0973). Only
+   * the freeze's attribution passes them; every other reader sees gaps whole.
+   */
+  lapses: readonly { readonly start: number; readonly end: number }[] = [],
 ) {
   const found = new Map<
     string,
@@ -84,7 +89,6 @@ export async function closedStreamGaps(
     .from(roundParticipants)
     .innerJoin(actors, eq(actors.id, roundParticipants.actorId))
     .where(eq(roundParticipants.roundId, roundId));
-  const lapses = await readCaptureLapses(tx, roundId);
   const grantsOf = groupBy(grants, streamKey);
   const observedOf = groupBy(observed, streamKey);
   for (const stream of streams) {
