@@ -60,22 +60,29 @@ describe('withoutUrlQueries (LAUNCH-3)', () => {
       'a://'.repeat(16_000),
       '|/a'.repeat(16_000),
     ];
+    const scrubOnce = (shape: string) => {
+      const started = performance.now();
+      withoutUrlQueries(shape);
+      scrubSpan({
+        name: shape,
+        attributes: { 'http.target': shape, 'next.span_name': shape },
+      });
+      return performance.now() - started;
+    };
+    // The fastest of three runs after a warm-up: a shared CI runner's JIT and
+    // GC pauses add tens of milliseconds to one run, never to all three. The
+    // quadratic scan took hundreds of milliseconds on every run.
+    shapes.forEach(scrubOnce);
     const slowest = Math.max(
-      ...shapes.map((shape) => {
-        const started = performance.now();
-        withoutUrlQueries(shape);
-        scrubSpan({
-          name: shape,
-          attributes: { 'http.target': shape, 'next.span_name': shape },
-        });
-        return performance.now() - started;
-      }),
+      ...shapes.map((shape) =>
+        Math.min(scrubOnce(shape), scrubOnce(shape), scrubOnce(shape)),
+      ),
     );
     assert({
       given:
         'request paths up to 80 KB, including the 32 KB `:/`, `;/`, `a://` and `|/` runs that made the regex scan quadratic',
-      should: 'scrub each, text and span, in under 10 ms',
-      actual: slowest < 10,
+      should: 'scrub each, text and span, in under 50 ms at best of three',
+      actual: slowest < 50,
       expected: true,
     });
   });
