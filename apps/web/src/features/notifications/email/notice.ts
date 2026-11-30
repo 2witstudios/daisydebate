@@ -15,6 +15,7 @@ export const emailedMomentWords: Readonly<
   tournament_results_released: 'your tournament results',
   friend_request_received: 'a friend request',
   dm_request: 'a message request',
+  member_invitation_accepted: 'someone joining from your invitation',
   premium_trial_used:
     'and, if you are 18 or older, the Premium offer once your free trial is used',
 };

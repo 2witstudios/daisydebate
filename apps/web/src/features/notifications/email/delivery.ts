@@ -34,6 +34,7 @@ const notificationMailValue = (
       return 'seat';
     case 'friend_request_received':
     case 'dm_request':
+    case 'member_invitation_accepted':
       return 'social';
     case 'round_decision_released':
     case 'tournament_results_released':

@@ -13,6 +13,9 @@ import { readBetaInvitationDelivery } from './invitation-delivery';
 import { decideClubInvitationDelivery } from '../clubs/invitation-delivery';
 import { decideApprovalDelivery } from './approval-delivery';
 import { runMailQueue } from '../mail/run-queue';
+import { participantAccess } from '@daisy/auth/authorization';
+import { decideMemberInvitationDelivery } from '../member-invitations/invitation-delivery';
+import { renderMemberInvitation } from '../member-invitations/invitation-email';
 
 type Store = Pick<
   MailStore,
@@ -50,13 +53,16 @@ export function createMailIntentDelivery(input: {
           ? decideApprovalDelivery(read.recipient)
           : read.kind === 'club-invitation'
             ? decideClubInvitationDelivery(read)
-            : read;
+            : read.kind === 'member-invitation'
+              ? decideMemberInvitationDelivery(read, participantAccess)
+              : read;
     if (delivery.kind === 'owner-digest' && delivery.newRequests === 0)
       return { kind: 'cancelled', errorCode: 'not-owed' };
     if (delivery.kind === 'recipient-gone' || delivery.kind === 'not-owed')
       return { kind: 'cancelled', errorCode: delivery.kind };
     if (
-      delivery.kind === 'invitation' &&
+      (delivery.kind === 'invitation' ||
+        delivery.kind === 'member-invitation') &&
       nowMs(input) >= instantMs(delivery.sendBefore)
     )
       return { kind: 'failed', errorCode: 'delivery-unknown' };
@@ -64,50 +70,58 @@ export function createMailIntentDelivery(input: {
     const addressed:
       | readonly [string, Pick<EmailMessage, 'subject' | 'text' | 'html'>]
       | null =
-      delivery.kind === 'club-seat-invitation'
+      delivery.kind === 'member-invitation'
         ? [
             delivery.to,
-            renderClubSeatInvitation({
-              clubName: delivery.clubName,
-              manager: delivery.manager,
-              expiresAt: delivery.expiresAt,
-              url: new URL(
-                clubInvitationPath(
-                  delivery.organizationId,
-                  delivery.invitationId,
-                ),
-                input.appUrl,
-              ).toString(),
+            renderMemberInvitation({
+              inviter: delivery.inviter,
+              url: new URL('/beta', input.appUrl).toString(),
             }),
           ]
-        : delivery.kind === 'invitation'
+        : delivery.kind === 'club-seat-invitation'
           ? [
               delivery.to,
-              renderBetaEmail({
-                kind: 'beta-invitation',
-                url: new URL('/sign-in', input.appUrl).toString(),
+              renderClubSeatInvitation({
+                clubName: delivery.clubName,
+                manager: delivery.manager,
+                expiresAt: delivery.expiresAt,
+                url: new URL(
+                  clubInvitationPath(
+                    delivery.organizationId,
+                    delivery.invitationId,
+                  ),
+                  input.appUrl,
+                ).toString(),
               }),
             ]
-          : delivery.kind === 'member'
+          : delivery.kind === 'invitation'
             ? [
                 delivery.to,
                 renderBetaEmail({
-                  kind: 'beta-approved',
-                  username: delivery.username,
-                  url: new URL('/play', input.appUrl).toString(),
+                  kind: 'beta-invitation',
+                  url: new URL('/sign-in', input.appUrl).toString(),
                 }),
               ]
-            : input.ownerAddress
+            : delivery.kind === 'member'
               ? [
-                  input.ownerAddress,
+                  delivery.to,
                   renderBetaEmail({
-                    kind: 'beta-requests',
-                    newRequests: delivery.newRequests,
-                    waiting: delivery.waiting,
-                    url: `${operatorConsoleOrigin}/accounts?access=pending`,
+                    kind: 'beta-approved',
+                    username: delivery.username,
+                    url: new URL('/play', input.appUrl).toString(),
                   }),
                 ]
-              : null;
+              : input.ownerAddress
+                ? [
+                    input.ownerAddress,
+                    renderBetaEmail({
+                      kind: 'beta-requests',
+                      newRequests: delivery.newRequests,
+                      waiting: delivery.waiting,
+                      url: `${operatorConsoleOrigin}/accounts?access=pending`,
+                    }),
+                  ]
+                : null;
     if (!addressed) return { kind: 'cancelled', errorCode: 'unconfigured' };
     const [to, rendered] = addressed;
     try {
@@ -115,7 +129,8 @@ export function createMailIntentDelivery(input: {
         ...rendered,
         to,
         idempotencyKey: claim.id,
-        ...(delivery.kind === 'invitation'
+        ...(delivery.kind === 'invitation' ||
+        delivery.kind === 'member-invitation'
           ? { sendBefore: delivery.sendBefore }
           : {}),
       });
@@ -125,7 +140,9 @@ export function createMailIntentDelivery(input: {
     } catch (error) {
       return retryOrFail(
         claim,
-        claim.purpose === 'beta-invitation' && !knownDeliveryRejection(error)
+        (claim.purpose === 'beta-invitation' ||
+          claim.purpose === 'member-invitation') &&
+          !knownDeliveryRejection(error)
           ? 'delivery-unknown'
           : 'delivery',
       );

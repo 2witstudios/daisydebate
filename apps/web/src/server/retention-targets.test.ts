@@ -48,6 +48,7 @@ describe('retention targets', () => {
         purgeWithdrawnMediaReleases: record('media_releases'),
         purgeExpiredMailIntents: record('mail_intents'),
         purgeLapsedClubSeatInvitations: record('club_seat_invitations'),
+        purgeLapsedMemberInvitations: record('member_invitations'),
         purgeExpiredSessions: record('session'),
         purgeExpiredProvisionalUsers: record('provisional_user'),
         expireGuardianRequests: async (limit: number) =>
@@ -255,6 +256,11 @@ describe('retention targets', () => {
             batchSize: 500,
             maxBatches: 20,
           },
+          {
+            name: 'retention.member_invitations',
+            batchSize: 500,
+            maxBatches: 20,
+          },
           { name: 'retention.watch_history', batchSize: 1000, maxBatches: 20 },
           { name: 'retention.spectator_chat', batchSize: 1000, maxBatches: 20 },
           {
@@ -355,6 +361,9 @@ describe('retention targets', () => {
           room_invitations: [
             { before: '2026-08-21T12:00:00.000Z', limit: 500 },
           ],
+          member_invitations: [
+            { before: '2026-08-21T12:00:00.000Z', limit: 500 },
+          ],
           watch_history: [{ before: '2025-09-20T12:00:00.000Z', limit: 1000 }],
           spectator_chat: [{ before: '2026-03-24T12:00:00.000Z', limit: 1000 }],
           audience_reactions: [
@@ -438,6 +447,7 @@ describe('retention targets', () => {
           ['retention.notification_emails', false],
           ['retention.messaging_unread_emails', false],
           ['retention.room_invitations', false],
+          ['retention.member_invitations', false],
           ['retention.watch_history', false],
           ['retention.spectator_chat', false],
           ['retention.audience_reactions', false],
