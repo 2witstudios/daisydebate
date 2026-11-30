@@ -76,6 +76,7 @@ test('authenticated entry makers survive retries and approval without being repl
           command,
           newId: input.newEntryId,
           now: input.now,
+          notificationIds: createId,
         },
         async (session) =>
           entryEnrollmentFacts(await session.load(), input).entry
@@ -174,6 +175,7 @@ test('authenticated entry makers survive retries and approval without being repl
           command: unknownCommand,
           newId: createId(),
           now: input.now,
+          notificationIds: createId,
         },
         async (session) =>
           entryEnrollmentFacts(await session.load(), {

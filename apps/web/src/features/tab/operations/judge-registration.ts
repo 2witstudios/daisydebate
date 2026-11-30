@@ -158,7 +158,14 @@ export const judgeRegistrationCommand =
           now: () => now,
           transaction: (work) =>
             dependencies.store.judgeRegistrationCommand(
-              { senderUserId: principal.userId, lobbyId, command, newId, now },
+              {
+                senderUserId: principal.userId,
+                lobbyId,
+                command,
+                newId,
+                now,
+                notificationIds: dependencies.newId,
+              },
               (session) =>
                 work({
                   stored: session.stored,

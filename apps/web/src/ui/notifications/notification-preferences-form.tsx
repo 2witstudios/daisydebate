@@ -27,6 +27,8 @@ const kindLabel: Record<NotificationKind, string> = {
   tournament_draw_changed: 'My tournament draw changes',
   tournament_room_ready: 'My tournament Room is ready',
   tournament_results_released: 'My tournament results are released',
+  tournament_entry_answered: 'A host answers my tournament entry',
+  tournament_judge_invited: 'I am invited to judge a tournament',
   followed_debater_live: 'A debater I follow is on air',
   recording_ready: 'A recording is ready to watch',
   round_started: 'My Round starts',

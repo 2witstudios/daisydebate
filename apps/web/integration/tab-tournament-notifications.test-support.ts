@@ -146,6 +146,55 @@ export async function notificationsStage(world: World): Promise<void> {
       ],
       expected: [true, true],
     });
+    // Tab intake (INTAKE-8, 9): the host's answer to the competitor's own
+    // entry stands and is emailed, opening the entries, never the answer.
+    const [handle] =
+      await world.sql`select handle from lobbies where id=${lobbyId}`;
+    const entryPath = `/tournaments/${String(handle!.handle)}/entries`;
+    const [entryEmail] = await world.sql<{ id: string }[]>`
+      select e.id from notification_emails e join notifications n on n.id=e.notification_id
+      where n.user_id=${competitor.userId} and n.notification_lobby_id=${lobbyId}
+        and n.kind='tournament_entry_answered'`;
+    const entryDelivery = entryEmail
+      ? await store.readNotificationEmailDelivery(entryEmail.id, {
+          canReadTournament: canReadTournamentInbox,
+        })
+      : null;
+    // A judge who accepted their invitation is not asked again.
+    const [acceptedJudge] = await world.sql<{ user_id: string }[]>`
+      select n.user_id from notifications n join tournament_judges j on j.id=n.tournament_judge_id
+      where n.kind='tournament_judge_invited' and n.notification_lobby_id=${lobbyId}
+        and j.status='accepted' order by n.user_id limit 1`;
+    const judgeInbox = acceptedJudge
+      ? await readNotificationItems(store, {
+          ...input,
+          userId: acceptedJudge.user_id,
+        })
+      : null;
+    assert({
+      given:
+        'the competitor whose entry the host accepted, and a judge who accepted their invitation',
+      should:
+        'show the competitor the answered entry and owe its email to the entries, and no longer show the judge the invitation',
+      actual: [
+        result.items.some(
+          (item) =>
+            item.text === 'The host answered your tournament entry.' &&
+            item.href === entryPath,
+        ),
+        entryDelivery?.kind === 'send'
+          ? [
+              entryDelivery.item.kind,
+              notificationEmailWords(entryDelivery.item).href,
+            ]
+          : entryDelivery?.kind,
+        judgeInbox?.items.some(
+          (item) =>
+            item.text === 'You have been invited to judge a tournament.',
+        ),
+      ],
+      expected: [true, ['tournament_entry_answered', entryPath], false],
+    });
     const choices = await store.readNotificationPreferences({
       userId: competitor.userId,
     });

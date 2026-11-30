@@ -31,6 +31,7 @@ const notificationMailValue = (
   switch (kind) {
     case 'room_invitation':
     case 'tournament_room_ready':
+    case 'tournament_judge_invited':
       return 'seat';
     case 'friend_request_received':
     case 'dm_request':
@@ -38,6 +39,7 @@ const notificationMailValue = (
       return 'social';
     case 'round_decision_released':
     case 'tournament_results_released':
+    case 'tournament_entry_answered':
       return 'result';
     case 'premium_trial_used':
       return 'offer';

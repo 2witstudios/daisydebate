@@ -12,6 +12,10 @@ export const notificationSubjects = [
   'friendship',
   // One applied Tab command on one published fixture, in its lobby.
   'fixture',
+  // A tournament entry the host answered, in its lobby (INTAKE-9).
+  'tournament_entry',
+  // An invitation to judge a tournament, in its lobby (INTAKE-8).
+  'tournament_judge',
   // A minor's media release request, release, or ask to their club (ADR 0151).
   'media_release_request',
   'media_release',
@@ -132,6 +136,19 @@ const notificationCatalogue = {
     urgency: 'durable',
     email: { wait: 'quiet' },
   },
+  // Tab intake: a host answered the member's entry (never saying which
+  // answer), or invited the member to judge. Both bring an away member back
+  // to the tournament.
+  tournament_entry_answered: {
+    subject: 'tournament_entry',
+    urgency: 'durable',
+    email: { wait: 'quiet' },
+  },
+  tournament_judge_invited: {
+    subject: 'tournament_judge',
+    urgency: 'durable',
+    email: { wait: 'quiet' },
+  },
   // Media releases (ADR 0151): in-app only; a minor gets no release email.
   media_release_requested: {
     subject: 'media_release_request',
@@ -188,8 +205,27 @@ export type SubjectOf<K extends NotificationKind> = Catalogue[K]['subject'];
 export const subjectOf = <K extends NotificationKind>(kind: K): SubjectOf<K> =>
   notificationCatalogue[kind].subject;
 
-/** Tab's kinds: those about a tournament fixture (NTF-15). */
+/**
+ * The subjects Tab owns: each sits behind its lobby's row security, so only
+ * Tab's own read says whether a notification about one still stands.
+ */
+const tournamentNotificationSubjects = [
+  'fixture',
+  'tournament_entry',
+  'tournament_judge',
+] as const satisfies readonly NotificationSubjectKind[];
+type TournamentNotificationSubject =
+  (typeof tournamentNotificationSubjects)[number];
+
+/** Tab's kinds: those about a tournament fixture, entry or judge (NTF-15). */
 export type TournamentNotificationKind = {
+  [K in NotificationKind]: SubjectOf<K> extends TournamentNotificationSubject
+    ? K
+    : never;
+}[NotificationKind];
+
+/** Tab's kinds about one applied command on a published fixture. */
+export type FixtureNotificationKind = {
   [K in NotificationKind]: SubjectOf<K> extends 'fixture' ? K : never;
 }[NotificationKind];
 
@@ -363,8 +399,10 @@ export const notificationShellSchema = z.strictObject({
 export type NotificationShell = z.infer<typeof notificationShellSchema>;
 
 /** Tab's kinds, in catalogue order. */
-export const tournamentNotificationKinds = kindsAbout(
-  'fixture',
+export const tournamentNotificationKinds = notificationKinds.filter((kind) =>
+  (tournamentNotificationSubjects as readonly string[]).includes(
+    subjectOf(kind),
+  ),
 ) as readonly TournamentNotificationKind[];
 
 /** The account owed one notification and the actor it is about. */

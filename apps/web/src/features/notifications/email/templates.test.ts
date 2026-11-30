@@ -40,6 +40,8 @@ const examples: readonly EmailedNotification[] = [
   { ...base, kind: 'member_invitation_accepted', member: 'kai' },
   { ...base, ...tournament, kind: 'tournament_room_ready' },
   { ...base, ...tournament, kind: 'tournament_results_released' },
+  { ...base, kind: 'tournament_entry_answered', handle: 'spring-open' },
+  { ...base, kind: 'tournament_judge_invited', handle: 'spring-open' },
   {
     ...base,
     kind: 'premium_trial_used',
@@ -76,8 +78,34 @@ test('every emailed kind has its own email', () => {
       '@kai joined Daisy from your invitation',
       'Your tournament Round is about to start',
       'Your tournament results are out',
+      'The host answered your tournament entry',
+      'You’re invited to judge a tournament on Daisy',
       `You’ve used your free AI-judged Round: Premium is ${premiumOfferPrice}`,
     ],
+  });
+});
+
+test('a Tab intake email', () => {
+  const [entry, invitation] = examples
+    .filter(
+      (item) =>
+        item.kind === 'tournament_entry_answered' ||
+        item.kind === 'tournament_judge_invited',
+    )
+    .map((item) => notificationEmailWords(item));
+  assert({
+    given: 'an answered entry and an invitation to judge (INTAKE-8, 9)',
+    should: 'open the tournament’s entries, and the tournament',
+    actual: [entry?.href, invitation?.href],
+    expected: ['/tournaments/spring-open/entries', '/tournaments/spring-open'],
+  });
+  assert({
+    given: 'an answered entry',
+    should: 'never say which answer the host gave',
+    actual: /accept|declin/i.test(
+      `${entry?.subject} ${entry?.headline} ${entry?.paragraph}`,
+    ),
+    expected: false,
   });
 });
 

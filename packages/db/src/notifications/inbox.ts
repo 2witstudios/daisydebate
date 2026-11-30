@@ -3,7 +3,6 @@ import { buildUserInboxTopic } from '@daisy/protocol/topics';
 import { type CompetitionType, competitionTypes } from '@daisy/protocol/round';
 import {
   type NotificationKind,
-  type TournamentNotificationKind,
   notificationKinds,
 } from '@daisy/protocol/notifications';
 import { type RatingStyle } from '@daisy/protocol/primitives';
@@ -98,9 +97,7 @@ export type InboxRow = {
       /** Who joined from the member's invitation; standing keeps them a live, named member. */
       readonly member: string;
     }
-  | (TournamentNotificationFacts & {
-      readonly kind: TournamentNotificationKind;
-    })
+  | TournamentNotificationFacts
   | {
       readonly kind: 'media_release_requested';
       /** The parent's address, masked: the minor typed it. */
@@ -269,11 +266,14 @@ const inboxRow = (
     case 'judge_unassigned':
     case 'tournament_draw_changed':
     case 'tournament_room_ready':
-    case 'tournament_results_released': {
+    case 'tournament_results_released':
+    case 'tournament_entry_answered':
+    case 'tournament_judge_invited': {
       // Standing named it, so Tab's own read supplied its facts (NTF-15).
       const facts = tournament.get(row.id);
-      if (!facts) throw new Error('A standing tournament row has no facts');
-      return { ...base, ...facts, kind: row.kind };
+      if (facts?.kind !== row.kind)
+        throw new Error('A standing tournament row has no facts');
+      return { ...base, ...facts };
     }
   }
 };

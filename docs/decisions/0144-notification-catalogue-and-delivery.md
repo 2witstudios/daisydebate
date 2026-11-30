@@ -122,3 +122,14 @@ needs people to know when something needs them, and to be pulled back.
   read: Tab's rows sit behind lobby-scoped row security, so Tab reads each
   lobby the member may read now in its own scope, under the ordinary Tab read
   fences, and hands the standing ids to the one standing switch.
+- Tab intake (slice tab-host-intake, INTAKE-8, INTAKE-9) adds two kinds on
+  their own Tab subjects, never borrowing the fixture's: `tournament_entry_answered`
+  (subject `tournament_entry`: the entry and its lobby), owed to an entry's
+  people when the host answers it and never saying which answer, and
+  `tournament_judge_invited` (subject `tournament_judge`: the invitation and
+  its lobby), owed to the account invited and standing only while the
+  invitation is unanswered in an open tournament. Both are emailed after
+  ADR 0958's quiet wait (a seat and a result under the ceiling). One row per
+  person per entry or invitation: a re-invite brings it back. A stored
+  column may serve several subjects (the lobby serves all three), so the
+  subject check is derived per column.

@@ -233,6 +233,64 @@ export async function proveRosterArea(world: World) {
       ],
     ],
   });
+  const invitedNotices = () => sql<
+    { id: string; read_at: Date | null; emails: number }[]
+  >`select n.id,n.read_at,
+      (select count(*)::int from notification_emails e where e.notification_id=n.id) emails
+    from notifications n where n.user_id=${pendingJudge.userId}
+      and n.kind='tournament_judge_invited' and n.tournament_judge_id=${String(stored!.id)}
+      and n.notification_lobby_id=${lobbyId}`;
+  const [firstNotice] = await invitedNotices();
+  await sql`update notifications set read_at=now() where id=${firstNotice!.id}`;
+  const reinvited = await judgeRegistrationCommand({
+    store,
+    authorize,
+    now: world.clock.now,
+    newId: createId,
+    minorsReleased: async () => false,
+  })(as(world.bots.Director!), lobbyId, {
+    version: 1,
+    commandId: createId(),
+    expected: {},
+    command: {
+      type: 'invite-judge',
+      actorId: pendingJudge.actorId,
+      schoolOrganizationId: null,
+      chairQualified: false,
+      eventIds: [world.made.get('event')!],
+    },
+  });
+  const afterReinvite = await invitedNotices();
+  assert({
+    given:
+      'a member invited to judge, who read the notice and declined, then was invited again (INTAKE-8)',
+    should:
+      'have owed one notice with one email at the first invitation, and bring that same notice back unread rather than write a second',
+    actual: [
+      firstNotice?.emails,
+      reinvited.kind,
+      afterReinvite.map((row) => row.id),
+      afterReinvite[0]?.read_at ?? null,
+    ],
+    expected: [1, 'accepted', [firstNotice!.id], null],
+  });
+  const declinedAgain = await judgeRegistrationCommand({
+    store,
+    authorize,
+    now: world.clock.now,
+    newId: createId,
+    minorsReleased: async () => false,
+  })(as(pendingJudge), lobbyId, {
+    version: 1,
+    commandId: createId(),
+    expected: {},
+    command: {
+      type: 'decline-judge-invitation',
+      tournamentJudgeId: String(stored!.id),
+    },
+  });
+  if (declinedAgain.kind !== 'accepted')
+    throw new Error('The re-invited judge could not decline');
   const [grant] =
     await sql`select id from grants where lobby_id=${lobbyId} and user_id=${viewer.userId} and revoked_at is null`;
   const [current] = await sql`select version from lobbies where id=${lobbyId}`;
