@@ -160,7 +160,9 @@ mock.module(join(import.meta.dir, '../watch/page-reads.ts'), () => ({
 mock.module(join(import.meta.dir, '../notifications/page-reads.ts'), () => ({
   requestNotifications: async () => ({ items: [], unread: 0 }),
   requestAudienceSettings: async () => ({
-    preferences: { followed_debater_live: true, recording_ready: true },
+    notifications: {
+      preferences: { followed_debater_live: true, recording_ready: true },
+    },
     history: [],
     messageRequestSetting: { setting: 'everyone', locked: false },
   }),

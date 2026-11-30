@@ -14,6 +14,9 @@ const WORK_KINDS = [
   'analysis',
   'rating',
   'billing',
+  // A Round's media session was created: the capture worker discovers it now
+  // rather than on its next scan (ISSUE-1590).
+  'media',
 ] as const;
 export type WorkKind = (typeof WORK_KINDS)[number];
 /** The one channel; `subscribeWorkWakes` spells it as a literal (lint), tested equal. */

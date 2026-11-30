@@ -15,9 +15,23 @@ const sources = (directory: string): string[] =>
         : [],
   );
 
-/** `listedWord` is a Drizzle fragment; a native Bun query binds it as a parameter and fails. */
+/**
+ * `listedWord` is a Drizzle fragment; a native Bun query binds it as a parameter and fails.
+ * A file that never names `listedWord` cannot hold the call this looks for, so it is not
+ * parsed, and a parsed file skips JSDoc and parent links: parsing all of packages/db with
+ * them took over 5 s on a loaded CI runner (ISSUE-1567).
+ */
 const nativeTagsWithFragments = (file: string, text: string) => {
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  if (!text.includes('listedWord')) return [];
+  const source = ts.createSourceFile(
+    file,
+    text,
+    {
+      languageVersion: ts.ScriptTarget.Latest,
+      jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+    },
+    false,
+  );
   const drizzleSql = source.statements.some(
     (statement) =>
       ts.isImportDeclaration(statement) &&
@@ -30,7 +44,8 @@ const nativeTagsWithFragments = (file: string, text: string) => {
       ),
   );
   const found: string[] = [];
-  const visit = (node: ts.Node) => {
+  /** `shadowed`: the parameter names of every function enclosing `node`. */
+  const visit = (node: ts.Node, shadowed: ReadonlySet<string>) => {
     if (ts.isTaggedTemplateExpression(node)) {
       let fragment = false;
       const find = (inner: ts.Node) => {
@@ -45,23 +60,20 @@ const nativeTagsWithFragments = (file: string, text: string) => {
       };
       ts.forEachChild(node.template, find);
       const tag = node.tag.getText(source);
-      let shadowed = false;
-      for (let at: ts.Node = node; !ts.isSourceFile(at); at = at.parent)
-        if (
-          ts.isFunctionLike(at) &&
-          at.parameters.some(
-            (parameter) => parameter.name.getText(source) === tag,
-          )
-        )
-          shadowed = true;
-      if (fragment && (tag !== 'sql' || !drizzleSql || shadowed))
+      if (fragment && (tag !== 'sql' || !drizzleSql || shadowed.has(tag)))
         found.push(
           `${file}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`,
         );
     }
-    ts.forEachChild(node, visit);
+    const inner = ts.isFunctionLike(node)
+      ? new Set([
+          ...shadowed,
+          ...node.parameters.map((parameter) => parameter.name.getText(source)),
+        ])
+      : shadowed;
+    ts.forEachChild(node, (child) => visit(child, inner));
   };
-  visit(source);
+  visit(source, new Set());
   return found;
 };
 
