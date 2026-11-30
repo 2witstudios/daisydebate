@@ -32,6 +32,7 @@ const held = () => {
     now: () => 0,
     logger: { log: () => undefined },
     recoveryHeartbeatMs: 0,
+    governs: () => true,
   } as unknown as MediaOperationInput);
   return { gate, started, operations };
 };
@@ -103,6 +104,7 @@ const logged = async (pass: () => Promise<unknown>) => {
       },
     }),
     recoveryHeartbeatMs: 2_000,
+    governs: () => true,
   } as unknown as MediaOperationInput);
   await operations.recoverActiveSessions();
   return lines();

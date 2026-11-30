@@ -45,14 +45,41 @@ function parseOrRefuse<T>(
   return parsed.data;
 }
 
+/** The origin, or null when it is refused; the mode is the one the schema would read. */
+const originOf = (
+  env: Readonly<Record<string, string | undefined>>,
+  mode: string,
+): string | null => {
+  try {
+    return readAdminOrigin(env.ADMIN_ORIGIN, mode);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * The schema and the origin are checked together, so one refusal names every
+ * refused key (ISSUE-620): a release check never makes the operator fix one
+ * key, redeploy, and only then learn of the next.
+ */
 export function readAdminConfig(
   env: Readonly<Record<string, string | undefined>>,
 ): AdminConfig {
-  const config = parseOrRefuse(adminConfigSchema, env);
-  return {
-    ...config,
-    ADMIN_ORIGIN: readAdminOrigin(env.ADMIN_ORIGIN, config.NODE_ENV),
-  };
+  const parsed = adminConfigSchema.safeParse(env);
+  const origin = originOf(
+    env,
+    parsed.success ? parsed.data.NODE_ENV : (env.NODE_ENV ?? 'development'),
+  );
+  if (!parsed.success || origin === null)
+    throw new Error(
+      `Invalid admin configuration: ${[
+        ...(parsed.success
+          ? []
+          : parsed.error.issues.map((issue) => issue.path.join('.'))),
+        ...(origin === null ? ['ADMIN_ORIGIN'] : []),
+      ].join(', ')}`,
+    );
+  return { ...parsed.data, ADMIN_ORIGIN: origin };
 }
 
 /** The release-only migrate app's one secret (ADR 0041 pattern). */

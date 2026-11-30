@@ -4,6 +4,7 @@ import {
   tableBody,
   uncommented,
 } from './deploy-config-text';
+import { findReleaseCheckProblem } from './release-check-config';
 
 /**
  * ISSUE-528: the staging apps beside web and the migrator. Each deploys
@@ -18,6 +19,8 @@ type ServiceApp = {
   readonly stop: { readonly source: string; readonly pattern: RegExp } | null;
   /** A release-only app (ADR 0041): it runs a release_command and no machine. */
   readonly release?: true;
+  /** Any other built app's directory: its release runs its configuration check (ISSUE-620). */
+  readonly app?: string;
   /** The service app config whose deploy must come first. */
   readonly after?: string;
   /** 6PN only (ADR 0077): no public service, no public address. */
@@ -41,6 +44,7 @@ export const SERVICE_APPS: readonly ServiceApp[] = [
     file: 'fly.realtime.toml',
     token: 'FLY_REALTIME_API_TOKEN',
     target: 'realtime',
+    app: 'apps/realtime',
     stop: {
       source: 'apps/realtime/src/start.ts',
       pattern: /deadlineMs: ([\d_]+),/,
@@ -50,6 +54,7 @@ export const SERVICE_APPS: readonly ServiceApp[] = [
     file: 'fly.media-worker.toml',
     token: 'FLY_MEDIA_WORKER_API_TOKEN',
     target: 'media-worker',
+    app: 'apps/media-worker',
     stop: {
       source: 'apps/media-worker/src/worker.ts',
       pattern: /hostWaits\.sleep\(([\d_]+), exited\.signal\)/,
@@ -66,6 +71,7 @@ export const SERVICE_APPS: readonly ServiceApp[] = [
     file: 'fly.broadcast-worker.toml',
     token: 'FLY_BROADCAST_WORKER_API_TOKEN',
     target: 'broadcast-worker',
+    app: 'apps/broadcast-worker',
     stop: null,
     private: true,
   },
@@ -73,6 +79,7 @@ export const SERVICE_APPS: readonly ServiceApp[] = [
     file: 'fly.recording-worker.toml',
     token: 'FLY_RECORDING_WORKER_API_TOKEN',
     target: 'recording-worker',
+    app: 'apps/recording-worker',
     stop: null,
     private: true,
   },
@@ -80,6 +87,7 @@ export const SERVICE_APPS: readonly ServiceApp[] = [
     file: 'fly.audience-publisher.toml',
     token: 'FLY_AUDIENCE_PUBLISHER_API_TOKEN',
     target: 'audience-publisher',
+    app: 'apps/audience-publisher',
     stop: null,
     private: true,
   },
@@ -96,6 +104,7 @@ export const SERVICE_APPS: readonly ServiceApp[] = [
     file: 'fly.log-shipper.toml',
     token: 'FLY_LOG_SHIPPER_API_TOKEN',
     target: 'log-shipper',
+    app: 'apps/log-shipper',
     stop: {
       source: 'apps/log-shipper/src/start.ts',
       pattern: /const SHUTDOWN_DEADLINE_MS = ([\d_]+);/,
@@ -116,6 +125,7 @@ export const SERVICE_APPS: readonly ServiceApp[] = [
     file: 'fly.admin.toml',
     token: 'FLY_ADMIN_API_TOKEN',
     target: 'admin',
+    app: 'apps/admin',
     stop: {
       source: 'apps/admin/src/server/start.ts',
       pattern: /const SHUTDOWN_DEADLINE_MS = ([\d_]+);/,
@@ -145,8 +155,9 @@ const publicAddressProblems = (app: ServiceApp, step: string | undefined) =>
 
 /**
  * Pure check of one built service app config: it builds its own stage,
- * keeps migrations out, and lets Fly wait past its stop budget before
- * SIGKILL (ISSUE-214's rule, per app).
+ * releases through its configuration check (a release-only app through its
+ * migration), and lets Fly wait past its stop budget before SIGKILL
+ * (ISSUE-214's rule, per app).
  */
 export function findServiceAppProblems(input: {
   readonly file: string;
@@ -155,6 +166,9 @@ export function findServiceAppProblems(input: {
   /** Absent for a release-only app, which never runs a machine to stop. */
   readonly stopMs?: number;
   readonly release?: boolean;
+  /** The app's directory, whose release check its release runs. */
+  readonly app?: string;
+  readonly read?: (path: string) => string | undefined;
 }): readonly string[] {
   const code = uncommented(input.toml);
   const build = uncommented(
@@ -174,9 +188,14 @@ export function findServiceAppProblems(input: {
       ? releases
         ? null
         : `${input.file} is release-only and must run its migration as release_command`
-      : releases
-        ? `${input.file} runs a release_command; migrations run only from fly.migrate.toml`
-        : null,
+      : input.app === undefined
+        ? `${input.file} names no app directory, so its release check cannot be verified`
+        : findReleaseCheckProblem({
+            file: input.file,
+            toml: input.toml,
+            app: input.app,
+            read: input.read ?? (() => undefined),
+          }),
     input.stopMs === undefined || killTimeoutSeconds(input.toml) >= required
       ? null
       : `${input.file} kill_timeout must be at least ${required} s (the ${stopSeconds} s stop budget plus ${KILL_TIMEOUT_MARGIN_S} s margin)`,
@@ -264,12 +283,17 @@ function builtServiceProblems(
   read: (path: string) => string | undefined,
 ): readonly string[] {
   if (app.target === null) return [];
+  const releases = {
+    ...(app.release ? { release: true } : {}),
+    ...(app.app ? { app: app.app } : {}),
+    read,
+  };
   if (app.stop === null)
     return findServiceAppProblems({
       file: app.file,
       toml,
       target: app.target,
-      ...(app.release ? { release: true } : {}),
+      ...releases,
     });
   const stop = uncommented(read(app.stop.source) ?? '').match(app.stop.pattern);
   if (!stop)
@@ -281,6 +305,7 @@ function builtServiceProblems(
     toml,
     target: app.target,
     stopMs: Number(stop[1]?.replaceAll('_', '')),
+    ...releases,
   });
 }
 

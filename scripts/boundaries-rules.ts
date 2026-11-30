@@ -49,6 +49,7 @@ export const allowedWorkspaceDependencies: Record<string, readonly string[]> = {
   // ADR 0099: the hold worker's only credential is its broadcasts role.
   'broadcast-worker': [
     'clock',
+    'config',
     'db',
     'debate-engine',
     'logger',
@@ -58,6 +59,7 @@ export const allowedWorkspaceDependencies: Record<string, readonly string[]> = {
   // ADR 0112: publishes released facts; its role reads them and nothing else.
   'audience-publisher': [
     'clock',
+    'config',
     'db',
     'debate-engine',
     'logger',
@@ -66,7 +68,7 @@ export const allowedWorkspaceDependencies: Record<string, readonly string[]> = {
     'worker',
   ],
   // ADR 0107: builds from the hold; its role reaches only its jobs.
-  'recording-worker': ['clock', 'db', 'logger', 'protocol', 'worker'],
+  'recording-worker': ['clock', 'config', 'db', 'logger', 'protocol', 'worker'],
   // ADR 0053: capture deployment discovers sessions read-only under
   // daisy_media_worker and writes only through signed web ingress.
   'media-worker': [

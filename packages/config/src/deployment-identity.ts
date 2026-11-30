@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { databaseUrl, redisUrl } from './urls';
+import { databaseUrl, parsedUrl, redisUrl } from './urls';
 import { secret } from './secrets';
 
 /**
@@ -31,7 +31,7 @@ export const requireDeploymentIdentity = (
       path: ['APP_VERSION'],
       message: 'Production requires deployment identity',
     });
-  if (new URL(config.DATABASE_URL).password === 'local-development-only')
+  if (parsedUrl(config.DATABASE_URL)?.password === 'local-development-only')
     ctx.addIssue({
       code: 'custom',
       path: ['DATABASE_URL'],

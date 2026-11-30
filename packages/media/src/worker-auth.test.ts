@@ -126,3 +126,67 @@ test("a signed call outside capture's own operations is refused", async () => {
       },
     });
 });
+
+test('the floor guard signs its own route and gains no capture authority', async () => {
+  const auth = createMediaWorkerAuthentication({ secret, now: () => instant });
+  const guardId = 'g'.repeat(24);
+  const guardPath = `/api/internal/media/${roundId}/guard`;
+  const guardBody = JSON.stringify({
+    guardId,
+    sessionId: 's'.repeat(24),
+    closed: false,
+  });
+  const signed = (path: string, body: string) => ({
+    method: 'POST',
+    path,
+    body,
+    ...auth.sign({ method: 'POST', path, body }),
+  });
+  assert({
+    given: 'a signed guard request',
+    should: 'derive the guard and its Round alone',
+    actual: auth.verifyGuard(signed(guardPath, guardBody)),
+    expected: { serviceId: `media-floor-guard:${guardId}`, guardId, roundId },
+  });
+  await assertRejects({
+    given: 'a signed guard request presented to a capture route check',
+    should: 'refuse it, so a guard never acts as a capture worker',
+    actual: () => auth.verify(signed(guardPath, guardBody)),
+    code: 'AUTHORIZATION',
+  });
+  await assertRejects({
+    given: 'a signed capture request presented as a guard',
+    should: 'refuse it, so capture never mints a guard credential',
+    actual: () => auth.verifyGuard(signed(path, body)),
+    code: 'AUTHORIZATION',
+  });
+  for (const forged of [
+    JSON.stringify({ guardId, workerId, sessionId: 's'.repeat(24) }),
+    JSON.stringify({ guardId, roundId, sessionId: 's'.repeat(24) }),
+    JSON.stringify({ guardId: 'not an id', sessionId: 's'.repeat(24) }),
+    JSON.stringify({ sessionId: 's'.repeat(24) }),
+  ])
+    await assertRejects({
+      given: `a guard body ${forged}`,
+      should: 'refuse a body that claims another identity or none',
+      actual: () => auth.verifyGuard(signed(guardPath, forged)),
+      code: 'AUTHORIZATION',
+    });
+  const headers = auth.sign({
+    method: 'POST',
+    path: guardPath,
+    body: guardBody,
+  });
+  await assertRejects({
+    given: 'a guard request signed for another Round',
+    should: 'refuse it',
+    actual: () =>
+      auth.verifyGuard({
+        method: 'POST',
+        path: guardPath.replace(roundId, 'x'.repeat(24)),
+        body: guardBody,
+        ...headers,
+      }),
+    code: 'AUTHORIZATION',
+  });
+});

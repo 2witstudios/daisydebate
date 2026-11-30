@@ -185,6 +185,7 @@ audio starts, after the same checks again; it closes `complete`, or
 | utterances              | bot_duration_ms                                                    | none             | An authored phrase's known length, for a held Round's resume |
 | media_worker_leases     | session_id, worker_id                                              | identifier       | Identify the active capture worker                           |
 | media_worker_leases     | epoch, expires_at                                                  | none             | Fence takeover and stale ingress                             |
+| media_floor_governance  | singleton, governed_until                                          | none             | Web's floor governance; past it the floor guard closes mics  |
 | utterances              | clip_key, capture_track_id                                         | identifier       | Deduplicate the captured clip                                |
 | utterances              | capture_start_offset_ms, capture_duration_ms, capture_worker_epoch | none             | Bind clip placement and worker epoch                         |
 | utterances              | capture_body_digest                                                | personal/private | Detect conflicting retries of private transcript content     |

@@ -4,7 +4,14 @@ import { floorClockOf, floorDueAt } from '@daisy/debate-engine/floor-instants';
 import type { MediaOperationInput } from './operation-context';
 
 /** Whose call ran a pass. */
-type FloorMover = 'tick' | 'browser' | 'capture' | 'command' | 'instant';
+type FloorMover =
+  | 'tick'
+  | 'browser'
+  | 'capture'
+  | 'command'
+  | 'instant'
+  /** The floor guard closed microphones in a lapse now over (LAUNCH-7.4). */
+  | 'guard';
 type OpenPass = {
   readonly roundId: string;
   readonly roomName: string;

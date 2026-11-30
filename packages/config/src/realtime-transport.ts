@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { parsedUrl } from './urls';
+import { refusedConfiguration } from './configuration-problems';
 const list = z
   .string()
   .default('')
@@ -6,8 +8,12 @@ const list = z
     value.trim() ? value.split(',').map((item) => item.trim()) : [],
   );
 const origin = z.url().refine((value) => {
-  const url = new URL(value);
-  return ['http:', 'https:'].includes(url.protocol) && url.origin === value;
+  const url = parsedUrl(value);
+  return (
+    url !== null &&
+    ['http:', 'https:'].includes(url.protocol) &&
+    url.origin === value
+  );
 });
 const positive = (fallback: number) =>
   z.coerce.number().int().positive().max(10_000).default(fallback);
@@ -45,8 +51,18 @@ export function readRealtimeTransportConfig(
       env.REALTIME_ALLOWED_ORIGINS ?? env.PUBLIC_APP_URL,
   });
   if (!parsed.success)
-    throw new Error(
-      `Invalid realtime transport configuration: ${parsed.error.issues.map((issue) => issue.path.join('.')).join(', ')}`,
+    throw refusedConfiguration(
+      'realtime transport',
+      // Unset allowed origins fall back to PUBLIC_APP_URL: a refusal there is
+      // that key's, the one the operator set (ISSUE-620).
+      env.REALTIME_ALLOWED_ORIGINS === undefined
+        ? parsed.error.issues.map((issue) =>
+            issue.path[0] === 'REALTIME_ALLOWED_ORIGINS'
+              ? { ...issue, path: ['PUBLIC_APP_URL'] }
+              : issue,
+          )
+        : parsed.error.issues,
+      env,
     );
   return {
     allowedOrigins: parsed.data.REALTIME_ALLOWED_ORIGINS,

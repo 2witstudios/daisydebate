@@ -3,7 +3,7 @@ import { idSchema } from '@daisy/protocol/primitives';
 import { SQL } from 'bun';
 import { createAppError } from '@daisy/errors';
 import { z } from 'zod';
-import { query } from './raw-rows';
+import { postgresInstantMs, query } from './raw-rows';
 import { RUNTIME_SESSION } from './session-bounds';
 
 /** The only relations `daisy_media_worker` is granted SELECT on. */
@@ -22,7 +22,16 @@ const CAPTURE_TABLES = [
   'media_sessions',
   'media_participants',
   'media_worker_leases',
+  // The floor guard's one read of web (LAUNCH-7).
+  'media_floor_governance',
 ];
+/** The most live sessions one floor guard pass reads; far above any machine's Rounds. */
+const MAX_GUARDED_SESSIONS = 1024;
+const guardedSession = z.object({
+  round_id: z.string(),
+  session_id: z.string(),
+  room_name: z.string(),
+});
 
 /** Each login fact that makes it broader than the worker role, in report order. */
 const PRIVILEGE_PROBLEMS = {
@@ -87,6 +96,41 @@ export function createMediaWorkerDatabase(input: {
         roundId: row.round_id,
         sessionId: row.session_id,
       }));
+    },
+    /**
+     * The floor guard's read (LAUNCH-7.3): the database clock, web's floor
+     * governance (null before any web process has renewed it) and every media
+     * session not yet ended, a post-round call included, in one statement.
+     */
+    async readFloorGuard() {
+      const [row] = await query(
+        client`
+        select clock_timestamp() as now,
+          (select governed_until from media_floor_governance
+            where singleton) as governed_until,
+          coalesce((select json_agg(json_build_object(
+              'round_id', s.round_id, 'session_id', s.id,
+              'room_name', s.room_name))
+            from (select round_id, id, room_name from media_sessions
+              where ended_at is null
+              order by created_at, id
+              limit ${MAX_GUARDED_SESSIONS}) s), '[]'::json) as sessions`,
+        z.object({
+          now: postgresInstantMs,
+          governed_until: postgresInstantMs.nullable(),
+          sessions: z.array(guardedSession).max(MAX_GUARDED_SESSIONS),
+        }),
+      );
+      if (!row) throw createAppError('INVARIANT');
+      return {
+        nowMs: row.now,
+        governedUntilMs: row.governed_until,
+        sessions: row.sessions.map((session) => ({
+          roundId: session.round_id,
+          sessionId: session.session_id,
+          room: session.room_name,
+        })),
+      };
     },
     /** Startup refuses any login broader than `daisy_media_worker`. */
     async privilegeProblems() {

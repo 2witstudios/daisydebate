@@ -64,7 +64,9 @@ NOBYPASSRLS`). Create `daisy_web`, `daisy_realtime` and
    `MIGRATION_DATABASE_URL` (the schema owner): only the release migration
    holds it, and production web and realtime startup refuse to run with it
    in their environment. Configuration refinement fails startup on missing
-   identity or insecure defaults — do not work around it.
+   identity or insecure defaults — do not work around it. On Fly, each
+   app's release command runs the same readers first and aborts the deploy
+   by key name before any machine changes ([ADR 0940](../decisions/0940-release-checks-configuration-before-rollout.md)).
 3. Behind a reverse proxy, set `AUTH_TRUSTED_PROXIES` (IPs or CIDR ranges) to
    your own proxy's addresses: the ingress (`start.ts`) reads `Fly-Client-IP`
    directly past a trusted hop (Fly's own authoritative resolved value,
