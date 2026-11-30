@@ -14,6 +14,7 @@ const OPERATION_NAMES = [
   'clubs.create',
   'clubs.list',
   'clubs.admission',
+  'clubs.leave',
   'clubs.seats.read',
   'clubs.seats.command',
   'clubs.billing.read',

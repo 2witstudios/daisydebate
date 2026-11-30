@@ -26,6 +26,7 @@ export const appRoutes: readonly string[] = [
   '/api/clubs/[club]/billing/checkout',
   '/api/clubs/[club]/billing/portal',
   '/api/clubs/[club]/billing/seats',
+  '/api/clubs/[club]/leave',
   '/api/clubs/[club]/releases',
   '/api/clubs/[club]/seats',
   '/api/clubs/invitations/[invitation]',

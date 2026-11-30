@@ -109,6 +109,11 @@ export type ClubRouteDependencies = {
         ReturnType<typeof createClubSeatCommands>['command']
       >[2],
     ) => Promise<ClubSeatAnswer>;
+    /** The holder leaves the club, seat and membership (LAUNCH-19.12). */
+    readonly leave: (
+      subject: MemberCaller,
+      organizationId: string,
+    ) => Promise<ClubSeatAnswer>;
     readonly answer: (
       subject: MemberCaller,
       organizationId: string,
@@ -127,6 +132,7 @@ export type ClubRouteDependencies = {
     >;
     /** The club whose current seat gives the subject Premium; null without one. */
     readonly seatOf: (subject: MemberCaller) => Promise<{
+      readonly id: string;
       readonly name: string;
       readonly manager: string;
     } | null>;
@@ -260,7 +266,7 @@ export function composeClubRoutes(input: ClubRouteDependencies) {
               seat:
                 seat === null
                   ? null
-                  : { club: seat.name, manager: seat.manager },
+                  : { id: seat.id, club: seat.name, manager: seat.manager },
               startable: input.configured,
             }),
             { headers },
@@ -346,6 +352,25 @@ export function composeClubRoutes(input: ClubRouteDependencies) {
                     ? 'admission-unpaid'
                     : 'admission-refused',
                 ),
+          );
+        },
+      ),
+    /** A seat holder leaves the club: their seat and their membership (LAUNCH-19.12). */
+    leave: (request: Request, club: string) =>
+      runMemberRoute(
+        boundary,
+        request,
+        {
+          name: 'clubs.leave',
+          readOnly: false,
+          bucket: 'clubs:leave',
+          rule: { max: 10, windowSeconds: 60 },
+        },
+        async (subject) => {
+          await gate(subject);
+          return Response.json(
+            await input.seats.leave(subject, clubIdOf(club)),
+            { headers },
           );
         },
       ),

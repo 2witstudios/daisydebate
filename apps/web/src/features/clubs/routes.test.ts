@@ -28,7 +28,11 @@ const routes = (
     },
     configured,
     released: async () => true,
-    seats: { command: never('seats.command'), answer: never('seats.answer') },
+    seats: {
+      command: never('seats.command'),
+      answer: never('seats.answer'),
+      leave: never('seats.leave'),
+    },
     reads: {
       managedClubs: never('managedClubs'),
       seatOf: never('seatOf'),

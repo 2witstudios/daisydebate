@@ -30,6 +30,8 @@ export const refusalCopy: Readonly<Record<ClubRefusal, string>> = {
   'seat-count-out-of-range': 'Choose between 1 and 200 seats.',
   'choose-released-seats':
     'Choose exactly which seats and invitations to give up before lowering your seats.',
+  'manager-cannot-leave':
+    'You manage this club, so you cannot leave it. Free your own seat on the Seats page.',
   'unexpected-release':
     'You only give up seats when going below the seats in use.',
   'payment-failed':

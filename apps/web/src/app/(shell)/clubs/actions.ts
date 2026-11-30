@@ -18,6 +18,7 @@ import { POST as createRoute } from '../../api/clubs/route';
 import { POST as seatsRoute } from '../../api/clubs/[club]/seats/route';
 import { POST as seatCountRoute } from '../../api/clubs/[club]/billing/seats/route';
 import { POST as invitationRoute } from '../../api/clubs/invitations/[invitation]/route';
+import { POST as leaveRoute } from '../../api/clubs/[club]/leave/route';
 
 const clubId = /^[a-z0-9]{24}$/;
 const invitationRef = /^[a-z0-9]{24}\.[a-z0-9]{24}$/;
@@ -188,4 +189,34 @@ export async function clubInvitationAction(
   }
   revalidatePath('/settings/billing');
   return moveOn(incoming, answer === 'accept' ? '/settings/billing' : '/');
+}
+
+/** A seat holder leaves the club: their seat and their membership (LAUNCH-19.12). */
+export async function clubLeaveAction(
+  club: string,
+  _previous: ClubFormState,
+  form: FormData,
+): Promise<ClubFormState> {
+  if (!clubId.test(club)) return refused(form, refusalCopy.unavailable);
+  let incoming: Headers;
+  try {
+    const posted = await postJson(
+      (request) => leaveRoute(request, { params: Promise.resolve({ club }) }),
+      `/api/clubs/${club}/leave`,
+      {},
+    );
+    incoming = posted.incoming;
+    const { response } = posted;
+    if (!response.ok)
+      return response.status >= 500
+        ? clubFormUnavailable(form)
+        : refused(form, refusalCopy.unavailable);
+    const state = clubAnswer(form, await response.json());
+    if (state.kind !== 'done') return state;
+  } catch {
+    return clubFormUnavailable(form);
+  }
+  revalidatePath('/clubs');
+  revalidatePath('/settings/billing');
+  return moveOn(incoming, '/settings/billing');
 }

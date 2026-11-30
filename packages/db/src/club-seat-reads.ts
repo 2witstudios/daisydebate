@@ -322,6 +322,7 @@ export function createClubSeatReads(input: {
         const club = await readClub(tx, organizationId);
         if (!club) return null;
         return {
+          id: club.id,
           name: club.name,
           manager: (await person(tx, club.ownerUserId)).name,
         };

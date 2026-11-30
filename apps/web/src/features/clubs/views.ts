@@ -122,6 +122,7 @@ export const clubsIndexViewSchema = z.strictObject({
   clubs: z.array(club.pick({ id: true, name: true, kind: true })).max(50),
   seat: z
     .strictObject({
+      id,
       club: z.string().min(1).max(120),
       manager: z.string().min(1).max(200),
     })

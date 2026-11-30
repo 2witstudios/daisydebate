@@ -40,7 +40,10 @@ import {
 import { readDatabaseTime } from './database-clock';
 import { normalizedEmailSql } from './email-identity';
 import { scopeTransaction } from './tenant-scope';
-import { activateSeatMembership } from './tab/seat-membership';
+import {
+  activateSeatMembership,
+  endSeatMembership,
+} from './tab/seat-membership';
 import {
   admitThroughGate,
   readClubAdmissionAccount,
@@ -101,6 +104,13 @@ export type ClubInvitationResendFacts = {
 };
 
 type ClubInviteeAnswer = Exclude<ClubSeatAnswer, { kind: 'seat-count-ready' }>;
+type ClubLeaveLoad = {
+  readonly before: ClubSeating;
+  readonly now: string;
+  /** The club's owner, who cannot leave it. */
+  readonly managerUserId: string;
+  readonly apply: (after: ClubSeating) => Promise<void>;
+};
 type ClubInviteeLoad = {
   readonly before: ClubSeating;
   readonly now: string;
@@ -622,6 +632,87 @@ export function createClubSeats(input: {
     },
 
     /** Addressed invitee facts and their atomic seat/mail/membership/grant application. */
+    /**
+     * A seat holder leaves the club (LAUNCH-19.12), in the club order: the
+     * holders' account fences, then the club row, then its billing rows. The
+     * application decides the leave on the fresh seating; applying it frees
+     * the seat (Premium to the end of the UTC day, as a removal), rewrites
+     * the grants, and ends the membership through Tab's writes.
+     */
+    leaveCommand(
+      subject: ClubSeatSubject,
+      organizationId: string,
+      work: (session: {
+        readonly load: () => Promise<ClubLeaveLoad>;
+      }) => Promise<ClubInviteeAnswer>,
+    ): Promise<ClubInviteeAnswer> {
+      if (!idSchema.safeParse(organizationId).success)
+        throw createAppError('VALIDATION');
+      return input
+        .run(async (tx): Promise<ClubInviteeAnswer> => {
+          const lifecycle: { phase: 'new' | 'fresh' | 'applied' | 'closed' } = {
+            phase: 'new',
+          };
+          const load = async (): Promise<ClubLeaveLoad> => {
+            if (lifecycle.phase !== 'new') throw createAppError('INVARIANT');
+            const { club, seats } = await fenced(
+              tx,
+              subject,
+              organizationId,
+              [],
+            );
+            const plan = await readPlan(tx, club.id);
+            const now = await readDatabaseTime(tx);
+            const before: ClubSeating = {
+              seatCount: plan.seatCount,
+              seats,
+              invitations: await readInvitations(tx, club.id),
+            };
+            lifecycle.phase = 'fresh';
+            return {
+              before,
+              now: now.toISOString(),
+              managerUserId: club.ownerUserId,
+              apply: async (after) => {
+                if (lifecycle.phase !== 'fresh')
+                  throw createAppError('INVARIANT');
+                await writeSeating(tx, {
+                  club,
+                  before,
+                  after,
+                  invitedBy: subject.userId,
+                  now,
+                  nextId: input.nextId,
+                });
+                await project(tx, club, after.seats);
+                await endSeatMembership(tx, {
+                  organizationId: club.id,
+                  userId: subject.userId,
+                  now: now.toISOString(),
+                });
+                lifecycle.phase = 'applied';
+              },
+            };
+          };
+          try {
+            const result = await work({ load });
+            if (
+              result.kind === 'refused'
+                ? lifecycle.phase !== 'fresh'
+                : lifecycle.phase !== 'applied'
+            )
+              throw createAppError('INVARIANT');
+            return result;
+          } finally {
+            lifecycle.phase = 'closed';
+          }
+        })
+        .catch((error: unknown) => {
+          if (error instanceof Refused) return refused(error.reason);
+          throw error;
+        });
+    },
+
     answerCommand(
       subject: ClubSeatSubject,
       organizationId: string,
