@@ -451,6 +451,22 @@ human judge appears only as `Judge present`; the judge's name never
 reaches the debaters' browsers. Tile height follows the phase. Controls with no
 backend are shown disabled, never faked.
 
+The room speaks the Round as it moves through one voice (LAUNCH-12.2):
+`RoundAnnouncer`, a visually hidden polite region rendered empty with the
+room, says each change of stage and who has the floor, an interjection
+asked, taken or over, prep a side called, and this seat's microphone,
+once, from the pure `spokenFloor` description of the seat's snapshot. It
+never speaks on arrival and never moves focus: a debater is often typing or
+pressing a control mid-speech (the judge's room keeps its own rule, below).
+Nothing else in the room is a live region for the floor: the floor notices
+only show, the command outcome ("Done.") is a new child of one persistent
+region, and the clock's marks (a minute left, 30 seconds, time) name their
+clock from a region the controls keep mounted while the clock comes and
+goes. Once script runs, the phase actions render only where the member sees
+them, the bar or the phone's row, so no id repeats (ISSUE-979). The page's
+`h1` (the resolution) stands outside the round bar's `summary`, which some
+readers flatten into its button.
+
 The opening strike panel is a non-shrinking sibling before the media section
 inside the scrolling room frame. Its drawn resolutions and growing confirmation
 must keep their full content height: shrinking to a viewport minimum lets the

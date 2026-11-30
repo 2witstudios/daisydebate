@@ -22,7 +22,7 @@ type Props = {
  * copy the member can see renders, so no id repeats and an answer's focus
  * lands on a control that is shown (ISSUE-979).
  */
-export type ActionsPlacement = 'both' | 'bar' | 'phone';
+type ActionsPlacement = 'both' | 'bar' | 'phone';
 
 export const actionsPlacement = (
   hydrated: boolean,
