@@ -1,3 +1,4 @@
+import { betaHref } from '../access/decision';
 import {
   idle,
   unacknowledged,
@@ -15,6 +16,16 @@ import {
 export type AcceptFormState = Idle | Moved | Refused | Unacknowledged;
 
 export const initialAcceptForm: AcceptFormState = idle();
+
+/**
+ * `/beta?invitation=ended`: an Accept was refused and the offer, read again,
+ * held nothing, so the card that said it went away (ISSUE-1585).
+ */
+export const INVITATION_ENDED = 'ended';
+
+/** Where a refused Accept with nothing left to offer goes: /beta, keeping the page's own `next`. */
+export const invitationEndedHref = (destination: string): string =>
+  `${betaHref(destination)}&invitation=${INVITATION_ENDED}`;
 
 /** The call itself never arrived, or its answer was lost. */
 export const acceptUnacknowledged = (form: FormData): AcceptFormState =>

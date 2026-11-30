@@ -1,11 +1,15 @@
 import { admissionReconnects, type MediaState } from './media-state';
+import { sourceTroubleSaid } from './media-status';
 
 /**
  * What this device's microphone is actually doing, for the Round controls. Permission
- * to speak stays the server's grant; this is the evidence (ISSUE-881).
+ * to speak stays the server's grant; this is the evidence (ISSUE-881). `failed`
+ * is a granted microphone not captured because its source failed, which the
+ * media status line names with its Retry; `absent` is one simply not captured
+ * yet (ISSUE-1586).
  */
 export type LocalPublication =
-  'published' | 'muted' | 'ill' | 'disconnected' | 'absent' | null;
+  'published' | 'muted' | 'ill' | 'disconnected' | 'failed' | 'absent' | null;
 
 export function publicationOf(state: MediaState): LocalPublication {
   const { link } = state;
@@ -28,7 +32,8 @@ export function publicationOf(state: MediaState): LocalPublication {
         (track) => track.local && track.source === 'microphone',
       );
       if (own) return own.muted ? 'muted' : 'published';
-      return granted ? 'absent' : null;
+      if (!granted) return null;
+      return sourceTroubleSaid(link, 'microphone') ? 'failed' : 'absent';
     }
   }
 }

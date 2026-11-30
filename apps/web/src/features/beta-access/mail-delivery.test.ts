@@ -33,6 +33,7 @@ const scripted = (input: {
   attempts?: number;
   deliver?: (message: EmailMessage) => Promise<'sent' | 'suppressed'>;
   ownerAddress?: string;
+  now?: () => string;
 }) => {
   const sent: EmailMessage[] = [];
   const settled: Settled[] = [];
@@ -66,7 +67,7 @@ const scripted = (input: {
     ownerAddress: input.ownerAddress,
     appUrl: 'https://daisy.example.com',
     nextToken: () => 'tok',
-    now: () => '2026-10-26T00:00:00.000Z',
+    now: input.now ?? (() => '2026-10-26T00:00:00.000Z'),
     failed: () => {},
   });
   return { delivery, sent, settled, postponed };
@@ -474,5 +475,45 @@ test('a member invitation waits behind one claimed first, and an untried one at 
       lateRetry: [{ kind: 'failed', errorCode: 'delivery-unknown' }],
       sent: [0, 0, 0],
     },
+  });
+});
+
+test('a member invitation reads the clock once at its deadline, so an untried one is never perhaps sent (ISSUE-1592)', async () => {
+  const deadline = '2026-10-26T00:00:00.000Z';
+  // The first reading falls just before the deadline, every later one at it.
+  const readings = ['2026-10-25T23:59:59.999Z'];
+  const firstTry = scripted({
+    purpose: 'member-invitation',
+    attempts: 1,
+    now: () => readings.shift() ?? deadline,
+    delivery: {
+      kind: 'member-invitation',
+      sendBefore: deadline,
+      open: true,
+      to: 'friend@example.test',
+      inviter: 'ana',
+      inviterAccount: {
+        userId: 'u'.repeat(24),
+        actorId: 'a'.repeat(24),
+        member: true,
+        erased: false,
+        revision: 1,
+        beta: { state: 'approved', revision: 2 },
+        ageBand: 'adult',
+        restricted: false,
+      },
+      inviterAdult: true,
+      addressAccounts: [],
+      addressMailedRecently: false,
+      addressBusy: false,
+    },
+  });
+  await firstTry.delivery.run(10);
+  assert({
+    given:
+      'a first attempt whose clock reads just before its deadline, then at it',
+    should: 'decide on one reading and send it, never mark it perhaps sent',
+    actual: firstTry.settled.map(({ outcome }) => outcome),
+    expected: [{ kind: 'sent' }],
   });
 });

@@ -9,7 +9,13 @@ import {
   refusedWith,
   unacknowledged,
 } from '../../../features/forms/form-state';
-import type { AcceptFormState } from '../../../features/member-invitations/accept-form';
+import {
+  invitationEndedHref,
+  type AcceptFormState,
+} from '../../../features/member-invitations/accept-form';
+import { requestInvitationOffer } from '../../../features/member-invitations/page-reads';
+import { returnableDestination } from '../../../features/auth/redirect';
+
 import { memberInvitationComposition } from '../../../features/member-invitations/composition';
 import { INVITATION_COOKIE } from '../../../features/member-invitations/link-token';
 import { inProcessFetch } from '../../../server/in-process-fetch';
@@ -25,6 +31,12 @@ const refusal = z.object({ refusal: z.string() });
 /** Why /beta could not admit with this invitation, in the words the invitee reads. */
 const notAccepted =
   'That invitation could not be accepted: it ended, or it is for a different email address.';
+
+/** The page's own `next`, posted with the form; untrusted, so validated by the caller. */
+const nextOf = (form: FormData): string | undefined => {
+  const next = form.get('next');
+  return typeof next === 'string' ? next : undefined;
+};
 
 /**
  * Accept, from /beta (LAUNCH-13.3): POST /api/invitations/accept in process
@@ -58,8 +70,14 @@ export async function acceptInvitationAction(
   }
   if (refusal.safeParse(body).success) {
     // The offer is read again, so the next invitation that can be accepted
-    // (or none) replaces the one that ended.
+    // replaces the one that ended. With none, the card goes, and /beta says
+    // why in its place (ISSUE-1585).
     revalidatePath('/beta');
+    if ((await requestInvitationOffer()) === null)
+      return moveOn(
+        incoming,
+        invitationEndedHref(returnableDestination(nextOf(posted))),
+      );
     return refusedWith({}, notAccepted);
   }
   // The admission may have committed: never say it failed.
