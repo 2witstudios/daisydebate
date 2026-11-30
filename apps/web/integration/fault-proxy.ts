@@ -34,7 +34,7 @@ export type FaultProxy = {
 
 type RelayState = { upstream?: Socket; buffered: Uint8Array[] };
 
-function createFaultProxy(target: {
+export function createFaultProxy(target: {
   readonly hostname: string;
   readonly port: number;
 }): FaultProxy {
@@ -124,7 +124,7 @@ function createFaultProxy(target: {
 }
 
 /** `url` with its host and port replaced by the proxy's, scheme preserved. */
-function throughProxy(url: string, proxy: FaultProxy): string {
+export function throughProxy(url: string, proxy: FaultProxy): string {
   const parsed = new URL(url);
   parsed.hostname = proxy.hostname;
   parsed.port = String(proxy.port);

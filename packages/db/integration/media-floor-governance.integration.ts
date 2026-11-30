@@ -33,12 +33,61 @@ test('web renews floor governance by the database clock and never moves it back 
       () => 'accepted',
       (error: { code?: string }) => error.code,
     );
+    // No later suite's Round may meet this governance lapsing (LAUNCH-8.1).
+    await fixture.sql`update media_floor_governance set governed_until=to_timestamp(0), lapsed_from=null, lapsed_to=null`;
     assert({
       given: 'a renewal of no time at all',
       should: 'refuse it rather than lapse the floor',
       actual: refused,
       expected: 'VALIDATION',
     });
+  });
+});
+
+test('a renewal that finds governance run out records the lapse it ends (LAUNCH-8.1)', async () => {
+  await withFixture(url, async (fixture) => {
+    const governance = floorGovernanceOperations({
+      database: drizzle({ client: fixture.sql }),
+    });
+    const span = async () =>
+      (
+        (await fixture.sql`select lapsed_from, lapsed_to, governed_until from media_floor_governance`) as {
+          lapsed_from: Date | null;
+          lapsed_to: Date | null;
+          governed_until: Date;
+        }[]
+      )[0]!;
+    try {
+      await fixture.sql`update media_floor_governance set governed_until=clock_timestamp()-interval '30 seconds', lapsed_from=null, lapsed_to=null`;
+      const ranOut = (await span()).governed_until;
+      await governance.renewFloorGovernance(5_000);
+      const recorded = await span();
+      await governance.renewFloorGovernance(5_000);
+      const kept = await span();
+      assert({
+        given: 'governance run out 30 s ago, then two renewals',
+        should:
+          'record the lapse from the instant it ran out to the first renewal, and keep it through the next',
+        actual: {
+          from: recorded.lapsed_from?.getTime(),
+          endsAtRenewal:
+            recorded.lapsed_to !== null &&
+            recorded.governed_until.getTime() - recorded.lapsed_to.getTime() ===
+              5_000,
+          kept: [kept.lapsed_from?.getTime(), kept.lapsed_to?.getTime()],
+        },
+        expected: {
+          from: ranOut.getTime(),
+          endsAtRenewal: true,
+          kept: [
+            recorded.lapsed_from?.getTime(),
+            recorded.lapsed_to?.getTime(),
+          ],
+        },
+      });
+    } finally {
+      await fixture.sql`update media_floor_governance set governed_until=to_timestamp(0), lapsed_from=null, lapsed_to=null`;
+    }
   });
 });
 

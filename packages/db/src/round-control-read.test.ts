@@ -1,8 +1,9 @@
+import { instantMs } from '@daisy/clock';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { roundControlOf } from './round-control-read';
 setupRitewayBun();
 
-const LAUNCH = Date.parse('2026-11-30T10:00:00.000Z');
+const LAUNCH = instantMs('2026-11-30T10:00:00.000Z');
 const at = (seconds: number) => LAUNCH + seconds * 1_000;
 const iso = (seconds: number) => new Date(at(seconds)).toISOString();
 const read = (over: Partial<Parameters<typeof roundControlOf>[0]> = {}) => ({
