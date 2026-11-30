@@ -11,7 +11,4 @@ CREATE TABLE "media_capture_lapses" (
 );
 --> statement-breakpoint
 ALTER TABLE "media_worker_leases" ADD COLUMN "renewed_at" timestamp with time zone DEFAULT now() NOT NULL;--> statement-breakpoint
--- A lease live at this migration was last renewed one lease length (15 s,
--- CAPTURE_LEASE_MS) before its expiry, not at the migration's own instant.
-UPDATE "media_worker_leases" SET "renewed_at" = least("renewed_at", "expires_at" - interval '15 seconds');--> statement-breakpoint
 ALTER TABLE "media_capture_lapses" ADD CONSTRAINT "media_capture_lapses_session_id_media_sessions_id_fkey" FOREIGN KEY ("session_id") REFERENCES "media_sessions"("id") ON DELETE CASCADE;

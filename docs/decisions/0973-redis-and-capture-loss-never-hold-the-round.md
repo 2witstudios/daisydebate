@@ -136,8 +136,9 @@ floor; only a web outage at the same time would leave microphones open.
 
 - One forward migration, `capture_lapses_are_the_platforms`: the table
   `media_capture_lapses` (session id, two instants), erased with its session,
-  and the column `media_worker_leases.renewed_at`, which the migration
-  backfills for a live lease as its expiry less the 15 s lease length.
+  and the column `media_worker_leases.renewed_at`. A lease live at the
+  migration reads it as the migration's instant until its next renewal, 5 s
+  at most; the capture worker restarts in the same release anyway.
   Each Round gets one short lapse from its session's start to the first
   claim. It lies before the first speech, so it attributes nothing.
 - One more read at freeze: the lapses of the Round's sessions.
