@@ -16,6 +16,13 @@ export type SegmentRecord = {
   readonly lines: readonly SaidLine[];
 };
 
+/** The index of the last line that matches, or -1: the web app's libraries predate `findLastIndex`. */
+const lastLineWhere = (
+  lines: readonly SaidLine[],
+  matches: (line: SaidLine) => boolean,
+): number =>
+  lines.reduce((last, line, index) => (matches(line) ? index : last), -1);
+
 /**
  * The duty a seat resumes when its claim starts over the stored segment
  * (INTX-20). In cross-examination the transcript says who is owed what: the
@@ -46,10 +53,11 @@ export const rebuiltSpeakerState = (
           },
         }
       : fresh;
-  const ownAt = record.lines.findLastIndex(
+  const ownAt = lastLineWhere(
+    record.lines,
     (line) => line.participantId === record.self,
   );
-  const peerAt = record.lines.findLastIndex((line) =>
+  const peerAt = lastLineWhere(record.lines, (line) =>
     record.peers.includes(line.participantId),
   );
   const peer = record.lines[peerAt];
