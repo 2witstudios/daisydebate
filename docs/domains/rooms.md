@@ -127,8 +127,12 @@ in a listed Room nobody else can take the judge seat first; it ends when they
 take a seat of that kind (accepted), decline, the host withdraws it, 24 hours
 pass, or the Room starts or closes. The invitee is told in the app and, unless
 they turned it off, by email. Holds are per seat kind: a challenge's arrival
-hold is a debater hold (ADR 0103). Only existing members can be invited; an
-address with no account is preapproved by the owner first.
+hold is a debater hold (ADR 0103). A Room invitation names an existing
+member. Someone not on Daisy yet is invited from the same dialog with a
+**member invitation** (ADR 0962): by email, or with a one-person link. It
+admits them through the invite gate when they accept it on `/beta`, then the
+host's Room invitation for the chosen seat is issued and they land in the
+Room. Their seat is not held before they join.
 
 Start round is one atomic operation. When every required seat is filled and
 every human is Ready, the host's click freezes the seats and rules into one

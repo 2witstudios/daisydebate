@@ -1,6 +1,7 @@
 # 0124: Room invitations and notification email
 
 Status: accepted (point guard, 2026-11-10; [plan](https://pagespace.ai/dashboard/lguvh1y1ejhadk96xcftohha/wo00vsb8rvuper7tm86ly8ok)).
+§7 amended by [ADR 0962](0962-member-invitations.md): a host invites an address with no account through a member invitation.
 Extended and partly superseded by [ADR 0144](0144-notification-catalogue-and-delivery.md): its per-notification email jobs and per-kind unsubscribe link give way to one digest per member and one unsubscribe for all notification email.
 Builds on [ADR 0075](0075-beta-access-gate.md) (durable mail intents),
 [ADR 0103](0103-whos-online.md) (challenges and seat holds),
@@ -77,9 +78,10 @@ LOCKED`, SHA3 lease digest), re-reads at send time and sends through the one
    member, the kind and a subkey derived from `RECIPIENT_HASH_SECRET` under the
    label `notification-unsubscribe`, compared as digests. It turns off only
    that kind's email, with no sign-in.
-7. **Invitations name members only.** An address with no account cannot be
-   invited; the owner preapproves it in private admin (ADR 0075's "Invite by
-   email"), and the host then invites the member by username.
+7. **Invitations name members only.** A Room invitation names a member. An
+   address with no account is invited through a member invitation from the
+   Room ([ADR 0962](0962-member-invitations.md)): once its person joins, the
+   host's Room invitation for the chosen seat is issued as above.
 
 ## Consequences
 
