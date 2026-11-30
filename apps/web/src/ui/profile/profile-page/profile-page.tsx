@@ -4,22 +4,25 @@ import type {
   JudgePanel,
   MatchHistoryEntry,
   MemberProfile,
-  RecordResult,
 } from '@daisy/protocol/member-profile';
 import { twoSides } from '@daisy/protocol/seats';
 import { sideName } from '../../../features/debate-room/seat-names';
-import type { ProfileView } from '../../../features/profile/read-profile';
+import {
+  offersFirstRound,
+  type ProfileView,
+} from '../../../features/profile/read-profile';
 import { Avatar } from '../../components/avatar/avatar';
 import { PremiumMark } from '../../components/premium-mark/premium-mark';
 import { Badge } from '../../components/badge/badge';
-import type { BadgeTone } from '../../components/badge/badge-class';
 import { buttonClass } from '../../components/button/button-class';
 import { cn } from '../../cn';
 import { liveHref } from '../../../features/watch/routes';
 import { MediaPageLink } from '../../round-media/media-page-link';
 import { profileHref } from '../../layout/app-shell/components/destinations';
+import { playHref } from '../../../features/destinations/destinations';
 import { ProfileActions } from '../profile-actions/profile-actions';
 import { profilePhotoSrc } from '../photo-src';
+import { recordResults } from '../record-result';
 
 const card = 'flex flex-col gap-4 rounded-xl bg-surface p-6 shadow-1';
 const heading = 'text-xs font-bold tracking-widest text-ink-muted uppercase';
@@ -37,14 +40,6 @@ const day = (iso: string) =>
     year: 'numeric',
     timeZone: 'UTC',
   });
-
-const results: Readonly<
-  Record<RecordResult, { readonly label: string; readonly tone: BadgeTone }>
-> = {
-  win: { label: 'Won', tone: 'accent' },
-  loss: { label: 'Lost', tone: 'clay' },
-  'no-ruling': { label: 'No ruling', tone: 'neutral' },
-};
 
 const judges: Readonly<Record<JudgePanel, string>> = {
   ai: 'AI judge',
@@ -97,7 +92,7 @@ function HistoryRow({
   readonly entry: MatchHistoryEntry;
   readonly me: boolean;
 }) {
-  const result = results[entry.result];
+  const result = recordResults[entry.result];
   const title = entry.resolution ?? 'Ended before a resolution was chosen';
   return (
     <li className="flex flex-col gap-1 py-3">
@@ -155,6 +150,46 @@ function RecordSummary({ profile }: { readonly profile: MemberProfile }) {
   );
 }
 
+/** Whether any completed Round counts on the record; a 0–0 card says nothing. */
+const counted = (profile: MemberProfile) =>
+  profile.record.wins + profile.record.losses > 0;
+
+/**
+ * An empty history page: an older page that ran out, someone else's
+ * profile with no public Round, the owner's own first visit, which offers
+ * its one way on, or an owner whose Rounds have no side to list.
+ */
+function EmptyHistory({
+  profile,
+  paged,
+  lobbyHref,
+}: {
+  readonly profile: ProfileView;
+  readonly paged: boolean;
+  readonly lobbyHref: string;
+}) {
+  const empty = (text: string) => (
+    <p className="text-base text-ink-muted">{text}</p>
+  );
+  if (paged) return empty('No older rounds.');
+  if (!profile.me) return empty('No public rounds yet.');
+  if (!offersFirstRound(profile, paged)) return empty('No rounds to list.');
+  return (
+    <div className="flex flex-col items-start gap-3">
+      {empty('You have no completed rounds yet.')}
+      <Link
+        href={lobbyHref}
+        className={cn(
+          buttonClass('primary'),
+          'no-underline hover:no-underline',
+        )}
+      >
+        Find a round
+      </Link>
+    </div>
+  );
+}
+
 /** What a live member chose to show; a closed account shows none of it. */
 const shownOf = (profile: ProfileView) =>
   profile.closed
@@ -168,7 +203,7 @@ function ProfileName({ profile }: { readonly profile: ProfileView }) {
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="font-display text-3xl leading-tight font-bold tracking-tight max-compact:text-2xl">
+        <h1 className="min-w-0 font-display text-3xl leading-tight font-bold tracking-tight wrap-anywhere max-compact:text-2xl">
           {displayName ?? handle}
         </h1>
         {profile.premium ? <PremiumMark size={20} label="Premium" /> : null}
@@ -176,7 +211,9 @@ function ProfileName({ profile }: { readonly profile: ProfileView }) {
         {profile.closed ? <Badge tone="neutral">Closed</Badge> : null}
       </div>
       {displayName === null ? null : (
-        <p className="text-base font-semibold text-ink-muted">{handle}</p>
+        <p className="text-base font-semibold wrap-anywhere text-ink-muted">
+          {handle}
+        </p>
       )}
     </>
   );
@@ -238,6 +275,7 @@ export function ProfilePage({
   reports,
   ratings,
   liveRound = null,
+  lobbyHref = playHref(null),
 }: {
   readonly profile: ProfileView;
   /** Whether this is an older page of the history. */
@@ -248,6 +286,8 @@ export function ProfilePage({
   readonly reports?: ReactNode;
   /** Published rating display composed by the request page. */
   readonly ratings?: ReactNode;
+  /** The owner's way to a first Round: their Lobby, on their standing lobby. */
+  readonly lobbyHref?: string;
   /** The public Round they are live in, as the audience has reached it. */
   readonly liveRound?: { readonly href: string; readonly title: string } | null;
 }) {
@@ -263,17 +303,11 @@ export function ProfilePage({
         </p>
       ) : null}
       {ratings}
-      <RecordSummary profile={profile} />
+      {counted(profile) ? <RecordSummary profile={profile} /> : null}
       <section aria-label="Match history" className={card}>
         <h2 className={heading}>Match history</h2>
         {profile.history.length === 0 ? (
-          <p className="text-base text-ink-muted">
-            {paged
-              ? 'No older rounds.'
-              : profile.me
-                ? 'You have no completed rounds yet.'
-                : 'No public rounds yet.'}
-          </p>
+          <EmptyHistory profile={profile} paged={paged} lobbyHref={lobbyHref} />
         ) : (
           <ul className="divide-y divide-border">
             {profile.history.map((entry) => (

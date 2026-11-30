@@ -72,3 +72,9 @@ export const destinations: Readonly<Record<DestinationSlug, Destination>> = {
 /** Where a destination lives; Seasons lives under the Leaderboard. */
 export const destinationHref = (slug: DestinationSlug): string =>
   slug === 'seasons' ? leaderboardDestinations.seasons : `/${slug}`;
+
+/** Play: the Lobby, opened on the member's own standing lobby when there is one. */
+export const playHref = (lobbyId: string | null): string =>
+  lobbyId
+    ? `${destinationHref('lobby')}?lobby=${encodeURIComponent(lobbyId)}`
+    : destinationHref('lobby');
