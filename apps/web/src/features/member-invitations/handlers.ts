@@ -63,11 +63,11 @@ export function createMemberInvitationHandlers(deps: {
 }) {
   return {
     /**
-     * GET /invite/{token}: the shared link. It moves the token into its
+     * GET /invite/link?token=: the shared link. It moves the token into its
      * cookie and goes on to the clean invitation page, so this is the one
      * request that ever carries it in a URL. Nothing is decided or stored.
      */
-    hold: (request: Request, token: string) =>
+    hold: (request: Request) =>
       handleOperation(
         deps.boundary.logger,
         request,
@@ -79,6 +79,7 @@ export function createMemberInvitationHandlers(deps: {
             'X-Robots-Tag': 'noindex',
             'Cache-Control': 'no-store',
           });
+          const token = new URL(request.url).searchParams.get('token');
           if (isInvitationToken(token))
             headers.set(
               'set-cookie',

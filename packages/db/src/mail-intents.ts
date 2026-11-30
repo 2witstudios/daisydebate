@@ -391,8 +391,16 @@ async function memberInvitationDelivery(
         mi.inviter_user_id, iu.username as inviter, ${accountIsAdult(sql`mi.inviter_user_id`)} as inviter_adult,
         exists(select 1 from mail_intents other join member_invitations oi on oi.id=other.member_invitation_id
           where other.id <> ${intent.id} and oi.email=mi.email
-            and other.state=${listedWord(mailJobStates, 'sent')}
-            and other.completed_at > now() - (${MEMBER_INVITATION_ADDRESS_WINDOW_MS} * interval '1 millisecond')) as mailed_recently
+            and (
+              -- Sent, or perhaps sent (a provider reply lost), in the window.
+              ((other.state=${listedWord(mailJobStates, 'sent')}
+                or (other.state=${listedWord(mailJobStates, 'failed')}
+                  and other.last_error_code=${listedWord(mailIntentErrorCodes, 'delivery-unknown')}))
+                and other.completed_at > now() - (${MEMBER_INVITATION_ADDRESS_WINDOW_MS} * interval '1 millisecond'))
+              -- Held by another worker right now: the lower id sends, so two
+              -- workers never both reach the address.
+              or (other.state=${listedWord(mailJobStates, 'leased')} and other.id < ${intent.id})
+            )) as mailed_recently
       from member_invitations mi
       left join users iu on iu.id=mi.inviter_user_id and iu.deleted_at is null
       where mi.id=${intent.invitationId}`,

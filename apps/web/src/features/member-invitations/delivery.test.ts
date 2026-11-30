@@ -135,7 +135,7 @@ describe('the link token', () => {
     assert({
       given: 'a fresh token and its cookie',
       should:
-        'be 43 base64url characters, link as /invite/<token>, and be read back as its digest only from its own cookie',
+        'be 43 base64url characters, link as /invite/link?token=<token>, and be read back as its digest only from its own cookie',
       actual: {
         shape: isInvitationToken(token),
         path: invitationLinkPath(token),
@@ -150,7 +150,7 @@ describe('the link token', () => {
       },
       expected: {
         shape: true,
-        path: `/invite/${token}`,
+        path: `/invite/link?token=${token}`,
         flags: true,
         presented: invitationLinkDigest(token),
         forged: null,

@@ -153,7 +153,7 @@ describe('createMemberInvitation (LAUNCH-13.1)', () => {
         link: {
           kind: 'created',
           invitationId: 'i'.repeat(24),
-          linkPath: `/invite/${token}`,
+          linkPath: `/invite/link?token=${token}`,
         },
         email: {
           kind: 'created',

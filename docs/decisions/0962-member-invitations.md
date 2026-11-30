@@ -68,13 +68,16 @@ newcomer waiting on `/beta`.
    one `member-invitation` mail intent. At send it is withheld (`not-owed`)
    unless the invitation is open and its inviter is an admitted adult with a
    username. It is also withheld when another invitation email reached the
-   address in the last 24 hours, or when an account at the address is
+   address in the last 24 hours (a lost provider reply counts as reached),
+   when another worker is sending one to it now (the lower id sends, so two
+   workers never both reach it), or when an account at the address is
    already approved, paused or restricted. The inviter's answer is the same
    either way, so nothing reveals whether an address has an account. The
    email names the inviter by username and links to `/beta`, never a secret.
    It stops 23 hours after it was owed, as an operator invitation does.
-9. **A shared link moves into a cookie.** `/invite/<token>` is the one
-   request that carries the token in a URL. It sets an HttpOnly cookie for
+9. **A shared link moves into a cookie.** `/invite/link?token=…` is the one
+   request that carries the token in a URL, as a query value, which the
+   telemetry scrubbers remove from every reported URL; never a path segment. It sets an HttpOnly cookie for
    the invitation's life and goes on to `/invite`, which names the inviter.
    This is the unlisted-Round-link pattern.
 10. **The owner reads counts.** `GET /operator/v1/member-invitations/summary`

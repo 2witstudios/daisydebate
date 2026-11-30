@@ -22,8 +22,12 @@ export const isInvitationToken = (value: unknown): value is string =>
 
 export const invitationLinkDigest = (token: string): string => sha3Hex(token);
 
-/** The address an inviter shares. */
-export const invitationLinkPath = (token: string): string => `/invite/${token}`;
+/**
+ * The address an inviter shares. The token is a query value, which the
+ * telemetry scrubbers remove from every reported URL, never a path segment.
+ */
+export const invitationLinkPath = (token: string): string =>
+  `/invite/link?token=${token}`;
 
 /** The cookie that holds a link's token; page reads find it by this name. */
 export const INVITATION_COOKIE = 'daisy_member_invitation';
