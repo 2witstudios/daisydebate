@@ -93,9 +93,6 @@ export const liveEntryStatuses = [
 /** Whether an entry is still in its event: the one spelling of "live". */
 export const isEntryLive = (status: EntryStatus): boolean =>
   (liveEntryStatuses as readonly EntryStatus[]).includes(status);
-/** Whether the host has answered the entry, either way. */
-export const isEntryAnswered = (status: EntryStatus): boolean =>
-  status === 'accepted' || status === 'declined';
 /** Who answers for an entry: a coach through a school, a guardian, or the adult entered. */
 export const responsibleKinds = ['school', 'guardian', 'self'] as const;
 

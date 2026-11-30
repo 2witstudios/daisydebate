@@ -15,7 +15,7 @@ export const entryFormContextSchema = z.strictObject({
 export type EntryFormContext = z.infer<typeof entryFormContextSchema>;
 
 /** An entry's state in its entrant's words: the host's answer, once given. */
-export const participantEntryWords: Readonly<Record<EntryStatus, string>> = {
+const participantEntryWords: Readonly<Record<EntryStatus, string>> = {
   pending: 'Awaiting the host’s answer',
   accepted: 'Accepted',
   declined: 'Declined by the host',
