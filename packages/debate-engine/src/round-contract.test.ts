@@ -225,7 +225,8 @@ const walk = (
       .filter((row) => actors.includes(row.actorId))
       .flatMap((seat) =>
         roundControlsAt({
-          round,
+          // The projection carries no frozen release fact: bots never interject here.
+          round: { ...round, botInterjections: false },
           segments,
           checkpoint: round.checkpoint,
           rules,
