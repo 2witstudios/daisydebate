@@ -108,10 +108,11 @@ export const mediaCaptureOperations = (dependencies: CaptureDependencies) => ({
           workerId: input.workerId,
           epoch,
           expiresAt,
+          renewedAt: now,
         })
         .onConflictDoUpdate({
           target: mediaWorkerLeases.sessionId,
-          set: { workerId: input.workerId, epoch, expiresAt },
+          set: { workerId: input.workerId, epoch, expiresAt, renewedAt: now },
         });
       // No worker held the session until this claim: that span is the platform's (ADR 0973).
       // A reinstatement keeps its epoch: that worker rode through holding its frames
@@ -119,7 +120,7 @@ export const mediaCaptureOperations = (dependencies: CaptureDependencies) => ({
       if (!current || (current.expiresAt < now && epoch !== current.epoch))
         await recordCaptureLapse(tx, {
           sessionId: input.sessionId,
-          leaseRanOutAt: current?.expiresAt ?? null,
+          lastHeldAt: current?.renewedAt ?? null,
           now,
         });
       // A renewal past expiry is a ride-through ending: its length is the measure.

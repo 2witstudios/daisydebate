@@ -160,6 +160,12 @@ export const mediaWorkerLeases = pgTable(
     workerId: text('worker_id').notNull(),
     epoch: integer('epoch').notNull(),
     expiresAt: timestampColumn('expires_at').notNull(),
+    /**
+     * The claim or renewal that set `expires_at`: the last instant this worker
+     * is known to have held the session, where a capture lapse begins if it
+     * dies (ADR 0973). Its lease runs on 10 to 15 s past that.
+     */
+    renewedAt: timestampColumn('renewed_at').notNull().defaultNow(),
   },
   (table) => [
     check('media_worker_leases_epoch_check', sql`${table.epoch} > 0`),

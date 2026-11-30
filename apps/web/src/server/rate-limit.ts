@@ -39,11 +39,19 @@ export function createRateLimiter(redis: ConsumingRedis): RateLimiter {
 /** How many windows one process counts by itself at most; past it the oldest is dropped. */
 const PROCESS_WINDOWS = 10_000;
 
+/** A fixed-window rule a limiter can count: whole seconds and requests, at least one each. */
+const countableRule = (rule: RateRule) =>
+  Number.isSafeInteger(rule.windowSeconds) &&
+  rule.windowSeconds >= 1 &&
+  Number.isSafeInteger(rule.max) &&
+  rule.max >= 1;
+
 /**
  * A limiter that counts in this process alone, on injected time: the same
- * fixed-window rule as the shared one, never unlimited. Memory is bounded by
- * `capacity` windows; past it the window that started first is dropped, which
- * can only start that key's count again.
+ * fixed-window rule as the shared one, never unlimited, and refusing a rule
+ * it cannot count as the shared one does. Memory is bounded by `capacity`
+ * windows; past it the window that started first is dropped, which can only
+ * start that key's count again.
  */
 export function createProcessLimiter(input: {
   readonly nowMs: () => number;
@@ -54,6 +62,7 @@ export function createProcessLimiter(input: {
   const windows = new Map<string, { startedMs: number; count: number }>();
   return {
     consume: async (key, rule) => {
+      if (!countableRule(rule)) throw new Error('Invalid rate limit rule');
       const windowMs = rule.windowSeconds * 1_000;
       const now = input.nowMs();
       const bucket = `${rule.windowSeconds}:${key}`;
@@ -79,29 +88,60 @@ export function createProcessLimiter(input: {
   };
 }
 
+/** Shared answers in a row that end an outage, so a flapping Redis is said once. */
+const RESTORED_AFTER_ANSWERS = 3;
+
 /**
  * The shared limiter, or, while it cannot answer, `local` (LAUNCH-8.8b): a
  * budget that must keep a live Round's members reading and acting through a
- * Redis outage. `degraded` hears each answer's source, so the caller can say
- * once when an outage begins and ends. Only the Round's own routes take it;
- * every other route keeps the shared limiter and fails closed.
+ * Redis outage. Once the shared limiter fails, requests answer from `local`
+ * at once, never waiting on Redis, while one shared consume at a time runs in
+ * the background to tell when Redis is back; three answers in a row end the
+ * outage. `degraded` hears each change, once. Only the Round's own routes
+ * take it; every other route keeps the shared limiter and fails closed.
  */
 export function withProcessFallback(input: {
   readonly shared: RateLimiter;
   readonly local: RateLimiter;
   readonly degraded: (degraded: boolean) => void;
 }): RateLimiter {
+  let degraded = false;
+  let answersInARow = 0;
+  let probing = false;
+  const failed = () => {
+    answersInARow = 0;
+    if (degraded) return;
+    degraded = true;
+    input.degraded(true);
+  };
+  const answered = () => {
+    answersInARow += 1;
+    if (!degraded || answersInARow < RESTORED_AFTER_ANSWERS) return;
+    degraded = false;
+    input.degraded(false);
+  };
+  const probe = (key: string, rule: RateRule) => {
+    if (probing) return;
+    probing = true;
+    void input.shared
+      .consume(key, rule)
+      .then(answered, failed)
+      .finally(() => {
+        probing = false;
+      });
+  };
   return {
     consume: async (key, rule) => {
-      let decision: Awaited<ReturnType<RateLimiter['consume']>>;
-      try {
-        decision = await input.shared.consume(key, rule);
-      } catch {
-        input.degraded(true);
+      if (degraded) {
+        probe(key, rule);
         return input.local.consume(key, rule);
       }
-      input.degraded(false);
-      return decision;
+      try {
+        return await input.shared.consume(key, rule);
+      } catch {
+        failed();
+        return input.local.consume(key, rule);
+      }
     },
   };
 }

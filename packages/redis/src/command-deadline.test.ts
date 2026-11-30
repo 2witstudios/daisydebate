@@ -105,3 +105,34 @@ describe('withCommandDeadline', () => {
     });
   });
 });
+
+test('a transport method that throws at once', async () => {
+  const waits = virtualClock();
+  const only = fakeConnection('throws', () => false);
+  let dials = 0;
+  const transport = withCommandDeadline({
+    dial: () => {
+      dials += 1;
+      return {
+        ...only.transport,
+        get: () => {
+          throw new Error('Invalid key');
+        },
+      };
+    },
+    waits,
+    deadlineMs: 1_000,
+  });
+  const refused = await transport.get('key').then(
+    () => 'answered',
+    (error: Error) => error.message,
+  );
+  await waits.advance(1_000);
+  assert({
+    given: 'a method that throws synchronously',
+    should:
+      'reject with its own error, clear the deadline and keep the connection',
+    actual: [refused, waits.sleepers(), dials, only.closed()],
+    expected: ['Invalid key', 0, 1, false],
+  });
+});

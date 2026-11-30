@@ -433,9 +433,10 @@ test('speech owed while no capture worker held the session is the platform loss 
       observedFrom: at(1934),
       observedUntil: at(3000),
     });
-    // The worker dies 3 s into the speech: its lease runs out there, and nobody seals.
+    // The worker dies 3 s into the speech, just after its last renewal. Its lease
+    // runs on past the speech's end, and nobody seals the stream.
     await fixture.sql.unsafe(
-      `update media_worker_leases set expires_at=$2 where session_id=$1`,
+      `update media_worker_leases set renewed_at=$2, expires_at=clock_timestamp()-interval '1 second' where session_id=$1`,
       [lease.sessionId, at(3000)],
     );
     // A new worker takes the session over after the speech ended.
@@ -466,9 +467,9 @@ test('speech owed while no capture worker held the session is the platform loss 
     .map(({ fromOffsetMs, untilOffsetMs }) => [fromOffsetMs, untilOffsetMs]);
   assert({
     given:
-      'a speech whose capture worker died 3 s in, its stream closed never-sealed with no other worker evidence',
+      'a speech whose capture worker died 3 s in, the speech ending before its lease ran out, its stream closed never-sealed with no other worker evidence',
     should:
-      'record the lapse at takeover, and freeze the rest of the speech as the platform loss, past the limit',
+      'record the lapse from the last renewal at takeover, and freeze the rest of the speech as the platform loss, past the limit',
     actual: {
       lapseAtDeath: lapses.some(
         ({ fromMs }) => Math.round(Number(fromMs)) === startMs + 3000,

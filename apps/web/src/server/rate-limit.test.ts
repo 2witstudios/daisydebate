@@ -176,11 +176,14 @@ describe('createProcessLimiter (LAUNCH-8.8b)', () => {
 
 describe('withProcessFallback (LAUNCH-8.8b)', () => {
   const rule = { windowSeconds: 60, max: 1 };
-  test('while the shared limiter answers, and while it cannot', async () => {
+  const turn = () => new Promise((resolve) => setImmediate(resolve));
+  test('while the shared limiter answers, while it cannot, and once it is back', async () => {
     const heard: boolean[] = [];
     let down = false;
+    let sharedCalls = 0;
     const shared = {
       consume: async () => {
+        sharedCalls += 1;
         if (down) throw new Error('Redis command timed out');
         return { allowed: false, retryAfterSeconds: 30 };
       },
@@ -192,26 +195,62 @@ describe('withProcessFallback (LAUNCH-8.8b)', () => {
     });
     const up = await limiter.consume('k', rule);
     down = true;
-    const during = [
-      await limiter.consume('k', rule),
-      await limiter.consume('k', rule),
-    ];
+    const during = [];
+    for (let call = 0; call < 3; call += 1) {
+      during.push(await limiter.consume('k', rule));
+      await turn();
+    }
     down = false;
-    const back = await limiter.consume('k', rule);
+    const callsBeforeBack = sharedCalls;
+    const back = [];
+    for (let call = 0; call < 4; call += 1) {
+      back.push((await limiter.consume('k', rule)).retryAfterSeconds);
+      await turn();
+    }
     assert({
-      given: 'a shared limiter that answers, fails twice, then answers again',
+      given: 'a shared limiter that answers, fails, then answers again',
       should:
-        'take its answer when it has one, else count in this process, never unlimited',
-      actual: { up, during, back, heard },
+        'take its answer, then count in this process at once (never unlimited) while probing it, and share again after three answers in a row, saying each change once',
+      actual: {
+        up,
+        during,
+        // Each call while degraded probed once, in the background.
+        probes: sharedCalls - callsBeforeBack,
+        back,
+        heard,
+      },
       expected: {
         up: { allowed: false, retryAfterSeconds: 30 },
         during: [
           { allowed: true, retryAfterSeconds: 0 },
           { allowed: false, retryAfterSeconds: 60 },
+          { allowed: false, retryAfterSeconds: 60 },
         ],
-        back: { allowed: false, retryAfterSeconds: 30 },
-        heard: [false, true, true, false],
+        probes: 4,
+        back: [60, 60, 60, 30],
+        heard: [true, false],
       },
+    });
+  });
+
+  test('a rule no limiter can count', async () => {
+    const limiter = withProcessFallback({
+      shared: {
+        consume: async () => {
+          throw new Error('Invalid rate limit rule');
+        },
+      },
+      local: createProcessLimiter({ nowMs: () => 0 }),
+      degraded: () => {},
+    });
+    assert({
+      given: 'a zero-second window the shared limiter refuses',
+      should: 'refuse it in this process too, never allowing without limit',
+      actual: await limiter.consume('k', { windowSeconds: 0, max: 1 }).then(
+        () => 'allowed',
+        (error: Error) => error.message,
+      ),
+      expected: 'Invalid rate limit rule',
     });
   });
 });

@@ -308,3 +308,28 @@ test('a gap split at capture lapses (LAUNCH-8.9a, ADR 0973)', () => {
     ],
   });
 });
+
+test('a split states no sliver of its own (ADR 0973)', () => {
+  assert({
+    given: 'a lapse ending 10 ms before the gap does, and one starting 5 ms in',
+    should: 'give each sliver to its longer neighbour',
+    actual: [
+      splitAtLapses({ start: 1_000, end: 9_000 }, [
+        { start: 3_000, end: 8_990 },
+      ]),
+      splitAtLapses({ start: 1_000, end: 9_000 }, [
+        { start: 1_005, end: 4_000 },
+      ]),
+    ],
+    expected: [
+      [
+        { gap: { start: 1_000, end: 3_000 }, lapsed: false },
+        { gap: { start: 3_000, end: 9_000 }, lapsed: true },
+      ],
+      [
+        { gap: { start: 1_000, end: 4_000 }, lapsed: true },
+        { gap: { start: 4_000, end: 9_000 }, lapsed: false },
+      ],
+    ],
+  });
+});

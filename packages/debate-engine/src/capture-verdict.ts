@@ -164,10 +164,14 @@ export function decideStreamCapture(facts: CaptureFacts): CaptureVerdict {
     : { state: 'complete', gaps: [] };
 }
 
+/** Below one audio packet, a measured gap is the measure's own grain. */
+const STATED_GAP_MIN_MS = 20;
+
 /**
  * `gap` split at `lapses` (ADR 0973): each part inside a lapse, and each part
  * outside every lapse, in order. Lapses may overlap or touch; a malformed one
- * lapses nothing.
+ * lapses nothing. A part shorter than the stated grain takes its longer
+ * neighbour's side, so a split never states a sliver of its own.
  */
 export function splitAtLapses(
   gap: CaptureGap,
@@ -175,24 +179,42 @@ export function splitAtLapses(
 ): readonly { readonly gap: CaptureGap; readonly lapsed: boolean }[] {
   if (!validRange(gap) || gap.end <= gap.start) return [];
   const runs = captureRuns(lapses.filter(validRange));
-  const inside = runs
-    .filter((run) => overlaps(run, gap))
-    .map((run) => ({
-      gap: {
-        start: Math.max(run.start, gap.start),
-        end: Math.min(run.end, gap.end),
-      },
-      lapsed: true,
-    }));
-  const outside = uncovered(gap, runs).map((part) => ({
-    gap: part,
-    lapsed: false,
-  }));
-  return [...inside, ...outside].sort((a, b) => a.gap.start - b.gap.start);
+  const parts = [
+    ...runs
+      .filter((run) => overlaps(run, gap))
+      .map((run) => ({
+        gap: {
+          start: Math.max(run.start, gap.start),
+          end: Math.min(run.end, gap.end),
+        },
+        lapsed: true,
+      })),
+    ...uncovered(gap, runs).map((part) => ({ gap: part, lapsed: false })),
+  ].sort((a, b) => a.gap.start - b.gap.start);
+  const length = (part: (typeof parts)[number]) =>
+    part.gap.end - part.gap.start;
+  const sided = parts.map((part, index) => {
+    if (length(part) >= STATED_GAP_MIN_MS) return part;
+    const before = parts[index - 1];
+    const after = parts[index + 1];
+    const longer =
+      before && (!after || length(before) >= length(after)) ? before : after;
+    return longer ? { ...part, lapsed: longer.lapsed } : part;
+  });
+  return sided.reduce<{ gap: CaptureGap; lapsed: boolean }[]>(
+    (merged, part) => {
+      const last = merged.at(-1);
+      if (last && last.lapsed === part.lapsed)
+        merged[merged.length - 1] = {
+          gap: { start: last.gap.start, end: part.gap.end },
+          lapsed: part.lapsed,
+        };
+      else merged.push(part);
+      return merged;
+    },
+    [],
+  );
 }
-
-/** Below one audio packet, a measured gap is the measure's own grain. */
-const STATED_GAP_MIN_MS = 20;
 
 /** One rule for one tolerance, handed to the adapter as data it cannot change. */
 export function createCaptureRule(tolerance: {

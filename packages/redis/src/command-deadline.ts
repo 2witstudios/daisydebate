@@ -45,9 +45,12 @@ export function withCommandDeadline(input: {
           reject(new RedisCommandTimedOut());
         });
       });
-      return Promise.race([call(client, ...args), expired]).finally(() =>
-        cancel(),
-      );
+      // Called inside the chain: a method that throws at once rejects here and
+      // clears the deadline, never leaving it to abandon a healthy connection.
+      return Promise.race([
+        Promise.resolve().then(() => call(client, ...args)),
+        expired,
+      ]).finally(() => cancel());
     };
   type Key = Parameters<RedisTransport['get']>[0];
   return {

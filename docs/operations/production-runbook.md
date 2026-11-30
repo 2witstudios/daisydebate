@@ -655,7 +655,10 @@ fly logs -a "$APP-log-shipper" --no-tail | grep logship.started
   `infra/clickhouse` and config match the candidate's. A green local build is
   not a deploy.
 - **Sign-in.** A magic link to a real inbox is delivered, Resend shows it
-  delivered, and `fly logs` shows the applied webhook event.
+  delivered, and `fly logs` shows the applied webhook event. This is also the
+  check that proves Redis: web's readiness no longer waits on it (ADR 0973),
+  and sign-in's limiter fails closed without it, so a wrong `REDIS_URL`
+  fails here and logs `redis.command.failed`.
 - **Client identity.** Run "Client identity on Fly" from
   [deploy-staging](deploy-staging.md#client-identity-on-fly-verify-on-every-deploy)
   against the production host: two networks give two `clientIdHash` values,

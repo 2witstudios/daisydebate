@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "2aa27522-c336-4f94-a606-560d3b3f78b5",
+  "id": "51d7536b-bf38-4230-bf74-73096e25ed48",
   "prevIds": [
     "b69353bb-6940-4f91-84a2-0a6645ce1fc2"
   ],
@@ -24287,6 +24287,19 @@
       "generated": null,
       "identity": null,
       "name": "expires_at",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "media_worker_leases"
+    },
+    {
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "now()",
+      "generated": null,
+      "identity": null,
+      "name": "renewed_at",
       "entityType": "columns",
       "schema": "public",
       "table": "media_worker_leases"

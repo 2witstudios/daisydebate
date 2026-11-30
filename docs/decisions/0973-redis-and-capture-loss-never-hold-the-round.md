@@ -43,8 +43,9 @@ stalled or emptied. No hold, no notice, no time returned, because nothing
 the Round owns was lost.
 
 - **A deadline on every command.** `createRedis` takes the process's
-  injected `Waits`, and every command, its connect included, is refused after
-  `REDIS_COMMAND_DEADLINE_MS` (1 s). A command past its deadline abandons its
+  injected `Waits` (required), and each step of a command, its connect and the
+  command itself, is refused after `REDIS_COMMAND_DEADLINE_MS` (1 s), so one
+  operation waits at most 2 s. A command past its deadline abandons its
   connection, since a stalled connection may still answer the command it lost
   into a later one, and the next command dials afresh.
 - **The Round's own budget survives.** Every route composed by
@@ -53,14 +54,19 @@ the Round owns was lost.
   Round's media entry spend `app.roundLimiter`:
   the shared limiter while it answers, else the same rule counted in this web
   process (`createProcessLimiter`, at most 10,000 windows). It is never
-  unlimited. With N web processes a member's budget is N times the rule while
-  Redis is down. `round.budget.degraded` and `round.budget.restored` say once
-  when it switches. Auth, mail and every other limited route keep the shared
+  unlimited, and a rule neither can count is refused. Once the shared limiter
+  fails, requests answer from the process at once, never waiting on Redis,
+  while one shared consume at a time probes it in the background; three
+  answers in a row end the outage. With N web processes a member's budget is
+  N times the rule while Redis is down. `round.budget.degraded` and
+  `round.budget.restored` say each change once. Auth, mail and every other limited route keep the shared
   limiter and still fail closed (ADR 0025).
 - **Web stays ready.** Readiness is not draining, start-up settled, and
   PostgreSQL answering. Redis is still asked, so its failure is reported
   (`redis.command.failed`), but never awaited: it neither decides nor slows
-  the answer. Realtime's readiness still
+  the answer. A release with a wrong `REDIS_URL` therefore passes readiness;
+  the release's sign-in check is what catches it (production runbook, step
+  14). Realtime's readiness still
   waits on Redis: realtime cannot redeem a connect ticket without it, and
   pages read the Round every 5 s while their socket is down.
 - **What is rebuilt, and how fast.** Each writer rebuilds its own keys:
@@ -83,17 +89,22 @@ live through LiveKit, and holding would stop a speech the judges are hearing.
 Instead the platform owns the transcript it lost.
 
 - **Capture lapses.** Web's signed lease claim records each span in which no
-  worker held a media session, in `media_capture_lapses`: from the instant
-  the lease ran out (or, when none was ever held, the session's start) to the
-  claim that ended it. Only a claim that changes the epoch (a first claim or a
+  worker held a media session, in `media_capture_lapses`: from the previous
+  worker's last claim or renewal (`media_worker_leases.renewed_at`, the last
+  instant it is known to have held the session, not its lease's run-out 10 to
+  15 s later), or the session's start when none was ever held, to the claim
+  that ended it. Only a claim that changes the epoch (a first claim or a
   takeover) ends a lapse. A worker that reinstates its own epoch after expiry
   rode through holding its frames (ADR 0094), so its own coverage, never its
   lease, says what it heard. At freeze, a lease that has run out is a lapse
-  open until the freeze, and a session no worker ever held is one open from
-  its start. The database's clock decides.
-- **Attribution.** The capture rule splits every gap at those lapses
-  (`splitAtLapses`). The part inside a lapse is a `platform` gap, whatever
-  the seat did. The rest keeps its old attribution: `platform` for lost
+  open from its last renewal until the freeze, and a session no worker ever
+  held is one open from its start. The database's clock decides. A worker
+  alive in the seconds after its last renewal was capturing, so a gap there
+  is only speech with no frames, such as a muted microphone.
+- **Attribution.** At freeze, the capture rule splits every gap at those
+  lapses (`splitAtLapses`; a sliver under 20 ms takes its longer neighbour's
+  side). The part inside a lapse is a `platform` gap, whatever the seat did.
+  Transcript and ballot readers see gaps whole. The rest keeps its old attribution: `platform` for lost
   frames or a takeover, `unattributed` otherwise. Platform loss is the sum of
   platform gaps.
 - **Ruling.** The limit is unchanged (5% of the Round's speech, ADR 0110).
@@ -119,7 +130,8 @@ floor; only a web outage at the same time would leave microphones open.
 ## Consequences
 
 - One forward migration, `capture_lapses_are_the_platforms`: the table
-  `media_capture_lapses` (session id, two instants), erased with its session.
+  `media_capture_lapses` (session id, two instants), erased with its session,
+  and the column `media_worker_leases.renewed_at`.
   Each Round gets one short lapse from its session's start to the first
   claim. It lies before the first speech, so it attributes nothing.
 - One more read at freeze: the lapses of the Round's sessions.

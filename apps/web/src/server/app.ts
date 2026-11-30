@@ -218,27 +218,23 @@ export function createApp({
   const limiter = createRateLimiter(redis);
   // The Round's member budget (LAUNCH-8.8b, ADR 0973): the shared limiter, or this
   // process's own count while Redis cannot answer, said once per outage.
-  let roundBudgetDegraded = false;
   const roundLimiter = withProcessFallback({
     shared: limiter,
     local: createProcessLimiter({ nowMs: waits.nowMs }),
-    degraded: (degraded) => {
-      if (degraded === roundBudgetDegraded) return;
-      roundBudgetDegraded = degraded;
-      if (degraded)
-        baseLogger.log(
-          'round.budget.degraded',
-          {},
-          'Redis cannot answer: the Round routes count their budget in this process',
-        );
-      else
-        baseLogger.log(
-          'round.budget.restored',
-          {},
-          'Redis answers again: the Round routes share their budget',
-        );
-    },
+    degraded: (degraded) =>
+      degraded
+        ? baseLogger.log(
+            'round.budget.degraded',
+            {},
+            'Redis cannot answer: the Round routes count their budget in this process',
+          )
+        : baseLogger.log(
+            'round.budget.restored',
+            {},
+            'Redis answers again: the Round routes share their budget',
+          ),
   });
+
   const composeAuth = (): AuthServer => {
     const authConfig = readAuth();
     return createAuthServer({
