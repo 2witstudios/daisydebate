@@ -103,4 +103,30 @@ describe('MemberHero markup', () => {
       expected: [true, false],
     });
   });
+
+  test('on a phone the line under the hero follows the hero', () => {
+    const footnote = <p>Free to try: a Round analysis.</p>;
+    const lineWrapper = (step: NextStep) =>
+      /<div class="max-narrow:hidden"><p>Free to try/.test(
+        renderMarkup(
+          <MemberHero
+            username="ada-byron"
+            step={step}
+            lobbyHref="/lobby"
+            footnote={footnote}
+          />,
+        ),
+      );
+    assert({
+      given:
+        'the trial line under a plain Lobby hero and under a first-round hero',
+      should:
+        'hide it on a phone with the plain hero and keep it with the first-round one',
+      actual: [
+        lineWrapper({ kind: 'lobby' }),
+        lineWrapper({ kind: 'first-round' }),
+      ],
+      expected: [true, false],
+    });
+  });
 });

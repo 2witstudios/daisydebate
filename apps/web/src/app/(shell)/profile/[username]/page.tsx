@@ -36,6 +36,8 @@ import { readFriends } from '../../friends/read-friends';
 import { MessageUserButton } from '../../../../ui/messaging/message-user-button';
 import { createConversationAction } from '../../messages/new/actions';
 import { reportNotice } from '../../../../features/content-moderation/submit-report';
+import { requestLandingLobby } from '../../../../features/lobby/page-reads';
+import { playHref } from '../../../../features/destinations/destinations';
 import { ProfileReports } from '../../../../ui/profile/profile-reports/profile-reports';
 
 export const metadata: Metadata = { title: 'Profile' };
@@ -67,6 +69,10 @@ export default async function ProfileRoute({
   ]);
   const live = await requestLiveRoundsOf([profile.username]);
   const toward = !profile.me && !profile.closed;
+  // The owner's first-Round link opens their own standing lobby, as Home's does.
+  const lobbyHref = playHref(
+    profile.me ? ((await requestLandingLobby())?.id ?? null) : null,
+  );
   const member = (await requestIdentity()).state === 'member';
   return (
     <ProfilePage
@@ -81,6 +87,7 @@ export default async function ProfileRoute({
       }
       profile={profile}
       liveRound={live.get(profile.username) ?? null}
+      lobbyHref={lobbyHref}
       paged={query.data.before !== undefined}
       reports={
         toward && member ? (

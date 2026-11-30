@@ -71,6 +71,12 @@ mock.module(join(import.meta.dir, '../../lib/page-reads.ts'), () => ({
     clear: () => {},
   }),
 }));
+mock.module(join(import.meta.dir, '../home/page-reads.ts'), () => ({
+  requestHomeLead: async () => ({
+    step: { kind: 'lobby' },
+    trial: { kind: 'none' },
+  }),
+}));
 mock.module(join(import.meta.dir, '../flags/page-reads.ts'), () => ({
   // The event Room pages reach the release reader through their form action.
   requestReleaseEnabled: async () => false,

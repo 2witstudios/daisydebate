@@ -3,13 +3,14 @@ import type {
   HomeTrialLine,
   TrialKind,
 } from '../../../features/home/trial-line';
+import { freeTrialKindsText } from '../../../features/pricing/free-trial-text';
 import { UpgradeLine } from '../../components/upgrade-panel/upgrade-panel';
 
-/** Each kind of the free trial in words, with no count (PYL-10). */
-const kindWords: Readonly<Record<TrialKind, string>> = {
-  casualJudge: 'an AI-judged casual Round',
-  roundAnalysis: 'a Round analysis',
-};
+/** Each Home trial kind as the usage kind the trial's one wording names. */
+const usageKind = {
+  casualJudge: 'casual_ai_judge',
+  roundAnalysis: 'round_analysis',
+} as const satisfies Record<TrialKind, string>;
 
 const lineClass = 'text-sm text-ink-muted';
 
@@ -27,7 +28,8 @@ export function TrialLine({ line }: { readonly line: HomeTrialLine }) {
     case 'trial':
       return (
         <p className={lineClass}>
-          Free to try: {line.left.map((kind) => kindWords[kind]).join(' and ')}.
+          Free to try:{' '}
+          {freeTrialKindsText(line.left.map((kind) => usageKind[kind]))}.
         </p>
       );
     case 'spent':

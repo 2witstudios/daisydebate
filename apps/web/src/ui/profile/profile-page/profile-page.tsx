@@ -16,7 +16,7 @@ import { cn } from '../../cn';
 import { liveHref } from '../../../features/watch/routes';
 import { MediaPageLink } from '../../round-media/media-page-link';
 import { profileHref } from '../../layout/app-shell/components/destinations';
-import { destinationHref } from '../../../features/destinations/destinations';
+import { playHref } from '../../../features/destinations/destinations';
 import { ProfileActions } from '../profile-actions/profile-actions';
 import { profilePhotoSrc } from '../photo-src';
 import { recordResults } from '../record-result';
@@ -159,9 +159,11 @@ const counted = (profile: MemberProfile) =>
 function EmptyHistory({
   paged,
   me,
+  lobbyHref,
 }: {
   readonly paged: boolean;
   readonly me: boolean;
+  readonly lobbyHref: string;
 }) {
   if (paged)
     return <p className="text-base text-ink-muted">No older rounds.</p>;
@@ -173,7 +175,7 @@ function EmptyHistory({
         You have no completed rounds yet.
       </p>
       <Link
-        href={destinationHref('lobby')}
+        href={lobbyHref}
         className={cn(
           buttonClass('primary'),
           'no-underline hover:no-underline',
@@ -268,6 +270,7 @@ export function ProfilePage({
   reports,
   ratings,
   liveRound = null,
+  lobbyHref = playHref(null),
 }: {
   readonly profile: ProfileView;
   /** Whether this is an older page of the history. */
@@ -278,6 +281,8 @@ export function ProfilePage({
   readonly reports?: ReactNode;
   /** Published rating display composed by the request page. */
   readonly ratings?: ReactNode;
+  /** The owner's way to a first Round: their Lobby, on their standing lobby. */
+  readonly lobbyHref?: string;
   /** The public Round they are live in, as the audience has reached it. */
   readonly liveRound?: { readonly href: string; readonly title: string } | null;
 }) {
@@ -297,7 +302,7 @@ export function ProfilePage({
       <section aria-label="Match history" className={card}>
         <h2 className={heading}>Match history</h2>
         {profile.history.length === 0 ? (
-          <EmptyHistory paged={paged} me={profile.me} />
+          <EmptyHistory paged={paged} me={profile.me} lobbyHref={lobbyHref} />
         ) : (
           <ul className="divide-y divide-border">
             {profile.history.map((entry) => (

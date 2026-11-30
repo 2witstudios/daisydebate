@@ -125,18 +125,21 @@ function heroCopy(
 /**
  * A member's Home hero: their next step (LAUNCH-14), over the Home
  * photograph the visitor hero shows. Visitors get the waitlist hero
- * instead. On a phone the menu is the way into the Lobby, so the hero stays
- * only while the step is more than that.
+ * instead. On a phone the menu is the way into the Lobby, so the hero, and
+ * the line under it, stay only while the step is more than that.
  */
 export function MemberHero({
   username,
   step,
   lobbyHref,
+  footnote = null,
 }: {
   readonly username: string;
   readonly step: NextStep;
   /** The Lobby, opened on the member's own standing lobby when there is one. */
   readonly lobbyHref: string;
+  /** One line under the hero (the trial line); a phone shows it only with the hero. */
+  readonly footnote?: ReactNode;
 }) {
   const copy = heroCopy(step, username, lobbyHref);
   const plain = step.kind === 'lobby';
@@ -164,12 +167,23 @@ export function MemberHero({
       </div>
     </section>
   );
-  if (!plain) return hero;
+  const below =
+    footnote === null ? null : (
+      <div className={plain ? 'max-narrow:hidden' : undefined}>{footnote}</div>
+    );
+  if (!plain)
+    return (
+      <>
+        {hero}
+        {below}
+      </>
+    );
   return (
     <>
       {/* The hero holds the page's heading, so a phone keeps one of its own. */}
       <h1 className="sr-only hidden max-narrow:block">{copy.headline}</h1>
       {hero}
+      {below}
     </>
   );
 }

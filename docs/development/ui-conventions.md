@@ -268,7 +268,8 @@ shows no placeholder panel: Live now appears only while something is live.
 
 A phone has no About strip or Live now. A member sees the menu, and the hero
 stays above it whenever their next step is more than the Lobby, because it
-carries that step's way on. A visitor sees only the join form, plainly on the
+carries that step's way on; the trial line follows the hero, so a plain Lobby
+step shows neither on a phone. A visitor sees only the join form, plainly on the
 page.
 
 ## App shell

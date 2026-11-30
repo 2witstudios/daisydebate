@@ -6,20 +6,41 @@ const countWords = ['no', 'one', 'two', 'three', 'four', 'five'];
 const counted = (count: number, one: string, many: string) =>
   `${countWords[count] ?? String(count)} ${count === 1 ? one : many}`;
 
-const trialParts = (trial: Trial): readonly string[] => [
-  ...(trial.casual_ai_judge > 0
-    ? [
-        counted(
-          trial.casual_ai_judge,
-          'AI-judged casual Round',
-          'AI-judged casual Rounds',
-        ),
-      ]
-    : []),
-  ...(trial.round_analysis > 0
-    ? [counted(trial.round_analysis, 'Round analysis', 'Round analyses')]
-    : []),
-];
+/** The kinds a page may name: a bot Round never is (ADR 0921). */
+type NamedKind = 'casual_ai_judge' | 'round_analysis';
+
+/** Each kind's one wording, singular with its article and plural (ADR 0941 §5). */
+const nouns: Readonly<
+  Record<
+    NamedKind,
+    { readonly a: string; readonly one: string; readonly many: string }
+  >
+> = {
+  casual_ai_judge: {
+    a: 'an',
+    one: 'AI-judged casual Round',
+    many: 'AI-judged casual Rounds',
+  },
+  round_analysis: { a: 'a', one: 'Round analysis', many: 'Round analyses' },
+};
+
+const namedKinds: readonly NamedKind[] = ['casual_ai_judge', 'round_analysis'];
+
+const trialParts = (trial: Trial): readonly string[] =>
+  namedKinds
+    .filter((kind) => trial[kind] > 0)
+    .map((kind) => counted(trial[kind], nouns[kind].one, nouns[kind].many));
+
+/**
+ * Kinds of the trial in running prose with no count (PYL-10), for a line
+ * that says which are left: "an AI-judged casual Round and a Round analysis".
+ */
+export function freeTrialKindsText(kinds: readonly NamedKind[]): string {
+  return namedKinds
+    .filter((kind) => kinds.includes(kind))
+    .map((kind) => `${nouns[kind].a} ${nouns[kind].one}`)
+    .join(' and ');
+}
 
 /**
  * What a free account may try, in running prose, from the trial's one
