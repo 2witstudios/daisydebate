@@ -207,7 +207,7 @@ test('a lapse after a graceful release starts at the release (ADR 0973)', async 
     const [latest] = (await f.sql`
       select (lapsed_to - lapsed_from) < interval '3 seconds' as "fromRelease"
       from media_capture_lapses where session_id=${capture.lease.sessionId}
-      order by lapsed_from desc limit 1`) as { fromRelease: boolean }[];
+      order by lapsed_to desc limit 1`) as { fromRelease: boolean }[];
     assert({
       given:
         'a worker that last renewed 4 s before it released, then a successor claim',
@@ -225,6 +225,7 @@ test('a lapse after a graceful release starts at the release (ADR 0973)', async 
 test('a release reaching an expired lease keeps its last renewal (ADR 0973)', async () => {
   await withClaimedCapture(async (f, capture) => {
     // Renewed 20 s ago, run out 5 s ago: the worker's renewals went unanswered.
+    // The takeover's lapse is the latest to end; the first claim's ended at once.
     await f.sql`update media_worker_leases set renewed_at=clock_timestamp()-interval '20 seconds', expires_at=clock_timestamp()-interval '5 seconds' where session_id=${capture.lease.sessionId}`;
     await capture.store.releaseMediaWorkerLease({
       ...capture.lease,
@@ -238,7 +239,7 @@ test('a release reaching an expired lease keeps its last renewal (ADR 0973)', as
     const [latest] = (await f.sql`
       select (lapsed_to - lapsed_from) >= interval '19 seconds' as "fromRenewal"
       from media_capture_lapses where session_id=${capture.lease.sessionId}
-      order by lapsed_from desc limit 1`) as { fromRenewal: boolean }[];
+      order by lapsed_to desc limit 1`) as { fromRenewal: boolean }[];
     assert({
       given:
         'a release that arrives after its own lease ran out, then a takeover',
