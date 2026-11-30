@@ -153,7 +153,12 @@ export function BetaWaiting({
         </p>
       </div>
       {invitation && acceptAction ? (
-        <AcceptInvitation invitation={invitation} action={acceptAction} />
+        <AcceptInvitation
+          // A new offer starts afresh: an earlier refusal never sits under it.
+          key={invitation.invitationId}
+          invitation={invitation}
+          action={acceptAction}
+        />
       ) : null}
       {paused ? (
         <Link className={`${link} self-start`} href="/leaderboard">
