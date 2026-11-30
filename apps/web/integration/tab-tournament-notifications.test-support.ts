@@ -7,7 +7,11 @@ import {
 import { createId } from '@paralleldrive/cuid2';
 import { SQL } from 'bun';
 import { assert } from 'riteway/bun';
-import { readNotificationItems } from '../src/features/notifications/read-notifications';
+import {
+  canReadTournamentInbox,
+  readNotificationItems,
+} from '../src/features/notifications/read-notifications';
+import { notificationEmailWords } from '../src/features/notifications/email/templates';
 import type { World } from './tab-tournament.test-support';
 
 /** The real notification reader, running as the web role on the script's committed database. */
@@ -110,6 +114,37 @@ export async function notificationsStage(world: World): Promise<void> {
         unrelated.items.length,
       ],
       expected: [true, 0],
+    });
+    // The away email reads the same Tab standing, under the inbox's fences.
+    await world.sql`update users set email=${`${competitor.userId}@daisy.test`} where id=${competitor.userId}`;
+    const emails = await world.sql<{ id: string; kind: string }[]>`
+      select e.id,n.kind from notification_emails e join notifications n on n.id=e.notification_id
+      where n.user_id=${competitor.userId} and n.notification_lobby_id=${lobbyId}
+        and n.kind='tournament_results_released'`;
+    const emailed = await Promise.all(
+      emails.map(async (email) => {
+        const delivery = await store.readNotificationEmailDelivery(email.id, {
+          canReadTournament: canReadTournamentInbox,
+        });
+        return delivery.kind === 'send'
+          ? [delivery.item.kind, notificationEmailWords(delivery.item).href]
+          : [delivery.kind];
+      }),
+    );
+    assert({
+      given:
+        'the participant’s released tournament results, while they are away',
+      should: 'owe an email that reads Tab’s standing and opens the standings',
+      actual: [
+        emailed.length > 0,
+        emailed.every(
+          ([kind, href]) =>
+            kind === 'tournament_results_released' &&
+            typeof href === 'string' &&
+            href.includes('/standings?event='),
+        ),
+      ],
+      expected: [true, true],
     });
     const choices = await store.readNotificationPreferences({
       userId: competitor.userId,
