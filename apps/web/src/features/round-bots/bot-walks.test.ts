@@ -25,6 +25,8 @@ setupRitewayBun();
  * mutations only these walks catch.
  */
 const SEEDS = [4317, 4318, 4319] as const;
+/** The interjection walks are the file's heaviest: well past bun's 5 s default under a loaded machine. */
+const WALK_TIMEOUT_MS = 30_000;
 const RUNS = 150;
 /** Draws on one walk's tape: more than any generated round takes. */
 const DRAWS = 400;
@@ -366,19 +368,19 @@ function quietWhileTalkedOver(facts: Facts): string[] {
 const HEARD_ENOUGH = 0.75;
 
 /**
- * A respondent whose peer only interjects: one real question, then up to two
- * sounds shorter than a turn taken from the bot (under 700 ms) that hold no
- * words, at any moment of the answer or after it. Each phrase runs long
- * enough that its queued tail is under a quarter of it.
+ * A respondent whose peer only interjects: one real question, then up to
+ * `most` sounds shorter than a turn taken from the bot (under 700 ms) that
+ * hold no words, at any moment of the answer or after it. Each phrase runs
+ * long enough that its queued tail is under a quarter of it.
  */
-function interjections(draw: Draw): CorpusScript {
+function interjections(draw: Draw, most = 2): CorpusScript {
   const phrases = PLACES.slice(0, 1 + draw(4)).map((text) => ({
     text,
     ms: (140 + draw(100)) * 10,
   }));
   const totalMs = phrases.reduce((sum, { ms }) => sum + ms, 0);
   const steps: SpeakerStep[] = [{ peer: 'end-of-turn' }];
-  for (let sound = 0; sound < draw(3); sound++)
+  for (let sound = 0; sound < draw(most + 1); sound++)
     steps.push(
       { advance: draw(totalMs) },
       { peer: draw(2) === 0 ? 'barge-in' : 'speech-start' },
@@ -534,26 +536,54 @@ describe('the bot’s generated walks (R4.3)', () => {
     });
   });
 
-  test('an interjection never costs the answer it interrupted', async () => {
-    assert({
-      given: `a respondent's answer interrupted by up to two brief, wordless sounds at any moment, over seeds ${SEEDS.join(', ')}`,
-      should:
-        'go quiet at once for each, buy the answer once, say it once and let every phrase of it be heard',
-      actual: await holds(async (draw) => {
-        const script = interjections(draw);
-        const { facts, sleepers } = await traceCorpus(script);
-        return [
-          ...speakerProperties.flatMap((property) => property(facts)),
-          ...quietOverPeers(facts),
-          ...quietWhileTalkedOver(facts),
-          ...boughtOncePerTurn(facts),
-          ...heardThroughInterjections(script)(facts),
-          ...(sleepers === 0 ? [] : [`${sleepers} waits outlived the claim`]),
-        ];
-      }),
-      expected: [],
-    });
-  });
+  test(
+    'an interjection never costs the answer it interrupted',
+    async () => {
+      assert({
+        given: `a respondent's answer interrupted by up to two brief, wordless sounds at any moment, over seeds ${SEEDS.join(', ')}`,
+        should:
+          'go quiet at once for each, buy the answer once, say it once and let every phrase of it be heard',
+        actual: await holds(async (draw) => {
+          const script = interjections(draw);
+          const { facts, sleepers } = await traceCorpus(script);
+          return [
+            ...speakerProperties.flatMap((property) => property(facts)),
+            ...quietOverPeers(facts),
+            ...quietWhileTalkedOver(facts),
+            ...boughtOncePerTurn(facts),
+            ...heardThroughInterjections(script)(facts),
+            ...(sleepers === 0 ? [] : [`${sleepers} waits outlived the claim`]),
+          ];
+        }),
+        expected: [],
+      });
+    },
+    WALK_TIMEOUT_MS,
+  );
+
+  test(
+    'a sound past the hush limit is talked through, and the answer still bought once',
+    async () => {
+      assert({
+        given: `a respondent's answer interrupted by up to four brief, wordless sounds at any moment, over seeds ${SEEDS.join(', ')}`,
+        should:
+          'buy the answer once, say it once and let every phrase of it be heard, talking through a third sound over one phrase rather than buying another answer',
+        actual: await holds(async (draw) => {
+          const script = interjections(draw, 4);
+          const { facts, sleepers } = await traceCorpus(script);
+          return [
+            ...speakerProperties.flatMap((property) => property(facts)),
+            ...quietOverPeers(facts),
+            ...boughtOncePerTurn(facts),
+            ...heardThroughInterjections(script)(facts),
+            ...(sleepers === 0 ? [] : [`${sleepers} waits outlived the claim`]),
+          ];
+        }),
+        expected: [],
+      });
+    },
+    WALK_TIMEOUT_MS,
+  );
 
   test('the asking seat presses a question, then moves on, by itself', async () => {
     const { facts } = await traceCorpus({

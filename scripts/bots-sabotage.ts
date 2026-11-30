@@ -109,8 +109,8 @@ const mutations: readonly Mutation[] = [
   {
     name: 'a talk-over no longer hushes the phrase in play',
     file: `${bots}/duty.ts`,
-    find: "              effects: ['hush'],",
-    replace: '              effects: [],',
+    find: "          effects: hushes ? ['hush'] : [],",
+    replace: '          effects: [],',
   },
   {
     name: 'an interjection over the bot replaces its answer',
@@ -127,7 +127,7 @@ const mutations: readonly Mutation[] = [
   {
     name: 'speech that goes on no longer takes the floor after two interjections',
     file: `${bots}/duty.ts`,
-    find: '    duty.hushedBy !== null\n  )\n    return { state, effects: [] };',
+    find: '    duty.talkOver?.hushed === true\n  )\n    return { state, effects: [] };',
     replace: '    true\n  )\n    return { state, effects: [] };',
   },
   {
