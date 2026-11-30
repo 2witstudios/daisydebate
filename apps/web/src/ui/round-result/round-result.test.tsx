@@ -37,6 +37,20 @@ test('a debater reads the decision and the transcript, each labelled, with no ro
   // That the result adds no <header> element: markup-contracts/round-result.
 });
 
+test('each ballot is one region by its name (#919)', () => {
+  const view = renderAccessible(
+    <RoundResult reportAction={() => {}} view={completed} />,
+  );
+  const names = view.within('region', 'The decision').names('region');
+  assert({
+    given: 'a completed Round with a human and an AI ballot',
+    should:
+      'name each ballot’s region once, never one region inside another alike',
+    actual: names.length === new Set(names).size && names.length >= 2,
+    expected: true,
+  });
+});
+
 test('a reader who did not debate sees only the decision', () => {
   const view = renderAccessible(
     <RoundResult

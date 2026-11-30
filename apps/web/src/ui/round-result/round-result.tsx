@@ -37,11 +37,9 @@ export function RoundResult({
             </p>
           </div>
           {ballots.map((entry) => (
-            <section
-              key={entry.title}
-              aria-label={entry.title}
-              className="flex min-w-0 flex-col gap-4"
-            >
+            // A plain group: the ballot is its own region by this name, so
+            // a second one around it would name two regions alike (#919).
+            <div key={entry.title} className="flex min-w-0 flex-col gap-4">
               <p className={ballotEyebrowClass}>
                 Official decision · {entry.author}
               </p>
@@ -64,7 +62,7 @@ export function RoundResult({
                 ballot={entry.ballot}
                 plan={ballotPlanOf(view)}
               />
-            </section>
+            </div>
           ))}
         </section>
       ) : null}
