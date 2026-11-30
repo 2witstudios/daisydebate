@@ -245,12 +245,16 @@ goes on after the last whole one (ADR 0950, DEC-540). A point's question or
 reply is a line of its own, bought beside the speech's answer.
 
 A cross-examination turn is sized for an exchange
-([ADR 0944](../decisions/0944-cross-examination-is-an-exchange.md)): its answer may
+([ADR 0971](../decisions/0971-cross-examination-is-an-exchange.md)): its answer may
 write at most 200 tokens, its phrases are about a sentence each (90
 characters), and it holds no opening for later voices, so its first sentence
 plays as soon as it is voiced. Authority is read where it decides something:
 by the deadline read and by each phrase's authorization. Settling a language
-answer or a voice records its usage and reads no authority of its own.
+answer or a voice records its usage and reads no authority of its own, except
+a point's line, which re-checks the point's own window because no phrase
+authorization stands behind it before its seat holds a floor (ADR 0950). The
+hard stop is read before the floor, so a peer who begins while it is read is
+waited out.
 
 Each phrase is authorized before any of its audio (`beginRoundBotPhrase`):
 for every phrase after the first, while the phrase before it still plays,
@@ -353,7 +357,7 @@ name the effects the speaker runs. In cross-examination:
   DEC-397.
 
 These rules, and why each was chosen, are
-[ADR 0944](../decisions/0944-cross-examination-is-an-exchange.md).
+[ADR 0971](../decisions/0971-cross-examination-is-an-exchange.md).
 
 It reads its peers' activity from the seat's own hearing (below), polled
 every 50 ms in memory. A changed, invalid or shut-down claim stops its

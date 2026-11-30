@@ -1,8 +1,9 @@
-# 0944: Cross-examination with a bot is an exchange
+# 0971: Cross-examination with a bot is an exchange
 
-Status: proposed with slice cross-ex-exchange (tasks CXC-1 to CXC-12), under
-the owner's instruction of 2026-11-29 to make cross-examination against a
-bot real enough to practise. The rulings marked "for the owner" below were
+Status: proposed with slice bot-cross-examination (tasks CXC-1 to CXC-12),
+under the owner's instruction of 2026-11-29 to make cross-examination against
+a bot real enough to practise. Written in #944, which this PR carries onto a
+main that had gained [ADR 0950](0950-bots-in-interjections.md). The rulings marked "for the owner" below were
 made on the owner's behalf by the builder and stay open until the owner
 confirms or overrules them. Amends §6 of
 [ADR 0122](0122-authored-bot-speech.md) (the opening hold) and the rulings
@@ -113,10 +114,14 @@ question open and counts its silence afresh.
 - A turn starts when the one before it ends, and a turn that replaces
   another starts when that one has stopped, without waiting for a pulse.
 - The deadline read runs beside the first voice; only the first phrase's
-  start waits on it.
+  start waits on it. The floor is read after it, so a peer who began while it
+  was read is waited out, never started over.
 - Settling a language answer or a voice records usage and reads no authority
   of its own. The deadline read and each phrase's authorization already
-  verify the claim, so two of the seven transactions were repeats.
+  verify the claim, so two of the seven transactions were repeats. A point's
+  line ([ADR 0950](0950-bots-in-interjections.md)) is the exception: it is
+  voiced before its seat holds a floor, so no phrase authorization stands
+  behind it yet, and its settlement still re-checks the point's own window.
 
 ### A cross-examination turn is briefed and bounded (CXC-9)
 
@@ -163,18 +168,20 @@ character keeps its initials; none is invented.
 
 ## Consequences
 
-- Of the corpus's 170 logs, 17 changed (two of them renamed for what they
-  now show) and 31 were added. A talk-over's log now shows the answer kept
-  until the peer's turn ends; a replaced turn starts when the old one has
-  stopped rather than at the next scripted wake; the pressed question is
-  followed by a second. The added logs are 11 named rounds and a generated
-  family of 20 cross-examinations with brief sounds, wordless sounds,
-  talk-overs and passes.
+- Against main with ADR 0950's corpus, 15 logs changed, 2 were renamed for
+  what they now show, and 33 were added; no ADR 0950 log changed. A
+  talk-over's log now shows the answer kept until the peer's turn ends; a
+  replaced turn starts when the old one has stopped rather than at the next
+  scripted wake; the pressed question is followed by a second. The added
+  logs are 13 named rounds (one shows a peer who starts during the deadline
+  read waited out) and a generated family of 20 cross-examinations with
+  brief sounds, wordless sounds, talk-overs and passes.
 - Two walk properties are new: an exchange of any shape buys each phrase
   once, says lines in order and starts nothing over a peer; and a
   respondent's answer interrupted by up to two interjections goes quiet at
   once for each, is bought once, said once, and has every phrase heard.
-- `bun bots:sabotage` gains seven mutations, one for each rule above.
+- `bun bots:sabotage` gains eight mutations, one for each rule above and
+  one for the order of the hard stop and floor reads.
 - No schema, migration or stored contract changes. No new data class,
   purpose or processor: the pass and the briefing send the same transcript
   to the same model under the same zero-retention routing.

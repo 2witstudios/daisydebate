@@ -94,7 +94,7 @@ export function createBotGeneration(input: {
    * a floor, so no phrase authorization stands behind it yet. Any other
    * answer reads nothing here: the speaker's deadline read and each
    * phrase's own authorization verify the claim before a voice is said
-   * (ADR 0122, ADR 0944).
+   * (ADR 0122, ADR 0971).
    */
   const verifyFor = async (
     scope: BotPublicationScope,

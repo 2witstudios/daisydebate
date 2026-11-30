@@ -11,7 +11,7 @@ holds for a point of information and resumes, a bot hears the holder in a
 speech, and a restarted speech buys one continuation (the exception to
 decision 3, DEC-395). §6's opening hold and §4's "said again whole" are
 amended for cross-examination by
-[ADR 0944](0944-cross-examination-is-an-exchange.md): a cross-examination
+[ADR 0971](0971-cross-examination-is-an-exchange.md): a cross-examination
 turn holds no opening, and a phrase three quarters heard when a peer talked
 over it is not repeated.
 
