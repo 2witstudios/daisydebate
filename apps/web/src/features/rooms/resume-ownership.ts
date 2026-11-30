@@ -59,10 +59,11 @@ export function readOwnership(
 /**
  * The latest takeover, beside the claim and never inside it, so a tab on an
  * earlier deploy reads the claim unchanged (ISSUE-1617). It names the tab that
- * took over and the holder it displaced. localStorage reaches other tabs late:
- * the displaced holder can heartbeat or leave once more on a read from before
- * the takeover, writing its claim back. Only that write, by exactly that tab,
- * gives way to the takeover; any other tab's claim is a takeover of its own.
+ * took over, the holder it displaced and when. localStorage reaches other tabs
+ * late: the displaced holder can heartbeat or leave once more on a read from
+ * before the takeover, writing its claim back. Only such a write, by exactly
+ * that tab and dated within a heartbeat of the takeover, gives way to it; any
+ * other claim, a later one from that same tab included, is a takeover of its own.
  */
 const resumeTakeoverPrefix = 'daisy:resume-takeover:';
 export const resumeTakeoverKey = (actorId: string, roundId: string) =>
@@ -71,6 +72,7 @@ export const resumeTakeoverKey = (actorId: string, roundId: string) =>
 const takeoverSchema = z.object({
   owner: z.string().min(1),
   displaced: z.string().min(1).nullable(),
+  atMs: z.number().int().nonnegative(),
 });
 export type ResumeTakeover = z.infer<typeof takeoverSchema>;
 
@@ -89,35 +91,45 @@ export function readTakeover(
   }
 }
 
-/** Written before the claim: a tab that has read the claim has read this too. */
+/**
+ * Written after the claim, so a sweep never finds it without one. Only the tab
+ * that took over (or its next document) reads it, so no other order matters.
+ */
 export function recordTakeover(input: {
   readonly storage: Pick<Storage, 'setItem'>;
   readonly actorId: string;
   readonly roundId: string;
   readonly tabId: string;
   readonly displaced: string | null;
+  readonly nowMs: number;
 }): void {
   try {
     input.storage.setItem(
       resumeTakeoverKey(input.actorId, input.roundId),
-      JSON.stringify({ owner: input.tabId, displaced: input.displaced }),
+      JSON.stringify({
+        owner: input.tabId,
+        displaced: input.displaced,
+        atMs: input.nowMs,
+      }),
     );
   } catch {
     // Storage disabled: coordination is impossible.
   }
 }
 
-/** The claim over this tab's is the displaced holder's late write, not a takeover. */
+/** The claim over the taker's is the displaced holder's late write, not a takeover. */
 export const isLateDisplacedWrite = (
   takeover: ResumeTakeover | null,
-  tabId: string,
-  claimOwner: string | null,
+  takerTabId: string,
+  claim: ResumeOwnership,
 ): boolean =>
   takeover !== null &&
-  takeover.owner === tabId &&
-  claimOwner !== null &&
-  claimOwner !== tabId &&
-  takeover.displaced === claimOwner;
+  takeover.owner === takerTabId &&
+  claim.owner !== null &&
+  claim.owner !== takerTabId &&
+  takeover.displaced === claim.owner &&
+  claim.claimedAtMs !== null &&
+  claim.claimedAtMs - takeover.atMs < resumeOwnershipHeartbeatMs;
 
 /** Writes this tab's claim; a storage-disabled tab still returns the claim. */
 export function claimOwnership(input: {

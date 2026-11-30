@@ -136,11 +136,11 @@ for (const screen of shellScreens) {
             ? await signUpMember(page.context().request)
             : null;
         await page.goto(screen.path);
-        if (member) {
-          // Hydrated first, so React does not write the random name back.
-          await page.waitForLoadState('networkidle');
+        // Hydrated first, so React writes back neither the random name nor
+        // the hidden Live now.
+        await page.waitForLoadState('networkidle');
+        if (member)
           await pinDynamicText(page, member.username, 'visual-member');
-        }
         // Live now shows only while another spec has a Round live (LAUNCH-14.5),
         // so the frame is taken without it, as the baseline was. The nonce CSP
         // refuses an injected stylesheet (page.addStyleTag), and rightly so; a

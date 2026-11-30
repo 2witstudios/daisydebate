@@ -1,4 +1,4 @@
-import { mayResumeTab } from './resume';
+import { mayResumeTab, type ResumeOwnership } from './resume';
 import {
   claimOwnership,
   heartbeatOwnership,
@@ -44,23 +44,27 @@ export function createResumeLifetime(input: {
   };
   const claim = () => {
     const held = readOwnership(input.storage, input.actorId, input.roundId);
+    const nowMs = input.now();
+    claimOwnership({ ...input, nowMs });
     recordTakeover({
       ...input,
+      nowMs,
       displaced: held.owner === input.tabId ? null : held.owner,
     });
-    claimOwnership({ ...input, nowMs: input.now() });
   };
+  const lateOver = (takerTabId: string, held: ResumeOwnership) =>
+    isLateDisplacedWrite(
+      readTakeover(input.storage, input.actorId, input.roundId),
+      takerTabId,
+      held,
+    );
   const check = () => {
     if (stopped) return;
     const held = readOwnership(input.storage, input.actorId, input.roundId);
     // The holder this tab displaced heartbeat or left once more on a read from
     // before the takeover. The takeover stands: it is written again, and that
     // holder steps down once it reads it (ISSUE-1617).
-    const late = isLateDisplacedWrite(
-      readTakeover(input.storage, input.actorId, input.roundId),
-      input.tabId,
-      held.owner,
-    );
+    const late = lateOver(input.tabId, held);
     if (held.left && held.owner !== input.tabId && !late) {
       stopTicking();
       input.holderLeft();
@@ -82,12 +86,11 @@ export function createResumeLifetime(input: {
   sweepExpiredClaims(input.storage, input.now());
   const inherited = input.predecessor.read();
   input.predecessor.clear();
-  if (
-    inherited !== null &&
-    readOwnership(input.storage, input.actorId, input.roundId).owner ===
-      inherited
-  )
-    claim();
+  if (inherited !== null) {
+    const held = readOwnership(input.storage, input.actorId, input.roundId);
+    // A late write can land while the tab that took over reloads.
+    if (held.owner === inherited || lateOver(inherited, held)) claim();
+  }
   const unsubscribe = input.subscribe(check);
   const cancel = input.schedule(check, resumeOwnershipHeartbeatMs);
   check();

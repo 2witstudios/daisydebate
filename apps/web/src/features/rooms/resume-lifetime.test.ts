@@ -137,7 +137,7 @@ test('a holder that heartbeats before it sees a takeover never wins the Round ba
   const taker = host.tab('second', (value) => second.push(value));
   taker.takeOver();
   // The holder's heartbeat runs first, on its read from before the takeover.
-  host.tick(2500);
+  host.tick(100);
   const takerAfterStaleHeartbeat = second.at(-1);
   behind.catchUp();
   host.event();
@@ -264,6 +264,58 @@ test('a holder on the earlier deploy that heartbeats late never wins the Round b
     expected: [[false, true], 'second', ['owner', 'claimedAtMs']],
   });
   taker.stop();
+});
+
+test('a holder on the earlier deploy that takes the Round back later gets it', () => {
+  const host = world();
+  const owned: boolean[] = [];
+  host.storage.setItem(
+    resumeOwnershipKey('actor', 'round'),
+    earlierDeployClaim('earlier', 10_000),
+  );
+  const taker = host.tab('second', (value) => owned.push(value));
+  taker.takeOver();
+  host.tick(2500);
+  host.tick(2500);
+  host.storage.setItem(
+    resumeOwnershipKey('actor', 'round'),
+    earlierDeployClaim('earlier', 15_000),
+  );
+  host.event();
+  assert({
+    given:
+      'a takeover from a holder on the earlier deploy, then that holder’s own press seconds later',
+    should:
+      'step the taker down, since only a write within a heartbeat is late',
+    actual: owned,
+    expected: [false, true, false],
+  });
+  taker.stop();
+});
+
+test('a tab that reloads right after a takeover keeps the Round through a late heartbeat', () => {
+  const host = world();
+  const owned: boolean[] = [];
+  const behind = host.lagging();
+  const holder = host.tab('first', () => undefined, undefined, behind.storage);
+  const successor = { id: null as string | null };
+  const taker = host.tab('second', () => undefined, successor);
+  taker.takeOver();
+  taker.handOff();
+  host.tick(100);
+  const next = host.tab('second-next', (value) => owned.push(value), successor);
+  behind.catchUp();
+  host.event();
+  host.tick(2500);
+  assert({
+    given:
+      'a takeover, the taker reloading, and the displaced holder’s late heartbeat landing between its documents',
+    should: 'let the next document inherit the takeover and own the Round',
+    actual: owned,
+    expected: [true],
+  });
+  holder.stop();
+  next.stop();
 });
 
 test('a holder whose leave never navigated takes its claim back', () => {

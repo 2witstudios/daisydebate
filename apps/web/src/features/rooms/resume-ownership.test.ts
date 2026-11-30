@@ -9,6 +9,7 @@ import {
   readTakeover,
   recordTakeover,
   releaseOwnership,
+  resumeOwnershipHeartbeatMs,
   resumeOwnershipKey,
   resumeTakeoverKey,
   sweepExpiredClaims,
@@ -195,38 +196,53 @@ test('a claim with a field this deploy does not know still reads as owned', () =
   });
 });
 
-test('only the displaced holder’s own late write gives way to a takeover', () => {
-  const takeover = { owner: 'mine', displaced: 'old' };
+test('only the displaced holder’s own write within a heartbeat gives way to a takeover', () => {
+  const takeover = { owner: 'mine', displaced: 'old', atMs: 10_000 };
+  const claim = (owner: string, claimedAtMs: number) => ({
+    owner,
+    claimedAtMs,
+  });
   assert({
     given:
-      'my takeover of old, then claims by old, by a third tab, by me, and no takeover at all',
-    should: 'treat only old’s claim as a late write',
+      'my takeover of old at 10 s, then claims by old just after and a heartbeat later, by a third tab, by me, and with no takeover',
+    should: 'treat only old’s claim inside the heartbeat as a late write',
     actual: [
-      isLateDisplacedWrite(takeover, 'mine', 'old'),
-      isLateDisplacedWrite(takeover, 'mine', 'third'),
-      isLateDisplacedWrite(takeover, 'mine', 'mine'),
-      isLateDisplacedWrite({ owner: 'third', displaced: 'old' }, 'mine', 'old'),
-      isLateDisplacedWrite(null, 'mine', 'old'),
+      isLateDisplacedWrite(takeover, 'mine', claim('old', 9_000)),
+      isLateDisplacedWrite(takeover, 'mine', claim('old', 12_000)),
+      isLateDisplacedWrite(
+        takeover,
+        'mine',
+        claim('old', 10_000 + resumeOwnershipHeartbeatMs),
+      ),
+      isLateDisplacedWrite(takeover, 'mine', claim('third', 10_100)),
+      isLateDisplacedWrite(takeover, 'mine', claim('mine', 10_100)),
+      isLateDisplacedWrite(
+        { ...takeover, owner: 'third' },
+        'mine',
+        claim('old', 10_100),
+      ),
+      isLateDisplacedWrite(null, 'mine', claim('old', 10_100)),
     ],
-    expected: [true, false, false, false, false],
+    expected: [true, true, false, false, false, false, false],
   });
 });
 
 test('a takeover record goes with its claim, on release and on sweep', () => {
   const storage = new MemoryStorage();
   const take = (roundId: string) => {
+    claimOwnership({
+      storage,
+      actorId: actor,
+      roundId,
+      tabId: 'ski',
+      nowMs: 5_000,
+    });
     recordTakeover({
       storage,
       actorId: actor,
       roundId,
       tabId: 'ski',
       displaced: null,
-    });
-    claimOwnership({
-      storage,
-      actorId: actor,
-      roundId,
-      tabId: 'ski',
       nowMs: 5_000,
     });
   };
@@ -243,6 +259,6 @@ test('a takeover record goes with its claim, on release and on sweep', () => {
       storage.getItem(resumeTakeoverKey(actor, round)),
       storage.getItem(resumeTakeoverKey(actor, 'round-2')),
     ],
-    expected: [{ owner: 'ski', displaced: null }, null, null],
+    expected: [{ owner: 'ski', displaced: null, atMs: 5_000 }, null, null],
   });
 });
