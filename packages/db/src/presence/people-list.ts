@@ -8,7 +8,7 @@ import { challengeModes } from '@daisy/protocol/lobby/eligibility';
 import { readChallengeDebaters } from '../challenges/lobby';
 import { readOfficialStandingLobbies } from '../official-standing-lobbies';
 import { divisionAgeBand } from '../ladder-division-band';
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import { idSchema } from '@daisy/protocol/primitives';
 import {
   type ChosenStatus,
@@ -162,6 +162,58 @@ const afterIn = (section: Section, after: PeopleListCursor | null) => {
 };
 
 /**
+ * The page's rows, friends first, then online, then by name: each section
+ * read in its own order up to the page's size, the rest from the unique
+ * `lower(username)` index, so its cost follows the page and never the
+ * membership (ISSUE-1595; an integration test reads its plan).
+ */
+export function peopleListPageQuery(
+  viewerId: string,
+  input: Omit<PeopleListPageInput, 'listedMembers'>,
+): SQL {
+  const from = visibleFrom(
+    viewerId,
+    new Date(input.now),
+    input.admittedAgeBands,
+  );
+  const online = isOnline(input.onlineActorIds);
+  const friends = amongFriends(viewerId);
+  const named = input.query
+    ? sql`and position(${input.query.toLowerCase()} in lower(u.username)) > 0`
+    : sql``;
+  const columns = sql`a.id as "actorId", u.id as "userId", u.username,
+      coalesce(ps.chosen_status, 'online') as chosen,
+      ${isFriend} as friend,
+      ${online} as online,
+      f.requester_actor_id as "requesterActorId",
+      f.state as "friendshipState"`;
+  const limit = input.limit;
+  // Friends sort online first within their section; there are few of them.
+  const friendsAfter = input.after
+    ? sql`and (case when ${online} then 0 else 1 end, lower(u.username), a.id) > (${input.after.friend ? (input.after.online ? 0 : 1) : 2}, ${input.after.username.toLowerCase()}, ${input.after.actorId})`
+    : sql``;
+  const sections = [
+    sql`(select ${columns} ${from} and ${friends} ${named} ${friendsAfter}
+      order by case when ${online} then 0 else 1 end, lower(u.username), a.id
+      limit ${limit})`,
+    ...(input.filter === 'friends'
+      ? []
+      : [
+          sql`(select ${columns} ${from} and not ${isFriend} and ${online} ${named}
+            ${afterIn({ friend: false, online: true }, input.after)}
+            order by lower(u.username) limit ${limit})`,
+          sql`(select ${columns} ${from} and not ${isFriend} and not ${online} ${named}
+            ${afterIn({ friend: false, online: false }, input.after)}
+            order by lower(u.username) limit ${limit})`,
+        ]),
+  ];
+  return sql`select * from (${sql.join(sections, sql` union all `)}) listed
+    order by case when friend then 0 else 2 end + case when online then 0 else 1 end,
+      lower(username), "actorId"
+    limit ${limit}`;
+}
+
+/**
  * One keyset page, friends first, then online, then by name, and the list's
  * totals (ADR 0105). Its cost follows the page, the reader's friends and
  * blocks, and who is online, never how many members there are (ISSUE-1595):
@@ -202,35 +254,6 @@ export function readPeopleListPage(
             where (p.low_actor_id = ${scope.actorId} or p.high_actor_id = ${scope.actorId})
               and (p.low_blocks_high or p.high_blocks_low)))) as unlisted`,
     );
-    const named = input.query
-      ? sql`and position(${input.query.toLowerCase()} in lower(u.username)) > 0`
-      : sql``;
-    const columns = sql`a.id as "actorId", u.id as "userId", u.username,
-        coalesce(ps.chosen_status, 'online') as chosen,
-        ${isFriend} as friend,
-        ${online} as online,
-        f.requester_actor_id as "requesterActorId",
-        f.state as "friendshipState"`;
-    const limit = input.limit;
-    // Friends sort online first within their section; there are few of them.
-    const friendsAfter = input.after
-      ? sql`and (case when ${online} then 0 else 1 end, lower(u.username), a.id) > (${input.after.friend ? (input.after.online ? 0 : 1) : 2}, ${input.after.username.toLowerCase()}, ${input.after.actorId})`
-      : sql``;
-    const sections = [
-      sql`(select ${columns} ${from} and ${friends} ${named} ${friendsAfter}
-        order by case when ${online} then 0 else 1 end, lower(u.username), a.id
-        limit ${limit})`,
-      ...(input.filter === 'friends'
-        ? []
-        : [
-            sql`(select ${columns} ${from} and not ${isFriend} and ${online} ${named}
-              ${afterIn({ friend: false, online: true }, input.after)}
-              order by lower(u.username) limit ${limit})`,
-            sql`(select ${columns} ${from} and not ${isFriend} and not ${online} ${named}
-              ${afterIn({ friend: false, online: false }, input.after)}
-              order by lower(u.username) limit ${limit})`,
-          ]),
-    ];
     const ranked = await queryRows(
       tx,
       z.object({
@@ -243,10 +266,7 @@ export function readPeopleListPage(
         requesterActorId: z.string().nullable(),
         friendshipState: z.enum(['pending', 'accepted']).nullable(),
       }),
-      sql`select * from (${sql.join(sections, sql` union all `)}) listed
-        order by case when friend then 0 else 2 end + case when online then 0 else 1 end,
-          lower(username), "actorId"
-        limit ${limit}`,
+      peopleListPageQuery(scope.actorId, input),
     );
     const details = await queryRows(
       tx,

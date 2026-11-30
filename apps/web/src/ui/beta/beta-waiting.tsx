@@ -4,7 +4,7 @@ import { cn } from '../cn';
 import type { AcceptFormState } from '../../features/member-invitations/accept-form';
 import type { FormAction } from '../form-action/form-action';
 import { AcceptInvitation } from '../invitations/accept-invitation';
-import { Announcement } from '../components/announcement/announcement';
+import { InvitationEndedNotice } from './invitation-ended-notice';
 import { OnboardingFrame } from '../onboarding/frame/frame';
 import {
   AccountExit,
@@ -174,20 +174,14 @@ export function BetaWaiting({
           action={acceptAction}
         />
       ) : invitationEnded ? (
-        <Announcement
-          as="p"
-          kind="progress"
-          className="rounded-lg border border-border-strong bg-surface-sunken px-5 py-4 text-sm text-ink-muted"
-        >
-          That invitation has ended, so it can no longer be accepted. You are
-          still on the list.
-        </Announcement>
+        <InvitationEndedNotice />
       ) : null}
       {clubInvitationWaiting && !paused ? (
         <p className="rounded-lg border border-border-strong bg-surface-sunken px-5 py-4 text-sm leading-normal text-ink-muted">
-          Your club invitation waits for you. A club seat cannot let an account
-          into the beta, so you can accept it once Daisy lets you in. You will
-          go straight to it then.
+          You followed a club invitation. A club seat cannot let an account into
+          the beta, so you can accept it only once Daisy lets you in, and only
+          while the invitation is still open: open the club’s email link again
+          then.
         </p>
       ) : null}
       {paused ? (

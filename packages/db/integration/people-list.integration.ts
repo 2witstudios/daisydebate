@@ -14,8 +14,10 @@ import {
 import { readChosenStatus, writeChosenStatus } from '../src/presence/settings';
 import {
   countListedMembers,
+  peopleListPageQuery,
   readPeopleListPage,
 } from '../src/presence/people-list';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { createReportStore, reportOperations } from '../src/reports/store';
 import { contactReactions } from '../src/contact-composition';
 import { createContactStore } from '../src/contacts/store';
@@ -337,6 +339,94 @@ test('the people list reads friends, then online, then the rest, each from its o
         other.userId,
       ]);
     }
+    await ctx.cleanup();
+    await ctx.client.close();
+  }
+});
+
+/** Every node of an EXPLAIN (format json) plan. */
+type PlanNode = {
+  readonly 'Node Type': string;
+  readonly 'Relation Name'?: string;
+  readonly 'Index Name'?: string;
+  readonly Plans?: readonly PlanNode[];
+};
+const planNodes = (node: PlanNode): readonly PlanNode[] => [
+  node,
+  ...(node.Plans ?? []).flatMap(planNodes),
+];
+
+test('the rest of the people list is read from the name index, never a scan of every member (ISSUE-1595)', async () => {
+  const ctx = await open();
+  const members = Array.from({ length: 3000 }, () => ({
+    userId: createId(),
+    actorId: createId(),
+  }));
+  const rolledBack = new Error('rolled back');
+  let nodes: readonly PlanNode[] = [];
+  try {
+    await ctx.client
+      .begin(async (tx) => {
+        const userIds = `{${members.map((m) => m.userId).join(',')}}`;
+        const actorIds = `{${members.map((m) => m.actorId).join(',')}}`;
+        await tx`insert into users(id, username, email_verified)
+          select id, 'plan' || id, true from unnest(${userIds}::text[]) as id`;
+        await tx`insert into actors(id, kind, user_id)
+          select a, 'human', u from unnest(${actorIds}::text[], ${userIds}::text[]) as t(a, u)`;
+        await admitParticipants(
+          tx,
+          members.map((m) => m.userId),
+          ctx.now,
+        );
+        for (const table of [
+          'users',
+          'actors',
+          'account_beta_access',
+          'account_age',
+        ])
+          await tx.unsafe(`analyze ${table}`);
+        const query = new PgDialect().sqlToQuery(
+          peopleListPageQuery(ctx.me.actorId, {
+            onlineActorIds: [],
+            admittedAgeBands: ADMITTED_AGE_BANDS,
+            now: ctx.now,
+            filter: 'all',
+            query: null,
+            after: null,
+            limit: 51,
+          }),
+        );
+        const [row] = await tx.unsafe(
+          `explain (format json) ${query.sql}`,
+          query.params as unknown[],
+        );
+        const plan = (row as Record<string, unknown>)['QUERY PLAN'];
+        const parsed = (typeof plan === 'string' ? JSON.parse(plan) : plan) as {
+          readonly Plan: PlanNode;
+        }[];
+        nodes = planNodes(parsed[0]!.Plan);
+        throw rolledBack;
+      })
+      .catch((error: unknown) => {
+        if (error !== rolledBack) throw error;
+      });
+    assert({
+      given: 'a first page of a list with thousands of listed members',
+      should:
+        'walk users_username_lower_unique for the rest of the list and never scan every user',
+      actual: {
+        nameIndex: nodes.some(
+          (node) => node['Index Name'] === 'users_username_lower_unique',
+        ),
+        usersScanned: nodes.some(
+          (node) =>
+            node['Node Type'] === 'Seq Scan' &&
+            node['Relation Name'] === 'users',
+        ),
+      },
+      expected: { nameIndex: true, usersScanned: false },
+    });
+  } finally {
     await ctx.cleanup();
     await ctx.client.close();
   }

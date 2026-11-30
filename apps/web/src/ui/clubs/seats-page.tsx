@@ -341,8 +341,9 @@ export function ClubSeatsPage({
         </h2>
         <p className="text-sm leading-normal text-ink-muted">
           Someone new to Daisy waits for beta access after they sign up. A club
-          seat does not let them in, so they can accept it once Daisy lets them
-          in.
+          seat does not let them in, so they can accept it only once Daisy lets
+          them in, while the invitation is still open. If it runs out first,
+          invite them again.
         </p>
         <InviteForm action={action} />
       </section>
