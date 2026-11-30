@@ -251,6 +251,21 @@ describe('a bot speaker’s points (BOTI-1, BOTI-2, BOTI-3)', () => {
     });
   });
 
+  test('a reply that fails while the point holds the floor', () => {
+    const failed = run(owner, [
+      view({ version: 6, nowMs: 121_400, interjection: heldBy('a', 121_000) }),
+      { type: 'line-failed' },
+      view({ version: 7, nowMs: 136_000 }),
+    ]);
+    assert({
+      given:
+        'the reply failing to prepare during the point, then the point ending',
+      should: 'say "Thank you." at once, not 1.5 s later',
+      actual: { say: replyToSay(failed.part), holds: holdsSpeech(failed.part) },
+      expected: { say: 'thanks', holds: false },
+    });
+  });
+
   test('yielding to a point, then replying and resuming', () => {
     const granted = run(owner, [
       view({ version: 6, nowMs: 121_400, interjection: heldBy('a', 121_000) }),
@@ -532,6 +547,33 @@ describe('a bot opponent’s points (BOTI-4, BOTI-5)', () => {
       should: 'decide afresh and offer once',
       actual: presses(lost.effects),
       expected: ['request_floor'],
+    });
+  });
+
+  test('a question that fails to prepare is asked for again for the next instant', () => {
+    const failed = run(opponentRules, [
+      view({ nowMs: first - PREPARE_LEAD_MS }),
+      { type: 'line-failed' },
+    ]);
+    const prepared = run(
+      opponentRules,
+      [{ type: 'due', nowMs: second - PREPARE_LEAD_MS }],
+      failed,
+    );
+    assert({
+      given:
+        'its first question failing to prepare, then its second instant coming near',
+      should: 'wait for the second instant and prepare a new question for it',
+      actual: {
+        after: failed.part,
+        prepares: prepared.effects.some(
+          (effect) => effect.kind === 'prepare-question',
+        ),
+      },
+      expected: {
+        after: { role: 'opponent', phase: 'waiting', next: 1 },
+        prepares: true,
+      },
     });
   });
 

@@ -51,14 +51,17 @@ type OwnerPart = { readonly role: 'owner' } &
     | {
         readonly phase: 'replying';
         readonly holder: string;
-        readonly reply: Reply | 'thanks';
+        readonly reply: Exclude<Reply, 'failed'> | 'thanks';
         /** When the fixed "Thank you." stands in for a reply not ready in time (database ms). */
         readonly fallbackAtMs: number;
       }
   );
 
-/** The reply to a point: being prepared, or voiced and in hand. */
-type Reply = 'preparing' | 'ready';
+/**
+ * The reply to a point: being prepared, voiced and in hand, or failed (then
+ * "Thank you." is said at once when the point ends).
+ */
+type Reply = 'preparing' | 'ready' | 'failed';
 
 type OpponentPart = { readonly role: 'opponent' } &
   /** Waiting for instant `next` to come near enough to prepare for it. */
@@ -294,16 +297,17 @@ function ownerRead(
     floorEvents(before, view).some((change) => change.type === 'point-ended');
   if (part.phase === 'yielded' && ended) {
     const fallbackAtMs = view.nowMs + REPLY_WAIT_MS;
+    const reply = part.reply === 'failed' ? 'thanks' : part.reply;
     return {
       part: {
         role: 'owner',
         phase: 'replying',
         holder: part.holder,
-        reply: part.reply,
+        reply,
         fallbackAtMs,
       },
       effects:
-        part.reply === 'ready' ? [] : [{ kind: 'wake-at', atMs: fallbackAtMs }],
+        reply === 'preparing' ? [{ kind: 'wake-at', atMs: fallbackAtMs }] : [],
     };
   }
   // A press answered: the decision is made again from this fresh read, but
@@ -365,6 +369,9 @@ function ownerStep(
         ? { part: { ...part, reply: 'ready' }, effects: [] }
         : NOTHING(part);
     case 'line-failed':
+      // A failed reply is carried into the point, so its end says "Thank you." at once.
+      if (part.phase === 'yielded' && part.reply === 'preparing')
+        return { part: { ...part, reply: 'failed' }, effects: [] };
       return part.phase === 'replying' && part.reply === 'preparing'
         ? { part: { ...part, reply: 'thanks' }, effects: [] }
         : NOTHING(part);
@@ -587,8 +594,11 @@ function opponentAsks(
     case 'waiting':
       return waiting(at, part.next);
     case 'questioning':
+      // A question that failed to prepare is asked for again for the next instant.
       return event.type === 'line-failed'
-        ? passOn(at, part.next, false)
+        ? part.next === 0
+          ? waiting(at, 1)
+          : opponent(DONE, [{ kind: 'drop-line' }])
         : question(at, part.next, part.ready || event.type === 'line-ready');
     case 'offering':
       if (part.answer === 'pending')
