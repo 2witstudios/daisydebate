@@ -193,7 +193,7 @@ export function createSpeakingBotControl(input: {
           scope.roundId,
           envelope,
         ),
-      prepare: async (line, signal) => {
+      prepareLine: async (line, signal) => {
         if (line.kind === 'point-reply') {
           // The reply answers the holder's words: heard to their end, then in the transcript.
           const spokeUntilMs = await hearHolder(line.holder, signal);

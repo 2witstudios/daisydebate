@@ -61,7 +61,7 @@ const seatOver = (input: {
   readonly clock: ReturnType<typeof virtualClock>;
   readonly store: { stored: Omit<FloorView, 'nowMs'> };
   readonly pressed: (envelope: RoundCommandEnvelope) => Promise<unknown>;
-  readonly prepare?: (line: PointLine) => Promise<BotSpeechJob | null>;
+  readonly prepareLine?: (line: PointLine) => Promise<BotSpeechJob | null>;
   readonly thanks?: () => Promise<BotSpeechJob>;
 }) => {
   let ids = 0;
@@ -76,8 +76,8 @@ const seatOver = (input: {
       presses.push(envelope);
       return input.pressed(envelope);
     },
-    prepare: async (line) =>
-      input.prepare ? input.prepare(line) : job(line.kind),
+    prepareLine: async (line) =>
+      input.prepareLine ? input.prepareLine(line) : job(line.kind),
     thanks: async () => (input.thanks ? input.thanks() : job('Thank you.')),
     ask: async () => undefined,
     audible: () => false,
@@ -194,7 +194,7 @@ describe('a bot speaker’s hold and reply (BOTI-3)', () => {
       clock,
       store,
       pressed: () => Promise.resolve(),
-      prepare: async () => job('Your example proves our point.'),
+      prepareLine: async () => job('Your example proves our point.'),
     });
     await clock.advance(250);
     const boundary = seat.boundary(new AbortController().signal);
@@ -233,7 +233,7 @@ describe('a bot speaker’s hold and reply (BOTI-3)', () => {
       clock,
       store,
       pressed: () => Promise.resolve(),
-      prepare: () => new Promise(() => undefined),
+      prepareLine: () => new Promise(() => undefined),
     });
     await clock.advance(250);
     store.stored = ended(130_000, 131_000);
@@ -275,7 +275,7 @@ describe('a bot speaker’s stand-in and its waits (BOTI-3)', () => {
       clock,
       store,
       pressed: () => Promise.resolve(),
-      prepare: () => new Promise(() => undefined),
+      prepareLine: () => new Promise(() => undefined),
       thanks: async () => {
         voicings += 1;
         await clock.sleep(3_000);
@@ -311,7 +311,7 @@ describe('a bot speaker’s stand-in and its waits (BOTI-3)', () => {
       clock,
       store,
       pressed: () => Promise.resolve(),
-      prepare: async () => job('It is.'),
+      prepareLine: async () => job('It is.'),
     });
     const turn = new AbortController();
     let listening = 0;

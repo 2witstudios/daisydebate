@@ -42,7 +42,7 @@ export function createSeatPoints(input: {
    * with the job, or null when there was nothing to say. A reply first
    * waits for the holder's words to reach the transcript.
    */
-  readonly prepare: (
+  readonly prepareLine: (
     line: PointLine,
     signal: AbortSignal,
   ) => Promise<BotSpeechJob | null>;
@@ -99,7 +99,7 @@ export function createSeatPoints(input: {
     const work = new AbortController();
     lineWork = work;
     const signal = AbortSignal.any([work.signal, stopped.signal]);
-    void input.prepare(of, signal).then(
+    void input.prepareLine(of, signal).then(
       (job) => {
         if (lineWork !== work || signal.aborted) return;
         line = job;
@@ -163,7 +163,7 @@ export function createSeatPoints(input: {
     try {
       const job =
         line ??
-        (await input.prepare({ kind: 'point-question' }, stopped.signal));
+        (await input.prepareLine({ kind: 'point-question' }, stopped.signal));
       line = null;
       if (job !== null && !stopped.signal.aborted)
         await input.ask(
