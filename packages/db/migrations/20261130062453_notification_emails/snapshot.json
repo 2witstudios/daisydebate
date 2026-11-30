@@ -1,9 +1,9 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "6dac1dd1-690d-4582-81c9-92a35216638a",
+  "id": "9f3641ea-668b-4493-a45c-bf624df49967",
   "prevIds": [
-    "7e79d731-13da-401c-9f4d-23c22a8ff1fe"
+    "67051dda-f942-4a72-aab4-605a07f34be7"
   ],
   "ddl": [
     {
@@ -21482,6 +21482,19 @@
       "generated": null,
       "identity": null,
       "name": "post_round_call",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "rounds"
+    },
+    {
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": "false",
+      "generated": null,
+      "identity": null,
+      "name": "bot_interjections",
       "entityType": "columns",
       "schema": "public",
       "table": "rounds"
