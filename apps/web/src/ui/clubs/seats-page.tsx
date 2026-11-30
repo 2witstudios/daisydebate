@@ -393,10 +393,8 @@ export function ClubSeatsPage({
             Invite a student
           </h2>
           <p className="text-sm leading-normal text-ink-muted">
-            Someone new to Daisy waits for beta access after they sign up. A
-            club seat does not let them in, so they can accept it only once
-            Daisy lets them in, while the invitation is still open. If it runs
-            out first, invite them again.
+            Someone new to Daisy signs up from the email, and accepting the seat
+            lets them in.
           </p>
           <InviteForm action={action} />
         </section>

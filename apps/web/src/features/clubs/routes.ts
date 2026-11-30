@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { createAppError } from '@daisy/errors';
 import type { createClubSeatCommands } from './invitation-resend';
 import { clubSeatBounds } from '@daisy/protocol/club-seats';
-import type { ClubManagerAdmission } from '@daisy/protocol/club-manager-admission';
+import type { ClubManagerAdmission } from '@daisy/protocol/club-admission';
 import { readJson } from '../../server/http';
 import {
   runEvaluatedRoute,
@@ -465,6 +465,7 @@ export function composeClubRoutes(input: ClubRouteDependencies) {
           {
             name: 'clubs.invitation.read',
             readOnly: true,
+            admitsWaiting: true,
             bucket: 'clubs:read',
             rule: { max: 60, windowSeconds: 60 },
           },
@@ -506,6 +507,8 @@ export function composeClubRoutes(input: ClubRouteDependencies) {
           {
             name: 'clubs.invitation.answer',
             readOnly: false,
+            // A waiting invitee answers too: a paid seat lets them in (LAUNCH-19.9).
+            admitsWaiting: true,
             bucket: 'clubs:answer',
             rule: { max: 20, windowSeconds: 60 },
           },

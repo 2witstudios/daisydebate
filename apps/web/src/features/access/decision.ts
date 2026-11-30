@@ -3,14 +3,15 @@ import { returnableDestination } from '../auth/redirect';
 
 /**
  * `participant`: an approved account with a public username (ADR 0075).
- * `organizer`: a participant, or an account with a username waiting for beta
- * approval (not paused, not missing its age), who may start a club and pay
- * for it (ADR 0974); its routes and the evaluator decide the rest, and a
+ * `club`: a participant, or an account with a username waiting for beta
+ * approval (not paused, not missing its age), whom a paid club may let in:
+ * an organizer starting and paying for one, or an invitee accepting one of
+ * its seats (ADR 0974); its routes and the evaluator decide the rest, and a
  * restricted account never passes.
  * `account`: any verified account, including one still choosing a username
  * or waiting for beta access (security, recovery and privacy rights).
  */
-export type Requirement = 'participant' | 'organizer' | 'account';
+export type Requirement = 'participant' | 'club' | 'account';
 
 export type AccessDecision =
   | { readonly kind: 'allow' }
@@ -47,11 +48,10 @@ const GUARDED_AREAS: Readonly<Record<string, Requirement>> = {
   // recheck the session, so a visitor is sent to sign in (Delivery 5072).
   '/leagues': 'participant',
   '/host/leagues': 'participant',
-  // Club seats (ADR 0148): a club's pages, open to its waiting organizer
-  // (ADR 0974), and an emailed seat invitation, which only the invited
-  // address's own admitted account can answer.
-  '/clubs': 'organizer',
-  '/clubs/invitations': 'participant',
+  // Club seats (ADR 0148): a club's pages and an emailed seat invitation,
+  // which only the invited address's own account can answer. Both open to
+  // an account awaiting approval, which a paid club lets in (ADR 0974).
+  '/clubs': 'club',
 };
 
 /**
@@ -192,7 +192,7 @@ export function decideAccess({
     case 'provisional':
       return redirectTo(onboardingHref(returnableDestination(path)));
     case 'waitlisted':
-      return requirement === 'organizer' && awaitsApproval(identity)
+      return requirement === 'club' && awaitsApproval(identity)
         ? { kind: 'allow' }
         : redirectTo(betaHref(returnableDestination(path)));
     case 'restricted':

@@ -105,11 +105,11 @@ test('empty seats get their band, and the invite form posts an email', () => {
   assert({
     given: 'the invite section',
     should:
-      'tell the manager plainly that someone new waits for beta access before they can accept (ISSUE-1580)',
+      'tell the manager that someone new signs up from the email and the seat lets them in (LAUNCH-19.9)',
     actual: view
       .within('region', 'Invite a student')
       .textContent()
-      .includes('A club seat does not let them in'),
+      .includes('accepting the seat lets them in'),
     expected: true,
   });
 });

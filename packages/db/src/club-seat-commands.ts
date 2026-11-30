@@ -41,6 +41,11 @@ import { readDatabaseTime } from './database-clock';
 import { normalizedEmailSql } from './email-identity';
 import { scopeTransaction } from './tenant-scope';
 import { activateSeatMembership } from './tab/seat-membership';
+import {
+  admitThroughGate,
+  readClubAdmissionAccount,
+  type ClubAdmissionAccount,
+} from './club-admission';
 import type { Tx } from './tx';
 import { run as runStatement, query } from './raw-rows';
 import { z } from 'zod';
@@ -100,7 +105,18 @@ type ClubInviteeLoad = {
   readonly before: ClubSeating;
   readonly now: string;
   readonly elsewhere: boolean;
-  readonly apply: (after: ClubSeating) => Promise<void>;
+  /** The club plan's verified facts, for whether the seat may admit (ADR 0974). */
+  readonly evidence: SubscriptionEvidence | null;
+  /** The invitee's own facts, read under their fence. */
+  readonly account: ClubAdmissionAccount;
+  /**
+   * Writes the decided seating; an accepted seat of a paid club may also
+   * admit its waiting holder through the gate (`admit`, LAUNCH-19.9).
+   */
+  readonly apply: (
+    after: ClubSeating,
+    admission?: { readonly admit: boolean },
+  ) => Promise<void>;
 };
 
 type ClubManagerLoad = {
@@ -650,13 +666,16 @@ export function createClubSeats(input: {
               organizationId: club.id,
               subjectUserId: subject.userId,
             });
+            const account = await readClubAdmissionAccount(tx, subject.userId);
             if (phase() !== 'loading') throw createAppError('INVARIANT');
             lifecycle.phase = 'fresh';
             return {
               before,
               now: now.toISOString(),
               elsewhere,
-              apply: async (after) => {
+              evidence: plan.evidence,
+              account,
+              apply: async (after, admission) => {
                 if (phase() !== 'fresh') throw createAppError('INVARIANT');
                 lifecycle.phase = 'applying';
                 await writeSeating(tx, {
@@ -674,6 +693,14 @@ export function createClubSeats(input: {
                     now: now.toISOString(),
                   });
                   await project(tx, club, after.seats);
+                  // The holder's account fence is held (`fenced`, accounts
+                  // first), so the gate's writer runs in the same order.
+                  if (admission?.admit)
+                    await admitThroughGate(tx, {
+                      userId: subject.userId,
+                      organizationId: club.id,
+                      eventId: input.nextId(),
+                    });
                 }
                 if (phase() !== 'applying') throw createAppError('INVARIANT');
                 lifecycle.phase = 'applied';

@@ -2,14 +2,16 @@ import { z } from 'zod';
 import { sql } from 'drizzle-orm';
 import { createAppError } from '@daisy/errors';
 import { idSchema } from '@daisy/protocol/primitives';
-import { decideBetaAccessChange } from '@daisy/protocol/beta-access';
 import {
   subscriptionEvidenceSchema,
   type SubscriptionEvidence,
 } from '@daisy/protocol/billing';
-import type { ClubManagerAdmission } from '@daisy/protocol/club-manager-admission';
-import { loadAuthorizationAccount } from './authorization';
-import { writeBetaAccessChange } from './beta-access-change';
+import type { ClubManagerAdmission } from '@daisy/protocol/club-admission';
+import {
+  admitThroughGate,
+  readClubAdmissionAccount,
+  type ClubAdmissionAccount,
+} from './club-admission';
 import { lockClub, lockOwnerBillingRows } from './billing-owner-lock';
 import type { BoundedTransaction } from './bounded-transaction';
 import { readDatabaseTime } from './database-clock';
@@ -21,13 +23,7 @@ type ClubManagerAdmissionFacts = {
   readonly managerUserId: string;
   readonly evidence: SubscriptionEvidence | null;
   readonly now: string;
-  readonly account: {
-    readonly verified: boolean;
-    readonly erased: boolean;
-    readonly restricted: boolean;
-    readonly state: string | null;
-    readonly ageBand: string | null;
-  };
+  readonly account: ClubAdmissionAccount;
 };
 
 /**
@@ -70,42 +66,19 @@ export function createClubManagerAdmission(input: {
           kind: 'organization',
           organizationId,
         });
-        const [user] = await query(
-          tx,
-          z.object({ email_verified: z.boolean() }),
-          sql`select email_verified from users where id=${subject.userId}`,
-        );
-        const account = await loadAuthorizationAccount(tx, subject.userId);
-        if (!user || !account) throw createAppError('AUTHORIZATION');
         const decision = decide({
           managerUserId: club.ownerUserId,
           evidence: subscription
             ? subscriptionEvidenceSchema.parse(subscription.evidence)
             : null,
           now: (await readDatabaseTime(tx)).toISOString(),
-          account: {
-            verified: user.email_verified,
-            erased: account.erased,
-            restricted: account.restricted,
-            state: account.beta?.state ?? null,
-            ageBand: account.ageBand,
-          },
+          account: await readClubAdmissionAccount(tx, subject.userId),
         });
         if (decision.kind !== 'admit') return decision;
-        const change = decideBetaAccessChange({
-          current: account.beta,
-          desired: 'approved',
-          expectedRevision: account.beta?.revision ?? 0,
-          ageAdmitted: true,
-        });
-        // The decision passed on this fence, so only a waiting account reaches here.
-        if (change.kind !== 'changed') throw createAppError('CONFLICT');
-        await writeBetaAccessChange(tx, {
+        await admitThroughGate(tx, {
           userId: subject.userId,
-          change,
+          organizationId,
           eventId: input.nextId(),
-          commandId: null,
-          principal: `club:${organizationId}`,
         });
         return decision;
       });

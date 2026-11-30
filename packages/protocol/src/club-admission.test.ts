@@ -1,5 +1,8 @@
 import { assert, setupRitewayBun, test } from 'riteway/bun';
-import { decideClubManagerAdmission } from './club-manager-admission';
+import {
+  decideClubManagerAdmission,
+  decideSeatAdmission,
+} from './club-admission';
 
 setupRitewayBun();
 const manager = 'm'.repeat(24);
@@ -66,6 +69,41 @@ test('decideClubManagerAdmission', () => {
     ].map((answer) => answer.kind === 'refused' && answer.reason),
     expected: [
       'not-admissible',
+      'not-admissible',
+      'not-admissible',
+      'not-admissible',
+    ],
+  });
+});
+
+test('decideSeatAdmission (LAUNCH-19.9)', () => {
+  const seat = (paid: boolean, account: Partial<typeof waiting> = {}) =>
+    decideSeatAdmission({ paid, account: { ...waiting, ...account } });
+  assert({
+    given:
+      'a waiting adult and a waiting 16-17 accepting a seat of a paid club',
+    should: 'admit both: a seat holder need not be an adult',
+    actual: [seat(true), seat(true, { ageBand: '16-17' })],
+    expected: [{ kind: 'admit' }, { kind: 'admit' }],
+  });
+  assert({
+    given:
+      'an unpaid club, an admitted, paused or erased account, and an unverified, restricted or age-unknown one',
+    should: 'admit no one, saying why, while the seat is still taken',
+    actual: [
+      seat(false),
+      seat(true, { state: 'approved' }),
+      seat(true, { state: 'revoked' }),
+      seat(true, { erased: true }),
+      seat(true, { verified: false }),
+      seat(true, { restricted: true }),
+      seat(true, { ageBand: null }),
+    ].map((answer) => answer.kind === 'skip' && answer.reason),
+    expected: [
+      'not-paid',
+      'not-waiting',
+      'not-waiting',
+      'not-waiting',
       'not-admissible',
       'not-admissible',
       'not-admissible',

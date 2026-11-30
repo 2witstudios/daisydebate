@@ -3,7 +3,7 @@ import { clubInvitationPath, isClubInvitationPath } from './invitation-email';
 
 setupRitewayBun();
 
-test('a club seat invitation’s page is known from its path (ISSUE-1580)', () => {
+test('a club seat invitation’s page is known from its path (LAUNCH-19.9)', () => {
   const club = 'c'.repeat(24);
   const invitation = 'i'.repeat(24);
   assert({
