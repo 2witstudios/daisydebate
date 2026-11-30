@@ -1,4 +1,4 @@
-# 0946: The business overview in the admin app
+# 0969: The business overview in the admin app
 
 Status: accepted. The owner asked for the metrics and visibility needed to
 make business decisions, shown in the admin app, and asked the builder to

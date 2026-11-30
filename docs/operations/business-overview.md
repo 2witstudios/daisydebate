@@ -64,7 +64,7 @@ messages are purged after a year; reports after their evidence period.
 
 Why the page reads stored facts, carries aggregates only, has its own signed
 read and keeps no history table is recorded in
-[ADR 0946](../decisions/0946-business-overview-in-the-admin-app.md).
+[ADR 0969](../decisions/0969-business-overview-in-the-admin-app.md).
 
 ## Where it lives
 
