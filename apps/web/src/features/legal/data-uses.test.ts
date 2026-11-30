@@ -1,6 +1,7 @@
 import { instantMs } from '@daisy/clock';
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { retentionTargets } from '../../server/retention-targets.test-support';
+import { dec251ContactsPolicy } from '../contacts/request-policy';
 import {
   dataClassUses,
   processorUses,
@@ -15,6 +16,8 @@ import {
 setupRitewayBun();
 
 const DAY_MS = 86_400_000;
+const countWord = (count: number) =>
+  ['zero', 'one', 'two', 'three', 'four', 'five'][count] ?? String(count);
 
 /** The first column of the table under a `## heading` of the record of processing. */
 const rowNames = (markdown: string, heading: string): readonly string[] => {
@@ -178,7 +181,12 @@ describe('the legal register (LAUNCH-6.1)', () => {
           )
           .map(
             ({ name, use }) =>
-              `${name}: sweeps ${(windowOf(name) ?? 0) / DAY_MS} days, says "${use.disclosure.words.join('; ')}"`,
+              `${name}: ${(() => {
+                const measured = windowOf(name);
+                return measured === null
+                  ? 'no cutoff measured'
+                  : `sweeps ${measured / DAY_MS} days`;
+              })()}, says "${use.disclosure.words.join('; ')}"`,
           ),
         words: missingWords(
           Object.values(retentionUses).flatMap((use) =>
@@ -191,7 +199,7 @@ describe('the legal register (LAUNCH-6.1)', () => {
   });
 
   test('a stated period that drifts from the sweep fails', async () => {
-    const { windowMs: days } = await measuredWindows();
+    const { windowMs } = await measuredWindows();
     const watchHistory = retentionUses['retention.watch_history'];
     const words =
       watchHistory?.kind === 'stated' ? watchHistory.disclosure.words : [];
@@ -200,7 +208,7 @@ describe('the legal register (LAUNCH-6.1)', () => {
         'watch history, which the notice says is kept for one year, against its own window and a 180-day one',
       should: 'pass only for the window the sweep applies',
       actual: [
-        saysWindow(words, days('retention.watch_history')),
+        saysWindow(words, windowMs('retention.watch_history')),
         saysWindow(words, 180 * DAY_MS),
       ],
       expected: [true, false],
@@ -235,6 +243,16 @@ describe('the legal register (LAUNCH-6.1)', () => {
         Object.values(boundPeriods).map(({ disclosure }) => disclosure),
       ),
       expected: [],
+    });
+    const declines = retentionUses['retention.social_declines'];
+    assert({
+      given: `DEC-251's ${dec251ContactsPolicy.requests.declinesToBlock} declines to block a requester`,
+      should:
+        'be the count the decline sentence states (a CONTACTS_POLICY override can only tighten it, and no committed config sets one)',
+      actual: sectionText('privacy', 'how-long').includes(
+        `if you decline the same person ${countWord(dec251ContactsPolicy.requests.declinesToBlock)} times`,
+      ),
+      expected: declines?.kind === 'own-expiry',
     });
     assert({
       given: 'a challenge that stands two minutes, then ten',
