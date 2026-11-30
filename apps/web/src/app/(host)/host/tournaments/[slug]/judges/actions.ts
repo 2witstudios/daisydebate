@@ -35,6 +35,8 @@ export async function inviteJudgeAction(
   } catch {
     return refused(form, 'Enter a username and choose a listed school.');
   }
+  const incoming = new Headers(await headers());
+  let state: SettledCommandForm;
   try {
     const actorId = await requestRosterTarget({
       lobbyId: intent.context.lobbyId,
@@ -45,8 +47,7 @@ export async function inviteJudgeAction(
         form,
         'That account was not found, or you can no longer manage these judges.',
       );
-    const incoming = new Headers(await headers());
-    const state = await runTabCommandForm<SettledCommandForm>({
+    state = await runTabCommandForm<SettledCommandForm>({
       post: POST,
       incoming,
       path: `/api/tab/judges-command?${new URLSearchParams({ lobbyId: intent.context.lobbyId })}`,
@@ -56,11 +57,13 @@ export async function inviteJudgeAction(
         refused(form, 'You cannot invite this person. Reload this page.'),
       unacknowledged: () => unacknowledged(form),
     });
-    if (state.kind !== 'accepted') return state;
-    const path = hostRoutes.judges(intent.context.handle);
-    revalidatePath(path);
-    return stayOn(incoming, path) ?? done();
   } catch {
     return unacknowledged(form);
   }
+  if (state.kind !== 'accepted') return state;
+  // Outside the try: a native post moves on by Next's thrown redirect, which
+  // a catch would turn into a lost answer for an invitation that was saved.
+  const path = hostRoutes.judges(intent.context.handle);
+  revalidatePath(path);
+  return stayOn(incoming, path) ?? done();
 }
