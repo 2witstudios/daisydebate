@@ -204,7 +204,7 @@ commands.
 
 - **What is replayable.** The timing and every choice are deterministic,
   given the stored Round. The words are the model's. The bot corpus gains
-  fourteen virtual-clock logs, and the 171 earlier ones are unchanged.
+  fourteen virtual-clock logs, and the 170 earlier ones are unchanged.
 - **A second provider call.** A bot that restarts mid speech pays one
   bounded extra language call to continue, instead of ending its speech.
 - **Hearing in speeches.** A bot opens its listen-only hearing during a
