@@ -167,9 +167,12 @@ Stripe's test-clock advanced usage). So real renewal and failure are walked on
 a real billing date, unless the Dashboard offers Run simulation on that
 subscription itself.
 
-**Billing email.** Daisy sends no billing email. Stripe's customer emails are
-the billing mail: receipts and refunds, failed card payments and upcoming
-renewals, each switched on in the Stripe Dashboard per account. In test mode
+**Billing email.** Daisy sends no payment email. Stripe's customer emails are
+the payment mail: receipts and refunds, failed card payments and upcoming
+renewals, each switched on in the Stripe Dashboard per account. Daisy's own
+mail about Premium is the trial-used offer (`premium_trial_used`,
+[ADR 0958](../decisions/0958-one-email-per-moment.md)), which is a
+notification, not a payment record. In test mode
 Stripe sends no automatic receipt and sends failed-payment and renewal mail
 only to a confirmed team-member address. The checkout confirmation's "A
 receipt is on its way to your email" holds only while successful-payment
