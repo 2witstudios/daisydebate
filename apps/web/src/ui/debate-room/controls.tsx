@@ -17,6 +17,22 @@ type Props = {
 };
 
 /**
+ * Where the room's actions render. Until script runs both copies render and
+ * CSS shows one, so native forms work at any width; once it runs only the
+ * copy the member can see renders, so no id repeats and an answer's focus
+ * lands on a control that is shown (ISSUE-979).
+ */
+export type ActionsPlacement = 'both' | 'bar' | 'phone';
+
+export const actionsPlacement = (
+  hydrated: boolean,
+  phoneLayout: boolean,
+): ActionsPlacement => {
+  if (!hydrated) return 'both';
+  return phoneLayout ? 'phone' : 'bar';
+};
+
+/**
  * Snapshot-only previews have no command authority. The live Round page
  * supplies its canonical command forms through the actions slot.
  */
@@ -156,9 +172,11 @@ export function RoundControls({
   round,
   actions,
   publication = null,
+  placement = 'both',
 }: Props & {
   /** This device's actual microphone; null until a media session reports. */
   readonly publication?: LocalPublication;
+  readonly placement?: ActionsPlacement;
 }) {
   // Before a client media session reports, the seat's server grant is all
   // that is known: the label keeps carrying that phase-derived permission,
@@ -194,15 +212,23 @@ export function RoundControls({
       </div>
       <MainClock round={round} />
       <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 max-compact:hidden">
-        {actions ?? <PhaseActions round={round} />}
-        <TechIssue round={round} />
+        {placement === 'phone' ? null : (
+          <>
+            {actions ?? <PhaseActions round={round} />}
+            <TechIssue round={round} />
+          </>
+        )}
       </div>
     </nav>
   );
 }
 
 /** A phone's actions, above its round tabs. */
-export function PhoneActions(props: Props) {
+export function PhoneActions({
+  placement = 'both',
+  ...props
+}: Props & { readonly placement?: ActionsPlacement }) {
+  if (placement === 'bar') return null;
   return (
     <div className="flex shrink-0 flex-wrap gap-2 border-t border-border bg-surface-raised px-4 py-2 compact:hidden">
       <TechIssue round={props.round} wide />
