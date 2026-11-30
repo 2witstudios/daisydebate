@@ -23,6 +23,7 @@ import {
   type StoredTabCommand,
 } from './command-record';
 import { applyJudgeRegistrationWrites } from './judge-registration-writes';
+import { notifyJudgeInvited } from '../notifications/tournament-intake';
 import type { JudgeRegistrationWrite } from './judge-registration-write';
 import { inTransaction, type Tx, type TxOpener } from '../tx';
 
@@ -36,6 +37,8 @@ export type JudgeRegistrationInput = {
   readonly command: JudgeRegistrationCommand;
   readonly newId: string;
   readonly now: string;
+  /** Ids for the notification an invitation to judge owes its account. */
+  readonly notificationIds: () => string;
 };
 const namedJudge = async (
   tx: Tx,
@@ -186,6 +189,18 @@ export const createJudgeRegistrationStore = (database: TxOpener) => ({
         apply: async (writes, history, receipt) => {
           await applyJudgeRegistrationWrites(tx, writes);
           await appendHistory(tx, history, receipt);
+          const invited = writes.find(
+            (write) => write.table === 'tournament_judges',
+          );
+          if (input.command.type === 'invite-judge' && invited)
+            await notifyJudgeInvited(tx, {
+              tournamentJudgeId:
+                invited.op === 'insert' ? invited.row.id : invited.where.id,
+              lobbyId: input.lobbyId,
+              senderUserId: input.senderUserId,
+              at: history.appliedAt,
+              newId: input.notificationIds,
+            });
         },
       }),
     ),

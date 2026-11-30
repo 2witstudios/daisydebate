@@ -4,7 +4,11 @@ import type {
   EntryCommand,
   EntryRefusal,
 } from '@daisy/protocol/lobby/entry-command';
-import type { entryStatuses, responsibleKinds } from '@daisy/protocol/lobby';
+import {
+  isEntryLive,
+  type EntryStatus,
+  type responsibleKinds,
+} from '@daisy/protocol/lobby';
 import type { FixtureChange } from '@daisy/protocol/lobby/command';
 import {
   mayDebate,
@@ -18,7 +22,6 @@ import {
 import { isRepairable, type LiveFixtureState } from './fixture-lifecycle';
 import { refuse, type CommandDecision } from './run-command';
 
-type EntryStatus = (typeof entryStatuses)[number];
 type ResponsibleKind = (typeof responsibleKinds)[number];
 
 /** A person a command enters, keeps or brings into an entry. */
@@ -29,7 +32,7 @@ export type EntryPersonFacts = DebaterEligibility & {
   readonly withinAgeBand: boolean;
   /** The event's divisions this person may enter. */
   readonly divisions: readonly string[];
-  /** In another entry of this event that is not withdrawn. */
+  /** In another live entry of this event (pending or accepted). */
   readonly enteredInEvent: boolean;
   /** In an accepted entry of another event that shares a time slot with this one. */
   readonly enteredInSharedSlot: boolean;
@@ -90,7 +93,7 @@ export type EntryFacts = {
       readonly ageRule: LobbyAgeRule;
       readonly lobbyId: string;
     };
-    /** Entries not withdrawn. */
+    /** Live entries: pending or accepted. */
     readonly entryCount: number;
     readonly registration: {
       readonly opensAt: string | null;
@@ -527,11 +530,11 @@ export const decideEntry = (
       return acceptEntry(facts, entry);
     case 'decline-entry':
       return entry.status === 'pending'
-        ? accepted(facts, [setStatus(entry.id, 'withdrawn')])
+        ? accepted(facts, [setStatus(entry.id, 'declined')])
         : refuse('entry-settled');
     case 'withdraw-entry':
       // The reason is kept in the command's action-history entry.
-      return entry.status === 'withdrawn'
+      return !isEntryLive(entry.status)
         ? refuse('entry-settled')
         : accepted(facts, [setStatus(entry.id, 'withdrawn')]);
     case 'replace-entry-member':

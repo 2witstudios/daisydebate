@@ -353,7 +353,7 @@ event settings chain and its settings-version command guard. Its catalogue
 default is explicitly unconfigured. A configured ratio owes `judgesPerGroup`
 judges for each `entriesPerJudge` accepted school entries, rounding each school's
 partial group up independently. Zero judges per group explicitly means no
-obligation. Pending and withdrawn entries do not contribute.
+obligation. Pending, declined and withdrawn entries do not contribute.
 
 The host Entries editor writes that setting through the existing setting command;
 inherited enforced values stay locked. The roster reads the fenced event chain

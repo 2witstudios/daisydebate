@@ -34,6 +34,8 @@ import { roomInvitations } from './room-invitations';
 import { memberInvitations } from './member-invitations';
 import { rounds } from './rounds';
 import { fixtures } from './fixtures';
+import { entries } from './entries';
+import { tournamentJudges } from './tournament-judges';
 import { lobbies } from './lobbies';
 import { actionHistory } from './grants';
 import { users } from './users';
@@ -53,6 +55,8 @@ export const notificationSubjectColumns = {
   challenge: ['challenge_id'],
   friendship: ['friendship_low_actor_id', 'friendship_high_actor_id'],
   fixture: ['fixture_id', 'notification_lobby_id', 'tab_command_id'],
+  tournament_entry: ['entry_id', 'notification_lobby_id'],
+  tournament_judge: ['tournament_judge_id', 'notification_lobby_id'],
   media_release_request: ['media_release_request_id'],
   media_release: ['media_release_id'],
   media_release_club_ask: ['media_release_club_ask_id'],
@@ -60,17 +64,30 @@ export const notificationSubjectColumns = {
   member_invitation: ['member_invitation_id'],
 } as const satisfies Record<NotificationSubjectKind, readonly string[]>;
 
-/** A row names exactly the subject its kind requires, and no other. */
+/**
+ * A row names exactly the subject its kind requires, and no other. A column
+ * may serve several subjects (Tab's lobby names a fixture's, an entry's and a
+ * judge invitation's), so each column is set exactly for the kinds about any
+ * subject it serves.
+ */
 const subjectCheck = sql.raw(
-  notificationSubjects
-    .flatMap((subject) =>
-      notificationSubjectColumns[subject].map(
-        (column) =>
-          `("kind" in (${kindsAbout(subject)
-            .map((kind) => `'${kind}'`)
-            .join(', ')})) = ("${column}" is not null)`,
+  [
+    ...new Set(
+      notificationSubjects.flatMap(
+        (subject): readonly string[] => notificationSubjectColumns[subject],
       ),
-    )
+    ),
+  ]
+    .map((column) => {
+      const kinds = notificationSubjects
+        .filter((subject) =>
+          (notificationSubjectColumns[subject] as readonly string[]).includes(
+            column,
+          ),
+        )
+        .flatMap(kindsAbout);
+      return `("kind" in (${kinds.map((kind) => `'${kind}'`).join(', ')})) = ("${column}" is not null)`;
+    })
     .join(' and '),
 );
 
@@ -94,7 +111,7 @@ export const watchFanoutKinds = [
  * A stored notification (WATCH-12, ADR 0124). There is no text, result or
  * score column, so an outcome cannot be stored in one: a row says what kind
  * of thing happened and names exactly the subject its kind requires (a
- * Round, a Room invitation, a challenge, a friendship or a Tab fixture), and the words come from the
+ * Round, a Room invitation, a challenge, a friendship, or a Tab fixture, entry or judge invitation), and the words come from the
  * kind when it is read. `actor_id` is who it is about: the followed
  * debater, the inviting host or the challenger. Kept 90 days after read.
  */
@@ -134,6 +151,10 @@ export const notifications = pgTable(
       () => actionHistory.commandId,
       { onDelete: 'cascade' },
     ),
+    /** A tournament entry its host answered, in its lobby (INTAKE-9). */
+    entryId: text('entry_id'),
+    /** An invitation to judge a tournament, in its lobby (INTAKE-8). */
+    tournamentJudgeId: text('tournament_judge_id'),
     /** A media release request, release, or ask to a club (ADR 0151). */
     mediaReleaseRequestId: text('media_release_request_id').references(
       () => mediaReleaseRequests.id,
@@ -223,6 +244,32 @@ export const notifications = pgTable(
       table.notificationLobbyId,
     ),
     index('notifications_lobby_idx').on(table.notificationLobbyId),
+    foreignKey({
+      name: 'notifications_entry_lobby_fk',
+      columns: [table.entryId, table.notificationLobbyId],
+      foreignColumns: [entries.id, entries.lobbyId],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'notifications_tournament_judge_lobby_fk',
+      columns: [table.tournamentJudgeId, table.notificationLobbyId],
+      foreignColumns: [tournamentJudges.id, tournamentJudges.lobbyId],
+    }).onDelete('cascade'),
+    // One per person per entry or invitation: a later answer or re-invite
+    // brings the same row back.
+    uniqueIndex('notifications_entry_once')
+      .on(table.userId, table.kind, table.entryId)
+      .where(sql`${table.entryId} is not null`),
+    uniqueIndex('notifications_tournament_judge_once')
+      .on(table.userId, table.kind, table.tournamentJudgeId)
+      .where(sql`${table.tournamentJudgeId} is not null`),
+    index('notifications_entry_idx').on(
+      table.entryId,
+      table.notificationLobbyId,
+    ),
+    index('notifications_tournament_judge_idx').on(
+      table.tournamentJudgeId,
+      table.notificationLobbyId,
+    ),
     index('notifications_tab_command_idx').on(
       table.tabCommandId,
       table.notificationLobbyId,
@@ -250,8 +297,9 @@ export const notifications = pgTable(
     check('notifications_subject_check', subjectCheck),
     check(
       'notifications_actor_check',
-      // These are about a Round, or a tournament fixture, alone: nobody in
-      // particular brought them (a spent trial included).
+      // These are about a Round, or a tournament fixture, entry or judge
+      // invitation, alone: nobody in particular brought them (a spent trial
+      // included).
       sql`(${oneOf(table.kind, ['recording_ready', 'round_started', 'premium_trial_used', ...tournamentNotificationKinds, ...mediaReleaseNotificationKinds])}) = (${table.actorId} is null)`,
     ),
   ],

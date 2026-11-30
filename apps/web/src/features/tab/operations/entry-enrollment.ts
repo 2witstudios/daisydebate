@@ -75,7 +75,14 @@ export const entryEnrollmentCommand =
           now: () => now,
           transaction: (work) =>
             dependencies.store.entryEnrollmentCommand(
-              { senderUserId: principal.userId, lobbyId, command, now, newId },
+              {
+                senderUserId: principal.userId,
+                lobbyId,
+                command,
+                now,
+                newId,
+                notificationIds: dependencies.newId,
+              },
               (session) =>
                 work({
                   stored: session.stored,

@@ -1,3 +1,4 @@
+import { isEntryLive } from '@daisy/protocol/lobby';
 import type { TabStore, HostRosterFacts } from '@daisy/db/tab';
 import { createAppError } from '@daisy/errors';
 import type {
@@ -145,10 +146,13 @@ function project(
     entries: {
       lobbyId: f.lobby.id,
       eventId,
+      entriesVersion:
+        f.events.find((e) => e.id === eventId)?.entriesVersion ?? null,
       asOf: f.checkedAt,
       counts: {
         accepted: entries.filter((e) => e.status === 'accepted').length,
         pending: entries.filter((e) => e.status === 'pending').length,
+        declined: entries.filter((e) => e.status === 'declined').length,
         withdrawn: entries.filter((e) => e.status === 'withdrawn').length,
         judges: judges.length,
         rooms: f.fixtures.filter(
@@ -226,7 +230,7 @@ function project(
         judgesNeeded: null,
       })),
       counts: {
-        debaters: f.entries.filter((e) => e.status !== 'withdrawn').length,
+        debaters: f.entries.filter((e) => isEntryLive(e.status)).length,
         judges: judges.length,
       },
       need: null,
@@ -271,6 +275,11 @@ function project(
               declaredConflict: null,
             })),
         }),
+      ),
+      invitations: f.invitations.flatMap((j) =>
+        j.status === 'invited' || j.status === 'declined'
+          ? [{ id: j.id, name: j.name, status: j.status }]
+          : [],
       ),
       notShown: null,
       capabilities: { manageJudges: manage },

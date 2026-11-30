@@ -124,6 +124,8 @@ const subjectStands = (
     case 'tournament_draw_changed':
     case 'tournament_room_ready':
     case 'tournament_results_released':
+    case 'tournament_entry_answered':
+    case 'tournament_judge_invited':
       return sql`(n.id in (select jsonb_array_elements_text(${tournament})))`;
   }
 };

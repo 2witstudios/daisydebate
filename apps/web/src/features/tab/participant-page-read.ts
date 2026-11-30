@@ -66,20 +66,24 @@ export const directoryPageSchema = z.object({
   rows: z.array(z.object({ ...address, status: z.enum(tournamentStatuses) })),
   next: idSchema.nullable(),
 });
+const participantEntry = z.object({
+  entryId: idSchema,
+  eventId: idSchema,
+  /** Its event's name, carried on the row so a page without the schedule can show it. */
+  event: name,
+  name,
+  status: z.enum(entryStatuses),
+});
 export const tournamentPageSchema = z.object({
   ...address,
   id: idSchema,
   actorId: idSchema,
   status: z.enum(tournamentStatuses),
   host: z.boolean(),
-  entries: z.array(
-    z.object({
-      entryId: idSchema,
-      eventId: idSchema,
-      name,
-      status: z.enum(entryStatuses),
-    }),
-  ),
+  /** The viewer's own entries, as one entered in them. */
+  entries: z.array(participantEntry),
+  /** Entries the viewer made for others (a coach's, a guardian's). */
+  submitted: z.array(participantEntry),
   registration: z.array(
     z.object({
       eventId: idSchema,
@@ -88,6 +92,13 @@ export const tournamentPageSchema = z.object({
       divisions: z.array(z.object({ key: z.string(), label: name })),
     }),
   ),
+  /**
+   * False for a member who may read nothing here but their own business: an
+   * invitation to answer, or entries they are in or made.
+   */
+  tournamentReadable: z.boolean(),
+  /** The viewer's unanswered invitation to judge this tournament. */
+  judgeInvitation: z.object({ tournamentJudgeId: idSchema }).nullable(),
   schedule: z.array(scheduleRow),
   ownRooms: z.array(fixture.extend({ round: scheduleRow })),
 });

@@ -10,6 +10,8 @@ import { ActionButton } from '../action-control/action-control';
 import { ListCard, ListHeading, ListRow } from '../list-card/list-card';
 
 export type SearchRow = {
+  /** A stable identity, where two rows may share a title (two entrants named alike). */
+  readonly id?: string;
   readonly title: string;
   readonly detail: string;
   readonly action: TabAction | null;
@@ -33,7 +35,7 @@ export function GroupRows({ group }: { readonly group: SearchGroup }) {
     items.map((row) =>
       row.content === undefined ? (
         <ListRow
-          key={`${row.title} ${row.detail}`}
+          key={row.id ?? `${row.title} ${row.detail}`}
           title={row.title}
           detail={row.detail}
           trailing={
@@ -47,7 +49,10 @@ export function GroupRows({ group }: { readonly group: SearchGroup }) {
           }
         />
       ) : (
-        <li key={row.title} className="border-b border-border px-4 py-3">
+        <li
+          key={row.id ?? `${row.title} ${row.detail}`}
+          className="border-b border-border px-4 py-3"
+        >
           <details>
             <summary className="flex cursor-pointer items-center justify-between gap-4">
               <span className="flex min-w-0 flex-col gap-1">
