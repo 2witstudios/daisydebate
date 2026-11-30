@@ -547,7 +547,7 @@ describe('member invitations (LAUNCH-13)', () => {
         invitationId: created.invitationId,
       });
       const [mail] =
-        await f.sql`select state from mail_intents where member_invitation_id=${created.invitationId}`;
+        await f.sql`select id, state from mail_intents where member_invitation_id=${created.invitationId}`;
       // An invitation that expired more than 30 days ago is swept.
       await f.sql`update member_invitations set created_at=now() - interval '60 days',
         expires_at=now() - interval '46 days' where id=${created.invitationId}`;
@@ -555,6 +555,8 @@ describe('member invitations (LAUNCH-13)', () => {
         before: new Date(Date.now() - 30 * 86_400_000).toISOString(),
         limit: 100,
       });
+      // The sweep unlinked its ended mail; it is this suite's to remove.
+      await f.sql`delete from mail_intents where id=${mail?.id}`;
       const second = await store.createMemberInvitation({
         inviterUserId: inviter.userId,
         command: link(),
