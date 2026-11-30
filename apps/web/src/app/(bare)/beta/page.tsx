@@ -9,6 +9,7 @@ import {
 import { BetaWaiting } from '../../../ui/beta/beta-waiting';
 import { requestInvitationOffer } from '../../../features/member-invitations/page-reads';
 import { acceptInvitationAction } from './actions';
+import { clubsReleased } from '../../../features/clubs/release';
 import { INVITATION_ENDED } from '../../../features/member-invitations/accept-form';
 import { isClubInvitationPath } from '../../../features/clubs/invitation-email';
 
@@ -54,6 +55,7 @@ export default async function BetaPage({
       }
       ageHref={onboardingHref('/beta')}
       signOutFailed={params.signOut === 'failed'}
+      clubs={identity.reason === 'pending' && (await clubsReleased())}
     />
   );
 }

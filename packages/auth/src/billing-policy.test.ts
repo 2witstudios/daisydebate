@@ -2,6 +2,7 @@ import { assert, setupRitewayBun, test } from 'riteway/bun';
 import type { AccountAuthorizationFact } from './authorization-facts';
 import {
   canManageBilling,
+  canPurchaseClub,
   canPurchasePremium,
   holdsGrantedPremium,
 } from './billing-policy';
@@ -64,5 +65,34 @@ test('a current beta grant of AI Rounds is Premium for display, only while beta 
       holdsGrantedPremium([], { now, betaGrantsPremium: true }),
     ],
     expected: [true, false, false],
+  });
+});
+
+test('a Club plan is bought by an adult manager, admitted or waiting at the gate (ADR 0974)', () => {
+  const waiting = {
+    ...member,
+    beta: { state: 'pending' as const, revision: 1 },
+  };
+  assert({
+    given:
+      'an admitted adult, a waiting adult, a waiting teen, a paused adult, a restricted waiting adult and an erased one',
+    should:
+      'let the admitted and waiting adults buy Club seats and refuse every other account, while Premium stays participant-only',
+    actual: [
+      member,
+      waiting,
+      { ...waiting, ageBand: '16-17' as const },
+      { ...member, beta: { state: 'revoked' as const, revision: 2 } },
+      { ...waiting, restricted: true },
+      { ...waiting, erased: true },
+    ].map((account) => [canPurchaseClub(account), canPurchasePremium(account)]),
+    expected: [
+      [true, true],
+      [true, false],
+      [false, false],
+      [false, false],
+      [false, false],
+      [false, false],
+    ],
   });
 });

@@ -43,6 +43,7 @@ const read = (
     amountMinor: 1000,
     hasCustomer: true,
     vendorSubscriptionId: 'sub_1',
+    chosenSeatCount: 2,
     ...over,
   },
   seats: [
@@ -231,13 +232,13 @@ test('the club and invitation come from the route params, never the body', () =>
 test('a plan awaiting its first verified payment is starting, not ended', () => {
   assert({
     given: 'Checkout completed and the first invoice not yet verified paid',
-    should: 'read none (seats being confirmed), not ended',
+    should: 'read starting (seats being confirmed), not ended or none',
     actual: clubSeatsView(
       read({
         evidence: { lifecycle: 'incomplete', settlement: { kind: 'unpaid' } },
       }),
     ).plan.state,
-    expected: 'none',
+    expected: 'starting',
   });
 });
 

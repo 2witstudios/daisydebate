@@ -1,12 +1,19 @@
 import Stripe from 'stripe';
 import { instantMs, type Clock } from '@daisy/clock';
+import { clubSeatBounds } from '@daisy/protocol/club-seats';
 import { premiumOffers } from './premium-price';
+import { clubSeatOffer } from './club-price';
 
 /**
  * A stateful stand-in for the Stripe API at Daisy's vendor `fetch` boundary.
  * The real SDK talks to it over real HTTP requests; it answers in Stripe's
- * wire format and delivers the signed events Stripe would send. It models
- * individual Premium only: one seat at the launch price.
+ * wire format and delivers the signed events Stripe would send. It models two
+ * plans, each with its own price, product and portal configuration:
+ * individual Premium (exactly one seat at the launch price) and a Club plan
+ * (ADR 0148: 1 to 200 seats at the Club seat price, the seat count carried as
+ * the subscription item's quantity, and each creation or renewal invoice one
+ * non-prorated line of the seat price times the seats). Seat changes on a
+ * live Club subscription are not modelled and answer 404.
  */
 
 /**
@@ -19,6 +26,8 @@ export const stripeWorldConfig = {
   webhookSecret: 'whsec_daisy_world_fixture',
   premiumPriceId: 'price_daisyWorldLaunchUsd10',
   portalConfigurationId: 'bpc_daisyWorld',
+  clubSeatPriceId: 'price_daisyWorldClubSeatUsd10',
+  clubPortalConfigurationId: 'bpc_daisyWorldClub',
 } as const;
 
 type StripeWorldEvent = { readonly id: string; readonly type: string };
@@ -32,7 +41,9 @@ export type StripeTestWorld = {
   /** The Checkout Session a hosted Checkout URL names, while it is open; null otherwise. */
   readonly openCheckout: (url: string) => {
     readonly sessionId: string;
+    /** What the hosted page charges: the price times its seats. */
     readonly amount: number;
+    readonly quantity: number;
     readonly successUrl: string;
     readonly cancelUrl: string;
   } | null;
@@ -91,6 +102,22 @@ type Call = {
 type Reply = { readonly status: number; readonly body: unknown };
 type Json = Record<string, unknown>;
 
+/** A price the world sells, with its product and the portal configuration its customers open. */
+type Plan = {
+  readonly priceId: string;
+  readonly productId: string;
+  readonly name: string;
+  readonly unitAmount: number;
+  readonly lookupKey: string;
+  readonly portalConfigurationId: string;
+  readonly maxQuantity: number;
+  /** Stripe's refusal of a quantity outside 1..maxQuantity. */
+  readonly quantityRule: string;
+};
+/** What a session sells and a subscription or invoice bills: a plan and its seats. */
+type Line = { readonly plan: Plan; readonly quantity: number };
+const lineAmount = (line: Line) => line.plan.unitAmount * line.quantity;
+
 type Customer = { readonly id: string; created: number; deleted: boolean };
 type Session = {
   readonly id: string;
@@ -103,6 +130,7 @@ type Session = {
   readonly successUrl: string;
   readonly cancelUrl: string;
   readonly uiMode: string;
+  readonly line: Line;
   status: 'open' | 'complete' | 'expired';
   customer: string | null;
   subscription: string | null;
@@ -113,6 +141,7 @@ type Subscription = {
   readonly customer: string;
   readonly created: number;
   readonly itemId: string;
+  readonly line: Line;
   readonly metadata: Params;
   status: 'active' | 'past_due' | 'canceled';
   periodStart: number;
@@ -130,6 +159,7 @@ type Invoice = {
   readonly subscription: string;
   readonly itemId: string;
   readonly lineId: string;
+  readonly line: Line;
   readonly created: number;
   readonly billingReason: 'subscription_create' | 'subscription_cycle';
   readonly periodStart: number;
@@ -170,8 +200,7 @@ type Portal = {
 const defaultPeriodMs = 30 * 24 * 60 * 60 * 1000;
 const stripeHost = 'api.stripe.com';
 const webhookUrl = 'https://daisy.invalid/api/webhooks/stripe';
-const offer = premiumOffers.launch;
-const productId = 'prod_daisyWorldPremium';
+const premiumOffer = premiumOffers.launch;
 
 const stripeError = (
   status: number,
@@ -282,19 +311,19 @@ function createdFilter(params: Params) {
     (lt === undefined || created < lt);
 }
 
-function priceObject(id: string, created: number) {
+function priceObject(plan: Plan, created: number) {
   return {
-    id,
+    id: plan.priceId,
     object: 'price',
     active: true,
     billing_scheme: 'per_unit',
     created,
     currency: 'usd',
     livemode: false,
-    lookup_key: offer.lookupKey,
+    lookup_key: plan.lookupKey,
     metadata: {},
     nickname: null,
-    product: productId,
+    product: plan.productId,
     recurring: {
       interval: 'month',
       interval_count: 1,
@@ -303,8 +332,8 @@ function priceObject(id: string, created: number) {
     },
     tax_behavior: 'exclusive',
     type: 'recurring',
-    unit_amount: offer.unitAmount,
-    unit_amount_decimal: String(offer.unitAmount),
+    unit_amount: plan.unitAmount,
+    unit_amount_decimal: String(plan.unitAmount),
   };
 }
 
@@ -335,6 +364,27 @@ function previousAttributes(before: Json, after: Json) {
 
 export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
   const config = stripeWorldConfig;
+  const premium: Plan = {
+    priceId: config.premiumPriceId,
+    productId: 'prod_daisyWorldPremium',
+    name: 'Daisy Premium',
+    unitAmount: premiumOffer.unitAmount,
+    lookupKey: premiumOffer.lookupKey,
+    portalConfigurationId: config.portalConfigurationId,
+    maxQuantity: 1,
+    quantityRule: 'Premium sells one seat',
+  };
+  const club: Plan = {
+    priceId: config.clubSeatPriceId,
+    productId: 'prod_daisyWorldClubSeat',
+    name: 'Daisy Club seat',
+    unitAmount: clubSeatOffer.unitAmount,
+    lookupKey: clubSeatOffer.lookupKey,
+    portalConfigurationId: config.clubPortalConfigurationId,
+    maxQuantity: clubSeatBounds.maxSeats,
+    quantityRule: `A Club sells 1 to ${clubSeatBounds.maxSeats} seats`,
+  };
+  const plans = [premium, club];
   const period = periodSeconds(input.periodMs ?? defaultPeriodMs);
   const id = idSource(input.ids);
   const now = () => Math.floor(instantMs(input.clock.now()) / 1000);
@@ -371,8 +421,8 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
     object: 'checkout.session',
     after_expiration: null,
     allow_promotion_codes: null,
-    amount_subtotal: offer.unitAmount,
-    amount_total: offer.unitAmount,
+    amount_subtotal: lineAmount(session.line),
+    amount_total: lineAmount(session.line),
     automatic_tax: { enabled: true, liability: null, status: 'complete' },
     cancel_url: session.cancelUrl,
     client_reference_id: session.clientReferenceId,
@@ -400,13 +450,13 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
                 id: `li_${session.id.slice('cs_test_'.length)}`,
                 object: 'item',
                 amount_discount: 0,
-                amount_subtotal: offer.unitAmount,
+                amount_subtotal: lineAmount(session.line),
                 amount_tax: 0,
-                amount_total: offer.unitAmount,
+                amount_total: lineAmount(session.line),
                 currency: 'usd',
-                description: 'Daisy Premium',
-                price: priceObject(config.premiumPriceId, bornAt),
-                quantity: 1,
+                description: session.line.plan.name,
+                price: priceObject(session.line.plan, bornAt),
+                quantity: session.line.quantity,
               },
             ],
             has_more: false,
@@ -442,8 +492,8 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
           current_period_end: sub.periodEnd,
           current_period_start: sub.periodStart,
           metadata: {},
-          price: priceObject(config.premiumPriceId, bornAt),
-          quantity: 1,
+          price: priceObject(sub.line.plan, bornAt),
+          quantity: sub.line.quantity,
           subscription: sub.id,
         },
       ],
@@ -502,7 +552,7 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
             object: 'line_item',
             amount: invoice.amount,
             currency: 'usd',
-            description: '1 × Daisy Premium',
+            description: `${invoice.line.quantity} × ${invoice.line.plan.name}`,
             invoice: invoice.id,
             livemode: false,
             metadata: {},
@@ -521,12 +571,12 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
             pricing: {
               type: 'price_details',
               price_details: {
-                price: config.premiumPriceId,
-                product: productId,
+                price: invoice.line.plan.priceId,
+                product: invoice.line.plan.productId,
               },
-              unit_amount_decimal: String(invoice.amount),
+              unit_amount_decimal: String(invoice.line.plan.unitAmount),
             },
-            quantity: 1,
+            quantity: invoice.line.quantity,
           },
         ],
         has_more: false,
@@ -729,11 +779,12 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
       subscription: sub.id,
       itemId: sub.itemId,
       lineId: id('il'),
+      line: sub.line,
       created: now(),
       billingReason,
       periodStart: sub.periodStart,
       periodEnd: sub.periodEnd,
-      amount: offer.unitAmount,
+      amount: lineAmount(sub.line),
       status: 'open',
       paidAt: null,
       attemptCount: 0,
@@ -778,10 +829,12 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
       return invalid('mode', 'The world sells subscriptions only');
     if (entries(child(params, 'line_items')).length !== 1)
       return invalid('line_items', 'The world sells exactly one line item');
-    if (text(line, 'price') !== config.premiumPriceId)
-      return missing('price', text(line, 'price') ?? '');
-    if (text(line, 'quantity') !== '1')
-      return invalid('line_items[0][quantity]', 'Premium sells one seat');
+    const plan = plans.find((row) => row.priceId === text(line, 'price'));
+    if (!plan) return missing('price', text(line, 'price') ?? '');
+    const quantity = text(line, 'quantity') ?? '';
+    const seats = /^[1-9][0-9]*$/.test(quantity) ? Number(quantity) : 0;
+    if (seats < 1 || seats > plan.maxQuantity)
+      return invalid('line_items[0][quantity]', plan.quantityRule);
     const successUrl = text(params, 'success_url');
     const cancelUrl = text(params, 'cancel_url');
     if (!successUrl || !URL.canParse(successUrl))
@@ -810,6 +863,7 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
       successUrl,
       cancelUrl,
       uiMode,
+      line: { plan, quantity: seats },
       status: 'open',
       customer,
       subscription: null,
@@ -853,11 +907,14 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
     const customerId = text(call.params, 'customer') ?? '';
     const customer = customers.get(customerId);
     if (!customer || customer.deleted) return missing('customer', customerId);
-    if (text(call.params, 'configuration') !== config.portalConfigurationId)
-      return missing(
-        'billing portal configuration',
-        text(call.params, 'configuration') ?? '',
-      );
+    // Each plan's customers open its own configuration: Club's never edits quantity.
+    const configuration = text(call.params, 'configuration') ?? '';
+    const held = newestSubscription(customerId)?.line.plan;
+    if (
+      !plans.some((plan) => plan.portalConfigurationId === configuration) ||
+      (held !== undefined && held.portalConfigurationId !== configuration)
+    )
+      return missing('billing portal configuration', configuration);
     const returnUrl = text(call.params, 'return_url');
     if (!returnUrl || !URL.canParse(returnUrl))
       return invalid('return_url', 'Not a valid URL');
@@ -873,7 +930,7 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
     return ok({
       id: portal.id,
       object: 'billing_portal.session',
-      configuration: config.portalConfigurationId,
+      configuration,
       created: portal.created,
       customer: portal.customer,
       flow: null,
@@ -1121,6 +1178,7 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
       customer: customerId,
       created: at,
       itemId: id('si'),
+      line: session.line,
       metadata: session.subscriptionMetadata,
       status: 'active',
       periodStart: at,
@@ -1282,7 +1340,8 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
     return session && current(session).status === 'open'
       ? {
           sessionId: session.id,
-          amount: offer.unitAmount,
+          amount: lineAmount(session.line),
+          quantity: session.line.quantity,
           successUrl: session.successUrl,
           cancelUrl: session.cancelUrl,
         }

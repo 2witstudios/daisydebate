@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { createAppError } from '@daisy/errors';
 import type { createClubSeatCommands } from './invitation-resend';
 import { clubSeatBounds } from '@daisy/protocol/club-seats';
+import type { ClubManagerAdmission } from '@daisy/protocol/club-manager-admission';
 import { readJson } from '../../server/http';
 import {
   runEvaluatedRoute,
@@ -15,6 +16,7 @@ import type { ClubInvoiceRow, SeatChangeAnswer } from '../billing/club-billing';
 import {
   clubBillingView,
   clubSeatsView,
+  clubsIndexViewSchema,
   clubInvitationViewSchema,
   type ClubInvitationView,
 } from './views';
@@ -115,6 +117,19 @@ export type ClubRouteDependencies = {
     ) => Promise<ClubSeatAnswer>;
   };
   readonly reads: {
+    /** The open clubs the subject owns. */
+    readonly managedClubs: (subject: MemberCaller) => Promise<
+      readonly {
+        readonly id: string;
+        readonly name: string;
+        readonly kind: 'school' | 'family';
+      }[]
+    >;
+    /** The club whose current seat gives the subject Premium; null without one. */
+    readonly seatOf: (subject: MemberCaller) => Promise<{
+      readonly name: string;
+      readonly manager: string;
+    } | null>;
     readonly seating: (
       subject: MemberCaller,
       organizationId: string,
@@ -166,13 +181,18 @@ export type ClubRouteDependencies = {
     /** Whether the person pays for Premium themselves. */
     readonly ownPremium: (subject: MemberCaller) => Promise<boolean>;
   };
+  /** A paid club admits its waiting manager through the gate (ADR 0974). */
+  readonly admitManager: (
+    subject: MemberCaller,
+    organizationId: string,
+  ) => Promise<ClubManagerAdmission | { readonly kind: 'not-found' }>;
   /** Tab's organisation command, creating the club; null when the handle is taken. */
   readonly createClub: (
     principal: { readonly userId: string; readonly actorId: string },
     club: Omit<StartClub, 'seats'>,
   ) => Promise<
     | { readonly organizationId: string }
-    | { readonly refusal: 'handle-taken' | 'not-allowed' }
+    | { readonly refusal: 'handle-taken' | 'not-allowed' | 'adults-only' }
   >;
 };
 
@@ -216,6 +236,37 @@ export function composeClubRoutes(input: ClubRouteDependencies) {
         );
 
   return {
+    /** /clubs: the clubs the subject manages and the seat they hold (LAUNCH-19.6). */
+    list: (request: Request) =>
+      runMemberRoute(
+        boundary,
+        request,
+        {
+          name: 'clubs.list',
+          readOnly: true,
+          admitsWaiting: true,
+          bucket: 'clubs:read',
+          rule: { max: 120, windowSeconds: 60 },
+        },
+        async (subject) => {
+          await gate(subject);
+          const [clubs, seat] = await Promise.all([
+            input.reads.managedClubs(subject),
+            input.reads.seatOf(subject),
+          ]);
+          return Response.json(
+            clubsIndexViewSchema.parse({
+              clubs,
+              seat:
+                seat === null
+                  ? null
+                  : { club: seat.name, manager: seat.manager },
+              startable: input.configured,
+            }),
+            { headers },
+          );
+        },
+      ),
     seats: {
       GET: (request: Request, club: string) =>
         runMemberRoute(
@@ -224,6 +275,7 @@ export function composeClubRoutes(input: ClubRouteDependencies) {
           {
             name: 'clubs.seats.read',
             readOnly: true,
+            admitsWaiting: true,
             bucket: 'clubs:read',
             rule: { max: 120, windowSeconds: 60 },
           },
@@ -256,6 +308,47 @@ export function composeClubRoutes(input: ClubRouteDependencies) {
           },
         ),
     },
+    /**
+     * The waiting manager of a paid club lets themselves in (ADR 0974):
+     * seats once admitted, or billing saying why not.
+     */
+    admission: (request: Request, club: string) =>
+      runMemberRoute(
+        boundary,
+        request,
+        {
+          name: 'clubs.admission',
+          readOnly: false,
+          admitsWaiting: true,
+          bucket: 'clubs:admission',
+          rule: { max: 10, windowSeconds: 60 },
+        },
+        async (subject) => {
+          await gate(subject);
+          const organizationId = clubIdOf(club);
+          const answer = await input.admitManager(subject, organizationId);
+          // A club the subject does not manage answers not found, as every club route does.
+          if (
+            answer.kind === 'not-found' ||
+            (answer.kind === 'refused' && answer.reason === 'not-manager')
+          )
+            throw createAppError('NOT_FOUND');
+          const seatsPage = new URL(
+            `/clubs/${organizationId}/seats`,
+            boundary.origin(),
+          ).href;
+          return redirect(
+            answer.kind === 'admit' || answer.reason === 'not-waiting'
+              ? seatsPage
+              : billingPage(
+                  organizationId,
+                  answer.reason === 'not-paid'
+                    ? 'admission-unpaid'
+                    : 'admission-refused',
+                ),
+          );
+        },
+      ),
     billing: {
       GET: (request: Request, club: string) =>
         runMemberRoute(
@@ -264,6 +357,7 @@ export function composeClubRoutes(input: ClubRouteDependencies) {
           {
             name: 'clubs.billing.read',
             readOnly: true,
+            admitsWaiting: true,
             bucket: 'clubs:read',
             rule: { max: 120, windowSeconds: 60 },
           },
@@ -451,6 +545,10 @@ export function composeClubRoutes(input: ClubRouteDependencies) {
           };
           await gate(subject);
           if (!parsed.success) throw createAppError('VALIDATION');
+          // Club seats that cannot be sold here start no club: nothing is
+          // created that the manager could not pay for (LAUNCH-19.3).
+          if (!input.configured)
+            return { kind: 'refused', refusal: 'not-sold' } as const;
           const { seats, ...club } = parsed.data;
           const created = await input.createClub(subject, club);
           if ('refusal' in created)

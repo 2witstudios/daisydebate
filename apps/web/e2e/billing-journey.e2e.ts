@@ -1,10 +1,13 @@
-import { type Page, type Request } from '@playwright/test';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { expect, test } from './support/fixtures';
 import { signUpMember } from './support/accounts';
-import { resolveE2EPorts } from '../playwright.config';
+import {
+  followToHostedPage,
+  stripeWorldCalls,
+  takeHostedStep,
+} from './support/stripe-hosted';
 
 /**
  * LAUNCH-4.8: a member's money journey in a real browser, in launch
@@ -31,7 +34,6 @@ const setFlag = (key: string, state: 'enabled' | 'default') =>
     ],
     { timeout: 20000, maxBuffer: 4096 },
   );
-const control = `http://127.0.0.1:${resolveE2EPorts(process.env).stripe}`;
 
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(async () => {
@@ -42,49 +44,6 @@ test.afterAll(async () => {
   await setFlag('premium-checkout', 'default');
   await setFlag('pricing-page', 'default');
 });
-
-/**
- * Submits the member's form for real and hands its 303 to the browser while
- * offline, so the hosted page is asked for and never reached. The browser
- * goes offline before the submit (a routed request is still answered, and
- * `route.fetch` sends the member's real POST from outside the browser), as
- * the removed #930 proof did. Resolves with the hosted URL the server sent
- * the member to.
- */
-async function followToHostedPage(
-  page: Page,
-  form: '/api/billing/checkout' | '/api/billing/portal',
-  submit: () => Promise<void>,
-  hostedOrigin: string,
-): Promise<Request> {
-  await page.route(`**${form}`, async (route) =>
-    route.fulfill({ response: await route.fetch({ maxRedirects: 0 }) }),
-  );
-  const hosted = page.waitForRequest((request) =>
-    request.url().startsWith(hostedOrigin),
-  );
-  await page.context().setOffline(true);
-  try {
-    await submit();
-    return await hosted;
-  } finally {
-    await page.context().setOffline(false);
-    await page.unroute(`**${form}`);
-  }
-}
-
-/** The member's step on Stripe's page, taken in the test world; Stripe's way back. */
-async function takeHostedStep(
-  page: Page,
-  step: '/checkout/pay' | '/portal/cancel',
-  url: string,
-): Promise<string> {
-  const answer = await page.request.post(`${control}${step}`, {
-    data: { url },
-  });
-  expect(answer.status()).toBe(200);
-  return ((await answer.json()) as { returnUrl: string }).returnUrl;
-}
 
 test('a free member buys Premium at $10 through hosted Checkout, sees it settle, and cancels it in the Portal', async ({
   page,
@@ -181,9 +140,7 @@ test('a free member buys Premium at $10 through hosted Checkout, sees it settle,
   ).toBeVisible();
 
   // Every vendor call was the server's, through the real SDK.
-  const calls = (await (
-    await page.request.get(`${control}/calls`)
-  ).json()) as string[];
+  const calls = await stripeWorldCalls(page);
   expect(calls).toContain('POST /v1/checkout/sessions');
   expect(calls).toContain('POST /v1/billing_portal/sessions');
 });

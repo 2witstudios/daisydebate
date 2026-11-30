@@ -1,6 +1,7 @@
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import type { BetaAccessState } from '@daisy/protocol/beta-access';
 import {
+  awaitsApproval,
   claimedUsername,
   resolveIdentity,
   type VerifiedSession,
@@ -333,5 +334,22 @@ describe('resolveIdentity temporary failures', () => {
         unavailable,
       ],
     });
+  });
+});
+
+test('awaitsApproval (ADR 0974)', () => {
+  const principal = { kind: 'user' as const, userId: 'u', actorId: 'a' };
+  const waiting = (reason: 'pending' | 'revoked' | 'age-required') =>
+    awaitsApproval({ state: 'waitlisted', username: 'ada', reason, principal });
+  assert({
+    given: 'a waiting account pending, paused or missing its age, and a member',
+    should: 'be true only for one pending approval',
+    actual: [
+      waiting('pending'),
+      waiting('revoked'),
+      waiting('age-required'),
+      awaitsApproval({ state: 'member', username: 'ada', principal }),
+    ],
+    expected: [true, false, false, false],
   });
 });
