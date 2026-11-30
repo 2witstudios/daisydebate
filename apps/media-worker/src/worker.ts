@@ -26,6 +26,12 @@ import {
  */
 const CAPTURE_DISCOVERY_BACKOFF = { busyMs: 200, idleMaxMs: 1000 };
 
+/** A cause a log field admits: the error's class name, never its message. */
+const errorClassOf = (error: unknown) =>
+  error instanceof Error && /^[A-Za-z][A-Za-z0-9_.-]{0,79}$/.test(error.name)
+    ? error.name
+    : 'unknown';
+
 /** The worker's logger, stamped with the release from validated config (ISSUE-554). */
 export const createWorkerLogger = (
   config: Pick<MediaWorkerConfig, 'APP_VERSION' | 'GIT_COMMIT'>,
@@ -151,17 +157,21 @@ export async function startMediaWorker(input: {
       },
     },
   });
-  const listening = database
+  // database.close() ends this LISTEN at shutdown. Without it, discovery
+  // still runs at its 1 s idle pace.
+  void database
     .listenMediaWakes({
       onWake: () => {
         for (const wake of mediaWakes) wake();
       },
     })
-    .catch((error: unknown) => {
-      // Discovery still runs at its idle pace without wakes.
-      discoveryFailed(error);
-      return null;
-    });
+    .catch((error: unknown) =>
+      logger.log(
+        'worker.wake.unavailable',
+        { operation: 'media.discovery', cause: errorClassOf(error) },
+        'Capture wakes unavailable; discovery polls at its idle cap',
+      ),
+    );
   // The floor guard (LAUNCH-7.3, ADR 0943): when web's floor governance
   // lapses, it closes every open microphone. It needs nothing from web then.
   const guardClient = createFloorGuardClient({
@@ -194,7 +204,6 @@ export async function startMediaWorker(input: {
   let stopping: Promise<void> | undefined;
   const stop = () => {
     stopping ??= (async () => {
-      await (await listening)?.unlisten();
       await scanning.stop();
       await guarding.stop();
       await floorGuard.settled();
