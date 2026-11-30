@@ -68,7 +68,7 @@ export const billingSubscriptions = pgTable(
       sql`coalesce(
     ${table.evidence}->'settlement'->>'kind'='unpaid' or
     (${table.evidence}->'settlement'->'period'->>'subscriptionId'=${table.id}
-      and (${table.evidence}->'settlement'->>'kind'<>'renewal_failed' or
+      and (${table.evidence}->'settlement'->>'kind'='paid' or
         ${table.evidence}->'settlement'->'previous'->'period'->>'subscriptionId'=${table.id})), false)`,
     ),
   ],

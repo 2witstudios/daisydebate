@@ -156,8 +156,8 @@ test('a renewal Stripe still holds as a draft keeps Premium through the draft ho
     observe(subscription, draft),
   ];
   const grace = {
-    kind: 'grace',
-    renewal: 'due',
+    kind: 'grace' as const,
+    renewal: 'due' as const,
     period: {
       subscriptionId: identity.subscriptionId,
       startsAt: iso(start - 30 * 86400),

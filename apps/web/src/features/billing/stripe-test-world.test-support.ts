@@ -52,6 +52,9 @@ export type StripeTestWorld = {
    */
   readonly settled: () => Events;
   readonly pay: (sessionId: string) => Events;
+  /** The period ends and Stripe issues the renewal as a draft, held about an hour before collection. Event: customer.subscription.updated. */
+  readonly beginRenewal: (customerId: string) => Events;
+  /** Collects the renewal: the held draft when one was begun, otherwise a new renewal at the period end. */
   readonly renew: (customerId: string) => Events;
   readonly failRenewal: (customerId: string) => Events;
   readonly recover: (customerId: string) => Events;
@@ -122,7 +125,7 @@ type Invoice = {
   readonly periodStart: number;
   readonly periodEnd: number;
   readonly amount: number;
-  status: 'open' | 'paid';
+  status: 'draft' | 'open' | 'paid';
   paidAt: number | null;
   attemptCount: number;
 };
@@ -445,7 +448,7 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
       amount_remaining: invoice.amount - paid,
       attempt_count: invoice.attemptCount,
       attempted: invoice.attemptCount > 0,
-      auto_advance: invoice.status === 'open',
+      auto_advance: invoice.status !== 'paid',
       billing_reason: invoice.billingReason,
       collection_method: 'charge_automatically',
       created: invoice.created,
@@ -463,7 +466,7 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
       },
       status: invoice.status,
       status_transitions: {
-        finalized_at: invoice.created,
+        finalized_at: invoice.status === 'draft' ? null : invoice.created,
         marked_uncollectible_at: null,
         paid_at: invoice.paidAt,
         voided_at: null,
@@ -1107,14 +1110,38 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
     ]);
   }
 
-  async function renew(customerId: string): Events {
-    const sub = requireSubscription(customerId);
-    requirePeriodOver(sub, 'renew');
+  /** The renewal Stripe holds as a draft for this subscription, if one was begun. */
+  const heldRenewal = (sub: Subscription) => {
+    const invoice =
+      sub.latestInvoice === null ? undefined : invoices.get(sub.latestInvoice);
+    return invoice?.status === 'draft' ? invoice : null;
+  };
+  /** The renewal invoice for the period after the current one ends. */
+  const renewalOf = (sub: Subscription, action: string) => {
+    const held = heldRenewal(sub);
+    if (held) return held;
+    requirePeriodOver(sub, action);
     if (sub.status !== 'active' || sub.cancelAtPeriodEnd)
       throw new Error(`Stripe world: ${sub.id} does not renew`);
+    advancePeriod(sub);
+    return createInvoice(sub, 'subscription_cycle');
+  };
+
+  async function beginRenewal(customerId: string): Events {
+    const sub = requireSubscription(customerId);
+    if (heldRenewal(sub))
+      throw new Error(`Stripe world: ${sub.id} already holds a renewal`);
+    const { change } = updated(sub, () => {
+      renewalOf(sub, 'begin a renewal').status = 'draft';
+    });
+    return deliverAll([change]);
+  }
+
+  async function renew(customerId: string): Events {
+    const sub = requireSubscription(customerId);
     const { change, value: invoice } = updated(sub, () => {
-      advancePeriod(sub);
-      const renewal = createInvoice(sub, 'subscription_cycle');
+      const renewal = renewalOf(sub, 'renew');
+      renewal.status = 'open';
       createPayment(renewal);
       return renewal;
     });
@@ -1123,12 +1150,9 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
 
   async function failRenewal(customerId: string): Events {
     const sub = requireSubscription(customerId);
-    requirePeriodOver(sub, 'fail a renewal');
-    if (sub.status !== 'active' || sub.cancelAtPeriodEnd)
-      throw new Error(`Stripe world: ${sub.id} does not renew`);
     const { change, value: invoice } = updated(sub, () => {
-      advancePeriod(sub);
-      const renewal = createInvoice(sub, 'subscription_cycle');
+      const renewal = renewalOf(sub, 'fail a renewal');
+      renewal.status = 'open';
       renewal.attemptCount = 1;
       sub.status = 'past_due';
       return renewal;
@@ -1254,6 +1278,7 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
     settled,
     pay,
     renew,
+    beginRenewal,
     failRenewal,
     recover,
     cancelAtPeriodEnd,

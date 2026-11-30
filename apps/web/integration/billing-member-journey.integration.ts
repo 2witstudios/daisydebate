@@ -224,6 +224,22 @@ test('a member buys Premium at $10, renews, fails and recovers a renewal, cancel
 
       // 5. Renewal: at the period's end Stripe charges the card again.
       await passed(renewsAt);
+      // Stripe first holds the renewal as a draft for about an hour (LAUNCH-4.11).
+      await world.beginRenewal(customer);
+      await Bun.sleep(1_500);
+      const held = await settings();
+      assert({
+        given:
+          'the period over and Stripe still holding the renewal as a draft',
+        should: 'keep showing Premium renewing on its paid-through date',
+        actual: held,
+        expected: {
+          plan: 'premium',
+          renewsAt,
+          priceMinor: 1000,
+          manageAvailable: true,
+        },
+      });
       await world.renew(customer);
       const renewed = await settled(
         'renew',

@@ -287,9 +287,7 @@ test('A subscription through renewal, failure, recovery and cancellation', async
       settlement: settlement.kind,
       period: 'period' in settlement ? range(settlement.period) : null,
       previous:
-        settlement.kind === 'renewal_failed'
-          ? range(settlement.previous.period)
-          : null,
+        'previous' in settlement ? range(settlement.previous.period) : null,
       cancelAtPeriodEnd: observed.cancelAtPeriodEnd,
       cancelAt: observed.cancelAt,
     };
@@ -328,7 +326,23 @@ test('A subscription through renewal, failure, recovery and cancellation', async
 
   context.advance(periodMs);
   assert({
-    given: 'the period ends and the renewal is paid',
+    given: 'the period ends and Stripe holds the renewal as a draft',
+    should: 'deliver only the subscription update',
+    actual: types(await context.world.beginRenewal(customerId)),
+    expected: ['customer.subscription.updated'],
+  });
+  assert({
+    given: 'a renewal held as a draft',
+    should: 'evidence renewal_due with the previous paid period',
+    actual: await observe(),
+    expected: state({
+      settlement: 'renewal_due',
+      period: period(1),
+      previous: period(0),
+    }),
+  });
+  assert({
+    given: 'the held renewal is collected',
     should: 'deliver the paid invoice, then the subscription update',
     actual: types(await context.world.renew(customerId)),
     expected: ['invoice.paid', 'customer.subscription.updated'],

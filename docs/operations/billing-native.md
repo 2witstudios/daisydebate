@@ -35,9 +35,12 @@ from `requireFlagAdmission` inside its canonical account-fenced transaction.
   purchase settles, the page re-reads itself every three seconds until current
   evidence shows Premium, and after 90 seconds says plainly that confirmation
   is late; the return URL never confirms anything. The plan is one state
-  (`billingSettingsSchema`): free, granted, club seat, Premium renewing,
+  (`billingSettingsSchema`): free, granted, club seat, Premium renewing
+  (including the hour Stripe holds a renewal as a draft, `renewal_due`),
   cancelled until its end, payment due after a failed renewal (with the date
-  DEC-364's grace ends), or ended (dated when the evidence holds the instant). The display Flag reader is new
+  DEC-364's grace ends), or ended (dated when the evidence holds the instant).
+  `renewalSettlement` is the one rule, for Premium and Club plans alike, that
+  reads a renewal as due or failed. The display Flag reader is new
   for each settings call; the durable purchase transaction independently
   obtains current Flags authority. Killing purchases does not disable Portal,
   reconciliation or erasure.

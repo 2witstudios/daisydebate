@@ -308,8 +308,8 @@ const due: SubscriptionEvidence = {
 
 test('a renewal Stripe has not collected yet keeps Premium as grace does, bounded by the same seven days', () => {
   const grace = {
-    kind: 'grace',
-    renewal: 'due',
+    kind: 'grace' as const,
+    renewal: 'due' as const,
     period,
     expiresAt: '2026-12-08T00:00:00.000Z',
   };
@@ -330,7 +330,8 @@ test('a renewal Stripe has not collected yet keeps Premium as grace does, bounde
 test('a due renewal outside an active subscription keeps only the paid period', () => {
   assert({
     given: 'a due renewal read with past-due and canceled lifecycles',
-    should: 'grant no grace from a due renewal unless the subscription is active',
+    should:
+      'grant no grace from a due renewal unless the subscription is active',
     actual: (['past_due', 'canceled'] as const).map((lifecycle) =>
       subscriptionAccess({ ...due, lifecycle }, period.endsAt),
     ),

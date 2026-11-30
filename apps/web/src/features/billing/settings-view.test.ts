@@ -391,7 +391,8 @@ test('a renewal Stripe has not collected yet reads as Premium renewing, not ende
     purchaseVisible: true,
   });
   assert({
-    given: 'half an hour into the draft hour of a renewal Stripe has not collected',
+    given:
+      'half an hour into the draft hour of a renewal Stripe has not collected',
     should: 'show Premium renewing on the paid-through date, with the Portal',
     actual: view,
     expected: {
