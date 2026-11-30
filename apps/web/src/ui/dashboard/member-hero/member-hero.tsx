@@ -169,7 +169,9 @@ export function MemberHero({
   );
   const below =
     footnote === null ? null : (
-      <div className={plain ? 'max-narrow:hidden' : undefined}>{footnote}</div>
+      <div className={cn('empty:hidden', plain && 'max-narrow:hidden')}>
+        {footnote}
+      </div>
     );
   if (!plain)
     return (

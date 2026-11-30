@@ -79,7 +79,11 @@ export default async function HomePage() {
             username={identity.username}
             step={lead.step}
             lobbyHref={playHref(playLobbyId)}
-            footnote={<TrialLine line={lead.trial} />}
+            footnote={
+              lead.trial.kind === 'none' ? null : (
+                <TrialLine line={lead.trial} />
+              )
+            }
           />
         </>
       }

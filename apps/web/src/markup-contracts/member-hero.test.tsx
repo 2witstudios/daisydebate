@@ -107,7 +107,7 @@ describe('MemberHero markup', () => {
   test('on a phone the line under the hero follows the hero', () => {
     const footnote = <p>Free to try: a Round analysis.</p>;
     const lineWrapper = (step: NextStep) =>
-      /<div class="max-narrow:hidden"><p>Free to try/.test(
+      /<div class="[^"]*\bmax-narrow:hidden\b[^"]*"><p>Free to try/.test(
         renderMarkup(
           <MemberHero
             username="ada-byron"
@@ -129,4 +129,26 @@ describe('MemberHero markup', () => {
       expected: [true, false],
     });
   });
+
+  test('a footnote with nothing to say leaves no gap', () => {
+    const html = renderMarkup(
+      <MemberHero
+        username="ada-byron"
+        step={{ kind: 'first-round' }}
+        lobbyHref="/lobby"
+        footnote={<TrialLineNone />}
+      />,
+    );
+    assert({
+      given: 'a footnote that renders nothing under the hero',
+      should: 'hide its empty wrapper, so the column keeps one gap',
+      actual: /<div class="[^"]*\bempty:hidden\b[^"]*"><\/div>/.test(html),
+      expected: true,
+    });
+  });
 });
+
+/** A footnote that, like a `none` trial line, renders nothing. */
+function TrialLineNone() {
+  return null;
+}
