@@ -157,6 +157,7 @@ export async function startMediaWorker(input: {
       },
     },
   });
+  let stopping: Promise<void> | undefined;
   // database.close() ends this LISTEN at shutdown. Without it, discovery
   // still runs at its 1 s idle pace.
   void database
@@ -165,13 +166,15 @@ export async function startMediaWorker(input: {
         for (const wake of mediaWakes) wake();
       },
     })
-    .catch((error: unknown) =>
+    .catch((error: unknown) => {
+      // A shutdown that closes the database mid-dial is no wake outage.
+      if (stopping) return;
       logger.log(
         'worker.wake.unavailable',
         { operation: 'media.discovery', cause: errorClassOf(error) },
         'Capture wakes unavailable; discovery polls at its idle cap',
-      ),
-    );
+      );
+    });
   // The floor guard (LAUNCH-7.3, ADR 0943): when web's floor governance
   // lapses, it closes every open microphone. It needs nothing from web then.
   const guardClient = createFloorGuardClient({
@@ -201,7 +204,6 @@ export async function startMediaWorker(input: {
     failed: () => {},
   });
   logger.log('server.ready', {}, 'Capture worker ready');
-  let stopping: Promise<void> | undefined;
   const stop = () => {
     stopping ??= (async () => {
       await scanning.stop();

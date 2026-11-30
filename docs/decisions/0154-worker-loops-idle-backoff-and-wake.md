@@ -88,7 +88,11 @@ loop retried every tick and filled Sentry with deadline-expired errors
    row. A lost wake costs at most the loop's idle cap. If the LISTEN cannot
    start, the process logs `worker.wake.unavailable` with the error's class
    as `cause`, tries again after 1 s, doubling to a minute, and every loop
-   still runs meanwhile.
+   still runs meanwhile. The capture worker logs the same event (`operation`
+   `media.discovery`) but does not try again: until it restarts, its
+   discovery runs at the 1 s idle cap, the pace it had before the `media`
+   wake (ISSUE-1590). A shared retrying listener for both processes is
+   ISSUE-1598. A LISTEN that has started is re-established by the driver.
 6. **Not polls.** Availability's one-second lease renewal and health sample
    is per-second evidence by contract (one `availability_samples` row a second, ADR 0033), so it keeps its cadence.
    Lease renewals for held claims, and the hourly or minute schedules on

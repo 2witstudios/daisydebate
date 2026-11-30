@@ -44,8 +44,10 @@ lease is still pending. A failing session backs off exponentially from 1 s to
 to every capture process, kills any that are still running after 20 s, and
 exits once all have exited, closing its database connections, the LISTEN's included. The supervisor logs only `server.ready`,
 `server.shutdown`, `media.discovery.failed` (`errorCode`),
-`media.capture.failed` (`status`, `cause`, `errorCode`) and the floor guard's
-`media.floor.*` events.
+`worker.wake.unavailable` (`operation`, `cause`) when its LISTEN cannot start,
+`media.capture.failed` (`status`, `cause`, `errorCode`),
+`media.capture.session_ended` (a capture process's summary) and the floor
+guard's `media.floor.*` events.
 
 The supervisor also runs the floor guard
 ([ADR 0943](../decisions/0943-web-outage-closes-every-microphone.md)), once a
