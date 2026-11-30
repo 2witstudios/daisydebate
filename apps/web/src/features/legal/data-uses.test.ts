@@ -244,7 +244,6 @@ describe('the legal register (LAUNCH-6.1)', () => {
       ),
       expected: [],
     });
-    const declines = retentionUses['retention.social_declines'];
     assert({
       given: `DEC-251's ${dec251ContactsPolicy.requests.declinesToBlock} declines to block a requester`,
       should:
@@ -252,7 +251,7 @@ describe('the legal register (LAUNCH-6.1)', () => {
       actual: sectionText('privacy', 'how-long').includes(
         `if you decline the same person ${countWord(dec251ContactsPolicy.requests.declinesToBlock)} times`,
       ),
-      expected: declines?.kind === 'own-expiry',
+      expected: true,
     });
     assert({
       given: 'a challenge that stands two minutes, then ten',
