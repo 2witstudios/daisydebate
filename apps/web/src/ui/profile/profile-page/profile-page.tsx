@@ -203,7 +203,7 @@ function ProfileName({ profile }: { readonly profile: ProfileView }) {
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="font-display text-3xl leading-tight font-bold tracking-tight max-compact:text-2xl">
+        <h1 className="min-w-0 font-display text-3xl leading-tight font-bold tracking-tight wrap-anywhere max-compact:text-2xl">
           {displayName ?? handle}
         </h1>
         {profile.premium ? <PremiumMark size={20} label="Premium" /> : null}
@@ -211,7 +211,9 @@ function ProfileName({ profile }: { readonly profile: ProfileView }) {
         {profile.closed ? <Badge tone="neutral">Closed</Badge> : null}
       </div>
       {displayName === null ? null : (
-        <p className="text-base font-semibold text-ink-muted">{handle}</p>
+        <p className="text-base font-semibold wrap-anywhere text-ink-muted">
+          {handle}
+        </p>
       )}
     </>
   );
