@@ -71,6 +71,17 @@ describe('pressOutcomeOf (DEC-538)', () => {
       ],
       expected: ['committed', 'refused', 'refused', 'unknown', 'unknown'],
     });
+    assert({
+      given:
+        'a press refused because the Round moved between its read and the press',
+      should:
+        'read as stale: it certainly did not commit, and is not a refusal of the decision',
+      actual: pressOutcomeOf({
+        ok: false,
+        error: createRefusal('CONFLICT', 'stale-version'),
+      }),
+      expected: 'stale',
+    });
   });
 });
 

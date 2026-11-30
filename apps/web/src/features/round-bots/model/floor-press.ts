@@ -53,12 +53,13 @@ export const pressEnvelope = (
 
 /**
  * What a press's answer means. `committed`: the Round took it. `refused`: it
- * said no (a conflict, a stale segment or version, no authority), which is
- * final for that decision and never retried. `unknown`: no answer arrived;
- * the press is never resent blindly, and the next read of the stored Round
- * decides again.
+ * said no to the decision (an illegal command, no authority), which is final
+ * for that decision and never retried (DEC-538). `stale`: the Round moved
+ * between the read and the press, so it certainly did not commit and the
+ * next read decides again. `unknown`: no answer arrived; the press is never
+ * resent blindly, and the next read of the stored Round decides again.
  */
-export type PressOutcome = 'committed' | 'refused' | 'unknown';
+export type PressOutcome = 'committed' | 'refused' | 'stale' | 'unknown';
 
 export const pressOutcomeOf = (
   answer:
@@ -66,10 +67,12 @@ export const pressOutcomeOf = (
 ): PressOutcome => {
   if (answer.ok) return 'committed';
   const { error } = answer;
-  return isAppError(error) &&
-    (error.code === 'CONFLICT' ||
-      error.code === 'AUTHORIZATION' ||
-      error.code === 'VALIDATION')
+  if (!isAppError(error)) return 'unknown';
+  if (error.code === 'CONFLICT' && error.reason === 'stale-version')
+    return 'stale';
+  return error.code === 'CONFLICT' ||
+    error.code === 'AUTHORIZATION' ||
+    error.code === 'VALIDATION'
     ? 'refused'
     : 'unknown';
 };

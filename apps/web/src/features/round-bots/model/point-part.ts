@@ -318,7 +318,11 @@ function ownerRead(
           {
             role: 'owner',
             phase: 'speaking',
-            answeredAt: part.answer === 'unknown' ? null : part.version,
+            // Only a refusal or a commit settles the decision at its version.
+            answeredAt:
+              part.answer === 'refused' || part.answer === 'committed'
+                ? part.version
+                : null,
           },
           view,
           rules,
@@ -592,7 +596,8 @@ function opponentAsks(
           ? opponent({ ...part, answer: event.outcome })
           : NOTHING(part);
       // Answered: the next read decides. Refused is final for that instant;
-      // committed or unknown, the stored Round says whether its offer stands.
+      // committed, stale or unknown, the stored Round says whether its offer
+      // stands, and a stale one is offered again inside the instant's grace.
       if (event.type !== 'read') return NOTHING(part);
       if (part.answer === 'refused') return passOn(at, part.next, true);
       // A committed offer moved the Round: a read not yet past it is stale.

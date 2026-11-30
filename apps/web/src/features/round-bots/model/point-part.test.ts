@@ -535,6 +535,62 @@ describe('a bot opponent’s points (BOTI-4, BOTI-5)', () => {
     });
   });
 
+  test('a stale version is a re-read, not a refusal of the decision (DEC-538)', () => {
+    const offering = run(opponentRules, [
+      view({ nowMs: first - PREPARE_LEAD_MS }),
+      { type: 'line-ready' },
+      { type: 'due', nowMs: first },
+    ]);
+    assert({
+      given:
+        'an offer refused as stale because another press moved the Round, then a read inside the instant’s grace',
+      should: 'decide again from the new version and offer once more',
+      actual: run(
+        opponentRules,
+        [
+          { type: 'answered', outcome: 'stale' },
+          view({ version: 6, nowMs: first + 300 }),
+        ],
+        offering,
+      ).effects,
+      expected: [
+        {
+          kind: 'press',
+          press: { type: 'request_floor' },
+          expectedVersion: 6,
+        },
+      ],
+    });
+    const standing = view({
+      nowMs: 120_000,
+      interjection: offered('a', 119_000),
+    });
+    const granting = run(owner, [
+      standing,
+      { type: 'boundary', nowMs: 121_000 },
+    ]);
+    assert({
+      given:
+        'a speaker’s grant refused as stale, then a read at the new version',
+      should: 'decide again rather than treat the decision as refused',
+      actual: presses(
+        run(
+          owner,
+          [
+            { type: 'answered', outcome: 'stale' },
+            view({
+              version: 6,
+              nowMs: 128_500,
+              interjection: offered('a', 119_000),
+            }),
+          ],
+          granting,
+        ).effects,
+      ),
+      expected: ['grant_floor'],
+    });
+  });
+
   test('a restarted opponent (BOTI-5)', () => {
     assert({
       given: 'a seat restarted after both instants passed or were offered at',
