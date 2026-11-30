@@ -17,6 +17,7 @@ import {
   settleRoomInvitationsAfter,
 } from '../src/room-invitations/store';
 import { roomFacts } from '../src/room-command-facts';
+import { readOwnOpenRoomInvitation } from '../src/room-invitations/own-open';
 import { releaseMemberFromRooms } from '../src/room-restriction-release';
 import { rooms } from '../src/schema/rooms';
 import { eq } from 'drizzle-orm';
@@ -525,7 +526,7 @@ test('an invitee’s Home reads their newest open invitation, never across a blo
   await withRoom(async (env) => {
     const now = () => new Date().toISOString();
     const read = () =>
-      env.invitations.readOwnOpenRoomInvitation({
+      readOwnOpenRoomInvitation(env.database, {
         inviteeActorId: env.coach.actorId,
         now: now(),
       });
@@ -534,11 +535,11 @@ test('an invitee’s Home reads their newest open invitation, never across a blo
     const open = await read();
     const [room] = await env.f
       .sql`select title from rooms where id=${env.roomId}`;
-    const hostsOwn = await env.invitations.readOwnOpenRoomInvitation({
+    const hostsOwn = await readOwnOpenRoomInvitation(env.database, {
       inviteeActorId: env.host.actorId,
       now: now(),
     });
-    const later = await env.invitations.readOwnOpenRoomInvitation({
+    const later = await readOwnOpenRoomInvitation(env.database, {
       inviteeActorId: env.coach.actorId,
       now: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
     });

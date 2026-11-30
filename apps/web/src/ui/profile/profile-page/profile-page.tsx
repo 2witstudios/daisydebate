@@ -7,7 +7,10 @@ import type {
 } from '@daisy/protocol/member-profile';
 import { twoSides } from '@daisy/protocol/seats';
 import { sideName } from '../../../features/debate-room/seat-names';
-import type { ProfileView } from '../../../features/profile/read-profile';
+import {
+  offersFirstRound,
+  type ProfileView,
+} from '../../../features/profile/read-profile';
 import { Avatar } from '../../components/avatar/avatar';
 import { PremiumMark } from '../../components/premium-mark/premium-mark';
 import { Badge } from '../../components/badge/badge';
@@ -153,27 +156,27 @@ const counted = (profile: MemberProfile) =>
 
 /**
  * An empty history page: an older page that ran out, someone else's
- * profile with no public Round, or the owner's own first visit, which
- * offers its one way on.
+ * profile with no public Round, the owner's own first visit, which offers
+ * its one way on, or an owner whose Rounds have no side to list.
  */
 function EmptyHistory({
+  profile,
   paged,
-  me,
   lobbyHref,
 }: {
+  readonly profile: ProfileView;
   readonly paged: boolean;
-  readonly me: boolean;
   readonly lobbyHref: string;
 }) {
-  if (paged)
-    return <p className="text-base text-ink-muted">No older rounds.</p>;
-  if (!me)
-    return <p className="text-base text-ink-muted">No public rounds yet.</p>;
+  const empty = (text: string) => (
+    <p className="text-base text-ink-muted">{text}</p>
+  );
+  if (paged) return empty('No older rounds.');
+  if (!profile.me) return empty('No public rounds yet.');
+  if (!offersFirstRound(profile, paged)) return empty('No rounds to list.');
   return (
     <div className="flex flex-col items-start gap-3">
-      <p className="text-base text-ink-muted">
-        You have no completed rounds yet.
-      </p>
+      {empty('You have no completed rounds yet.')}
       <Link
         href={lobbyHref}
         className={cn(
@@ -302,7 +305,7 @@ export function ProfilePage({
       <section aria-label="Match history" className={card}>
         <h2 className={heading}>Match history</h2>
         {profile.history.length === 0 ? (
-          <EmptyHistory paged={paged} me={profile.me} lobbyHref={lobbyHref} />
+          <EmptyHistory profile={profile} paged={paged} lobbyHref={lobbyHref} />
         ) : (
           <ul className="divide-y divide-border">
             {profile.history.map((entry) => (

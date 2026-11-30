@@ -1,3 +1,4 @@
+import { assertNever } from '@daisy/protocol/assert-never';
 import type { AllowanceDecision } from '@daisy/protocol/billing';
 import { instrumented, type DatabaseEventSink } from './instrumented';
 import { sharedAccount, type Caller } from './room-command-facts';
@@ -7,8 +8,9 @@ import { readAllowanceLocked, type AiAllowanceOptions } from './usage-ledger';
 /**
  * Where one kind of the free trial (ADR 0941 §5) stands for its own account:
  * `trial` while the trial still admits it, `included` when Premium (or a
- * beta grant) does, `used` once the trial is spent and nothing else admits
- * it, `unavailable` for any other refusal.
+ * beta grant) does, even at its daily fair-use ceiling, `used` once the
+ * trial is spent and nothing else admits it, `unavailable` for any other
+ * refusal.
  */
 type TrialKindStanding = 'trial' | 'included' | 'used' | 'unavailable';
 
@@ -19,16 +21,27 @@ export type TrialStanding = {
 };
 
 /** A preview decision's standing; the lifetime source is the free trial. */
-const trialKindStanding = (decision: AllowanceDecision): TrialKindStanding =>
-  decision.kind === 'admit'
-    ? decision.reservations.every(
-        (reservation) => reservation.source.kind === 'lifetime',
-      )
+function trialKindStanding(decision: AllowanceDecision): TrialKindStanding {
+  if (decision.kind === 'admit')
+    return decision.reservations.every(
+      (reservation) => reservation.source.kind === 'lifetime',
+    )
       ? 'trial'
-      : 'included'
-    : decision.reason === 'free-limit-reached'
-      ? 'used'
-      : 'unavailable';
+      : 'included';
+  switch (decision.reason) {
+    case 'free-limit-reached':
+      return 'used';
+    // Only a Premium source reaches the fair-use ceiling: still Premium today.
+    case 'abuse-ceiling':
+      return 'included';
+    case 'not-eligible':
+    case 'invalid-facts':
+    case 'renewal-grace':
+      return 'unavailable';
+    default:
+      return assertNever(decision.reason);
+  }
+}
 
 const unavailable: TrialStanding = {
   casualJudge: 'unavailable',

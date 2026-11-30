@@ -44,6 +44,12 @@ export type ProfileView = MemberProfile & {
   readonly shown: ShownPublicProfile;
   /** Whether they wear the Premium mark (ADR 0933); never for a closed account. */
   readonly premium: boolean;
+  /**
+   * Whether this page lists any completed Round in the viewer's scope,
+   * unsided speaker Rounds included (the history leaves those out). On the
+   * owner's first page it is Home's "finished any" (`readOwnRecord`).
+   */
+  readonly finishedAny: boolean;
 };
 
 const nothingShown: ShownPublicProfile = {
@@ -137,6 +143,16 @@ export type FinishedRound = {
   readonly resolution: string | null;
   readonly result: RecordResult;
 };
+
+/**
+ * Whether a profile page offers its owner their first Round: their own
+ * first page, with no completed Round at all, the same fact Home welcomes a
+ * newcomer by.
+ */
+export const offersFirstRound = (
+  profile: Pick<ProfileView, 'me' | 'finishedAny'>,
+  paged: boolean,
+): boolean => profile.me && !paged && !profile.finishedAny;
 
 /** What a member's own record says, for their Home. */
 export type OwnRecord = {
@@ -265,5 +281,6 @@ export async function readProfile(
     nextBefore: read.nextBefore,
     shown,
     premium,
+    finishedAny: read.rows.length > 0,
   };
 }

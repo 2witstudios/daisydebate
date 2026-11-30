@@ -42,6 +42,7 @@ const profile = (overrides: Partial<ProfileView> = {}): ProfileView => ({
   nextBefore: null,
   shown: nothingShown,
   premium: false,
+  finishedAny: true,
   ...overrides,
 });
 
@@ -328,7 +329,7 @@ describe('ProfilePage', () => {
         render(profile({ history: [] }))
           .textContent()
           .includes('No public rounds yet.'),
-        render(profile({ history: [], me: true }))
+        render(profile({ history: [], me: true, finishedAny: false }))
           .textContent()
           .includes('You have no completed rounds yet.'),
       ],
@@ -338,23 +339,37 @@ describe('ProfilePage', () => {
 
   test('a newcomer’s own profile', () => {
     const newcomer = render(
-      profile({ history: [], me: true, record: { wins: 0, losses: 0 } }),
+      profile({
+        history: [],
+        me: true,
+        record: { wins: 0, losses: 0 },
+        finishedAny: false,
+      }),
     );
     const stranger = render(
-      profile({ history: [], record: { wins: 0, losses: 0 } }),
+      profile({
+        history: [],
+        record: { wins: 0, losses: 0 },
+        finishedAny: false,
+      }),
+    );
+    const speakerOnly = render(
+      profile({ history: [], me: true, record: { wins: 0, losses: 0 } }),
     );
     assert({
       given:
         'a member who has finished no Round, seen by themself and by another',
       should:
-        'show no empty Record to either, and give only the owner one way to a first Round',
+        'show no empty Record, give only the newcomer owner one way to a first Round, and never call a member with Rounds new',
       actual: [
         newcomer.has('region', 'Record'),
         newcomer.attribute('link', 'Find a round', 'href'),
         stranger.has('region', 'Record'),
         stranger.has('link', 'Find a round'),
+        speakerOnly.has('link', 'Find a round'),
+        speakerOnly.textContent().includes('No rounds to list.'),
       ],
-      expected: [false, '/lobby', false, false],
+      expected: [false, '/lobby', false, false, false, true],
     });
   });
 

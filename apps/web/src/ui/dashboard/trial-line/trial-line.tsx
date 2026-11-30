@@ -4,7 +4,7 @@ import type {
   TrialKind,
 } from '../../../features/home/trial-line';
 import { freeTrialKindsText } from '../../../features/pricing/free-trial-text';
-import { UpgradeLine } from '../../components/upgrade-panel/upgrade-panel';
+import Link from 'next/link';
 
 /** Each Home trial kind as the usage kind the trial's one wording names. */
 const usageKind = {
@@ -15,9 +15,10 @@ const usageKind = {
 const lineClass = 'text-sm text-ink-muted';
 
 /**
- * Home's one line on the free trial and Premium (ADR 0941): a state, never
- * a second upgrade panel (ADR 0933 §3). Nothing when there is nothing true
- * to say.
+ * Home's one line on the free trial and Premium (ADR 0941): static state
+ * in plain text, never an upgrade panel or a live announcement, since the
+ * member has not reached for anything (ADR 0933). Nothing when there is
+ * nothing true to say.
  */
 export function TrialLine({ line }: { readonly line: HomeTrialLine }) {
   switch (line.kind) {
@@ -33,7 +34,14 @@ export function TrialLine({ line }: { readonly line: HomeTrialLine }) {
         </p>
       );
     case 'spent':
-      return <UpgradeLine>You&rsquo;ve used your free trial.</UpgradeLine>;
+      return (
+        <p className={lineClass}>
+          You&rsquo;ve used your free trial.{' '}
+          <Link href="/premium" className="font-strong text-ink underline">
+            See Premium
+          </Link>
+        </p>
+      );
     default:
       return assertNever(line);
   }
