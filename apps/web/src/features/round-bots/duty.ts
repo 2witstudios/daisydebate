@@ -11,7 +11,12 @@ export type Owed =
       readonly spokeUntilMs: number;
     }
   /** The asking seat's own question, which met silence. */
-  | { readonly kind: 'unanswered' };
+  | { readonly kind: 'unanswered' }
+  /**
+   * A restarted speech's rest (BOTI-5): the same speech, from after the
+   * last whole phrase its seat had said, never repeating any of it.
+   */
+  | { readonly kind: 'continuation' };
 
 /**
  * What a bot seat owes right now. One value: a seat cannot owe a turn and be

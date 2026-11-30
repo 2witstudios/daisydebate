@@ -323,6 +323,62 @@ describe('a bot speaker’s points (BOTI-1, BOTI-2, BOTI-3)', () => {
   });
 });
 
+describe('a restarted bot speaker’s points (BOTI-5)', () => {
+  const restarted = { ...owner, ownLinesEndedAtMs: [100_000] };
+  test('it holds until it has read the stored Round', () => {
+    assert({
+      given: 'a speaker restarted after lines of its speech, before any read',
+      should: 'start answering, holding its speech until the first read',
+      actual: {
+        part: initialPointPart(restarted),
+        holds: holdsSpeech(initialPointPart(restarted)),
+      },
+      expected: {
+        part: {
+          role: 'owner',
+          phase: 'answering',
+          version: 0,
+          granting: true,
+          answer: 'unknown',
+        },
+        holds: true,
+      },
+    });
+  });
+
+  test('restarted mid point', () => {
+    const read = run(restarted, [
+      view({ version: 6, nowMs: 125_000, interjection: heldBy('a', 121_000) }),
+    ]);
+    const ended = run(
+      restarted,
+      [{ type: 'line-ready' }, view({ version: 7, nowMs: 136_000 })],
+      read,
+    );
+    assert({
+      given:
+        'its first read showing a point held, then the point ending with the reply ready',
+      should: 'yield and prepare its reply, then say it before it continues',
+      actual: {
+        yielded: read.effects,
+        holds: holdsSpeech(read.part),
+        say: replyToSay(ended.part),
+      },
+      expected: {
+        yielded: [{ kind: 'prepare-reply', holder: 'a' }],
+        holds: true,
+        say: 'reply',
+      },
+    });
+    assert({
+      given: 'its first read showing nothing held',
+      should: 'resume speaking',
+      actual: run(restarted, [view({ nowMs: 125_000 })]).part,
+      expected: { role: 'owner', phase: 'speaking', answeredAt: null },
+    });
+  });
+});
+
 describe('a bot opponent’s points (BOTI-4, BOTI-5)', () => {
   test('its instants lie in the window, replayable from the stored Round', () => {
     assert({

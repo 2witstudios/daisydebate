@@ -31,13 +31,64 @@ test('speech budget and one-answer recovery preserve terminal admission decision
         kind: 'language',
         workerKind: 'speech',
         model: 'model',
+        line: 'turn',
         answered: answered ?? false,
         said: said ?? false,
+        continued: false,
       }),
     ),
     expected: [
       { kind: 'final', message: 'Speech already answered' },
       { kind: 'final', message: 'Speech already begun' },
+      { kind: 'admit', model: 'model' },
+    ],
+  });
+});
+
+test('a restarted speech buys one continuation per claim, and a point’s line is never the speech’s answer (BOTI-5)', () => {
+  const language = (
+    line: 'turn' | 'continuation' | 'point',
+    facts: { answered?: boolean; said?: boolean; continued?: boolean },
+    workerKind = 'speech',
+  ) =>
+    decideBotGeneration({
+      kind: 'language',
+      workerKind,
+      model: 'model',
+      line,
+      answered: facts.answered ?? false,
+      said: facts.said ?? false,
+      continued: facts.continued ?? false,
+    });
+  assert({
+    given:
+      'a speech whose seat has said lines: a continuation by a claim that bought none, a second by the same claim, and one with nothing said',
+    should:
+      'admit the first, refuse the second as final, and refuse a continuation of nothing',
+    actual: [
+      language('continuation', { answered: true, said: true }),
+      language('continuation', { answered: true, said: true, continued: true }),
+      language('continuation', {}),
+    ],
+    expected: [
+      { kind: 'admit', model: 'model' },
+      { kind: 'final', message: 'Speech already continued' },
+      { kind: 'final', message: 'Nothing to continue' },
+    ],
+  });
+  assert({
+    given:
+      'a fresh opening after lines were said, a point’s line in a speech already answered, and a cross-examination turn',
+    should:
+      'refuse the opening as today, and admit the point’s line and the cross-examination turn',
+    actual: [
+      language('turn', { said: true }),
+      language('point', { answered: true, said: true }),
+      language('turn', { answered: true, said: true }, 'cross_ex'),
+    ],
+    expected: [
+      { kind: 'final', message: 'Speech already begun' },
+      { kind: 'admit', model: 'model' },
       { kind: 'admit', model: 'model' },
     ],
   });

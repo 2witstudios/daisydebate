@@ -34,7 +34,10 @@ type OwnerPart = { readonly role: 'owner' } &
     | {
         readonly phase: 'answering';
         readonly version: number;
-        /** A grant holds the speech at the boundary it was given at; a decline does not. */
+        /**
+         * A grant holds the speech at the boundary it was given at, as does a
+         * restart not yet read; a decline does not.
+         */
         readonly granting: boolean;
         readonly answer: 'pending' | PressOutcome;
       }
@@ -164,9 +167,23 @@ export const PREPARE_LEAD_MS = 10_000;
 /** A reply not ready this long after the point ended is replaced by "Thank you." */
 export const REPLY_WAIT_MS = 1_500;
 
+/**
+ * A claim's part before its first read. A speaker restarted after lines of
+ * its speech starts `answering`, its speech held until it has read the
+ * stored Round (BOTI-5): a point it granted before the restart may hold the
+ * floor, and then it yields, replies and only then continues.
+ */
 export const initialPointPart = (rules: PointRules): PointPart =>
   rules.role === 'owner'
-    ? { role: 'owner', phase: 'speaking', answeredAt: null }
+    ? rules.ownLinesEndedAtMs.length > 0
+      ? {
+          role: 'owner',
+          phase: 'answering',
+          version: 0,
+          granting: true,
+          answer: 'unknown',
+        }
+      : { role: 'owner', phase: 'speaking', answeredAt: null }
     : { role: 'opponent', phase: 'waiting', next: 0 };
 
 /** The speech's window for offers: its protected start to its protected end. */

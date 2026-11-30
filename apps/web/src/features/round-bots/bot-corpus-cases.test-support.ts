@@ -998,6 +998,29 @@ const pointCases: readonly CorpusScript[] = [
     },
   ),
   speaker(
+    'a restarted speaker continues after its last whole phrase',
+    'speech',
+    [wake, advance(3_000)],
+    {
+      answers: [{ phrases: say('Three.', 'Four.') }],
+      resumed: [{ participantId: 'seat', endedAtMs: 2_000 }],
+    },
+  ),
+  speaker(
+    'a speaker restarted mid point replies then continues',
+    'speech',
+    [wake, advance(2_000), pointEnded('peer', 0, 2_000), advance(14_000)],
+    {
+      answers: [{ phrases: long(2) }],
+      resumed: [{ participantId: 'seat', endedAtMs: 0 }],
+      points: {
+        role: 'owner',
+        floor: { interjection: { phase: 'speaking', who: 'peer', atMs: 0 } },
+        lines: [slow(400)],
+      },
+    },
+  ),
+  speaker(
     'a bot restarted holding its point says its question and ends it',
     'speech',
     [advance(3_000)],

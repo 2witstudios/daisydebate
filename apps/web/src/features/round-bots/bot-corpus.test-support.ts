@@ -627,7 +627,19 @@ async function runSpeaker(
   let bought = 0;
   let spokeUntilMs = 0;
   const points = script.points
-    ? corpusPoints(script.points, claim, clock, log, reply, nextId)
+    ? corpusPoints(
+        script.points,
+        (script.resumed ?? []).flatMap((line) =>
+          line.participantId === scope.roundParticipantId
+            ? [line.endedAtMs]
+            : [],
+        ),
+        claim,
+        clock,
+        log,
+        reply,
+        nextId,
+      )
     : null;
   const speaker = createBotSpeaker({
     ...(points && script.points?.role === 'owner'
@@ -791,6 +803,7 @@ const POINT_POLICY = {
  */
 function corpusPoints(
   points: CorpusPoints,
+  ownLinesEndedAtMs: readonly number[],
   claim: Claim,
   clock: Clock,
   log: Log,
@@ -866,7 +879,7 @@ function corpusPoints(
     seatOrder: ['speaker', self, 'peer'],
     policy: POINT_POLICY,
     speechMs: POINT_SPEECH.durationMs,
-    ownLinesEndedAtMs: [],
+    ownLinesEndedAtMs,
   };
   let lines = 0;
   const seat = createSeatPoints({

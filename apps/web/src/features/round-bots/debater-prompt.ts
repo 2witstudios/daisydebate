@@ -100,6 +100,7 @@ function pointOf(context: Context, to: Owed | PointLine) {
     case 'opening':
     case 'peer-turn':
     case 'unanswered':
+    case 'continuation':
       return undefined;
   }
 }
@@ -127,6 +128,7 @@ function sidePrompt(context: Context, turn: Turn, to: Owed | PointLine) {
       durationMs,
     },
     unanswered: to.kind === 'unanswered',
+    continuation: to.kind === 'continuation',
     ...(point === undefined ? {} : { point }),
     transcript: context.utterances.flatMap((line) => {
       const speaker = round.participants.find(
