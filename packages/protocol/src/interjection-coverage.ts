@@ -50,7 +50,7 @@ export const policyIn = (
  * read this one rule.
  */
 export const askableAgainst = (
-  rules: Pick<RoundRules, 'sides'>,
+  rules: { readonly sides: Parameters<typeof benchOfSide>[0] },
   policy: Pick<InterjectionPolicy, 'from'>,
   seat: SeatRef,
   owner: SeatRef | null,
