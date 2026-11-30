@@ -8,6 +8,11 @@ import { PRIVACY_CONTACT } from './contact';
 import { counsel, owner, type LegalDocument } from './legal-document';
 import { PRIVACY_VERSION, TERMS_VERSION } from './versions';
 import { awayMailNotice } from '../notifications/email/notice';
+import {
+  invitationKept,
+  invitationNotice,
+  youthInvitationNotice,
+} from '../member-invitations/notice';
 
 /** "11 seconds": the outage bound ADR 0943 holds web and the floor guard to. */
 const outageBound = `${Math.ceil(FLOOR_OUTAGE_BOUND_MS / 1000)} seconds`;
@@ -208,6 +213,7 @@ export const privacyDocument: LegalDocument = {
         'What you send and share: direct messages, message requests and group conversations, room, floor and audience chat, reactions, friends, follows, blocks, challenges and invitations, and your prep library and anything you chose to share. Also the clubs, schools and leagues you belong to and any role you hold there, your watch history, your notifications, and any report you file or that names you.',
         'If you write to support: the topic, your message, the reply email you give and, when you are signed in, your account. If you buy a plan: which plan, its price, its billing periods and whether it renews. Stripe collects your card and billing details; we never see or keep them.',
         'If you are under 18: any media release a parent, guardian or club gives for you, and any link with a parent or guardian.',
+        invitationNotice,
       ],
     },
     {
@@ -361,7 +367,7 @@ export const privacyDocument: LegalDocument = {
       heading: 'How long we keep it',
       paragraphs: [
         'Account data is kept while the account is open. Sign-in links and expired sessions are deleted within 24 hours. Prep material follows the visibility you chose, and you can delete it. A casual recording is kept until any participant removes it, and then the whole recording goes. A recording the host kept only for a tournament’s officials is shown to its judges, moderators and host for 14 days after the round ends, and then to no one. Transcripts of casual rounds are deleted after 180 days. Ranked video and transcripts are kept for as long as Daisy runs ranked seasons. Your watch history is kept for one year after your last visit, and audience chat and reactions for 180 days.',
-        'An unfinished sign-up is deleted after 24 hours. When you decline a request, we count it for 30 days; if you decline the same person three times, they cannot send you another request for 30 days. A challenge goes once its two minutes are up. A notification is deleted 90 days after you read it, and a room or club seat invitation 30 days after it ends. Email delivery records, and the emails we queue for you, go after 30 days, except a one-way hash of an address that bounced or complained, which we keep so we never mail it again. A support message, and a request to talk about running a league, are deleted 365 days after they were sent. A request to a parent to sign a media release is deleted 30 days after it ends, unless it produced a release that is still active; an address that asked us to stop is remembered, as a one-way hash, until it asks again. A report is kept while it is open and for 365 days after it closes; a warning, suspension or ban stays with the account, and for 365 days after the account is closed.',
+        `An unfinished sign-up is deleted after 24 hours. When you decline a request, we count it for 30 days; if you decline the same person three times, they cannot send you another request for 30 days. A challenge goes once its two minutes are up. A notification is deleted 90 days after you read it, and a room or club seat invitation 30 days after it ends. ${invitationKept} Email delivery records, and the emails we queue for you, go after 30 days, except a one-way hash of an address that bounced or complained, which we keep so we never mail it again. A support message, and a request to talk about running a league, are deleted 365 days after they were sent. A request to a parent to sign a media release is deleted 30 days after it ends, unless it produced a release that is still active; an address that asked us to stop is remembered, as a one-way hash, until it asks again. A report is kept while it is open and for 365 days after it closes; a warning, suspension or ban stays with the account, and for 365 days after the account is closed.`,
         `When you close your account we delete your email, sign-in, private profile, messages, audience chat and reactions, follows, watch history and what you said in casual rounds, and any casual recording you took part in goes whole. ${keptRecord} Ranked video and transcripts, and your signed ranked content waiver, stay too, as the ladder’s record. One exception: a recording taken down under an open report is kept hidden until the report closes or 90 days pass, then deleted.`,
       ],
       review: [
@@ -401,6 +407,7 @@ export const privacyDocument: LegalDocument = {
         `You must be 13 or older to have an account. If you say you are younger, we keep nothing you entered, and this browser keeps a cookie for 24 hours that records only that sign-up was refused. ${noParentAtSignUp} Daisy is not directed to children under 13.`,
         'Members under 18 play ranked in the Youth lobby, or in an adult lobby that a linked parent or guardian allows for them. A Youth round is public under the same rules as any other, but Daisy takes no licence to its content. Nobody downloads it, clips it or streams it on until a parent, guardian or club gives a media release for every debater under 18 in it, and any of them, or an adult linked to them, can take its recording down.',
         `A parent, guardian or club can give a media release, and withdraw it at any time. ${releaseKept}`,
+        youthInvitationNotice,
         'Where parental controls are offered, a linked parent or guardian can see your Youth rounds and set limits on friends, message requests and ranked play. Daisy keeps a record of who agreed to the link, when and to which notice, even after the link ends. A parent’s invitation to create your account can be claimed for 14 days, and then its contact details are cleared.',
       ],
       review: [
