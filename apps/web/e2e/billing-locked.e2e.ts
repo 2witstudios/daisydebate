@@ -54,7 +54,7 @@ test('locked features show the upgrade panel in place, keep native withdrawal an
   await withdraw('capture', username);
   await page.goto('/rooms/' + roomId);
   const view = await reread(page.request, roomId);
-  expect(view.aiJudgeSeating).toBe('not-included');
+  expect(view.aiJudgeSeating).toBe('premium');
   expect(view.captureOffer).toBe('premium');
   const judgeNotice = page
     .getByRole('status')

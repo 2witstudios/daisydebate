@@ -106,7 +106,6 @@ function admissionRefusal(
         return decision.reason;
       case 'not-eligible':
       case 'invalid-facts':
-      case 'free-judge-unbound':
         return 'not-eligible' as const;
     }
   return busy >= busyCap ? ('capacity' as const) : null;

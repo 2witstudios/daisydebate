@@ -9,7 +9,10 @@ Checkouts sell USD 20 a month, Premium is unlimited with only a per-day
 fair-use ceiling, existing subscribers keep their price, and no usage
 counter is shown anywhere. Amended by
 [ADR 0148](0148-club-seats.md): billing is owned by an account or an
-organisation, and a Club plan sells Premium per seat.
+organisation, and a Club plan sells Premium per seat. Amended by
+[ADR 0941](0941-premium-launch-offer.md): the free AI judge is no longer
+bound to the free bot Round (the DEC-362 default below is withdrawn), and a
+new Checkout sells the USD 10 launch offer.
 
 ## Decision
 

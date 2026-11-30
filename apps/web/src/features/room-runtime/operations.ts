@@ -281,12 +281,7 @@ export function createRoomRuntimeOperations({
         facts.ratingPool,
       )),
       aiJudgeSeating: await roomAiJudgeSeating(state, caller.actorId, () =>
-        store.readOwnCasualJudgeAllowance(
-          caller,
-          state.participants.some(
-            (seat) => seat.kind === 'bot' && isDebatingSeat(seat.seat),
-          ),
-        ),
+        store.readOwnCasualJudgeAllowance(caller),
       ),
       viewerMayDebate: facts.viewerMayDebate,
       ...(await viewerContentWaiver(
@@ -351,11 +346,17 @@ export function createRoomRuntimeOperations({
         rankedEligible: source.preset.rankedEligible,
       },
     }));
+    // Practice seats an AI judge only when the account includes AI judging:
+    // the free trial's judge is the member's to choose (DEC-515), never spent
+    // by a practice Round without asking.
+    const judging = await store.readOwnCasualJudgeAllowance(caller);
     return {
       choices,
       botDebateAiJudge:
-        (await store.readOwnCasualJudgeAllowance(caller, true)).kind ===
-        'admit',
+        judging.kind === 'admit' &&
+        judging.reservations.every(
+          (reservation) => reservation.source.kind !== 'lifetime',
+        ),
     };
   };
   const create = async (

@@ -404,7 +404,6 @@ async function executeOnce(
       ? await judgeAdmission.quoteLocked(tx, {
           account,
           roundId: input.roundId,
-          withBot: input.seatsBotDebater(state),
         })
       : null;
   if (

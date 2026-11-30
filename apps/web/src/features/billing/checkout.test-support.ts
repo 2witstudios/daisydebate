@@ -1,5 +1,6 @@
 import { instantMs } from '@daisy/clock';
 import type { Purchase } from '@daisy/protocol/billing';
+import { premiumOfferOnSale } from './premium-price';
 export const purchase: Purchase = {
   id: 'a'.repeat(24),
   owner: { kind: 'account', userId: 'u'.repeat(24) },
@@ -33,7 +34,7 @@ export const checkoutSession = {
   customer: null,
   subscription: null,
   currency: 'usd',
-  amount_subtotal: 2000,
+  amount_subtotal: premiumOfferOnSale.unitAmount,
   automatic_tax: { enabled: true },
   allow_promotion_codes: null,
   after_expiration: null,
@@ -51,8 +52,8 @@ export const checkoutSession = {
         price: {
           id: purchase.priceId,
           currency: 'usd',
-          unit_amount: 2000,
-          lookup_key: 'daisy_premium_monthly_usd_20',
+          unit_amount: premiumOfferOnSale.unitAmount,
+          lookup_key: premiumOfferOnSale.lookupKey,
           livemode: false,
           recurring: {
             interval: 'month',

@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, lt, or, sql } from 'drizzle-orm';
 import { parsedColumn } from './raw-rows';
 import { z } from 'zod';
 import { createAppError } from '@daisy/errors';
@@ -39,21 +39,6 @@ export type AiAllowanceOptions = {
   readonly decide: AllowancePolicy;
   readonly accountEligible: AllowanceAccountPolicy;
 };
-async function currentBinding(tx: Tx, actorId: string): Promise<string | null> {
-  const [row] = await tx
-    .select({ roundId: usageReservations.roundId })
-    .from(usageReservations)
-    .where(
-      and(
-        eq(usageReservations.actorId, actorId),
-        eq(usageReservations.bindsFreeJudge, true),
-        isNull(usageReservations.bindingReleasedAt),
-      ),
-    )
-    .limit(1);
-  return row?.roundId ?? null;
-}
-
 /**
  * Per requested kind, one indexed read of two counts: holding use for the
  * quoted source and for the quote's UTC day. The verdict picks the one its
@@ -148,7 +133,6 @@ export async function readAllowanceLocked(tx: Tx, input: RequestInput) {
   const facts: AllowanceFacts = {
     billing: await readBillingEvidence(tx, account.userId),
     grants: await readEntitlementGrants(tx, account.userId),
-    freeBotRoundId: await currentBinding(tx, account.actorId),
     usage: [],
     today: null,
   };
@@ -227,7 +211,7 @@ export async function reserveUsageLocked(
     if (!input.accountEligible(account)) throw createAppError('AUTHORIZATION');
     return existing;
   }
-  const { decision, facts, now } = await readAllowanceLocked(tx, input);
+  const { decision, now } = await readAllowanceLocked(tx, input);
   const result = admitted(decision);
   requireCompleteQuote(result, input.request);
   return tx
@@ -241,16 +225,12 @@ export async function reserveUsageLocked(
         source: reservation.source,
         state: { kind: 'reserved' as const },
         reservedAt: new Date(now),
-        bindsFreeJudge:
-          reservation.kind === 'ai_round' &&
-          reservation.source.kind === 'lifetime' &&
-          facts.freeBotRoundId === null,
       })),
     )
     .returning();
 }
 
-/** No source/period or binding mutation is possible through provider accounting. */
+/** No source/period mutation is possible through provider accounting. */
 export async function advanceUsageLocked(
   tx: Tx,
   input: {

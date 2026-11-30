@@ -1,5 +1,9 @@
 import Link from 'next/link';
-import { premiumOfferPrice } from '../../features/billing/premium-price';
+import {
+  premiumOfferPrice,
+  premiumPriceNote,
+} from '../../features/billing/premium-price';
+import { freeTrialText } from '../../features/pricing/free-trial-text';
 import { buttonClass } from '../components/button/button-class';
 import { PageHeader } from '../components/page-header/page-header';
 import { Panel } from '../components/panel/panel';
@@ -7,6 +11,9 @@ import { ReadingPage } from '../components/reading-page/reading-page';
 
 const primary = `${buttonClass('primary')} min-h-nav-target w-full whitespace-nowrap narrow:w-auto`;
 const secondary = `${buttonClass('secondary')} min-h-nav-target self-start whitespace-nowrap`;
+
+/** The free trial in words; null leaves its sentence out (DEC-515). */
+const trial = freeTrialText();
 
 /**
  * Premium pays for AI and capture while human play and official results stay
@@ -63,6 +70,9 @@ export function PremiumPage({
             No counters to watch. A fair-use ceiling stops scripts and abuse;
             nobody debating for real will reach it.
           </p>
+          {premiumPriceNote && !holdsPremium ? (
+            <p className="font-strong">{premiumPriceNote}</p>
+          ) : null}
           <div className="flex flex-wrap items-center gap-3">
             {holdsPremium ? (
               <>
@@ -87,7 +97,7 @@ export function PremiumPage({
             Play against other people for free. Ranked AI judging and access to
             existing ballots stay free under their normal permissions.
           </p>
-          <p>Each free account can try one requested Round analysis, ever.</p>
+          {trial ? <p>Each free account can try {trial}, once each.</p> : null}
           <Link href="/play" className={secondary}>
             Play a debate
           </Link>

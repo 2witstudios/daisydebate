@@ -42,6 +42,8 @@ export type RoundAnalysisPanel =
         readonly note: string;
       }[];
       readonly patterns: readonly string[];
+      /** The free analysis is spent: offer Premium under it (DEC-515). */
+      readonly premiumOffer: boolean;
     }
   | { readonly kind: 'request'; readonly text: string }
   | { readonly kind: 'note'; readonly text: string }
@@ -57,9 +59,11 @@ const quoteOf = (lines: readonly CitedLine[], line: RoundAnalysisLine) =>
 function reportPanel(
   report: RoundAnalysisReport,
   lines: readonly CitedLine[],
+  premiumOffer: boolean,
 ): RoundAnalysisPanel {
   return {
     kind: 'report',
+    premiumOffer,
     summary: report.summary,
     improvements: report.improvements,
     keyMoments: report.keyMoments.map(({ line, ...moment }) => ({
@@ -84,7 +88,11 @@ export function roundAnalysisPanel(
 ): RoundAnalysisPanel {
   switch (view.status) {
     case 'ready':
-      return reportPanel(view.report, lines);
+      return reportPanel(
+        view.report,
+        lines,
+        view.premiumOffer === 'trial-used',
+      );
     case 'requestable':
       return {
         kind: 'request',
@@ -112,3 +120,8 @@ export function roundAnalysisPanel(
       };
   }
 }
+
+/** Whether the card shows a Premium panel, so another offer on its screen is a line (ADR 0933). */
+export const analysisShowsPanel = (view: RoundAnalysisView): boolean =>
+  view.status === 'locked' ||
+  (view.status === 'ready' && view.premiumOffer === 'trial-used');

@@ -2,7 +2,6 @@ import { judgedRound } from './judged-round.test-support';
 import { createCasualJudgeAdmission } from '../src/casual-judge-admission';
 import { betaAllowance } from './bot-admission.test-support';
 import { createId } from '@paralleldrive/cuid2';
-import { canReleaseFreeJudgeBinding } from '@daisy/auth/authorization';
 import type { BoundedTransaction } from '../src/bounded-transaction';
 import { createUsageRelease } from '../src/usage-release';
 import { withBoundedRound } from './bounded-transaction.test-support';
@@ -47,10 +46,7 @@ export async function withFreeBundle(
           accountEligible: betaAllowance().accountEligible,
         },
       }),
-      release: createUsageRelease({
-        run,
-        releaseBinding: canReleaseFreeJudgeBinding,
-      }),
+      release: createUsageRelease({ run }),
     });
   }, judgedRound);
 }

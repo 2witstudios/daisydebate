@@ -133,6 +133,18 @@ test('requested Round analysis: requests reuse one identity, retain delivered re
       usage: 'delivered',
       source: 'lifetime',
     });
+    // DEC-515: the moment the trial is used up, the free report offers Premium.
+    await expect(
+      report
+        .getByRole('status')
+        .filter({ hasText: 'That was your free analysis' }),
+    ).toBeVisible();
+    // The beta-paid report, read after the lapse, was never the free one.
+    await page.goto(`/rounds/${includedRound}`);
+    await readReport();
+    await expect(report.getByText('That was your free analysis')).toHaveCount(
+      0,
+    );
     const lockedRound = await create();
     await page.goto(`/rounds/${lockedRound}`);
     await expect(
@@ -166,7 +178,7 @@ test('requested Round analysis: requests reuse one identity, retain delivered re
       page.getByRole('heading', { name: 'Daisy Premium', exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByText('Premium · $20/month', { exact: true }).first(),
+      page.getByText('Premium · $10/month', { exact: true }).first(),
     ).toBeVisible();
   } finally {
     await other.close();

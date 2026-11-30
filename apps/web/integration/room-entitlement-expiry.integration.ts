@@ -1,7 +1,7 @@
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { requireTestServices } from '@daisy/config';
 import { assertRejects } from '@daisy/errors/testing';
-import { withRoomRuntime } from './room-runtime.test-support';
+import { trialSpent, withRoomRuntime } from './room-runtime.test-support';
 
 setupRitewayBun();
 requireTestServices(process.env);
@@ -99,7 +99,8 @@ test('Room creation does not reuse creation time after an initial-cast profile l
       actual: rows,
       expected: { rooms: 0, commands: 0, seats: 0 },
     });
-  });
+    // The free trial would seat this judge (DEC-515); this case is paid access alone.
+  }, trialSpent);
 });
 
 test('Room commands evaluate paid access after their blocked grant read', async () => {
@@ -126,7 +127,8 @@ test('Room commands evaluate paid access after their blocked grant read', async 
       actual: await f.snapshot(view.id),
       expected: before,
     });
-  });
+    // The free trial would seat this judge (DEC-515); this case is paid access alone.
+  }, trialSpent);
 });
 
 test('casual capture admission refuses expiry after a blocked grant read', async () => {

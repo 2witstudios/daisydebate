@@ -25,10 +25,6 @@ const included: AllowanceDecision = {
     },
   ],
 };
-const refused: AllowanceDecision = {
-  kind: 'refuse',
-  reason: 'free-judge-unbound',
-};
 const used: AllowanceDecision = {
   kind: 'refuse',
   reason: 'free-limit-reached',
@@ -44,22 +40,15 @@ test('a host sees the allowance source for seating a judge in this Room', async 
   };
   assert({
     given:
-      'a casual host included, on the free bundle, unbound, used, at the ceiling, or without the grant',
+      'a casual host included, with the free trial unused, used, at the ceiling, or without the grant',
     should:
-      'show included, free, with-bot, premium, fair-use or not-included from the shared allowance decision',
+      'show included, free, premium, fair-use or not-included from the shared allowance decision',
     actual: await Promise.all(
-      [included, free, refused, used, ceiling, lapsed].map((decision) =>
+      [included, free, used, ceiling, lapsed].map((decision) =>
         roomAiJudgeSeating(room, 'host', read(decision)),
       ),
     ),
-    expected: [
-      'included',
-      'free',
-      'with-bot',
-      'premium',
-      'fair-use',
-      'not-included',
-    ],
+    expected: ['included', 'free', 'premium', 'fair-use', 'not-included'],
   });
   reads = 0;
   assert({
@@ -69,7 +58,7 @@ test('a host sees the allowance source for seating a judge in this Room', async 
       await roomAiJudgeSeating(
         { ...room, competitionType: 'ranked' },
         'host',
-        read(refused),
+        read(used),
       ),
       await roomAiJudgeSeating(room, 'someone', read(free)),
       await roomAiJudgeSeating(

@@ -157,7 +157,7 @@ describe('the audience pages', () => {
       given: 'the pages beside the prices, seat bound and catalog they read',
       should: 'state each amount and time from its owner',
       actual: [
-        text('ncfca').includes('Premium is $20 a month'),
+        text('ncfca').includes('Premium is $10 a month'),
         text('ncfca').includes('a family Club is $10 per seat, a month'),
         text('ncfca').includes('AC 6, CX 3, NC 7, CX 3, 1AR 4, NR 6, 2AR 3'),
         text('ncfca').includes('Prep 5 minutes a side'),
@@ -169,7 +169,7 @@ describe('the audience pages', () => {
         text('tab').includes(
           'Moving from $99 to $199 costs the $100 difference',
         ),
-        text('parents').includes('Premium is $20 a month'),
+        text('parents').includes('Premium is $10 a month'),
       ],
       expected: Array(11).fill(true),
     });
