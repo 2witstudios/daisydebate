@@ -413,6 +413,7 @@ describe('guarded pages', () => {
         '/clubs',
         '/friends',
         '/host/leagues',
+        '/invitations',
         '/judge',
         '/leagues',
         '/lobby',

@@ -286,6 +286,8 @@ export const memberInvitationOperations = ({
     readonly limit: number;
   }): Promise<{
     readonly placesHeld: number;
+    /** Whether the inviter may send email invitations: an adult age record (DEC-560). */
+    readonly emailOffered: boolean;
     readonly invitations: readonly InvitationListEntry[];
   }> => {
     requireId(input.inviterUserId);
@@ -312,8 +314,14 @@ export const memberInvitationOperations = ({
             where mi.inviter_user_id=${input.inviterUserId}
             order by mi.created_at desc, mi.id desc limit ${input.limit}`,
         );
+        const [adult] = await query(
+          tx,
+          z.object({ adult: z.boolean() }),
+          sql`select ${accountIsAdult(sql`${input.inviterUserId}::text`)} as adult`,
+        );
         return {
           placesHeld: await placesHeld(tx, input.inviterUserId, input.at),
+          emailOffered: adult?.adult === true,
           invitations: rows.map((row) => ({
             id: row.id,
             channel: row.channel,

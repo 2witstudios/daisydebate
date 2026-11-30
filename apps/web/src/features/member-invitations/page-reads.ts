@@ -41,11 +41,11 @@ export const requestInvitationOffer = async () => {
 export const requestOwnInvitations = async () => {
   const { principal } = await requestIdentity();
   if (principal.kind !== 'user') return null;
-  const { placesHeld, invitations } =
+  const { placesHeld, emailOffered, invitations } =
     await requestApp().database.listMemberInvitations({
       inviterUserId: principal.userId,
       at: requestNow(),
       limit: 50,
     });
-  return { placesLeft: placesLeft(placesHeld), invitations };
+  return { placesLeft: placesLeft(placesHeld), emailOffered, invitations };
 };

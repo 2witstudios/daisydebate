@@ -29,6 +29,7 @@ import {
 import { roomChatReaderOf } from '../../../../features/messaging/room-community/room-chat-reader';
 import { roomChatProps } from './chat/chat-props';
 import { MediaDocument } from '../../../../ui/round-media/media-document';
+import { sendInvitationAction } from '../../invitations/actions';
 
 export const metadata: Metadata = { title: 'Room' };
 
@@ -89,6 +90,7 @@ export default async function RoomRoute({
         read={roomAssembly.bind(null, id)}
         send={roomConsentIntent.bind(null, id)}
         invitationAction={roomInvitationAction.bind(null, id)}
+        newcomerAction={sendInvitationAction}
         chat={await roomChatProps(
           id,
           identity.principal.actorId,
