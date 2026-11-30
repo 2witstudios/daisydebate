@@ -5,6 +5,7 @@ import type { RoundSnapshot } from './round';
 import {
   microphoneOpen,
   microphoneSaid,
+  statusLineSaid,
   seatMicrophone,
   type SeatMicrophone,
 } from './seat-microphone';
@@ -267,7 +268,8 @@ export function spokenChange(
   const called = changedPart(before.called, after.called);
   const stageMoved = before.stage.key !== after.stage.key;
   const mic =
-    before.microphone !== after.microphone ||
+    (before.microphone !== after.microphone &&
+      !statusLineSaid(before.microphone, after.microphone)) ||
     (stageMoved && stage.text !== null && microphoneOpen(after.microphone))
       ? microphoneSaid[after.microphone]
       : null;

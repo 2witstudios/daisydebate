@@ -187,12 +187,13 @@ describe('spokenFloor: the microphone', () => {
       given:
         'a granted speech whose microphone starts publishing, then drops, then the grant closes',
       should:
-        'say live only once it publishes, leave its loss to the media status line, then say closed; a seat off the floor never hears its connection',
+        'say live only once it publishes, leave a loss on the floor to the media status line, say a loss the floor arrives to, then say closed; a seat off the floor never hears its connection',
       actual: [
         said(speech, speech, [null, 'published']),
         said(speech, speech, ['published', 'ill']),
         said(speech, speech, ['published', 'failed']),
         said(speech, speech, ['published', 'disconnected']),
+        said(closed, speech, ['disconnected', 'disconnected']),
         said(speech, closed, ['ill', null]),
         said(closed, closed, [null, 'ill']),
       ],
@@ -202,6 +203,8 @@ describe('spokenFloor: the microphone', () => {
         null,
         null,
         null,
+        // Lost before the floor arrived: the line said it then, not now.
+        'Your microphone is not connected.',
         'Your microphone is closed.',
         null,
       ],

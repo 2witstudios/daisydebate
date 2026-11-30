@@ -43,20 +43,35 @@ export const microphoneChip: Readonly<
 /**
  * What the announcer says of it. "Live" only once the microphone is
  * publishing: a grant alone says the seat may speak, not that it is heard.
- * A microphone lost to the connection or a failed source is said once, by the
- * media status line, which names the cause and offers Retry; the announcer
- * keeps silent for it (ISSUE-1586).
  */
-export const microphoneSaid: Readonly<Record<SeatMicrophone, string | null>> = {
+export const microphoneSaid: Readonly<Record<SeatMicrophone, string>> = {
   permitted: 'Your microphone is permitted; it is not yet heard.',
   closed: 'Your microphone is closed.',
   published: 'Your microphone is live.',
   muted: 'Your microphone is muted.',
-  ill: null,
-  disconnected: null,
-  failed: null,
+  ill: 'Your microphone is reconnecting.',
+  disconnected: 'Your microphone is not connected.',
+  failed: 'Your microphone is not captured.',
   absent: 'Your microphone is not captured.',
 };
+
+/** A microphone lost to the connection or a failed source. */
+const lost = (microphone: SeatMicrophone) =>
+  microphone === 'ill' ||
+  microphone === 'disconnected' ||
+  microphone === 'failed';
+
+/**
+ * Whether the media status line has just said this change, with its cause
+ * and Retry, so the announcer keeps silent for it (ISSUE-1586): a microphone
+ * lost while the seat had the floor. One the seat finds already lost as the
+ * floor arrives was said off the floor, before it mattered, and the line
+ * does not say it again, so the announcer does.
+ */
+export const statusLineSaid = (
+  before: SeatMicrophone,
+  after: SeatMicrophone,
+): boolean => lost(after) && before !== 'closed';
 
 /** A microphone the seat may speak into, which a new stage names. */
 export const microphoneOpen = (microphone: SeatMicrophone): boolean =>

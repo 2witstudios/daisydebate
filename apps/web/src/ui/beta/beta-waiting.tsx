@@ -28,6 +28,8 @@ export type BetaWaitingProps = {
     readonly inviter: string;
   } | null;
   readonly acceptAction?: FormAction<AcceptFormState>;
+  /** The page's validated `next`, kept through an Accept that is refused. */
+  readonly destination?: string;
   /**
    * An Accept here was refused and nothing else is offered: the card went
    * away, so the page says why, naming no one (ISSUE-1585).
@@ -125,6 +127,7 @@ export function BetaWaiting({
   acceptAction,
   invitationEnded = false,
   clubInvitationWaiting = false,
+  destination = '/lobby',
 }: BetaWaitingProps) {
   const paused = reason === 'revoked';
   if (reason === 'age-required')
@@ -171,6 +174,7 @@ export function BetaWaiting({
           // A new offer starts afresh: an earlier refusal never sits under it.
           key={invitation.invitationId}
           invitation={invitation}
+          destination={destination}
           action={acceptAction}
         />
       ) : invitationEnded ? (

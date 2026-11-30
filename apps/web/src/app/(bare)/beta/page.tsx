@@ -43,6 +43,7 @@ export default async function BetaPage({
       reason={identity.reason}
       invitation={invitation}
       acceptAction={acceptInvitationAction}
+      destination={destination}
       clubInvitationWaiting={
         identity.reason === 'pending' && isClubInvitationPath(destination)
       }

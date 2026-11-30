@@ -455,6 +455,7 @@ export const memberInvitationOperations = ({
           : null;
       // Read a page at a time until an invitation that can be accepted, or
       // none: skipped ones never hide one further on (ISSUE-1593).
+      const verdicts = new Map<string, boolean>();
       let after: {
         readonly rank: number;
         readonly createdAt: string;
@@ -485,13 +486,20 @@ export const memberInvitationOperations = ({
             order by rank, mi.created_at, mi.id
             limit ${OFFER_CANDIDATES}`,
           );
-        // One that can no longer be accepted never hides one that can.
+        // One that can no longer be accepted never hides one that can. An
+        // inviter holds at most five invitations, so each inviter is read
+        // once: the work follows the distinct inviters, never the pages.
         for (const candidate of candidates) {
-          const inviter = await loadAuthorizationAccount(
-            database,
-            candidate.inviter_user_id,
-          );
-          if (inviter && input.admitted(inviter))
+          let admitted = verdicts.get(candidate.inviter_user_id);
+          if (admitted === undefined) {
+            const inviter = await loadAuthorizationAccount(
+              database,
+              candidate.inviter_user_id,
+            );
+            admitted = inviter ? input.admitted(inviter) : false;
+            verdicts.set(candidate.inviter_user_id, admitted);
+          }
+          if (admitted)
             return {
               invitationId: candidate.id,
               inviter: candidate.inviter,

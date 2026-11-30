@@ -14,6 +14,13 @@ import {
   type AcceptFormState,
 } from '../../../features/member-invitations/accept-form';
 import { requestInvitationOffer } from '../../../features/member-invitations/page-reads';
+import { returnableDestination } from '../../../features/auth/redirect';
+
+/** The page's own `next`, posted with the form; untrusted, so validated by the caller. */
+const nextOf = (form: FormData): string | undefined => {
+  const next = form.get('next');
+  return typeof next === 'string' ? next : undefined;
+};
 import { memberInvitationComposition } from '../../../features/member-invitations/composition';
 import { INVITATION_COOKIE } from '../../../features/member-invitations/link-token';
 import { inProcessFetch } from '../../../server/in-process-fetch';
@@ -66,7 +73,10 @@ export async function acceptInvitationAction(
     // why in its place (ISSUE-1585).
     revalidatePath('/beta');
     if ((await requestInvitationOffer()) === null)
-      return moveOn(incoming, invitationEndedHref);
+      return moveOn(
+        incoming,
+        invitationEndedHref(returnableDestination(nextOf(posted))),
+      );
     return refusedWith({}, notAccepted);
   }
   // The admission may have committed: never say it failed.
