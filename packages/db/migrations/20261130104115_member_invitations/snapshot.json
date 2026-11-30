@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "9d12d04a-7ecf-4fbe-9e24-46dbf8dafae9",
+  "id": "a9cf573f-cfff-4d6b-89d5-8c3e1ac3306a",
   "prevIds": [
     "9f3641ea-668b-4493-a45c-bf624df49967"
   ],
@@ -32119,7 +32119,7 @@
         }
       ],
       "isUnique": true,
-      "where": "\"accepted_user_id\" is not null",
+      "where": null,
       "with": "",
       "method": "btree",
       "concurrently": false,

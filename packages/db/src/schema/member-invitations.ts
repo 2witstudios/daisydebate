@@ -68,9 +68,7 @@ export const memberInvitations = pgTable(
       .on(table.linkDigest)
       .where(sql`${table.linkDigest} is not null`),
     /** One account is admitted by at most one invitation: exactly that person. */
-    uniqueIndex('member_invitations_accepted_once')
-      .on(table.acceptedUserId)
-      .where(sql`${table.acceptedUserId} is not null`),
+    uniqueIndex('member_invitations_accepted_once').on(table.acceptedUserId),
     index('member_invitations_room_idx').on(table.roomId),
     index('member_invitations_created_idx').on(table.createdAt),
     /** The retention sweep deletes unaccepted invitations 30 days after they expire. */

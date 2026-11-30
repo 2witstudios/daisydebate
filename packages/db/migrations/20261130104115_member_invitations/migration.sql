@@ -30,7 +30,7 @@ CREATE INDEX "mail_intents_member_invitation_idx" ON "mail_intents" ("member_inv
 CREATE INDEX "member_invitations_inviter_idx" ON "member_invitations" ("inviter_user_id","created_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "member_invitations_email_idx" ON "member_invitations" ("email") WHERE "email" is not null;--> statement-breakpoint
 CREATE UNIQUE INDEX "member_invitations_link_digest_unique" ON "member_invitations" ("link_digest") WHERE "link_digest" is not null;--> statement-breakpoint
-CREATE UNIQUE INDEX "member_invitations_accepted_once" ON "member_invitations" ("accepted_user_id") WHERE "accepted_user_id" is not null;--> statement-breakpoint
+CREATE UNIQUE INDEX "member_invitations_accepted_once" ON "member_invitations" ("accepted_user_id");--> statement-breakpoint
 CREATE INDEX "member_invitations_room_idx" ON "member_invitations" ("room_id");--> statement-breakpoint
 CREATE INDEX "member_invitations_created_idx" ON "member_invitations" ("created_at");--> statement-breakpoint
 CREATE INDEX "member_invitations_expires_idx" ON "member_invitations" ("expires_at") WHERE "state" <> 'accepted';--> statement-breakpoint
