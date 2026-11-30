@@ -11,7 +11,7 @@ import {
   boundPeriods,
   periodPhrases,
   type DataUse,
-} from './data-uses';
+} from './data-uses.test-support';
 
 setupRitewayBun();
 

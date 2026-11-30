@@ -1,10 +1,23 @@
 import { PRIVACY_CONTACT } from './contact';
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { privacyDocument, termsDocument } from './documents';
-import { legalRenderings } from './markdown';
+import {
+  contentPolicyDocument,
+  contentWaiverDocument,
+  youthContentWaiverDocument,
+} from './agreements';
 import { PRIVACY_VERSION, TERMS_VERSION } from './versions';
 
 setupRitewayBun();
+
+/** Every served document that can carry review marks. */
+const served = [
+  privacyDocument,
+  termsDocument,
+  contentWaiverDocument,
+  youthContentWaiverDocument,
+  contentPolicyDocument,
+];
 
 describe('legal documents', () => {
   test('versions come from the single source', () => {
@@ -146,7 +159,7 @@ describe('legal documents', () => {
   });
 
   test('every review mark names a sentence the section serves once', () => {
-    const marks = legalRenderings.flatMap(({ document }) =>
+    const marks = served.flatMap((document) =>
       document.sections.flatMap((section) =>
         (section.review ?? []).map((mark) => ({
           at: `${document.title}#${section.id}`,
@@ -166,7 +179,7 @@ describe('legal documents', () => {
     assert({
       given: 'the served text',
       should: 'never show a placeholder, which lives only in the marks',
-      actual: legalRenderings.some(({ document }) =>
+      actual: served.some((document) =>
         document.sections.some((section) =>
           section.paragraphs.some((paragraph) =>
             /\[(?:COUNSEL|OWNER)/.test(paragraph),

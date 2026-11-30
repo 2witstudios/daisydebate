@@ -1,5 +1,5 @@
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
-import { legalMarkdown, legalRenderings } from './markdown';
+import { legalMarkdown, legalRenderings } from './legal-markdown';
 
 setupRitewayBun();
 
@@ -8,7 +8,7 @@ describe('docs/legal renderings (LAUNCH-6.5)', () => {
     const stale: string[] = [];
     for (const { file, source, document } of legalRenderings) {
       const committed = await Bun.file(
-        new URL(`../../../../../docs/legal/${file}`, import.meta.url),
+        new URL(`../../../docs/legal/${file}`, import.meta.url),
       ).text();
       if (committed !== legalMarkdown(document, source)) stale.push(file);
     }

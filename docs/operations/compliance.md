@@ -20,7 +20,7 @@ class, and the class's row already covers it. There is no per-column
 inventory.
 
 The served privacy notice follows this page. The legal register
-(`apps/web/src/features/legal/data-uses.ts`) names, for every Data classes
+(`apps/web/src/features/legal/data-uses.test-support.ts`) names, for every Data classes
 row, every Processors row and every target of the one retention sweep, the
 served section that discloses it, or why it is not member-facing. Its test
 reads this page's two tables and the sweep's own targets, so a new row or

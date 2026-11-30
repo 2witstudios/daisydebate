@@ -2,9 +2,15 @@ import {
   contentPolicyDocument,
   contentWaiverDocument,
   youthContentWaiverDocument,
-} from './agreements';
-import { privacyDocument, termsDocument } from './documents';
-import type { LegalDocument, ReviewMark } from './legal-document';
+} from '../src/features/legal/agreements';
+import {
+  privacyDocument,
+  termsDocument,
+} from '../src/features/legal/documents';
+import type {
+  LegalDocument,
+  ReviewMark,
+} from '../src/features/legal/legal-document';
 
 /**
  * The counsel-readable copy of each served document (LAUNCH-6.5):

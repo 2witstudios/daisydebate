@@ -1,4 +1,4 @@
-import { legalMarkdown, legalRenderings } from '../src/features/legal/markdown';
+import { legalMarkdown, legalRenderings } from './legal-markdown';
 
 /**
  * Writes docs/legal/*.md from the served documents (LAUNCH-6.5). Run by hand
