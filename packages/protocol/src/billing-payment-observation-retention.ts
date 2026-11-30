@@ -6,6 +6,7 @@ import {
 } from './billing-payment-observation-facts';
 import {
   billingPaymentObservationSchema,
+  canceledWithoutMoney,
   currentPaymentObservation,
   invoiceEnumerationCoverageSchema,
   partialPaymentFactsSchema,
@@ -52,7 +53,11 @@ export function recordInvoiceEnumeration(
     : refuse;
 }
 
-/** An unavailable/partial reread cannot forget earlier verified financial facts or resolve anything. */
+/**
+ * An unavailable/partial reread cannot forget earlier verified financial
+ * facts or resolve anything, except a payment Stripe ended canceled with no
+ * money moved (ISSUE-1588).
+ */
 export function retainPaymentObservationFacts(
   value: BillingPaymentObservation,
   facts: unknown,
@@ -127,6 +132,14 @@ function retainedState(
     return value.state.kind === 'refund-linked'
       ? value.state
       : { ...value.state, evidence: { ...previous, facts } };
+  // A payment Stripe ended canceled moved no money: nothing is owed for it
+  // (ISSUE-1588). Every other partial reading stays owed.
+  if (value.refundActionId === null && canceledWithoutMoney(facts))
+    return {
+      kind: 'resolved',
+      basis: 'canceled',
+      evidence: { kind: 'partial', facts },
+    };
   return {
     kind: 'owed',
     reason: 'payment_unresolved',
