@@ -1,6 +1,7 @@
 import { PRIVACY_CONTACT } from './contact';
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { privacyDocument, termsDocument } from './documents';
+import { legalRenderings } from './markdown';
 import { PRIVACY_VERSION, TERMS_VERSION } from './versions';
 
 setupRitewayBun();
@@ -56,10 +57,10 @@ describe('legal documents', () => {
     assert({
       given: 'the served terms and privacy policy',
       should:
-        'state 13+ (decision 88), promise no parental agreement or re-acceptance, and name what Watch keeps',
+        'state 13+ (decision 88), promise no parental agreement at sign-up or re-acceptance, and name what Watch keeps',
       actual: [
         terms.includes('13 or older') && !/\b16\b/.test(terms),
-        /parental (?:consent|agreement|approval)|guardian/.test(terms),
+        /parental (?:consent|agreement|approval)/.test(terms),
         terms.includes('ask you to accept'),
         [
           'Tigris',
@@ -140,6 +141,58 @@ describe('legal documents', () => {
         'no confirmed deadline for physical deletion',
         'Session replay stays disabled',
       ].filter((word) => !analytics.includes(word)),
+      expected: [],
+    });
+  });
+
+  test('every review mark names a sentence the section serves once', () => {
+    const marks = legalRenderings.flatMap(({ document }) =>
+      document.sections.flatMap((section) =>
+        (section.review ?? []).map((mark) => ({
+          at: `${document.title}#${section.id}`,
+          mark,
+          count: section.paragraphs.join('\n').split(mark.sentence).length - 1,
+        })),
+      ),
+    );
+    assert({
+      given: 'each counsel and owner mark beside the served text',
+      should: 'point at words served exactly once in its own section',
+      actual: marks
+        .filter(({ count }) => count !== 1)
+        .map(({ at, mark }) => `${at}: ${mark.sentence}`),
+      expected: [],
+    });
+    assert({
+      given: 'the served text',
+      should: 'never show a placeholder, which lives only in the marks',
+      actual: legalRenderings.some(({ document }) =>
+        document.sections.some((section) =>
+          section.paragraphs.some((paragraph) =>
+            /\[(?:COUNSEL|OWNER)/.test(paragraph),
+          ),
+        ),
+      ),
+      expected: false,
+    });
+  });
+
+  test('the privacy notice describes messages and the under-18 rules (ISSUE-1493)', () => {
+    const section = (id: string) =>
+      privacyDocument.sections
+        .find((each) => each.id === id)
+        ?.paragraphs.join(' ') ?? '';
+    assert({
+      given: 'the served privacy notice',
+      should:
+        'name DMs, message requests, the request setting, DM retention and the adult-contact step',
+      actual: [
+        'message request',
+        'everyone, friends only or no one',
+        'kept until you delete them or close your account',
+        'friend request first, which carries no text',
+        'group conversations',
+      ].filter((words) => !section('messages').includes(words)),
       expected: [],
     });
   });

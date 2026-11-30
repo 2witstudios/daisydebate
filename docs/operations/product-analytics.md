@@ -121,8 +121,10 @@ private address or document access token belongs in this record.
 The nonsecret activation receipt is recorded in the
 [PostHog plan](https://pagespace.ai/dashboard/lguvh1y1ejhadk96xcftohha/dknkvlneixdawuf77avw9p61)
 and [PRIV-H](https://pagespace.ai/dashboard/lguvh1y1ejhadk96xcftohha/s05ydlaxww9iccvyznjn9jjh).
-PRIV-H remains open for other processors and obligations. The broader
-[counsel draft](../legal/privacy-policy.md) remains unpublished.
+PRIV-H remains open for other processors and obligations. The served notice,
+with its counsel questions marked, is rendered in
+[docs/legal/privacy-policy.md](../legal/privacy-policy.md); counsel and owner
+approval remain open (LAUNCH-6.h).
 
 ### Observed live proof and its limits
 

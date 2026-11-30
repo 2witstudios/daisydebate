@@ -78,6 +78,8 @@
         "scripts/shell-navigation-realm.test-support.ts",
         // Writes the Recording gap slate the recording worker ships as an asset.
         "scripts/gap-slate.ts",
+        // Writes docs/legal/*.md from the served legal text, run by hand (LAUNCH-6.5).
+        "scripts/legal-docs.ts",
         "e2e/support/server.ts",
         // Bundled by the media-stage browser proof via the Bun CLI.
         "e2e/support/media-stage-fixture.tsx",

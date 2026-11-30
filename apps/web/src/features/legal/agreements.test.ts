@@ -13,25 +13,6 @@ setupRitewayBun();
 
 const words = agreementWords;
 
-/** A legal draft's text as served: no placeholders, no link markup. */
-const servedFromDraft = (markdown: string) =>
-  markdown
-    .slice(markdown.indexOf('\n## ') + 1)
-    .replace(/ ?\[COUNSEL:[^\]]*\]/g, '')
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .trim();
-const servedSections = (document: typeof contentWaiverDocument) =>
-  document.sections
-    .map(
-      (section) =>
-        `## ${section.heading}\n\n${section.paragraphs.join('\n\n')}`,
-    )
-    .join('\n\n');
-const draft = (file: string) =>
-  Bun.file(
-    new URL(`../../../../../docs/legal/${file}`, import.meta.url),
-  ).text();
-
 const digest = (value: unknown) => sha3Hex(JSON.stringify(value));
 
 describe('agreements', () => {
@@ -56,7 +37,7 @@ describe('agreements', () => {
       },
       expected: {
         waiver: ['draft-5', '6f5e0f74680debb0'],
-        youthWaiver: ['youth-draft-1', 'c83c18684671a808'],
+        youthWaiver: ['youth-draft-2', '3151cc7b3ca2b06b'],
         policy: ['draft-5', 'e0471da03bcf8ba9'],
         casualCapture: 'f5a46abec416c6cb',
       },
@@ -113,7 +94,7 @@ describe('agreements', () => {
       expected: {
         says: [],
         grants: [],
-        lobbies: ['draft-5', 'youth-draft-1'],
+        lobbies: ['draft-5', 'youth-draft-2'],
       },
     });
   });
@@ -207,23 +188,6 @@ test('the adult waiver and public policy both require a separate youth release',
         ) && /including in an adult lobby/.test(words(document)),
     ),
     expected: [true, true],
-  });
-});
-
-test('the served text is the source draft, without its placeholders', async () => {
-  assert({
-    given: 'each draft in docs/legal and what the app serves',
-    should: 'say the same words',
-    actual: [
-      servedFromDraft(await draft('ranked-content-waiver.md')),
-      servedFromDraft(await draft('youth-ranked-content-waiver.md')),
-      servedFromDraft(await draft('ranked-content-policy.md')),
-    ],
-    expected: [
-      servedSections(contentWaiverDocument),
-      servedSections(youthContentWaiverDocument),
-      servedSections(contentPolicyDocument),
-    ],
   });
 });
 
