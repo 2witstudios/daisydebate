@@ -39,13 +39,17 @@ import {
   oneOnOneDefinition,
   oneOnOneSettings,
 } from '@daisy/db/reference-formats';
+import { defaultSettingFor } from '@daisy/protocol/interjection';
 
 /**
  * A full Freestyle-schedule bot Round on real providers (PYL-18, ISSUE-1460):
  * one human Affirmative, whose browser plays espeak-ng speech, against a
  * stored bot Negative, at the format's own default lengths, cross-examination
  * included. It proves the configured bot model speaks every speech and both
- * cross-examinations, and records what the Round bought. It needs a real
+ * cross-examinations, and takes points of information at the format's own
+ * timings (ADR 0950): the bot offers in the human's constructive and ends
+ * its own point, and takes the point the human offers in each of its
+ * speeches. It records what the Round bought. It needs a real
  * E2E_OPENROUTER_API_KEY and espeak-ng: bun drill:bot-freestyle, nightly when
  * the repository secret of that name is set.
  */
@@ -63,10 +67,20 @@ const HOLD_SPEECH_MS = 25_000;
 const PLAY_OUT_LIMIT_MS = 1_800_000;
 const RESULTS = resolve(import.meta.dirname, '../test-results/bot-freestyle');
 
-/** Freestyle's one-on-one schedule at its own default lengths, unjudged. */
+const [pointOffer] = oneOnOneDefinition.configurable.interaction.interjections;
+if (pointOffer?.kind !== 'poi')
+  throw new Error('Freestyle offers points of information');
+/** Points of information on, at the format's own timings. */
+const pointSetting = defaultSettingFor(pointOffer);
+/** The human offers a point this long into each bot speech: past its protected start. */
+const OFFER_AFTER_MS = pointSetting.protectedStartMs + 5_000;
+
+/** Freestyle's one-on-one schedule at its own default lengths, unjudged, taking points. */
 const freestyleChoice: ProofChoice = {
   definition: oneOnOneDefinition,
-  preset: { config: oneOnOneSettings },
+  preset: {
+    config: { ...oneOnOneSettings, interjections: [pointSetting] },
+  },
 };
 
 const pause = (ms: number) =>
@@ -152,7 +166,7 @@ test('a full Freestyle bot Round speaks every bot turn on the configured model',
   const { segments } = freestyleChoice.definition;
   const wavs = await spokenLines(LINES);
   const accounts = await createRoomLaunchAccounts(browser, 1, {
-    botDebates: true,
+    botInterjections: true,
   });
   try {
     const host = accounts.members[0]!;
@@ -187,6 +201,10 @@ test('a full Freestyle bot Round speaks every bot turn on the configured model',
     await expectConnected(stage);
     const request = host.context.request;
     const checkedIn = new Set<string>();
+    /** The bot speeches the human offered a point in. */
+    const offeredIn = new Set<string>();
+    /** The human speech in which the bot last held its point. */
+    let pointTakenIn: string | null = null;
     const deadline = nowMs() + PLAY_OUT_LIMIT_MS;
     for (;;) {
       const view = await readBallotRound(request, started.id);
@@ -196,17 +214,68 @@ test('a full Freestyle bot Round speaks every bot turn on the configured model',
       const human = view.participants.find(
         (p) => 'id' in p && sameSeat(p.seat, sideSeat(affirmativeSide)),
       ) as { id: string } | undefined;
+      const bot = view.participants.find(
+        (p) => 'id' in p && sameSeat(p.seat, sideSeat(negativeSide)),
+      ) as { id: string } | undefined;
       if (open && rule && !checkedIn.has(open.id)) {
         checkedIn.add(open.id);
         await checkIn(host, view, open.id).catch(() => undefined);
       }
+      const point = view.checkpoint?.interjection;
+      const speaker = rule?.type === 'speech' ? leadSideOf(rule.speak) : null;
+      const ranMs = open?.startedAt ? nowMs() - instantMs(open.startedAt) : 0;
+      // In its own speech the human takes the bot's point (ADR 0950).
+      if (
+        open &&
+        speaker === affirmativeSide &&
+        human &&
+        bot &&
+        point?.phase === 'requested' &&
+        point.requests.some((one) => one.participant_id === bot.id)
+      )
+        await ballotRoundCommand(request, view, {
+          type: 'grant_floor',
+          participantId: human.id,
+          sequence: open.sequence,
+          requesterParticipantId: bot.id,
+        }).catch(() => undefined);
+      if (
+        open &&
+        point?.phase === 'speaking' &&
+        point.holder_participant_id === bot?.id
+      )
+        pointTakenIn = open.id;
+      // In each bot speech the human offers one point, once offers open.
+      if (
+        open &&
+        speaker === negativeSide &&
+        human &&
+        point?.phase === 'none' &&
+        !offeredIn.has(open.id) &&
+        ranMs >= OFFER_AFTER_MS
+      ) {
+        offeredIn.add(open.id);
+        await ballotRoundCommand(request, view, {
+          type: 'request_floor',
+          participantId: human.id,
+          sequence: open.sequence,
+          kind: 'poi',
+        }).catch(() => undefined);
+      }
       // The human yields its own speeches; cross-examination runs its clock.
+      // It holds its constructive until the bot's point there has ended, or
+      // until offers close if the bot never offers.
+      const held =
+        rule?.key === 'AC'
+          ? (pointTakenIn !== open?.id || point?.phase !== 'none') &&
+            ranMs < (open?.durationMs ?? 0) - pointSetting.protectedEndMs
+          : ranMs < HOLD_SPEECH_MS;
       if (
         open?.startedAt &&
-        rule?.type === 'speech' &&
-        leadSideOf(rule.speak) === affirmativeSide &&
+        speaker === affirmativeSide &&
         human &&
-        nowMs() - instantMs(open.startedAt) >= HOLD_SPEECH_MS
+        point?.phase !== 'speaking' &&
+        !held
       )
         await ballotRoundCommand(request, view, {
           type: 'yield',
@@ -216,8 +285,14 @@ test('a full Freestyle bot Round speaks every bot turn on the configured model',
       await pause(1000);
     }
     const view = await readBallotRound(request, started.id);
-    const { runs, lines } = await botSpeechEvidence(started.id);
+    const { runs, lines, presses } = await botSpeechEvidence(started.id);
     const bot: SeatRef = sideSeat(negativeSide);
+    const pressed = (segment: string) =>
+      presses
+        .filter(
+          (press) => sameSeat(press.seat, bot) && press.segment === segment,
+        )
+        .map((press) => press.type);
     const own = runs.filter((run) => sameSeat(run.seat, bot));
     const received = (kind: string, segment?: string) =>
       own.filter(
@@ -273,6 +348,11 @@ test('a full Freestyle bot Round speaks every bot turn on the configured model',
               outcome: run.outcome,
             })),
           spokenLines: lines.filter((line) => sameSeat(line.seat, bot)).length,
+          points: Object.fromEntries(
+            segments
+              .filter((segment) => segment.type === 'speech')
+              .map((segment) => [segment.key, pressed(segment.key)]),
+          ),
         },
         null,
         2,
@@ -302,6 +382,14 @@ test('a full Freestyle bot Round speaks every bot turn on the configured model',
     expect(
       lines.filter((line) => sameSeat(line.seat, bot)).length,
     ).toBeGreaterThan(0);
+    // Points of information (ADR 0950): the bot offered in the human's
+    // constructive and ended its own point, and took the human's in its own.
+    expect(pressed('AC'), 'the bot offered a point and ended it').toEqual(
+      expect.arrayContaining(['request_floor', 'end_interjection']),
+    );
+    expect(pressed('NC'), 'the bot took the human’s point').toContain(
+      'grant_floor',
+    );
   } finally {
     await closeSettledLaunchContexts(accounts).catch(() => undefined);
   }

@@ -692,7 +692,8 @@ cascades into browser reds.
 - **Drills.** The nightly run adds three cohorts on the Launch harness: node
   kill (`bun drill:node-kill`, disposable local nodes), first word
   (`bun drill:first-word`, on the local OpenRouter stub) and bot Freestyle
-  (`bun drill:bot-freestyle`, real OpenRouter). The two speech drills voice
+  (`bun drill:bot-freestyle`, real OpenRouter, points of information on with
+  `bot-interjections` granted, ADR 0950). The two speech drills voice
   their human speakers with espeak-ng (`brew install espeak-ng` on macOS).
   Bot Freestyle runs only when the repository secret `E2E_OPENROUTER_API_KEY`
   is set; without it the job passes and reports "not run: no key".
