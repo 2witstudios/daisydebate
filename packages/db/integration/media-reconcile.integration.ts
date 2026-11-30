@@ -47,6 +47,17 @@ async function reconcileFixture(fixture: Parameters<typeof mediaTestHuman>[0]) {
   return { roundId, seat, store, binding, request };
 }
 
+/**
+ * Restarts the last pass's 500 ms interval at the database's own instant, so a
+ * claim that must land inside it does by the clock the store reads, however
+ * long the runner took over the steps before it (ISSUE-1576).
+ */
+const passJustStarted = (
+  fixture: Parameters<typeof mediaTestHuman>[0],
+  sessionId: string,
+) =>
+  fixture.sql`update media_sessions set reconcile_started_at=clock_timestamp() where id=${sessionId}`;
+
 test('durable reconcile claims serve only the request horizon they actually started with', async () => {
   await withFixture(databaseUrl, async (fixture) => {
     const { store, binding, request } = await reconcileFixture(fixture);
@@ -88,6 +99,7 @@ test('durable reconcile claims serve only the request horizon they actually star
         ],
         expected: [1, 2, 1, 'wait', 1, null],
       });
+      await passJustStarted(fixture, binding.sessionId);
       const immediate = await store.claimMediaReconcile({
         sessionId: binding.sessionId,
         owner: createId(),
@@ -351,10 +363,12 @@ test('a floor request is never early, and a claim it leaves unserved skips the m
       roundId,
       at: new Date(Date.now() + 60_000).toISOString(),
     });
+    await passJustStarted(fixture, binding.sessionId);
     const paced = await claimNow();
     const requested = await store.requestMediaFloor({ roundId });
     const floor = await claimNow();
     if (floor.kind === 'claimed') await finish(floor.fence);
+    await passJustStarted(fixture, binding.sessionId);
     const served = await claimNow();
     const already = await store.requestMediaFloor({
       roundId,
