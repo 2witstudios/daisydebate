@@ -40,7 +40,7 @@ concurrency:
 
 jobs:
   floor-load:
-    name: Floor driver (${{ inputs.cells || github.ref_name }}, ${{ inputs.profile || 'live' }})
+    name: Floor driver (${{ inputs.cells || (startsWith(github.ref_name, 'floor-load/n-') && github.ref_name) || '50 50' }}, ${{ inputs.profile || 'live' }})
     runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 120
     defaults:
@@ -113,7 +113,8 @@ jobs:
             # An invalid cell exits 1 and still reports; a run that exits
             # before its report (a refused argument, a failed sign-up) gets a
             # row that says so, so no listed cell drops out of the summary.
-            # No more than N Rounds give with headroom (n × 31), so a ladder
+            # No more than N Rounds give with headroom (n × 31, the driver's
+            # BOUNDARIES_WITH_HEADROOM in scripts/floor-driver/format.ts), so a ladder
             # down to a small N runs with the same input; and a ceiling, so
             # a ladder fits the job.
             deadlines=$DEADLINES

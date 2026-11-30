@@ -5,7 +5,13 @@ import { roundViewSchema, type RoundView } from '@daisy/protocol/round-view';
 import { sameSeat, sideSeat, type SideKey } from '@daisy/protocol/seats';
 import { floorSelection } from './format';
 import { newCommandId, type HttpSession } from './http-session';
-import { nextGrantDueAtMs, ownSeatOf, heldBy, speakerOf } from './round-seats';
+import {
+  heldBy,
+  nextGrantDueAtMs,
+  ownSeatOf,
+  speakerOf,
+  speechEnded,
+} from './round-seats';
 import type { DriverArgs, DriverTarget } from './target';
 
 /**
@@ -359,7 +365,9 @@ export async function driveRound(input: {
     let raced = 0;
     while (!input.shouldStop()) {
       const speech = openSpeech(view);
-      if (!speech) break;
+      // Unasked (its last speech breaks out below), a Round that leaves play
+      // inside the window is a failure, not a quiet drop in N.
+      if (!speech) throw new Error('Round left play inside the window');
       const speaking = speakerOf(view, speech.sequence, members);
       if (!speaking) throw new Error('Open speech has no seat');
       const speaker = speaking.member;
@@ -386,18 +394,26 @@ export async function driveRound(input: {
           },
         },
       );
+      let after: RoundView | null = null;
       if (
         (yielded.status === 409 || yielded.status >= 500) &&
         raced < VERSION_RETRIES
       ) {
-        // A tick moved the version under this read, or the lane refused it
-        // past the session's retries: nothing was written, so press again.
-        raced += 1;
-        view = (await readView(first.session, roundId)).view;
-        continue;
+        const reread = (await readView(first.session, roundId)).view;
+        // A refused answer can follow a press the session replayed and the
+        // server committed: then the speech has ended, and this is its view.
+        if (yielded.status >= 500 && speechEnded(reread, speech.sequence))
+          after = reread;
+        else {
+          // A tick moved the version under this read, or the lane refused it
+          // before it was written: press again on the open speech.
+          raced += 1;
+          view = await waitForOpenSpeech(first.session, roundId);
+          continue;
+        }
       }
       raced = 0;
-      const after = roundViewSchema.parse(
+      after ??= roundViewSchema.parse(
         (okBody(yielded, 'round.command') as { view: unknown }).view,
       );
       if (lastSpeech) break;

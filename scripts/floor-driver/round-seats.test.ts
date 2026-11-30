@@ -1,7 +1,12 @@
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { instantMs } from '@daisy/clock';
 import { affirmativeSide, negativeSide, sideSeat } from '@daisy/protocol/seats';
-import { heldBy, nextGrantDueAtMs, speakerOf } from './round-seats';
+import {
+  heldBy,
+  nextGrantDueAtMs,
+  speakerOf,
+  speechEnded,
+} from './round-seats';
 
 setupRitewayBun();
 
@@ -134,5 +139,26 @@ test('a claim refused active-room names what holds the member', () => {
       heldBy(null),
     ],
     expected: [null, null, null],
+  });
+});
+
+test('a yield whose answer was refused may still have landed', () => {
+  const round = (endedAt: string | null) => ({
+    segments: [
+      { sequence: 0, endedAt: '2026-11-29T12:00:05.000Z' },
+      { sequence: 1, endedAt },
+    ],
+  });
+  assert({
+    given: 'the speech the yield named, ended in a fresh read',
+    should: 'read as yielded: the session replayed a press that committed',
+    actual: speechEnded(round('2026-11-29T12:00:09.000Z'), 1),
+    expected: true,
+  });
+  assert({
+    given: 'that speech still open, or a sequence not yet reached',
+    should: 'read as not yielded, so the press is made again',
+    actual: [speechEnded(round(null), 1), speechEnded(round(null), 2)],
+    expected: [false, false],
   });
 });

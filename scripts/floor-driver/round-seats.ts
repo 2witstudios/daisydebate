@@ -91,3 +91,21 @@ export const heldBy = (
   const roundId = roundOfHref.exec(room.href)?.[1];
   return roundId ? { kind: 'round', roundId } : null;
 };
+
+/**
+ * Whether the speech at `sequence` has ended in this read. A yield refused
+ * 5xx came after the session already replayed its command id, so the press may
+ * have committed; this read says whether it did.
+ */
+export const speechEnded = (
+  round: {
+    readonly segments: readonly {
+      readonly sequence: number;
+      readonly endedAt: string | null;
+    }[];
+  },
+  sequence: number,
+) =>
+  round.segments.some(
+    (segment) => segment.sequence === sequence && segment.endedAt !== null,
+  );

@@ -5,9 +5,11 @@ setupRitewayBun();
 // The Browser E2E workflow's triggers and gate shells (ADR 0159).
 /**
  * The Isolated Room Launch suite's test count, which its shard weights must
- * add up to (FAST-11). Change both together when a Launch test is added.
+ * add up to (FAST-11): the five Launch shards' executed counts in one CI run
+ * (40, 49, 29, 4 and 30 at 3d2b4e044, under the old cut). Change both
+ * together when a Launch test is added.
  */
-const LAUNCH_TESTS = 151;
+const LAUNCH_TESTS = 152;
 
 describe('browser workflow triggers', () => {
   test('it runs on every PR, on main, nightly and by choice', async () => {
