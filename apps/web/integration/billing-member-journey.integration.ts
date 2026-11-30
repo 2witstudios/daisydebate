@@ -34,15 +34,16 @@ requireTestServices(process.env);
  * elsewhere); release authority, purchase admission and every vendor read
  * are the production ones.
  */
-/**
- * Long enough that each step's settle (up to SETTLES_WITHIN_MS) fits inside
- * the period it starts, so a slow pass cannot cross the next boundary.
- */
-const PERIOD_MS = 30_000;
 /** A settled state must appear within this, with the loops woken by receipts. */
-const SETTLES_WITHIN_MS = 25_000;
+const SETTLES_WITHIN_MS = 15_000;
+/**
+ * A period holds the most settles any one period carries (failed renewal,
+ * recovery and cancel; or the draft hour, its grace and the renewal), with
+ * room for delivery: a slow pass cannot cross the next boundary.
+ */
+const PERIOD_MS = 4 * SETTLES_WITHIN_MS;
 const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
-const JOURNEY_TIMEOUT_MS = 600_000;
+const JOURNEY_TIMEOUT_MS = 900_000;
 /**
  * Closure's vendor cleanup is a privacy job: a stage that meets a payment
  * still settling waits out its own retry back-off (60 s, doubling) before
@@ -92,8 +93,8 @@ test(
       const instanceId = createId();
       const before = await rowCounts(sql);
       let customer: string | null = null;
-      /** premium-checkout's stored state before the journey opened it; null when unset. */
-      let flagBefore: string | null = null;
+      /** premium-checkout's stored state before the journey opened it: null when unset, undefined until read. */
+      let flagBefore: string | null | undefined = undefined;
       const teardownFailures: unknown[] = [];
       const routes = composeBillingRoutes({
         boundary: {
@@ -144,7 +145,7 @@ test(
           await Bun.sleep(250);
         }
         throw Error(
-          `${step}: still ${JSON.stringify(last)} after ${SETTLES_WITHIN_MS} ms; Stripe calls: ${world.calls().join(', ')}`,
+          `${step}: still ${JSON.stringify(last)} after ${SETTLES_WITHIN_MS} ms; refused deliveries: ${world.deliveryFailures().join('; ') || 'none'}; Stripe calls: ${world.calls().join(', ')}`,
         );
       };
       /** Waits for real database time to pass a period boundary Stripe acts on. */
@@ -157,29 +158,38 @@ test(
         }
       };
 
-      // The billing loops, woken by NOTIFY exactly as in a web process.
-      const wakes = createWorkWakes();
-      const listening = await app.database.listenWorkWakes({
-        onNotify: wakes.wake,
-        onListen: wakes.wakeAll,
-      });
-      await app.database.renewServiceInstance({ instanceId, role: 'web' });
+      // The billing loops, woken by NOTIFY exactly as in a web process;
+      // started inside the guarded block, so teardown runs whichever fails.
+      let listening: { readonly unlisten: () => Promise<void> } | null = null;
       let leasing = true;
-      const lease = (async () => {
-        while (leasing) {
-          await app.database.renewServiceInstance({ instanceId, role: 'web' });
-          await Bun.sleep(500);
-        }
-      })();
-      const work = await billingInProcess.work?.({
-        app,
-        waits: hostWaits,
-        wakes,
-        instanceId,
-        vendorFetch: world.fetch,
-        media: null,
-      });
+      let lease: Promise<void> = Promise.resolve();
+      let work: Awaited<ReturnType<NonNullable<typeof billingInProcess.work>>> =
+        null;
       try {
+        const wakes = createWorkWakes();
+        listening = await app.database.listenWorkWakes({
+          onNotify: wakes.wake,
+          onListen: wakes.wakeAll,
+        });
+        await app.database.renewServiceInstance({ instanceId, role: 'web' });
+        lease = (async () => {
+          while (leasing) {
+            await app.database.renewServiceInstance({
+              instanceId,
+              role: 'web',
+            });
+            await Bun.sleep(500);
+          }
+        })();
+        work =
+          (await billingInProcess.work?.({
+            app,
+            waits: hostWaits,
+            wakes,
+            instanceId,
+            vendorFetch: world.fetch,
+            media: null,
+          })) ?? null;
         await sql`insert into users(id,username,email,email_verified) values(${member.userId},${member.userId},${`${member.userId}@journey.invalid`},true)`;
         await sql`insert into actors(id,user_id,kind) values(${member.actorId},${member.userId},'human')`;
         await admitParticipants(sql, [member.userId]);
@@ -467,12 +477,14 @@ test(
         leasing = false;
         await step(() => lease);
         await step(async () => work?.stop());
-        await step(() => listening.unlisten());
-        await step(() =>
-          flagBefore === null
-            ? sql`delete from release_flags where key = 'premium-checkout'`
-            : sql`update release_flags set state = ${flagBefore}, revision = revision + 1 where key = 'premium-checkout'`,
-        );
+        await step(async () => listening?.unlisten());
+        // Only a flag the journey opened is put back; never read, never touched.
+        if (flagBefore !== undefined)
+          await step(() =>
+            flagBefore === null
+              ? sql`delete from release_flags where key = 'premium-checkout'`
+              : sql`update release_flags set state = ${flagBefore}, revision = revision + 1 where key = 'premium-checkout'`,
+          );
         await step(
           () =>
             sql`delete from service_instances where instance_id=${instanceId}`,
@@ -480,14 +492,21 @@ test(
         // Everything the journey wrote, by the member and every Stripe
         // customer they had (read back, so a run that failed early is covered).
         const user = member.userId;
-        const known =
-          (await sql`select vendor_customer_id from billing_customers where user_id=${user}`) as {
-            vendor_customer_id: string;
-          }[];
+        // Every customer the world made, mapped or not (a receipt can be
+        // stored before its customer is mapped), plus any mapping read back.
+        const known: string[] = [];
+        await step(async () => {
+          const rows =
+            (await sql`select vendor_customer_id from billing_customers where user_id=${user}`) as {
+              vendor_customer_id: string;
+            }[];
+          known.push(...rows.map((row) => row.vendor_customer_id));
+        });
         const vendors = [
           ...new Set([
+            ...world.customerIds(),
             ...(customer ? [customer] : []),
-            ...known.map((row) => row.vendor_customer_id),
+            ...known,
           ]),
         ];
         const ids = sql.array(vendors, 'text');

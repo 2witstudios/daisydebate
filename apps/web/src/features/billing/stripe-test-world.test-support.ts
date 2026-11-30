@@ -51,6 +51,10 @@ export type StripeTestWorld = {
   ) => readonly { readonly id: string; readonly amount: number }[];
   /** Whether the customer was deleted. */
   readonly customerDeleted: (customerId: string) => boolean;
+  /** Every customer the world created, so a suite can clean up after an early failure. */
+  readonly customerIds: () => readonly string[];
+  /** Each signed delivery Daisy refused or that failed, as a message, in order. */
+  readonly deliveryFailures: () => readonly string[];
   /**
    * Events an API call caused (a cancel, a customer deletion, a refund) are
    * delivered after its reply, as Stripe sends them. This resolves with every
@@ -640,6 +644,7 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
     request: { id: null, idempotency_key: null },
     type,
   });
+  const failures: string[] = [];
   async function deliverOne(value: Json & StripeWorldEvent) {
     const payload = JSON.stringify(value);
     const signature = await Stripe.webhooks.generateTestHeaderStringAsync({
@@ -657,10 +662,11 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
         },
       }),
     );
-    if (!response.ok)
-      throw new Error(
-        `Daisy answered ${value.type} (${value.id}) with ${response.status}`,
-      );
+    if (!response.ok) {
+      const failure = `Daisy answered ${value.type} (${value.id}) with ${response.status}`;
+      failures.push(failure);
+      throw new Error(failure);
+    }
   }
   async function deliverAll(
     events: readonly (Json & StripeWorldEvent)[],
@@ -1311,6 +1317,8 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
         .map(({ id, amount }) => ({ id, amount })),
     customerDeleted: (customerId) =>
       customers.get(customerId)?.deleted ?? false,
+    customerIds: () => [...customers.keys()],
+    deliveryFailures: () => [...failures],
     settled,
     pay,
     renew,
