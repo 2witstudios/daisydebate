@@ -211,6 +211,14 @@ const requireId = (id: string) => {
 const digestSchema = z.string().regex(/^[0-9a-f]{64}$/);
 /** How many open invitations the /beta offer weighs at a time; one person rarely has more. */
 const OFFER_CANDIDATES = 10;
+const offerCandidateRow = z.object({
+  id: z.string(),
+  inviter_user_id: z.string(),
+  inviter: z.string(),
+  channel: z.enum(memberInvitationChannels),
+  rank: z.number(),
+  created_at: z.string(),
+});
 
 /**
  * Member invitations (LAUNCH-13). Every writer takes the account fence of
@@ -453,17 +461,11 @@ export const memberInvitationOperations = ({
         readonly id: string;
       } | null = null;
       for (;;) {
-        const candidates = await query(
-          database,
-          z.object({
-            id: z.string(),
-            inviter_user_id: z.string(),
-            inviter: z.string(),
-            channel: z.enum(memberInvitationChannels),
-            rank: z.number(),
-            created_at: z.string(),
-          }),
-          sql`select mi.id, mi.inviter_user_id, iu.username as inviter, mi.channel,
+        const candidates: readonly z.output<typeof offerCandidateRow>[] =
+          await query(
+            database,
+            offerCandidateRow,
+            sql`select mi.id, mi.inviter_user_id, iu.username as inviter, mi.channel,
               (case when mi.channel=${channelWord('link')} then 0 else 1 end)::int as rank,
               to_char(mi.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as created_at
             from member_invitations mi
@@ -482,7 +484,7 @@ export const memberInvitationOperations = ({
               }
             order by rank, mi.created_at, mi.id
             limit ${OFFER_CANDIDATES}`,
-        );
+          );
         // One that can no longer be accepted never hides one that can.
         for (const candidate of candidates) {
           const inviter = await loadAuthorizationAccount(
