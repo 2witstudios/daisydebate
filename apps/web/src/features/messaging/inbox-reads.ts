@@ -7,6 +7,15 @@ type Scheduler = {
 /** The longest a burst of rings waits, and the search's typing pause. */
 const inboxRingCoalesceMs = 750;
 const inboxSearchDebounceMs = 250;
+/**
+ * A refused or failed read asks again on its own: first after the social
+ * lane's Retry-After (1 s), doubling to at most 30 s, so a list left on
+ * "unavailable" fills once the lane frees (ISSUE-1600).
+ */
+const inboxRetryFirstMs = 1_000;
+const inboxRetryMostMs = 30_000;
+const retryAfterMs = (failures: number) =>
+  Math.min(inboxRetryFirstMs * 2 ** (failures - 1), inboxRetryMostMs);
 
 /**
  * The list's one reader. A ring re-reads every page the reader has loaded and
@@ -14,7 +23,8 @@ const inboxSearchDebounceMs = 250;
  * conversation left: a hidden, revoked or erased one must not stay on screen for
  * being past the first page. Rings coalesce into at most one refresh in flight
  * and one after it, a search waits for typing to pause, and only the newest
- * question's answer applies. A failed read keeps everything shown. Injected fetch
+ * question's answer applies. A failed read keeps everything shown and asks
+ * again after a wait that grows while it keeps failing. Injected fetch
  * and timers keep it pure of the browser.
  */
 export function createInboxReads({
@@ -43,6 +53,8 @@ export function createInboxReads({
   let inFlight = false;
   let again = false;
   let cancelPending: (() => void) | null = null;
+  /** Refreshes in a row that could not read; none once one succeeds. */
+  let failures = 0;
   let closed = false;
   // Read live: close() can run during any await, which narrowing cannot see.
   const isClosed = () => closed;
@@ -79,11 +91,16 @@ export function createInboxReads({
     const answer = await readLoaded(askedQ, pages);
     inFlight = false;
     if (isClosed()) return;
-    if (answer !== null && asked === generation)
+    if (answer !== null && asked === generation) {
+      failures = 0;
       onRefreshed(answer, { q: askedQ });
+    }
     if (again || asked !== generation) {
       again = false;
       schedule(asked !== generation ? 0 : inboxRingCoalesceMs * pages);
+    } else if (answer === null) {
+      failures += 1;
+      schedule(retryAfterMs(failures));
     }
   };
   const schedule = (ms: number) => {

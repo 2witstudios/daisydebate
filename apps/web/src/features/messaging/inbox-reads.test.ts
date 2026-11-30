@@ -222,6 +222,31 @@ describe('inbox reads', () => {
       expected: [],
     });
   });
+  test('a failed read asks again on its own, waiting longer each time (ISSUE-1600)', async () => {
+    const w = world();
+    w.reader.ring();
+    w.tick();
+    await settle();
+    w.reads[0]!.answer(null);
+    await settle();
+    const first = w.timers.map((timer) => timer.ms);
+    w.tick();
+    await settle();
+    w.reads[1]!.fail();
+    await settle();
+    const second = w.timers.map((timer) => timer.ms);
+    w.tick();
+    await settle();
+    w.reads[2]!.answer(answer(null));
+    await settle();
+    assert({
+      given: 'a refused read, a failed one, then one that answers',
+      should:
+        'ask again after 1 s, then 2 s, then apply the answer and stop asking',
+      actual: { first, second, applied: w.firsts, after: w.timers.length },
+      expected: { first: [1_000], second: [2_000], applied: [null], after: 0 },
+    });
+  });
   test('a next page from an older search is discarded', async () => {
     const w = world();
     const more = w.reader.more('cursor');
