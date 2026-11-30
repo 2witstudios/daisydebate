@@ -111,10 +111,9 @@ newcomer waiting on `/beta`.
   seat by the host's member invitation; the seat is offered once they join.
   The seat is not held before then. The owner's preapproval stays the
   owner's.
-- Club seat invitations (ADR 0148) still do not admit through the gate.
-  They say so plainly: a waiting account sent to `/beta` from a club
-  invitation's link is told the seat waits until it is admitted, and the
-  manager's invite section says someone new waits for beta access first
-  (ISSUE-1580).
+- A club seat invitation (ADR 0148) is not a member invitation. Since
+  [ADR 0977](0977-a-club-seat-lets-its-member-in.md), accepting a seat of a
+  paid club lets a waiting account in through the same gate writer, under
+  the club's own principal; `/beta` leads a new invitee on to the invitation.
 - An owner overrule is one line: the allowance, the expiry, or the youth
   rule.
