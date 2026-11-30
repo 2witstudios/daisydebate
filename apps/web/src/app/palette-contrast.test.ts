@@ -146,8 +146,9 @@ const declaredPairs: readonly Pair[] = [
     ['--hue-clay', '--hue-sky', '--hue-teal', '--hue-plum', '--gold'],
     TEXT,
   ),
+  // A side chip sits on the page itself in the round bar (LAUNCH-12.5).
   ...(['clay', 'sky', 'teal', 'plum'] as const).flatMap((hue) =>
-    ['--surface', '--surface-raised'].map((base) => ({
+    ['--background', '--surface', '--surface-raised'].map((base) => ({
       fg: `--hue-${hue}`,
       bg: `--hue-${hue}-soft`,
       base,

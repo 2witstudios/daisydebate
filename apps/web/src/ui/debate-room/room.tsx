@@ -14,8 +14,9 @@ import {
   CommandPalette,
   type PaletteChoice,
 } from '../documents/command-palette';
-import { PhoneActions, RoundControls } from './controls';
+import { actionsPlacement, PhoneActions, RoundControls } from './controls';
 import { RoundFloorNotice } from './round-floor-notice';
+import { RoundAnnouncer } from './round-announcer';
 import type { DocumentSync } from '../documents/document-sync';
 import { openId, openTitle } from '../../features/documents/open-documents';
 import { driveApi } from '../documents/drive-api';
@@ -148,6 +149,7 @@ export function DebateRoom({ round, sync, ...props }: RoomProps) {
   const hydrated = useHydrated();
   const [floorUnread, setFloorUnread] = useState(0);
   const phoneLayout = usePhoneBreakpoint();
+  const placement = actionsPlacement(hydrated, phoneLayout);
   const unread = props.floor ? floorUnread : chatUnread(round, state);
   const alerts = [...new Set([problem ?? props.notice, drive.problem])].filter(
     Boolean,
@@ -166,6 +168,7 @@ export function DebateRoom({ round, sync, ...props }: RoomProps) {
   return (
     <div ref={root} className="flex room-frame flex-col bg-background text-ink">
       <RoundBar round={round} leave={props.leave ?? noLeave} />
+      <RoundAnnouncer round={round} publication={props.publication ?? null} />
       {props.notices}
       <RoundFloorNotice round={round} />
       <section
@@ -177,6 +180,7 @@ export function DebateRoom({ round, sync, ...props }: RoomProps) {
           actions={props.actions}
           publication={props.publication ?? null}
           round={round}
+          placement={placement}
         />
       </section>
       {alerts.map((message) => (
@@ -237,7 +241,11 @@ export function DebateRoom({ round, sync, ...props }: RoomProps) {
           <RoomDetails round={round} />
         </div>
       </div>
-      <PhoneActions round={round} actions={props.actions} />
+      <PhoneActions
+        round={round}
+        actions={props.actions}
+        placement={placement}
+      />
       <RoundTabs
         state={state}
         dispatch={dispatch}

@@ -28,15 +28,24 @@ function speechState(index: number, live: number) {
  * script.
  */
 function RoundDetails({ round }: { readonly round: RoundSnapshot }) {
+  // The page's heading stands outside the summary: some readers flatten a
+  // summary's children into its button, which hides a heading inside it from
+  // heading navigation (LAUNCH-12.5).
   return (
     <details className="group min-w-0 flex-1">
       <summary className="flex min-h-room-target min-w-0 cursor-pointer list-none items-center gap-2">
-        <h1 className="flex min-w-0 items-baseline gap-2 font-display text-md">
+        {/* The h1 above already says the resolution; read once, the
+            summary is named for what it opens. */}
+        <span className="sr-only">Resolution and speech order</span>
+        <span
+          aria-hidden="true"
+          className="flex min-w-0 items-baseline gap-2 font-display text-md"
+        >
           <span className="shrink-0 font-body text-xs font-bold tracking-wide text-ink-muted uppercase">
             Resolution
           </span>
           <span className="min-w-0 truncate">{round.resolution}</span>
-        </h1>
+        </span>
         <Icon
           name="chevron-down"
           size={14}
@@ -178,6 +187,7 @@ export function RoundBar({
           {roomNumber === undefined ? null : `Room ${roomNumber} · `}
           {competitionName[round.competition]}
         </p>
+        <h1 className="sr-only">Resolution: {round.resolution}</h1>
         <RoundDetails round={round} />
       </div>
       <SpeechStrip round={round} />

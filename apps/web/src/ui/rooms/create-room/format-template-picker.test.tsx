@@ -8,20 +8,13 @@ setupRitewayBun();
 
 /**
  * The page's own speech-order preview, outside the browse dialog (the
- * dialog previews the same draft). Its wrapper's aria-label is not exposed
- * on a plain div, so the preview is found by its list.
+ * dialog previews the same draft): its named region (#919 found it on a
+ * plain div, where the name is not exposed), hidden until script runs.
  */
-const pagePreview = (
-  view: ReturnType<typeof renderAccessible>,
-  name: string,
-) => {
-  const outside = view
-    .all('list', name, { hidden: true })
-    .filter((list) => list.closest('dialog') === null);
-  if (outside.length !== 1)
-    throw new Error(`${outside.length} page previews named ${name}`);
-  return outside[0]!;
-};
+const pagePreview = (view: ReturnType<typeof renderAccessible>, name: string) =>
+  view
+    .within('region', 'Selected format preview', { hidden: true })
+    .get('list', name, { hidden: true });
 
 /**
  * The value the native select shows on load (its option's `selected`
