@@ -1,6 +1,6 @@
 import type { RoundRules } from './format';
 import type { InterjectionKind, InterjectionPolicy } from './interjection';
-import { benchOfSide, sideOfSeat, type SeatRef } from './seats';
+import { benchOfSide, sameSeat, sideOfSeat, type SeatRef } from './seats';
 
 type RulesSegment = RoundRules['segments'][number];
 
@@ -70,5 +70,35 @@ export const askableAgainst = (
     case 'judges':
     case 'non-debaters':
       return true;
+  }
+};
+
+/**
+ * Whether `other` asks alongside `seat` under a point's policy (BOTI-4): a
+ * seat of its own side, or of its own bench under other-bench, whose accepted
+ * point spends this seat's too. A seat is never its own ally, and an unsided
+ * seat asks alongside nobody, so another speaker (the floor's owner among
+ * them) never stands in its way.
+ */
+export const asksAlongside = (
+  rules: { readonly sides: Parameters<typeof benchOfSide>[0] },
+  policy: Pick<InterjectionPolicy, 'from'>,
+  seat: SeatRef,
+  other: SeatRef,
+): boolean => {
+  const side = sideOfSeat(seat);
+  const otherSide = sideOfSeat(other);
+  if (sameSeat(seat, other) || side === null || otherSide === null)
+    return false;
+  switch (policy.from) {
+    case 'other-side':
+      return side === otherSide;
+    case 'other-bench': {
+      const bench = benchOfSide(rules.sides, side);
+      return bench !== null && bench === benchOfSide(rules.sides, otherSide);
+    }
+    case 'judges':
+    case 'non-debaters':
+      return false;
   }
 };

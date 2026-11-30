@@ -3,16 +3,11 @@ import { z } from 'zod';
 import { createAppError } from '@daisy/errors';
 import {
   askableAgainst,
+  asksAlongside,
   policyIn,
 } from '@daisy/protocol/interjection-coverage';
 import { leadSeatOf } from '@daisy/protocol/format-seating';
-import {
-  benchOfSide,
-  isDebatingSeat,
-  sameSeat,
-  sideOfSeat,
-  type SeatRef,
-} from '@daisy/protocol/seats';
+import { isDebatingSeat, sameSeat } from '@daisy/protocol/seats';
 import type { BotPublicationScope } from './bot-publication-context';
 import type { RoundHydration } from './round-hydration';
 import { postgresInstantMs, query } from './raw-rows';
@@ -71,16 +66,8 @@ export function pointPartOf(
   const lead = rule === undefined ? null : leadSeatOf(rule.speak);
   if (policy === null || policy.requestLapseMs === null || lead === null)
     return null;
-  const groupOf = (of: SeatRef): string | null => {
-    const side = sideOfSeat(of);
-    if (side === null) return null;
-    return policy.from === 'other-bench'
-      ? benchOfSide(round.rules.sides, side)
-      : side;
-  };
   const debaters = round.participants.filter((one) => isDebatingSeat(one.seat));
   const owner = debaters.find((one) => sameSeat(one.seat, lead));
-  const group = groupOf(seat.seat);
   // Legality's own rule decides who may offer against the owner (INTJ-6):
   // the record never restates it.
   const role = sameSeat(seat.seat, lead)
@@ -101,8 +88,13 @@ export function pointPartOf(
       protectedEndMs: policy.protectedEndMs,
       requestLapseMs: policy.requestLapseMs,
     },
+    // The same policy rule decides who asks alongside it: never the owner.
     allies: debaters
-      .filter((one) => one.id !== seat.id && groupOf(one.seat) === group)
+      .filter(
+        (one) =>
+          one.id !== owner.id &&
+          asksAlongside(round.rules, policy, seat.seat, one.seat),
+      )
       .map((one) => one.id),
     seatOrder: round.participants.map((one) => one.id),
     speechMs: rule?.durationMs ?? 0,
