@@ -6,7 +6,7 @@ import { canBeAdmittedByClaim } from './beta-access';
  * the signal; starting a club alone admits no one. The admission itself is
  * the gate's own transition and writer, under the principal `club:<id>`.
  */
-export type ClubManagerAdmissionRefusal =
+type ClubManagerAdmissionRefusal =
   /** The subject does not manage this club. */
   | 'not-manager'
   /** The club has no current paid period. */

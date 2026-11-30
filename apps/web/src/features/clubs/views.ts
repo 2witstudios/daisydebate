@@ -20,7 +20,7 @@ const club = z.strictObject({
   kind: z.enum(['school', 'family']),
 });
 /** Every state a club plan can be in, as copy shows it. */
-export const clubPlanStates = [
+const clubPlanStates = [
   'none',
   'starting',
   'active',
@@ -28,7 +28,7 @@ export const clubPlanStates = [
   'payment-due',
   'ended',
 ] as const;
-export type ClubPlanState = (typeof clubPlanStates)[number];
+type ClubPlanState = (typeof clubPlanStates)[number];
 
 /**
  * Seats can be given while the plan is paid, cancelled to its period's end or

@@ -17,7 +17,7 @@ import { lockOpenAccount } from './lock-open-account';
 import { query } from './raw-rows';
 
 /** What the application decides a manager's admission from, read under the fences. */
-export type ClubManagerAdmissionFacts = {
+type ClubManagerAdmissionFacts = {
   readonly managerUserId: string;
   readonly evidence: SubscriptionEvidence | null;
   readonly now: string;

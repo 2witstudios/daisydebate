@@ -12,7 +12,7 @@ const CONFIRM_WITHIN_MS = 90_000;
 export const confirmingText =
   'Your purchase is being checked. Your access updates after payment is confirmed.';
 /** What a late confirmation says, naming what appears once Stripe confirms the payment. */
-export const confirmingLateText = (appears: string) =>
+const confirmingLateText = (appears: string) =>
   `Payment is taking longer than usual to confirm. If you paid, ${appears} once Stripe confirms it: refresh this page in a few minutes.`;
 
 /**
