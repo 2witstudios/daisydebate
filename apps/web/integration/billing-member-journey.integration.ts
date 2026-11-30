@@ -12,7 +12,6 @@ import { silentLogger } from '../src/server/test-loggers.test-support';
 import { composeBillingRoutes } from '../src/features/billing/native-composition';
 import { createBillingNativeResolver } from '../src/features/billing/native-resolver';
 import { billingWebhookComposition } from '../src/features/billing/composition';
-import { featureWork } from '../src/server/feature-work';
 import { startBillingCleanup } from '../src/features/billing/cleanup-worker';
 import { startBillingPurchases } from '../src/features/billing/purchases-worker';
 import { startBillingRefunds } from '../src/features/billing/refunds-worker';
@@ -167,8 +166,11 @@ test(
       let listening: { readonly unlisten: () => Promise<void> } | null = null;
       let leasing = true;
       let lease: Promise<void> = Promise.resolve();
-      let work: ReturnType<typeof featureWork> = null;
-      let cleanup: ReturnType<typeof startBillingCleanup> | null = null;
+      /** Every loop started so far, kept as it starts, so teardown stops each. */
+      const loopsStarted: { readonly stop: () => Promise<unknown> }[] = [];
+      const keep = (loop: { readonly stop: () => Promise<unknown> } | null) => {
+        if (loop) loopsStarted.push(loop);
+      };
       let startCleanup = () => {};
       try {
         const wakes = createWorkWakes();
@@ -198,19 +200,18 @@ test(
           fetch: world.fetch,
           wake,
         };
-        work = featureWork({
-          billingSubscriptions: startBillingSubscriptions(loops),
-          billingRefunds: startBillingRefunds(loops),
-          billingPurchases: startBillingPurchases(loops),
-        });
+        keep(startBillingSubscriptions(loops));
+        keep(startBillingRefunds(loops));
+        keep(startBillingPurchases(loops));
         // The cleanup loop starts at closure (step 11), so the payment it
         // must refund has settled before its first pass reads the invoices.
-        startCleanup = () => {
-          cleanup = startBillingCleanup({
-            ...loops,
-            retryAt: (now) => addMs(now, 2_000),
-          });
-        };
+        startCleanup = () =>
+          keep(
+            startBillingCleanup({
+              ...loops,
+              retryAt: (now) => addMs(now, 2_000),
+            }),
+          );
         await sql`insert into users(id,username,email,email_verified) values(${member.userId},${member.userId},${`${member.userId}@journey.invalid`},true)`;
         await sql`insert into actors(id,user_id,kind) values(${member.actorId},${member.userId},'human')`;
         await admitParticipants(sql, [member.userId]);
@@ -496,11 +497,11 @@ test(
             teardownFailures.push(error);
           }
         };
+        // Loops and listener first: a stalled lease renewal never holds them.
+        for (const loop of loopsStarted) await step(() => loop.stop());
+        await step(async () => listening?.unlisten());
         leasing = false;
         await step(() => lease);
-        await step(async () => work?.stop());
-        await step(async () => cleanup?.stop());
-        await step(async () => listening?.unlisten());
         // Only a flag the journey opened is put back; never read, never touched.
         if (flagBefore !== undefined)
           await step(() =>
