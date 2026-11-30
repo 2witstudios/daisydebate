@@ -41,3 +41,4 @@ export type {
   ClubSeatManagerCommand,
 } from '../club-seat-commands';
 export type { ClubSeatingRead } from '../club-seat-reads';
+export type { ClubManagerAdmissionFacts } from '../club-manager-admission';

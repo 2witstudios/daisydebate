@@ -9,6 +9,8 @@ export async function clubsReleased(): Promise<boolean> {
   const identity = await requestIdentity();
   return isReleaseEnabled(
     'club-seats',
-    identity.state === 'member' ? identity.principal.userId : null,
+    identity.state === 'member' || identity.state === 'waitlisted'
+      ? identity.principal.userId
+      : null,
   ).catch(() => false);
 }

@@ -8,6 +8,7 @@ import { Icon } from '../components/icon/icon';
 import { PageHeader } from '../components/page-header/page-header';
 import { TabLinks } from '../components/tab-links/tab-links';
 import { ClubFrame, type ClubReleaseTabs } from './club-frame';
+import { ClubAdmission } from './club-admission';
 import { dollars, seatTally, shortDay } from './club-copy';
 import type { ClubFormState } from './club-form-state';
 import {
@@ -169,9 +170,12 @@ export function ClubSeatsPage({
   filter,
   action,
   releases = null,
+  waiting = false,
 }: {
   /** The media release tabs, while releases are open (ADR 0151). */
   readonly releases?: ClubReleaseTabs | null;
+  /** The manager still waits at the invite gate, which a paid club opens (ADR 0974). */
+  readonly waiting?: boolean;
   readonly view: ClubSeatsView;
   readonly filter: SeatFilter;
   readonly action: FormAction<ClubFormState>;
@@ -180,8 +184,10 @@ export function ClubSeatsPage({
   const base = `/clubs/${view.club.id}`;
   // Seats are given only on a paid plan; before then the page asks for
   // payment, never offers an invitation it would refuse (LAUNCH-19.5).
-  const seatsOpen = clubPlanSeats(view.plan.state);
-  const everPaid = seatsOpen || view.plan.state === 'ended';
+  // A waiting manager lets themselves in before giving seats (ADR 0974).
+  const seatsOpen = clubPlanSeats(view.plan.state) && !waiting;
+  const everPaid =
+    clubPlanSeats(view.plan.state) || view.plan.state === 'ended';
   const youth = view.seats.filter((seat) => seat.ladder === 'youth');
   const open = view.seats.filter((seat) => seat.ladder === 'open');
   const pending = view.invitations;
@@ -240,6 +246,8 @@ export function ClubSeatsPage({
         >
           Pay for seats in Billing, then invite your students here.
         </Announcement>
+      ) : waiting && clubPlanSeats(view.plan.state) ? (
+        <ClubAdmission club={view.club.id} />
       ) : view.plan.state === 'starting' ? (
         <Announcement
           as="p"

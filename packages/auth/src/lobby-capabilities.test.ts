@@ -90,6 +90,44 @@ describe('organizations and memberships', () => {
       expected: ['allow', 'missing-capability', 'allow', 'age-band'],
     });
   });
+  test('a waiting adult may start a club and nothing else (ADR 0974)', () => {
+    const waiting = { beta: { state: 'pending' as const, revision: 1 } };
+    const create = (
+      proposedKind: 'league' | 'school' | 'family',
+      account: Asker['account'],
+    ) =>
+      reason(
+        ask(
+          'organization.create',
+          { kind: 'organization_collection', proposedKind },
+          { account },
+        ),
+      );
+    assert({
+      given:
+        'a waiting adult starting a school and a family, a league on the hosting plan, reading an organization, and a paused or restricted or teen waiting account starting a school',
+      should:
+        'allow the clubs only, keep every other capability behind the gate, and refuse paused, restricted and under-18 accounts',
+      actual: [
+        create('school', waiting),
+        create('family', waiting),
+        create('league', { ...waiting, hostingPlan: true }),
+        reason(ask('organization.read', league, { account: waiting })),
+        create('school', { beta: { state: 'revoked', revision: 2 } }),
+        create('school', { ...waiting, restricted: true }),
+        create('school', { ...waiting, ageBand: '16-17' }),
+      ],
+      expected: [
+        'allow',
+        'allow',
+        'missing-capability',
+        'missing-capability',
+        'missing-capability',
+        'missing-capability',
+        'missing-capability',
+      ],
+    });
+  });
   test('membership grants nothing', () => {
     const member = organization('league', { member: true });
     assert({

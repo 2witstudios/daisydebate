@@ -308,6 +308,7 @@ const rendered: Readonly<Record<string, () => Promise<{ default: unknown }>>> =
       import('../../app/(shell)/messages/groups/invitations/[channelId]/page'),
     '(shell)/clubs/new/page.tsx': () =>
       import('../../app/(shell)/clubs/new/page'),
+    '(shell)/clubs/page.tsx': () => import('../../app/(shell)/clubs/page'),
     '(shell)/clubs/[club]/seats/page.tsx': () =>
       import('../../app/(shell)/clubs/[club]/seats/page'),
     '(shell)/clubs/[club]/releases/page.tsx': () =>
@@ -428,6 +429,7 @@ describe('guarded pages', () => {
       ].sort(),
       expected: [
         '/clubs',
+        '/clubs/invitations',
         '/friends',
         '/host/leagues',
         '/invitations',

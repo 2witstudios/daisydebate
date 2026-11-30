@@ -182,3 +182,23 @@ test('before the first paid period the board asks for payment, never an invitati
     ],
   });
 });
+
+test('a waiting manager of a paid club lets themselves in before giving seats (ADR 0974)', () => {
+  const view = renderAccessible(
+    <ClubSeatsPage
+      view={seatsView}
+      filter="everyone"
+      action={noAction}
+      waiting
+    />,
+  );
+  assert({
+    given: 'a paid club whose manager still waits at the gate',
+    should: 'offer Enter Daisy and no invitation they could not send yet',
+    actual: [
+      view.has('button', 'Enter Daisy'),
+      view.textContent().includes('Send invitation'),
+    ],
+    expected: [true, false],
+  });
+});

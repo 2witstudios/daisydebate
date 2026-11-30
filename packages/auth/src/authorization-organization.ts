@@ -23,6 +23,7 @@ import {
   type ResourceOf as Of,
 } from './authorization-permission';
 import type { OrganizationAuthorizationFact } from './authorization-lobby-facts';
+import { participantAccess } from './participant-access';
 
 /**
  * Anyone admitted may read an organization. A minor with a boundary reads
@@ -55,7 +56,12 @@ export function organizationDecision(
   return permissionDecision(holder, capability, target, context);
 }
 
-/** Creating an organization takes an adult; a league also takes the hosting plan. A family (ADR 0148) is a parent's own club. */
+/**
+ * Creating an organization takes an adult; a league also takes the hosting
+ * plan and an admitted account. A family (ADR 0148) is a parent's own club.
+ * A club may be started by an adult still waiting at the invite gate, whom
+ * its paid plan admits (ADR 0974); nothing else is open to them here.
+ */
 export function organizationCreation(
   holder: Holder,
   resource: Of<'organization_collection'>,
@@ -65,7 +71,8 @@ export function organizationCreation(
   return decide(
     resource.proposedKind === 'school' ||
       resource.proposedKind === 'family' ||
-      context.account?.hostingPlan === true,
+      (context.account?.hostingPlan === true &&
+        participantAccess(context.account)),
   );
 }
 

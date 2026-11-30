@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { createAppError } from '@daisy/errors';
 import type { createClubSeatCommands } from './invitation-resend';
 import { clubSeatBounds } from '@daisy/protocol/club-seats';
+import type { ClubManagerAdmission } from '@daisy/protocol/club-manager-admission';
 import { readJson } from '../../server/http';
 import {
   runEvaluatedRoute,
@@ -180,6 +181,11 @@ export type ClubRouteDependencies = {
     /** Whether the person pays for Premium themselves. */
     readonly ownPremium: (subject: MemberCaller) => Promise<boolean>;
   };
+  /** A paid club admits its waiting manager through the gate (ADR 0974). */
+  readonly admitManager: (
+    subject: MemberCaller,
+    organizationId: string,
+  ) => Promise<ClubManagerAdmission | { readonly kind: 'not-found' }>;
   /** Tab's organisation command, creating the club; null when the handle is taken. */
   readonly createClub: (
     principal: { readonly userId: string; readonly actorId: string },
@@ -238,6 +244,7 @@ export function composeClubRoutes(input: ClubRouteDependencies) {
         {
           name: 'clubs.list',
           readOnly: true,
+          admitsWaiting: true,
           bucket: 'clubs:read',
           rule: { max: 120, windowSeconds: 60 },
         },
@@ -268,6 +275,7 @@ export function composeClubRoutes(input: ClubRouteDependencies) {
           {
             name: 'clubs.seats.read',
             readOnly: true,
+            admitsWaiting: true,
             bucket: 'clubs:read',
             rule: { max: 120, windowSeconds: 60 },
           },
@@ -300,6 +308,42 @@ export function composeClubRoutes(input: ClubRouteDependencies) {
           },
         ),
     },
+    /**
+     * The waiting manager of a paid club lets themselves in (ADR 0974):
+     * seats once admitted, or billing saying why not.
+     */
+    admission: (request: Request, club: string) =>
+      runMemberRoute(
+        boundary,
+        request,
+        {
+          name: 'clubs.admission',
+          readOnly: false,
+          admitsWaiting: true,
+          bucket: 'clubs:admission',
+          rule: { max: 10, windowSeconds: 60 },
+        },
+        async (subject) => {
+          await gate(subject);
+          const organizationId = clubIdOf(club);
+          const answer = await input.admitManager(subject, organizationId);
+          if (answer.kind === 'not-found') throw createAppError('NOT_FOUND');
+          const seatsPage = new URL(
+            `/clubs/${organizationId}/seats`,
+            boundary.origin(),
+          ).href;
+          return redirect(
+            answer.kind === 'admit' || answer.reason === 'not-waiting'
+              ? seatsPage
+              : billingPage(
+                  organizationId,
+                  answer.reason === 'not-paid'
+                    ? 'admission-unpaid'
+                    : 'admission-refused',
+                ),
+          );
+        },
+      ),
     billing: {
       GET: (request: Request, club: string) =>
         runMemberRoute(
@@ -308,6 +352,7 @@ export function composeClubRoutes(input: ClubRouteDependencies) {
           {
             name: 'clubs.billing.read',
             readOnly: true,
+            admitsWaiting: true,
             bucket: 'clubs:read',
             rule: { max: 120, windowSeconds: 60 },
           },

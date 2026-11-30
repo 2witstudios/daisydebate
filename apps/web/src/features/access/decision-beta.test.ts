@@ -103,3 +103,41 @@ describe('decideAccess for the beta gate (ADR 0075)', () => {
     });
   });
 });
+
+describe('decideAccess for an organizer (ADR 0974)', () => {
+  test('a waiting account may open its clubs, never a seat invitation or a restricted account', () => {
+    const restricted: Identity = {
+      state: 'restricted',
+      username: 'ada',
+      principal: waitlisted.principal,
+    };
+    const decide = (identity: Identity, path: string) =>
+      decideAccess({
+        identity,
+        path,
+        requirement: requirementFor(path) ?? 'participant',
+      });
+    assert({
+      given:
+        'a waiting account at Start a club, a club billing page and a seat invitation; a restricted one at Start a club',
+      should:
+        'let the organizer start and pay for a club, keep invitations behind the gate, and send a restricted account to its page',
+      actual: [
+        requirementFor('/clubs/new'),
+        requirementFor('/clubs/invitations/x.y'),
+        decide(waitlisted, '/clubs/new'),
+        decide(waitlisted, `/clubs/${'c'.repeat(24)}/billing`),
+        decide(waitlisted, '/clubs/invitations/x.y'),
+        decide(restricted, '/clubs/new'),
+      ],
+      expected: [
+        'organizer',
+        'participant',
+        { kind: 'allow' },
+        { kind: 'allow' },
+        { kind: 'redirect', to: '/beta?next=%2Fclubs%2Finvitations%2Fx.y' },
+        { kind: 'redirect', to: '/restricted' },
+      ],
+    });
+  });
+});

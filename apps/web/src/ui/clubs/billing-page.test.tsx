@@ -206,3 +206,38 @@ test('before a first payment the club goes to Checkout at the seats it chose; a 
     expected: true,
   });
 });
+
+test('a paid club lets its waiting manager in, and hides what only a member can change (ADR 0974)', () => {
+  const page = (waiting: boolean) =>
+    renderAccessible(
+      <ClubBillingPage
+        view={billingView}
+        seating={seatsView}
+        action={noAction}
+        now="2026-11-16T00:00:00.000Z"
+        waiting={waiting}
+      />,
+    );
+  const waiting = page(true);
+  const admitted = page(false);
+  assert({
+    given: 'the manager of a paid club, waiting at the gate and then admitted',
+    should:
+      'offer Enter Daisy (posting to the club admission) only while waiting, and Change seats only once admitted',
+    actual: [
+      waiting
+        .get('button', 'Enter Daisy')
+        .closest('form')
+        ?.getAttribute('action'),
+      waiting.textContent().includes('Change seats'),
+      admitted.has('button', 'Enter Daisy'),
+      admitted.textContent().includes('Change seats'),
+    ],
+    expected: [
+      '/api/clubs/cccccccccccccccccccccccc/admission',
+      false,
+      false,
+      true,
+    ],
+  });
+});

@@ -63,6 +63,7 @@ export default async function ClubBilling({
       now={requestNow()}
       {...(notice === undefined ? {} : { notice })}
       action={clubSeatCountAction.bind(null, club)}
+      waiting={identity.state === 'waitlisted'}
     />
   );
 }

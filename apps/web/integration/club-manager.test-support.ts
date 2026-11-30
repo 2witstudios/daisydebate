@@ -95,6 +95,7 @@ export async function withClub(
         ownPremium: unused,
       },
       createClub: unused,
+      admitManager: unused,
     };
     const routes = composeClubRoutes(deps);
     const post = (command: unknown) =>

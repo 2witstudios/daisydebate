@@ -54,7 +54,8 @@ export const accountBetaAccess = pgTable(
  * The participant-side beta access audit (ADR 0075): append-only. The
  * runtime role may insert and read but never update or delete it.
  * `principal` is `signup`, `migration:<name>`, `operator:<service>/<ref>` or
- * `invitation:<member invitation id>` (an accepted member invitation, LAUNCH-13).
+ * `invitation:<member invitation id>` (an accepted member invitation, LAUNCH-13)
+ * or `club:<organisation id>` (a paid club admitting its manager, ADR 0974).
  * Every beta foreign key cascades only because no production path deletes a
  * `users` row (erasure tombstones it, ADR 0029); test cleanups do.
  */
@@ -85,7 +86,7 @@ export const accountAccessEvents = pgTable(
     ),
     check(
       'account_access_events_principal_check',
-      sql`${table.principal} ~ '^(signup|migration:[a-z0-9_]+|operator:[a-z0-9-]+/[a-z0-9]{24}|invitation:[a-z0-9]{24})$'`,
+      sql`${table.principal} ~ '^(signup|migration:[a-z0-9_]+|operator:[a-z0-9-]+/[a-z0-9]{24}|invitation:[a-z0-9]{24}|club:[a-z0-9]{24})$'`,
     ),
     index('account_access_events_user_idx').on(table.userId, table.createdAt),
   ],

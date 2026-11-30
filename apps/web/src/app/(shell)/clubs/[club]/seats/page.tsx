@@ -47,6 +47,7 @@ export default async function ClubSeats({
       view={view}
       filter={filter}
       action={clubSeatAction.bind(null, club)}
+      waiting={identity.state === 'waitlisted'}
     />
   );
 }

@@ -9,6 +9,7 @@ import {
 import { BetaWaiting } from '../../../ui/beta/beta-waiting';
 import { requestInvitationOffer } from '../../../features/member-invitations/page-reads';
 import { acceptInvitationAction } from './actions';
+import { clubsReleased } from '../../../features/clubs/release';
 
 export const metadata: Metadata = {
   title: "You're on the beta list",
@@ -43,6 +44,7 @@ export default async function BetaPage({
       acceptAction={acceptInvitationAction}
       ageHref={onboardingHref('/beta')}
       signOutFailed={params.signOut === 'failed'}
+      clubs={identity.reason === 'pending' && (await clubsReleased())}
     />
   );
 }

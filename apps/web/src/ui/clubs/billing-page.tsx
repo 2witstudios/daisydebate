@@ -20,11 +20,16 @@ import type { ClubFormState } from './club-form-state';
 import { ChangeSeatsForm } from './change-seats-form';
 import { PurchaseConfirming } from '../billing/purchase-confirming';
 import { clubPlanSeats } from '../../features/clubs/views';
+import { ClubAdmission } from './club-admission';
 
 export const clubBillingNotices = {
   'purchase-pending':
     'Your purchase is being checked. Seats start once payment is confirmed.',
   'billing-unavailable': 'Club billing is unavailable. Try again.',
+  'admission-unpaid':
+    'Your club lets you into Daisy once its seats are paid. Pay for seats first.',
+  'admission-refused':
+    'This club cannot let your account into Daisy. You stay on the beta list.',
 } as const;
 export type ClubBillingNotice = keyof typeof clubBillingNotices;
 
@@ -129,9 +134,12 @@ export function ClubBillingPage({
   now,
   action,
   releases = null,
+  waiting = false,
 }: {
   /** The media release tabs, while releases are open (ADR 0151). */
   readonly releases?: ClubReleaseTabs | null;
+  /** The manager still waits at the invite gate, which a paid club opens (ADR 0974). */
+  readonly waiting?: boolean;
   readonly view: ClubBillingView;
   readonly seating: ClubSeatsView;
   readonly notice?: ClubBillingNotice;
@@ -164,6 +172,7 @@ export function ClubBillingPage({
       ) : confirming ? (
         <PurchaseConfirming appears="your seats appear here" />
       ) : null}
+      {waiting && active ? <ClubAdmission club={club.id} /> : null}
       {plan.state === 'starting' ? null : plan.state === 'none' ? (
         confirming ? null : view.purchaseAvailable ? (
           <Checkout view={view} />
@@ -207,7 +216,7 @@ export function ClubBillingPage({
           </div>
         </Panel>
       )}
-      {active && view.purchaseAvailable ? (
+      {active && view.purchaseAvailable && !waiting ? (
         <section
           id="change-seats"
           aria-labelledby="change-seats-heading"

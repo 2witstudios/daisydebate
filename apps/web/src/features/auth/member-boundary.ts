@@ -40,6 +40,11 @@ type Route = {
   readonly readOnly: boolean;
   /** The evaluator decides, so an account that may only withdraw reaches it too (ADR 0075). */
   readonly evaluatorDecides?: boolean;
+  /**
+   * An account waiting at the invite gate may use this route too, never a
+   * restricted one: an organizer's own club and its billing (ADR 0974).
+   */
+  readonly admitsWaiting?: boolean;
 };
 type RouteContext = {
   readonly requestId: string;
@@ -79,7 +84,9 @@ function runGated(
       const identity = requireSignedIn(await boundary.identify(request));
       if (
         !evaluatedIdentity(identity) ||
-        (identity.state !== 'member' && !route.evaluatorDecides)
+        (identity.state !== 'member' &&
+          !route.evaluatorDecides &&
+          !(route.admitsWaiting && identity.state === 'waitlisted'))
       )
         throw createAppError('AUTHORIZATION');
       return work(identity, { requestId, logger });

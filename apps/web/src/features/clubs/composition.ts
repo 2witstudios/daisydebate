@@ -23,6 +23,7 @@ import { stripePortalPort } from '../billing/portal-session';
 import { createClubBilling, stripeClubPlanPort } from '../billing/club-billing';
 import { createClubSeatCommands } from './invitation-resend';
 import { composeClubRoutes, type StartClub } from './routes';
+import { decideClubManagerAdmission } from '@daisy/protocol/club-manager-admission';
 
 /**
  * The clubs integration root: billing's Club runtime, Tab's organisation
@@ -119,6 +120,20 @@ function composeClubs(
         return subscriptionAccess(source.evidence, source.now).kind !== 'none';
       },
     },
+    admitManager: (subject, organizationId) =>
+      app.database.clubManagerAdmission.admit(
+        subject,
+        organizationId,
+        (facts) =>
+          decideClubManagerAdmission({
+            subjectUserId: subject.userId,
+            managerUserId: facts.managerUserId,
+            paid:
+              facts.evidence !== null &&
+              subscriptionAccess(facts.evidence, facts.now).kind !== 'none',
+            account: facts.account,
+          }),
+      ),
     createClub: async (subject, input: Omit<StartClub, 'seats'>) => {
       const organizationId = createId();
       try {

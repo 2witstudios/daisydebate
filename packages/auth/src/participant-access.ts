@@ -65,12 +65,36 @@ const withdrawals: readonly AuthorizationCapability[] = [
 /** A withdrawal: kept without admission, and never bounded for a minor. */
 export const isWithdrawal = (capability: AuthorizationCapability): boolean =>
   withdrawals.includes(capability);
+/**
+ * The organizer rule (ADR 0974, DEC-568): an adult under no suspension or
+ * ban who is admitted, or who waits at the invite gate, may start a club and
+ * pay for its seats, and nothing else beyond the withdrawals. A paused
+ * (revoked) account is not waiting, so it never organizes its way back in.
+ */
+export function organizerAccess(
+  account: Parameters<typeof participantAccess>[0],
+): boolean {
+  return (
+    (account?.beta?.state === 'approved' ||
+      account?.beta?.state === 'pending') &&
+    !account.restricted &&
+    account.ageBand === 'adult'
+  );
+}
+/** What the organizer rule admits a waiting adult to: starting a club. */
+const organizerCapabilities: readonly AuthorizationCapability[] = [
+  'organization.create',
+];
 /** Whether a bound member holds a capability under the admission rule. */
 export function admitsCapability(
   capability: AuthorizationCapability,
   account: Parameters<typeof participantAccess>[0],
 ): boolean {
-  return isWithdrawal(capability) || participantAccess(account);
+  return (
+    isWithdrawal(capability) ||
+    participantAccess(account) ||
+    (organizerCapabilities.includes(capability) && organizerAccess(account))
+  );
 }
 
 /**
