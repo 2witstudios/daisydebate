@@ -9,6 +9,7 @@ import {
   isNotNull,
   isNull,
   ne,
+  notExists,
   or,
 } from 'drizzle-orm';
 import { parsedColumn } from '../raw-rows';
@@ -121,6 +122,34 @@ async function loadTournament(tx: Tx, input: TournamentInput) {
         ne(entries.status, 'withdrawn'),
       ),
     );
+  // Entries the viewer made for others (a coach's or a guardian's), which
+  // they follow without being entered in them; never a reading right.
+  const submitted = await tx
+    .select({
+      entryId: entries.id,
+      eventId: entries.eventId,
+      name: entries.name,
+      status: entries.status,
+    })
+    .from(entries)
+    .where(
+      and(
+        eq(entries.lobbyId, lobby.id),
+        eq(entries.submittedByUserId, input.viewerUserId),
+        ne(entries.status, 'withdrawn'),
+        notExists(
+          tx
+            .select({ entryId: entryMembers.entryId })
+            .from(entryMembers)
+            .where(
+              and(
+                eq(entryMembers.entryId, entries.id),
+                eq(entryMembers.actorId, input.viewerActorId),
+              ),
+            ),
+        ),
+      ),
+    );
   const [judge] = await tx
     .select({ id: tournamentJudges.id, status: tournamentJudges.status })
     .from(tournamentJudges)
@@ -161,6 +190,7 @@ async function loadTournament(tx: Tx, input: TournamentInput) {
     ...facts,
     tournament,
     enrolled,
+    submitted,
     judge,
     posting,
     openings,

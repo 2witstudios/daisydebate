@@ -9,23 +9,28 @@ import { unavailableAction, type TabAction } from './action';
 import type { EventSwitch } from './setup';
 
 export type EntryStatus =
-  'accepted' | 'not_answered' | 'waiting_guardian' | 'withdrawn';
+  'accepted' | 'not_answered' | 'waiting_guardian' | 'declined' | 'withdrawn';
 export const entryStatusLabels: Readonly<Record<EntryStatus, string>> = {
   accepted: 'Accepted',
   not_answered: 'Awaiting approval',
   waiting_guardian: 'Waiting on a guardian',
+  declined: 'Declined',
   withdrawn: 'Withdrawn',
 };
-const entryStatusOf = (entry: ListedEntry): EntryStatus =>
-  entry.status === 'withdrawn'
-    ? 'withdrawn'
-    : entry.status === 'accepted'
-      ? 'accepted'
-      : entry.minor !== null &&
-          entry.minor.managedBy === null &&
-          entry.invitation === null
+const entryStatusOf = (entry: ListedEntry): EntryStatus => {
+  switch (entry.status) {
+    case 'withdrawn':
+    case 'declined':
+    case 'accepted':
+      return entry.status;
+    case 'pending':
+      return entry.minor !== null &&
+        entry.minor.managedBy === null &&
+        entry.invitation === null
         ? 'waiting_guardian'
         : 'not_answered';
+  }
+};
 
 type HostEntryRow = {
   readonly id: string;
@@ -143,12 +148,19 @@ export function hostEntriesOf(
   view: EntryListView,
   event: EventSwitch,
 ): HostEntries {
-  const { accepted, pending, withdrawn, judges, rooms, judgesNeeded } =
-    view.counts;
+  const {
+    accepted,
+    pending,
+    declined,
+    withdrawn,
+    judges,
+    rooms,
+    judgesNeeded,
+  } = view.counts;
   return {
     event,
     lede: `${accepted} entries accepted${pending > 0 ? `, ${pending} awaiting approval` : ''}. ${judges} accepted eligible judges; ${judgesNeeded === null ? 'panel demand is not shown' : `${rooms} rooms need ${judgesNeeded}`}.`,
-    tabs: { debaters: accepted + pending + withdrawn, judges },
+    tabs: { debaters: accepted + pending + declined + withdrawn, judges },
     groups: view.groups.map((group) => {
       const { responsible } = group;
       const name =

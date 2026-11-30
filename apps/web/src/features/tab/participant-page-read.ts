@@ -66,20 +66,22 @@ export const directoryPageSchema = z.object({
   rows: z.array(z.object({ ...address, status: z.enum(tournamentStatuses) })),
   next: idSchema.nullable(),
 });
+const participantEntry = z.object({
+  entryId: idSchema,
+  eventId: idSchema,
+  name,
+  status: z.enum(entryStatuses),
+});
 export const tournamentPageSchema = z.object({
   ...address,
   id: idSchema,
   actorId: idSchema,
   status: z.enum(tournamentStatuses),
   host: z.boolean(),
-  entries: z.array(
-    z.object({
-      entryId: idSchema,
-      eventId: idSchema,
-      name,
-      status: z.enum(entryStatuses),
-    }),
-  ),
+  /** The viewer's own entries, as one entered in them. */
+  entries: z.array(participantEntry),
+  /** Entries the viewer made for others (a coach's, a guardian's). */
+  submitted: z.array(participantEntry),
   registration: z.array(
     z.object({
       eventId: idSchema,

@@ -1,3 +1,4 @@
+import type { EntryStatus } from '@daisy/protocol/lobby';
 import type { AccountRevisionWrite } from './command-accounts';
 type EntryRow = {
   readonly id: string;
@@ -5,7 +6,7 @@ type EntryRow = {
   readonly eventId: string;
   readonly name: string;
   readonly submittedByUserId: string;
-  readonly status: 'pending' | 'accepted' | 'withdrawn';
+  readonly status: EntryStatus;
   readonly division: string | null;
   readonly responsibleKind: 'school' | 'guardian' | 'self';
   readonly schoolOrganizationId: string | null;
@@ -31,7 +32,7 @@ export type EntryEnrollmentWrite =
         readonly actorId: string;
         readonly eventId: string;
         readonly lobbyId: string;
-        readonly entryStatus: 'pending' | 'accepted' | 'withdrawn';
+        readonly entryStatus: EntryStatus;
       };
     }
   | {

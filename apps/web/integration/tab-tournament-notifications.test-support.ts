@@ -12,7 +12,11 @@ import {
   readNotificationItems,
 } from '../src/features/notifications/read-notifications';
 import { notificationEmailWords } from '../src/features/notifications/email/templates';
-import type { World } from './tab-tournament.test-support';
+import { authorize } from '@daisy/auth/authorization';
+import { createTabStore } from '@daisy/db/tab';
+import { judgeRegistrationCommand } from '../src/features/tab/operations/judge-registration';
+import { createBots, type World } from './tab-tournament.test-support';
+import { as } from './tab-tournament-organization-wiring.test-support';
 
 /** The real notification reader, running as the web role on the script's committed database. */
 export async function withTournamentNotificationReader<T>(
@@ -194,6 +198,79 @@ export async function notificationsStage(world: World): Promise<void> {
         ),
       ],
       expected: [true, ['tournament_entry_answered', entryPath], false],
+    });
+    // An unanswered invitation to judge stands for the account invited and
+    // its email is sent (INTAKE-8), then goes once they answer.
+    const [invitee] = await createBots(world.sql, ['Invited to judge']);
+    if (!invitee) throw new Error('Invitee missing');
+    await world.sql`update users set email=${`${invitee.userId}@daisy.test`} where id=${invitee.userId}`;
+    const judges = judgeRegistrationCommand({
+      store: createTabStore(world.database),
+      authorize,
+      now: world.clock.now,
+      newId: createId,
+      minorsReleased: async () => false,
+    });
+    const invited = await judges(as(world.bots.Director!), lobbyId, {
+      version: 1,
+      commandId: createId(),
+      expected: {},
+      command: {
+        type: 'invite-judge',
+        actorId: invitee.actorId,
+        schoolOrganizationId: null,
+        chairQualified: false,
+      },
+    });
+    const invitationText = 'You have been invited to judge a tournament.';
+    const tournamentPath = `/tournaments/${String(handle!.handle)}`;
+    const inviteeInbox = await readNotificationItems(store, {
+      ...input,
+      now: new Date().toISOString(),
+      userId: invitee.userId,
+    });
+    const [invitationEmail] = await world.sql<{ id: string }[]>`
+      select e.id from notification_emails e join notifications n on n.id=e.notification_id
+      where n.user_id=${invitee.userId} and n.kind='tournament_judge_invited'`;
+    const invitationDelivery = invitationEmail
+      ? await store.readNotificationEmailDelivery(invitationEmail.id, {
+          canReadTournament: canReadTournamentInbox,
+        })
+      : null;
+    const [judgeRow] =
+      await world.sql`select id from tournament_judges where lobby_id=${lobbyId} and actor_id=${invitee.actorId}`;
+    const declined = await judges(as(invitee), lobbyId, {
+      version: 1,
+      commandId: createId(),
+      expected: {},
+      command: {
+        type: 'decline-judge-invitation',
+        tournamentJudgeId: String(judgeRow!.id),
+      },
+    });
+    const afterAnswer = await readNotificationItems(store, {
+      ...input,
+      now: new Date().toISOString(),
+      userId: invitee.userId,
+    });
+    assert({
+      given:
+        'a member invited to judge while away, who then declines (INTAKE-8)',
+      should:
+        'show the invitation linking to the tournament and send its email there, then show it no more',
+      actual: [
+        invited.kind,
+        inviteeInbox.items.some(
+          (item) =>
+            item.text === invitationText && item.href === tournamentPath,
+        ),
+        invitationDelivery?.kind === 'send'
+          ? notificationEmailWords(invitationDelivery.item).href
+          : invitationDelivery?.kind,
+        declined.kind,
+        afterAnswer.items.some((item) => item.text === invitationText),
+      ],
+      expected: ['accepted', true, tournamentPath, 'accepted', false],
     });
     const choices = await store.readNotificationPreferences({
       userId: competitor.userId,

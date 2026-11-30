@@ -72,7 +72,30 @@ export type TournamentStatus = (typeof tournamentStatuses)[number];
 
 /** An entry is a person or a team. */
 export const entryKinds = ['person', 'team'] as const;
-export const entryStatuses = ['pending', 'accepted', 'withdrawn'] as const;
+/**
+ * An entry waits on the host (`pending`) until the host accepts or declines
+ * it; the entrant may withdraw it while it is pending or accepted. A host's
+ * decline and the entrant's withdrawal are different answers, so each is its
+ * own status.
+ */
+export const entryStatuses = [
+  'pending',
+  'accepted',
+  'declined',
+  'withdrawn',
+] as const;
+export type EntryStatus = (typeof entryStatuses)[number];
+/** The statuses of an entry still in its event: waiting, or accepted. */
+export const liveEntryStatuses = [
+  'pending',
+  'accepted',
+] as const satisfies readonly EntryStatus[];
+/** Whether an entry is still in its event: the one spelling of "live". */
+export const isEntryLive = (status: EntryStatus): boolean =>
+  (liveEntryStatuses as readonly EntryStatus[]).includes(status);
+/** Whether the host has answered the entry, either way. */
+export const isEntryAnswered = (status: EntryStatus): boolean =>
+  status === 'accepted' || status === 'declined';
 /** Who answers for an entry: a coach through a school, a guardian, or the adult entered. */
 export const responsibleKinds = ['school', 'guardian', 'self'] as const;
 

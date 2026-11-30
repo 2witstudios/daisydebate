@@ -31,10 +31,10 @@ export async function notifyEntryAnswered(
     sql`select a.user_id as "userId" from entries e
       join entry_members em on em.entry_id=e.id
       join actors a on a.id=em.actor_id join users u on u.id=a.user_id and u.deleted_at is null
-    where e.id=${input.entryId} and e.lobby_id=${input.lobbyId} and e.status<>${listedWord(entryStatuses, 'pending')}
+    where e.id=${input.entryId} and e.lobby_id=${input.lobbyId} and e.status in (${listedWord(entryStatuses, 'accepted')},${listedWord(entryStatuses, 'declined')})
     union
     select e.submitted_by_user_id from entries e join users u on u.id=e.submitted_by_user_id and u.deleted_at is null
-    where e.id=${input.entryId} and e.lobby_id=${input.lobbyId} and e.status<>${listedWord(entryStatuses, 'pending')}`,
+    where e.id=${input.entryId} and e.lobby_id=${input.lobbyId} and e.status in (${listedWord(entryStatuses, 'accepted')},${listedWord(entryStatuses, 'declined')})`,
   );
   await oweNotifications(tx, {
     kind: 'tournament_entry_answered',

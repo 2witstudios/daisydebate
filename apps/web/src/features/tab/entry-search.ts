@@ -23,6 +23,8 @@ const matchesStatus = (
       );
     case 'waiting_guardian':
       return entry.status === 'waiting_guardian';
+    case 'declined':
+      return entry.status === 'declined';
     case 'withdrawn':
       return entry.status === 'withdrawn';
     case 'short':
@@ -34,6 +36,7 @@ const entryFilterLabels: Readonly<Record<EntryFilter['status'], string>> = {
   accepted: 'Accepted',
   not_answered: 'Awaiting approval',
   waiting_guardian: 'Waiting on a guardian',
+  declined: 'Declined',
   withdrawn: 'Withdrawn',
   short: 'Owing a judge',
 };
@@ -54,6 +57,7 @@ export function entrySearchOf(entries: HostEntries, filter: EntryFilter) {
     'all',
     'not_answered',
     'waiting_guardian',
+    'declined',
     'withdrawn',
     'short',
   ] as const;

@@ -118,8 +118,9 @@ export async function standingTournamentNotifications(
         )`,
       );
       for (const { id, ...row } of rows) standing.set(id, row);
-      // An answered entry stands while the member is still one of its people
-      // (entered in it, or who entered it). An invitation to judge stands
+      // An answered entry stands while it stays answered (accepted or
+      // declined, not since withdrawn) and the member is still one of its
+      // people (entered in it, or who entered it). An invitation to judge stands
       // while it is unanswered in an open tournament, to the account invited,
       // whatever else of the tournament they may read yet (INTAKE-6, 8).
       const invitationOpen =
@@ -141,7 +142,7 @@ export async function standingTournamentNotifications(
         where n.user_id=${input.userId} and n.notification_lobby_id=${lobby.id} ${unread}
         and (
           (n.kind=${listedWord(notificationKinds, 'tournament_entry_answered')} and exists(select 1 from entries e
-            where e.id=n.entry_id and e.lobby_id=n.notification_lobby_id and e.status<>${listedWord(entryStatuses, 'pending')}
+            where e.id=n.entry_id and e.lobby_id=n.notification_lobby_id and e.status in (${listedWord(entryStatuses, 'accepted')},${listedWord(entryStatuses, 'declined')})
             and (e.submitted_by_user_id=n.user_id or exists(select 1 from entry_members em join actors a on a.id=em.actor_id
               where em.entry_id=e.id and a.user_id=n.user_id))))
           or (n.kind=${listedWord(notificationKinds, 'tournament_judge_invited')} and ${invitationOpen})

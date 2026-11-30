@@ -77,6 +77,7 @@ export const entryListViewSchema = z.strictObject({
   asOf: z.iso.datetime(),
   counts: z.strictObject({
     accepted: countSchema,
+    declined: countSchema,
     withdrawn: countSchema,
     pending: countSchema,
     judges: countSchema,
@@ -273,6 +274,7 @@ export const entryListQuerySchema = z.strictObject({
       'accepted',
       'not_answered',
       'waiting_guardian',
+      'declined',
       'withdrawn',
       'short',
     ])

@@ -1,3 +1,4 @@
+import { isEntryLive } from '@daisy/protocol/lobby';
 import { eventFixtureAudiences } from '../event-room-direction';
 import { shownName, showTournamentEntrant } from '../shown-entrant';
 import { isOpenRoomStatus } from '@daisy/protocol/room-contract';
@@ -180,6 +181,7 @@ export async function readParticipantTournament(
           host: false,
           tournamentReadable: false,
           entries: [],
+          submitted: [],
           registration: [],
           judgeInvitation,
           actorId,
@@ -322,7 +324,10 @@ export async function readParticipantTournament(
         for (const row of uniqueEvents.values()) {
           if (
             row.entryKind !== 'person' ||
-            facts.enrolled.some((entry) => entry.eventId === row.eventId)
+            facts.enrolled.some(
+              (entry) =>
+                entry.eventId === row.eventId && isEntryLive(entry.status),
+            )
           )
             continue;
           const configuration = await eventSettings(row.eventId);
@@ -351,6 +356,7 @@ export async function readParticipantTournament(
         host: audience.host,
         tournamentReadable: audience.canRead,
         entries: facts.enrolled,
+        submitted: facts.submitted,
         registration,
         judgeInvitation,
         actorId,

@@ -72,6 +72,7 @@ function ordinaryEntryList(before: boolean): EntryListView {
     counts: before
       ? {
           accepted: 24,
+          declined: 0,
           withdrawn: 0,
           pending: 7,
           judges: 11,
@@ -80,6 +81,7 @@ function ordinaryEntryList(before: boolean): EntryListView {
         }
       : {
           accepted: 48,
+          declined: 0,
           withdrawn: 0,
           pending: 0,
           judges: 12,

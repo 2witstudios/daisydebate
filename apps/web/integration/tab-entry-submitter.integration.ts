@@ -6,6 +6,7 @@ import { authorize } from '@daisy/auth/authorization';
 import { errorCodeOf } from '@daisy/errors';
 import { entryEnrollmentCommand } from '../src/features/tab/operations/entry-enrollment';
 import { entryEnrollmentFacts } from '../src/features/tab/operations/entry-enrollment-facts';
+import { readParticipantTournament } from '../src/features/tab/reads/participant-tournament';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { organizationStage } from './tab-tournament-organization.test-support';
 import { leagueAdministrationStage } from './tab-tournament-league-administration.test-support';
@@ -201,6 +202,75 @@ test('authenticated entry makers survive retries and approval without being repl
         should: 'load explicit unknown and reject a fabricated maker',
         actual: [unknownMaker, retcon],
         expected: [null, true],
+      });
+      // INTAKE-9: a host's decline is its own answer, the entrant is told,
+      // and the entries page the notice opens shows it.
+      const [declinedEntrant] = await createBots(sql, ['Declined entrant']);
+      if (!declinedEntrant) throw new Error('Entrant missing');
+      await sql`update account_age set birth_month=to_char(now() - '25 years'::interval,'YYYY-MM'), version=version+1 where user_id=${declinedEntrant.userId}`;
+      const lobbyId = world.made.get('tournament-lobby')!;
+      const send = entryEnrollmentCommand({
+        store: createTabStore(database),
+        authorize,
+        now: world.clock.now,
+        newId: createId,
+      });
+      const version = async () =>
+        Number(
+          (
+            await sql`select entries_version from events where id=${eventId}`
+          )[0]!.entries_version,
+        );
+      const submitted = await send(as(declinedEntrant), lobbyId, {
+        version: 1,
+        commandId: createId(),
+        expected: { entries: await version() },
+        command: {
+          type: 'submit-entry',
+          eventId,
+          name: 'Declined entrant',
+          memberActorIds: [declinedEntrant.actorId],
+          responsible: { kind: 'self' },
+          division: null,
+        },
+      });
+      const [pending] =
+        await sql`select id from entries where event_id=${eventId} and name='Declined entrant'`;
+      const answered = await send(as(world.bots.Director!), lobbyId, {
+        version: 1,
+        commandId: createId(),
+        expected: { entries: await version() },
+        command: { type: 'decline-entry', entryId: String(pending!.id) },
+      });
+      const page = await readParticipantTournament(
+        createTabStore(database),
+        as(declinedEntrant),
+        lobbyId,
+        null,
+      );
+      assert({
+        given:
+          'a member’s self entry the host declines, and the member opening the entries the notice links to',
+        should:
+          'store the host’s decline apart from a withdrawal, owe the member one answered-entry notice, and list the entry as declined',
+        actual: [
+          submitted.kind,
+          answered.kind,
+          (
+            await sql`select status from entries where id=${String(pending!.id)}`
+          )[0]?.status,
+          (
+            await sql`select kind from notifications where user_id=${declinedEntrant.userId} and entry_id=${String(pending!.id)}`
+          ).map((row: { kind: string }) => row.kind),
+          page?.entries.map(({ name, status }) => ({ name, status })),
+        ],
+        expected: [
+          'accepted',
+          'accepted',
+          'declined',
+          ['tournament_entry_answered'],
+          [{ name: 'Declined entrant', status: 'declined' }],
+        ],
       });
     },
   });

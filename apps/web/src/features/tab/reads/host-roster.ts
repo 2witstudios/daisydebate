@@ -1,3 +1,4 @@
+import { isEntryLive } from '@daisy/protocol/lobby';
 import type { TabStore, HostRosterFacts } from '@daisy/db/tab';
 import { createAppError } from '@daisy/errors';
 import type {
@@ -151,6 +152,7 @@ function project(
       counts: {
         accepted: entries.filter((e) => e.status === 'accepted').length,
         pending: entries.filter((e) => e.status === 'pending').length,
+        declined: entries.filter((e) => e.status === 'declined').length,
         withdrawn: entries.filter((e) => e.status === 'withdrawn').length,
         judges: judges.length,
         rooms: f.fixtures.filter(
@@ -228,7 +230,7 @@ function project(
         judgesNeeded: null,
       })),
       counts: {
-        debaters: f.entries.filter((e) => e.status !== 'withdrawn').length,
+        debaters: f.entries.filter((e) => isEntryLive(e.status)).length,
         judges: judges.length,
       },
       need: null,

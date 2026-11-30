@@ -28,6 +28,7 @@ const entryList = {
   asOf: '2026-11-14T12:00:00.000Z',
   counts: {
     accepted: 24,
+    declined: 0,
     withdrawn: 0,
     pending: 7,
     judges: 11,

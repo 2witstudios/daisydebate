@@ -125,7 +125,9 @@ needs people to know when something needs them, and to be pulled back.
 - Tab intake (slice tab-host-intake, INTAKE-8, INTAKE-9) adds two kinds on
   their own Tab subjects, never borrowing the fixture's: `tournament_entry_answered`
   (subject `tournament_entry`: the entry and its lobby), owed to an entry's
-  people when the host answers it and never saying which answer, and
+  people when the host answers it and never saying which answer (the
+  entries page the notice opens says it; a host's decline is its own entry
+  status, `declined`, apart from the entrant's `withdrawn`), and
   `tournament_judge_invited` (subject `tournament_judge`: the invitation and
   its lobby), owed to the account invited and standing only while the
   invitation is unanswered in an open tournament. Both are emailed after

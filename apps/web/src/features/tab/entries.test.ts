@@ -26,6 +26,7 @@ const entryList: EntryListView = {
   counts: {
     accepted: 1,
     pending: 1,
+    declined: 0,
     withdrawn: 0,
     judges: 0,
     rooms: 0,

@@ -1,4 +1,8 @@
-import { entryStatuses, responsibleKinds } from '@daisy/protocol/lobby';
+import {
+  entryStatuses,
+  liveEntryStatuses,
+  responsibleKinds,
+} from '@daisy/protocol/lobby';
 import { sql } from 'drizzle-orm';
 import {
   check,
@@ -111,10 +115,10 @@ export const entries = pgTable(
 
 /**
  * The people in an entry. Competition references actors, so the record
- * survives an account's erasure. A person is in one entry per event that
- * is not withdrawn: `entry_status` is the entry's status, kept equal to it
- * by the cascading foreign key and written by nothing else, so the rule is
- * an index that leaves a withdrawn entry out.
+ * survives an account's erasure. A person is in one live entry per event
+ * (pending or accepted): `entry_status` is the entry's status, kept equal to
+ * it by the cascading foreign key and written by nothing else, so the rule is
+ * an index that leaves a declined or withdrawn entry out.
  */
 export const entryMembers = pgTable(
   'entry_members',
@@ -135,7 +139,7 @@ export const entryMembers = pgTable(
     primaryKey({ columns: [table.entryId, table.actorId] }),
     uniqueIndex('entry_members_one_entry_per_event')
       .on(table.eventId, table.actorId)
-      .where(sql`${table.entryStatus} <> 'withdrawn'`),
+      .where(oneOf(table.entryStatus, liveEntryStatuses)),
     index('entry_members_entry_status_idx').on(
       table.entryId,
       table.entryStatus,

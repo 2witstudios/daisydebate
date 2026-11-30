@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "7d34bc3c-4ff9-466e-8d8a-7de897ad6527",
+  "id": "25cee3f3-6357-48e0-bf46-01f4367c88f4",
   "prevIds": [
     "d9c90607-bce7-4344-b18c-137472c7ac1b"
   ],
@@ -28875,7 +28875,7 @@
         }
       ],
       "isUnique": true,
-      "where": "\"entry_status\" <> 'withdrawn'",
+      "where": "\"entry_status\" in ('pending', 'accepted')",
       "with": "",
       "method": "btree",
       "concurrently": false,
@@ -53500,7 +53500,7 @@
       "table": "account_entitlement_grants"
     },
     {
-      "value": "\"status\" in ('pending', 'accepted', 'withdrawn')",
+      "value": "\"status\" in ('pending', 'accepted', 'declined', 'withdrawn')",
       "name": "entries_status_check",
       "entityType": "checks",
       "schema": "public",

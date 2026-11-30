@@ -3,6 +3,7 @@ import { idSchema } from '@daisy/protocol/primitives';
 import { judgeCommandEnvelopeSchema } from '@daisy/protocol/lobby/entry-command';
 import { commandAction, type CommandAction } from './action';
 import { tabRoutes } from './routes';
+import { hostHandleSchema } from './host-handle';
 import {
   settledCommandForm,
   type SettledCommandForm,
@@ -11,7 +12,7 @@ import {
 /** An invited judge's own answer to a tournament's invitation. */
 export const judgeInvitationResponseContextSchema = z.strictObject({
   lobbyId: idSchema,
-  handle: z.string().regex(/^[a-z0-9-]{1,64}$/),
+  handle: hostHandleSchema,
   tournamentJudgeId: idSchema,
   commandId: idSchema,
   response: z.enum(['accept', 'decline']),
