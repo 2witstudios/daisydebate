@@ -72,6 +72,7 @@ export function createRoundRuntime(input: {
   let state: RoundState = {
     clock: hydratedClock(input),
     cast: input.participants,
+    botInterjections: input.round.botInterjections,
   };
   let segmentIds: ReadonlyMap<number, string> = new Map(
     input.segments.map((row) => [row.sequence, row.id]),

@@ -99,6 +99,8 @@ export type RuntimeWorldOptions = {
   readonly checkpoint?: unknown;
   readonly rules?: RoundRules;
   readonly participants?: readonly RoundParticipantSeat[];
+  /** Whether the Round's bots interject (BOTI-6); off unless a test says so. */
+  readonly botInterjections?: boolean;
 };
 
 /** The lifecycle a Round in `status` holds, started and ended at the round's first instant. */
@@ -128,9 +130,11 @@ export const hydratedRound = (
     readonly checkpoint: unknown;
     readonly segments: readonly HydratedSegment[];
   },
+  botInterjections = false,
 ): HydratedRound => ({
   id: 'round-1',
   ...lifecycle,
+  botInterjections,
   currentStage: stageOf(
     normalizeRoundClock({ round: lifecycle, ...clock }),
     clock.rules.segments.length,
@@ -144,9 +148,14 @@ export const runtimeWorld = ({
   checkpoint = emptyCheckpoint,
   rules = oneOnOneRules(),
   participants = oneOnOneSeats,
+  botInterjections = false,
 }: RuntimeWorldOptions = {}) =>
   createRoundRuntime({
-    round: hydratedRound(lifecycleIn(status), { rules, checkpoint, segments }),
+    round: hydratedRound(
+      lifecycleIn(status),
+      { rules, checkpoint, segments },
+      botInterjections,
+    ),
     rules,
     participants: [...participants],
     checkpoint,

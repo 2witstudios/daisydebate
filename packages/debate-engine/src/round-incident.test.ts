@@ -432,6 +432,7 @@ test('commands are refused while held', () => {
           participants: oneOnOneSeats,
           seat: oneOnOneSeats[0]!,
           nowMs: instantMs(roundAt(41_000)),
+          botInterjections: false,
         },
         command,
       ),

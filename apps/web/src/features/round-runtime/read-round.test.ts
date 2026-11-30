@@ -59,6 +59,7 @@ test('Round receipt accepts only the requested persisted identity and legal froz
     panelRuling: null,
     platformEnding: null,
     postRoundCall: false,
+    botInterjections: false,
     waitingOn: null,
     transcriptCompleteness: null,
     resolutionAudit: null,

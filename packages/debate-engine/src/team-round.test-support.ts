@@ -144,18 +144,21 @@ export const teamWorld = ({
   rules = teamRules(),
   bots = [],
   bench = {},
+  botInterjections = false,
 }: {
   readonly rules?: RoundRules;
   readonly bots?: readonly (keyof typeof teamActors)[];
   readonly bench?: Bench;
+  /** Whether the Round's Start round froze bot interjections on (BOTI-6). */
+  readonly botInterjections?: boolean;
 } = {}) => {
   const checkpoint = emptyCheckpoint;
   const world = createRoundRuntime({
-    round: hydratedRound(lifecycleIn('opening'), {
-      rules,
-      checkpoint,
-      segments: [],
-    }),
+    round: hydratedRound(
+      lifecycleIn('opening'),
+      { rules, checkpoint, segments: [] },
+      botInterjections,
+    ),
     rules,
     participants: teamSeats(bots, bench),
     checkpoint,

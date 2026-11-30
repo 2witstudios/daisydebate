@@ -23,6 +23,7 @@ import { createAuthorizationSubject } from './authorization.test-support';
 import {
   betaAllowance,
   botDebatesReleased,
+  botInterjectionsClosed,
 } from './bot-admission.test-support';
 import { withFixture, type Fixture } from './constraint-helpers';
 import { judgedRound } from './judged-round.test-support';
@@ -287,6 +288,7 @@ test('a Round with nothing to run first tells its seated humans at the Start', a
       }).executeRoomCommand({
         caller: host,
         botRelease: botDebatesReleased,
+        botInterjectionRelease: botInterjectionsClosed,
         actorId: host.actorId,
         roomId,
         roundId,

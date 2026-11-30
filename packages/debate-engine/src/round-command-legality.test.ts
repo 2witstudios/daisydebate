@@ -44,6 +44,7 @@ const speechFacts = (
   participants: oneOnOneSeats,
   seat: respondent,
   nowMs: instantMs(at(1_000)),
+  botInterjections: false,
   state: normalizeRoundClock({
     round: {
       status: 'active',
@@ -374,4 +375,89 @@ test('hydrating lifecycle columns (ISSUE-1014)', async () => {
       code: 'INVARIANT',
       invariantId: 'round.lifecycle.matches-status',
     });
+});
+
+test('a bot seat is offered points only where the Round froze bot interjections on (BOTI-6)', () => {
+  /** `name`'s facts in the first speech with `bots` seated as bots. */
+  const botFacts = (
+    name: keyof typeof teamActors,
+    bots: readonly (keyof typeof teamActors)[],
+    botInterjections: boolean,
+    checkpoint?: RuntimeCheckpoint,
+  ): RoundCommandFacts => {
+    const participants = teamSeats(bots);
+    return {
+      ...teamFacts(name, 100_000, checkpoint),
+      participants,
+      seat: participants.find((seat) => seat.actorId === teamActors[name])!,
+      botInterjections,
+    };
+  };
+  const offered: RuntimeCheckpoint = {
+    ...emptyRuntimeCheckpointFor(teamRules()),
+    interjection: {
+      phase: 'requested',
+      requests: [
+        {
+          participant_id: teamSeatIds.neg1,
+          kind: 'poi',
+          requested_at: at(99_000),
+        },
+      ],
+    },
+  };
+  assert({
+    given:
+      'a bot opponent in unprotected time, off and on, and a person offering to a bot speaker, off and on',
+    should:
+      'offer the bot a legal POI only when on, and the person one only when on',
+    actual: {
+      botOff: pressed(botFacts('neg1', ['neg1'], false)),
+      botOn: pressed(botFacts('neg1', ['neg1'], true)),
+      toBotOff: pressed(botFacts('neg1', ['aff1'], false)),
+      toBotOn: pressed(botFacts('neg1', ['aff1'], true)),
+    },
+    expected: {
+      botOff: [
+        ['start_prep', true],
+        ['forfeit', true],
+      ],
+      botOn: [
+        ['start_prep', true],
+        ['request_floor', true],
+        ['forfeit', true],
+      ],
+      toBotOff: [
+        ['start_prep', true],
+        ['forfeit', true],
+      ],
+      toBotOn: [
+        ['start_prep', true],
+        ['request_floor', true],
+        ['forfeit', true],
+      ],
+    },
+  });
+  assert({
+    given: 'a bot speaker with an offer standing, off and on',
+    should: 'offer it accept and decline only when on',
+    actual: {
+      off: roundCommandOptions(botFacts('aff1', ['aff1'], false, offered)).map(
+        (option) => option.command.type,
+      ),
+      on: roundCommandOptions(botFacts('aff1', ['aff1'], true, offered)).map(
+        (option) => option.command.type,
+      ),
+    },
+    expected: {
+      off: ['yield', 'forfeit'],
+      on: ['yield', 'grant_floor', 'decline_requests', 'forfeit'],
+    },
+  });
+  assert({
+    given: 'an AI judge under the team Round’s points, on',
+    should: 'offer it nothing',
+    actual: pressed(botFacts('judge', ['judge'], true)),
+    expected: [],
+  });
 });

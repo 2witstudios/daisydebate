@@ -1,5 +1,8 @@
 import { requireTestServices } from '@daisy/config';
-import { botDebatesReleased } from './bot-admission.test-support';
+import {
+  botDebatesReleased,
+  botInterjectionsClosed,
+} from './bot-admission.test-support';
 import { isAppError } from '@daisy/errors';
 import { createId } from '@paralleldrive/cuid2';
 import { buildRoomTopic } from '@daisy/protocol/topics';
@@ -35,6 +38,7 @@ test('Room commands retry a real change between preparation and locking, with a 
           roundId: createId(),
           seatsBotDebater: () => false,
           botRelease: botDebatesReleased,
+          botInterjectionRelease: botInterjectionsClosed,
           readyAgreements: () => null,
           authorizeRead: (
             room: { hostActorId: string | null },

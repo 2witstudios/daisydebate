@@ -226,7 +226,12 @@ raised hand is a seated judge's, given the floor by the moderator. While an
 interjection speaks, both the floor's owner and the holder are heard, and the
 floor returns when either ends it or its maximum runs out. Requests lapse
 unanswered, and a declined, withdrawn or lapsed seat waits out a cooldown.
-Bots never ask, and no one offers to a bot speaker. Ranked presets take none.
+Bots take part only where the Round's Start round froze bot interjections on
+(`rounds.bot_interjections`, from the `bot-interjections` release decided for
+the charged host, BOTI-6): a bot debater then offers points like a person and
+a bot speaker accepts or declines them. Elsewhere bots never ask and no one
+offers to a bot speaker. A bot never asks a bench question or raises a hand,
+and an AI judge never asks. Ranked presets take none.
 
 Media is a scoped LiveKit session. The capture worker turns each person's
 published audio into the transcript. A bot's transcript is authored from its

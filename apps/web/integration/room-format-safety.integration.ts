@@ -121,6 +121,10 @@ test('direct domain Launch safety refusal cannot persist a Round or freeze', asy
           f.store.executeRoomCommand({
             caller: f.host,
             botRelease: releaseAdmission('bot-debates', false),
+            botInterjectionRelease: releaseAdmission(
+              'bot-interjections',
+              false,
+            ),
             actorId: f.host.actorId,
             roomId: view.id,
             commandId: createId(),

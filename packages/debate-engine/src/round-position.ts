@@ -37,7 +37,10 @@ export const roundPositionAt = (input: {
  * offered, both from one advance of the clock, by the rule the engine enforces.
  */
 export const roundControlsAt = (input: {
-  readonly round: RoundLifecycleColumns;
+  /** The Round's lifecycle and whether its bots interject (BOTI-6). */
+  readonly round: RoundLifecycleColumns & {
+    readonly botInterjections: boolean;
+  };
   readonly segments: readonly HydratedSegment[];
   readonly checkpoint: unknown;
   readonly rules: RoundRules;
@@ -61,6 +64,7 @@ export const roundControlsAt = (input: {
       participants: input.participants,
       seat: input.seat,
       nowMs: input.nowMs,
+      botInterjections: input.round.botInterjections,
     }),
   };
 };
