@@ -79,7 +79,6 @@ export const billingSettingsSchema = z.discriminatedUnion('plan', [
   }),
 ]);
 export type BillingSettings = z.infer<typeof billingSettingsSchema>;
-export type BillingPlan = BillingSettings['plan'];
 
 /** When the member's own Premium ended, if the evidence holds the instant. */
 function endedAt(

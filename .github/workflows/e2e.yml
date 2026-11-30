@@ -205,6 +205,18 @@ jobs:
           E2E_DATABASE_URL: postgres://daisy_e2e:e2e-loopback-only@localhost:5432/daisy_e2e
           E2E_REDIS_URL: redis://localhost:6379/2
 
+      # LAUNCH-4.8: the member's money journey in launch configuration, with
+      # Stripe answered by a local Stripe test world (no vendor credential).
+      - name: Run billing journey in launch configuration
+        if: ${{ !inputs.review_spec }}
+        run: |
+          bun run --cwd apps/web test:e2e:billing
+          bun scripts/e2e-report-counts.ts apps/web/test-results/billing-journey/results.json
+        env:
+          CI: true
+          E2E_DATABASE_URL: postgres://daisy_e2e:e2e-loopback-only@localhost:5432/daisy_e2e
+          E2E_REDIS_URL: redis://localhost:6379/2
+
       # AUTH-6.2-AC7: three consecutive full-suite runs, retries disabled
       # (the standing playwright.config.ts default), every outcome kept.
       - name: Run release-qualification (three consecutive full-suite runs)

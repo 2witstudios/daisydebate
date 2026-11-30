@@ -5,13 +5,13 @@ import { useDelay, useTick } from '../edge/use-tick';
 import { Announcement } from '../components/announcement/announcement';
 
 /** How often the return page reads the plan again while payment is confirmed. */
-export const CONFIRM_EVERY_MS = 3_000;
+const CONFIRM_EVERY_MS = 3_000;
 /** How long the return page keeps reading before it says confirmation is late. */
-export const CONFIRM_WITHIN_MS = 90_000;
+const CONFIRM_WITHIN_MS = 90_000;
 
 export const confirmingText =
   'Your purchase is being checked. Your access updates after payment is confirmed.';
-export const confirmingLateText =
+const confirmingLateText =
   'Payment is taking longer than usual to confirm. If you paid, Premium appears here once Stripe confirms it: refresh this page in a few minutes.';
 
 /**
