@@ -1,6 +1,8 @@
-# Ranked content policy — not reviewed by counsel
+# Ranked content policy
 
-**Not reviewed by counsel.** Version `draft-5`. The app shows the same text from `apps/web/src/features/legal/agreements.ts`, without the placeholders. Owner decisions of 2026-11-02 set the intent. Legal review blocks nothing: counsel can review this at any time, and the wording may change after that.
+Version `draft-5`. Rendered from `apps/web/src/features/legal/agreements.ts`, which the app serves; edit that, then run `bun run apps/web/scripts/legal-docs.ts`. A **[COUNSEL: …]** mark is a question for counsel and an **[OWNER: …]** mark a fact only the owner holds. Neither is served, and the counsel brief lists every one.
+
+How anyone may stream and post ranked rounds. This text has not been reviewed by counsel, and its wording may change after any review.
 
 ## Stream and post it
 
@@ -12,7 +14,7 @@ For ranked rounds covered by this policy, the easiest way to stream is Stream th
 
 ## What Daisy keeps
 
-Daisy may restrict or take down ranked content, including copies posted elsewhere where it has the right to ask, when it breaks this policy or the terms. [COUNSEL: the takedown route, and what good faith requires.]
+Daisy may restrict or take down ranked content, including copies posted elsewhere where it has the right to ask, when it breaks this policy or the terms. [COUNSEL: The takedown route, and what good faith requires.]
 
 ## No limits on competitors
 

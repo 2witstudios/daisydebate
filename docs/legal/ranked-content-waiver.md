@@ -1,10 +1,8 @@
-# Ranked content waiver — not reviewed by counsel
+# Ranked content waiver
 
-**Not reviewed by counsel.** Version `draft-5`. This file is the source of truth for the wording; the app shows the same text from `apps/web/src/features/legal/agreements.ts`, without the placeholders, and a change to one changes the other and the version. Owner decisions of 2026-11-02 set the deal. Legal review blocks nothing: counsel can review this at any time, and the wording may change after that.
+Version `draft-5`. Rendered from `apps/web/src/features/legal/agreements.ts`, which the app serves; edit that, then run `bun run apps/web/scripts/legal-docs.ts`. A **[COUNSEL: …]** mark is a question for counsel and an **[OWNER: …]** mark a fact only the owner holds. Neither is served, and the counsel brief lists every one.
 
-Placeholders: **[COUNSEL: …]** is a question for counsel's review. An open one holds nothing back.
-
-A member signs this once per season, separately from the Terms, before Ready on their first ranked round of that season. Daisy records the account, the version and the time.
+What you agree to before your first ranked round of a season, separately from the terms of service. This text has not been reviewed by counsel, and its wording may change after any review.
 
 ## The deal
 
@@ -12,7 +10,7 @@ Ranked rounds are always public, and they are broadcast and recorded. If every c
 
 ## In-round content
 
-Daisy owns what is said and shown by adult debaters in a ranked round, including their contributions to its video and transcript. [COUNSEL: the form of the grant: assignment, exclusive licence or other.] The round stays after you close your account, because ranked season rounds are qualifying artifacts for tournaments.
+Daisy owns what is said and shown by adult debaters in a ranked round, including their contributions to its video and transcript. [COUNSEL: The form of the grant: assignment, exclusive licence or other.] The round stays after you close your account, because ranked season rounds are qualifying artifacts for tournaments.
 
 ## Youth debaters
 
@@ -20,11 +18,11 @@ For a debater under 18, this waiver covers ranked play, public viewing on Daisy 
 
 ## Clips and other media
 
-Where the Youth debaters section permits reuse, Daisy may edit ranked rounds into clips and other media, and use your name and likeness in them, to broadcast and promote ranked play. This includes clips made by hand from this release on. [COUNSEL: name-and-likeness wording, by jurisdiction.]
+Where the Youth debaters section permits reuse, Daisy may edit ranked rounds into clips and other media, and use your name and likeness in them, to broadcast and promote ranked play. [COUNSEL: Name-and-likeness wording, by jurisdiction.] This includes clips made by hand from this release on.
 
 ## Payment
 
-This waiver promises no payment. Any revenue share would be a future program, not part of the beta. [COUNSEL: whether to mention it at all.]
+This waiver promises no payment. Any revenue share would be a future program, not part of the beta. [COUNSEL: Whether to mention a revenue share at all.]
 
 ## What stays yours
 
@@ -32,7 +30,7 @@ Your prep material and drives stay yours, ranked rounds included.
 
 ## Streaming and posting
 
-You and anyone else may stream and post ranked rounds under the [ranked content policy](ranked-content-policy.md), with no royalty, and Daisy may restrict or take down ranked content. The ranked ladder has no exclusive broadcast, no streaming limit and no commercial restriction on competitors.
+You and anyone else may stream and post ranked rounds under the ranked content policy, with no royalty, and Daisy may restrict or take down ranked content. The ranked ladder has no exclusive broadcast, no streaming limit and no commercial restriction on competitors.
 
 ## Other rounds and events
 
