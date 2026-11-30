@@ -31,6 +31,27 @@ describe('BetaWaiting (ADR 0075)', () => {
     });
   });
 
+  test('a refused Accept that left nothing to offer says the invitation ended (ISSUE-1585)', () => {
+    const ended = render({ invitationEnded: true });
+    const waiting = render();
+    assert({
+      given: 'a waiting account whose refused invitation was its only offer',
+      should:
+        'say in a status region that the invitation ended, naming no one, and say nothing of it otherwise',
+      actual: [
+        ended
+          .all('status')
+          .some((region) =>
+            (region.textContent ?? '').includes(
+              'That invitation has ended, so it can no longer be accepted.',
+            ),
+          ),
+        waiting.textContent().includes('invitation has ended'),
+      ],
+      expected: [true, false],
+    });
+  });
+
   test('a revoked account is told its access is paused', () => {
     const view = render({ reason: 'revoked' });
     assert({

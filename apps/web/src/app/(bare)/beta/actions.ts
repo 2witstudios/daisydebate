@@ -9,7 +9,11 @@ import {
   refusedWith,
   unacknowledged,
 } from '../../../features/forms/form-state';
-import type { AcceptFormState } from '../../../features/member-invitations/accept-form';
+import {
+  invitationEndedHref,
+  type AcceptFormState,
+} from '../../../features/member-invitations/accept-form';
+import { requestInvitationOffer } from '../../../features/member-invitations/page-reads';
 import { memberInvitationComposition } from '../../../features/member-invitations/composition';
 import { INVITATION_COOKIE } from '../../../features/member-invitations/link-token';
 import { inProcessFetch } from '../../../server/in-process-fetch';
@@ -58,8 +62,11 @@ export async function acceptInvitationAction(
   }
   if (refusal.safeParse(body).success) {
     // The offer is read again, so the next invitation that can be accepted
-    // (or none) replaces the one that ended.
+    // replaces the one that ended. With none, the card goes, and /beta says
+    // why in its place (ISSUE-1585).
     revalidatePath('/beta');
+    if ((await requestInvitationOffer()) === null)
+      return moveOn(incoming, invitationEndedHref);
     return refusedWith({}, notAccepted);
   }
   // The admission may have committed: never say it failed.

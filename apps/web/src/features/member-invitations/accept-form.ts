@@ -16,6 +16,13 @@ export type AcceptFormState = Idle | Moved | Refused | Unacknowledged;
 
 export const initialAcceptForm: AcceptFormState = idle();
 
+/**
+ * `/beta?invitation=ended`: an Accept was refused and the offer, read again,
+ * held nothing, so the card that said it went away (ISSUE-1585).
+ */
+export const INVITATION_ENDED = 'ended';
+export const invitationEndedHref = `/beta?invitation=${INVITATION_ENDED}`;
+
 /** The call itself never arrived, or its answer was lost. */
 export const acceptUnacknowledged = (form: FormData): AcceptFormState =>
   unacknowledged(form);

@@ -4,6 +4,7 @@ import { cn } from '../cn';
 import type { AcceptFormState } from '../../features/member-invitations/accept-form';
 import type { FormAction } from '../form-action/form-action';
 import { AcceptInvitation } from '../invitations/accept-invitation';
+import { Announcement } from '../components/announcement/announcement';
 import { OnboardingFrame } from '../onboarding/frame/frame';
 import {
   AccountExit,
@@ -27,6 +28,11 @@ export type BetaWaitingProps = {
     readonly inviter: string;
   } | null;
   readonly acceptAction?: FormAction<AcceptFormState>;
+  /**
+   * An Accept here was refused and nothing else is offered: the card went
+   * away, so the page says why, naming no one (ISSUE-1585).
+   */
+  readonly invitationEnded?: boolean;
 };
 
 const marker =
@@ -111,6 +117,7 @@ export function BetaWaiting({
   signOutFailed = false,
   invitation = null,
   acceptAction,
+  invitationEnded = false,
 }: BetaWaitingProps) {
   const paused = reason === 'revoked';
   if (reason === 'age-required')
@@ -159,6 +166,15 @@ export function BetaWaiting({
           invitation={invitation}
           action={acceptAction}
         />
+      ) : invitationEnded ? (
+        <Announcement
+          as="p"
+          kind="progress"
+          className="rounded-lg border border-border-strong bg-surface-sunken px-5 py-4 text-sm text-ink-muted"
+        >
+          That invitation has ended, so it can no longer be accepted. You are
+          still on the list.
+        </Announcement>
       ) : null}
       {paused ? (
         <Link className={`${link} self-start`} href="/leaderboard">
