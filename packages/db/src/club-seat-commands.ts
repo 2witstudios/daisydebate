@@ -47,6 +47,7 @@ import {
 import {
   admitThroughGate,
   readClubAdmissionAccount,
+  readSeatAdmissions,
   type ClubAdmissionAccount,
 } from './club-admission';
 import type { Tx } from './tx';
@@ -119,6 +120,8 @@ type ClubInviteeLoad = {
   readonly evidence: SubscriptionEvidence | null;
   /** The invitee's own facts, read under their fence. */
   readonly account: ClubAdmissionAccount;
+  /** Members this club has already let in through its seats (ADR 0977). */
+  readonly admittedBySeats: number;
   /**
    * Writes the decided seating; an accepted seat of a paid club may also
    * admit its waiting holder through the gate (`admit`, LAUNCH-19.9).
@@ -631,7 +634,6 @@ export function createClubSeats(input: {
         });
     },
 
-    /** Addressed invitee facts and their atomic seat/mail/membership/grant application. */
     /**
      * A seat holder leaves the club (LAUNCH-19.12), in the club order: the
      * holders' account fences, then the club row, then its billing rows. The
@@ -713,6 +715,7 @@ export function createClubSeats(input: {
         });
     },
 
+    /** Addressed invitee facts and their atomic seat/mail/membership/grant application. */
     answerCommand(
       subject: ClubSeatSubject,
       organizationId: string,
@@ -758,6 +761,7 @@ export function createClubSeats(input: {
               subjectUserId: subject.userId,
             });
             const account = await readClubAdmissionAccount(tx, subject.userId);
+            const admittedBySeats = await readSeatAdmissions(tx, club);
             if (phase() !== 'loading') throw createAppError('INVARIANT');
             lifecycle.phase = 'fresh';
             return {
@@ -766,6 +770,7 @@ export function createClubSeats(input: {
               elsewhere,
               evidence: plan.evidence,
               account,
+              admittedBySeats,
               apply: async (after, admission) => {
                 if (phase() !== 'fresh') throw createAppError('INVARIANT');
                 lifecycle.phase = 'applying';

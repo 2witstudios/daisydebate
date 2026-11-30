@@ -196,7 +196,8 @@ test('a beta-granted account reads as Premium with nothing to buy', () => {
 test('a current Club seat shows Premium through the club; paying for Premium yourself shows your own plan', () => {
   const seat = { name: 'Northside Debate Club', manager: 'Ms. R. Okafor' };
   const seated = billingSettingsView({
-    source: { ...source, seat },
+    // The club read also carries its id; the panel shows only these two.
+    source: { ...source, seat: { ...seat, id: 'c'.repeat(24) } },
     configured: true,
     purchaseVisible: true,
   });
@@ -209,7 +210,7 @@ test('a current Club seat shows Premium through the club; paying for Premium you
   const own = billingSettingsView({
     source: {
       ...source,
-      seat,
+      seat: { ...seat, id: 'c'.repeat(24) },
       amountMinor: 2000,
       evidence: {
         lifecycle: 'active',
@@ -436,7 +437,10 @@ test('a beta grant or club seat outranks an ended subscription of your own', () 
   assert({
     given: 'an ended subscription with a beta grant, then with a club seat',
     should: 'show the Premium the member still holds',
-    actual: [view({ granted: true }), view({ seat })],
+    actual: [
+      view({ granted: true }),
+      view({ seat: { ...seat, id: 'c'.repeat(24) } }),
+    ],
     expected: ['granted', 'club-seat'],
   });
 });

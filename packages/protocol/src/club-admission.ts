@@ -57,7 +57,12 @@ type SeatAdmissionSkip =
   /** The club has no current paid period, so the seat gives nothing yet. */
   | 'not-paid'
   /** The gate's claim rule refuses it: unverified, restricted, or under the floor. */
-  | 'not-admissible';
+  | 'not-admissible'
+  /**
+   * The club has already let in as many members as the seats it pays for:
+   * a freed seat cannot be recycled to open the gate again.
+   */
+  | 'admissions-spent';
 
 export type SeatAdmission =
   | { readonly kind: 'admit' }
@@ -66,17 +71,25 @@ export type SeatAdmission =
 /**
  * A member accepting a seat of a paid club is admitted with it (LAUNCH-19.9).
  * Unlike the manager, a seat holder may be under 18: the gate's own claim
- * rule, with its age floor, decides who may come in. Accepting still takes
- * the seat when this skips; the account then waits as before.
+ * rule, with its age floor, decides who may come in. A club lets in at most
+ * as many members, over its life, as the seats it pays for now: removing a
+ * seat holder and inviting someone else never opens the gate again for free.
+ * Accepting still takes the seat when this skips; the account then waits.
  */
 export function decideSeatAdmission(input: {
   readonly paid: boolean;
   readonly account: AdmissionAccount;
+  /** The paid seat count now. */
+  readonly seatCount: number;
+  /** Members this club has already let in through a seat (its manager not counted). */
+  readonly admittedBySeats: number;
 }): SeatAdmission {
   if (input.account.erased || input.account.state !== 'pending')
     return { kind: 'skip', reason: 'not-waiting' };
   if (!input.paid) return { kind: 'skip', reason: 'not-paid' };
   if (!canBeAdmittedByClaim(input.account))
     return { kind: 'skip', reason: 'not-admissible' };
+  if (input.admittedBySeats >= input.seatCount)
+    return { kind: 'skip', reason: 'admissions-spent' };
   return { kind: 'admit' };
 }

@@ -46,6 +46,8 @@ export function runClubInviteeCommand(
                 loaded.evidence !== null &&
                 subscriptionAccess(loaded.evidence, loaded.now).kind !== 'none',
               account: loaded.account,
+              seatCount: loaded.before.seatCount,
+              admittedBySeats: loaded.admittedBySeats,
             })
           : null;
       await loaded.apply(decision.state, {

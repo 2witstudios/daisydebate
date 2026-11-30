@@ -83,3 +83,31 @@ test('a seat of an unpaid club is taken but lets no one in (ADR 0974, LAUNCH-19.
     },
   );
 });
+
+test('recycling a freed seat never lets in more members than the seats paid for (ADR 0977)', async () => {
+  await withClub(async ({ sql, organizationId, post, person, answerPost }) => {
+    const states: unknown[] = [];
+    // The fixture's club pays for 2 seats: three members in turn take one,
+    // each removed before the next is invited.
+    for (let turn = 0; turn < 3; turn += 1) {
+      const member = await person();
+      await waiting(sql, member.userId, '1990-01');
+      await post({ kind: 'invite', email: member.email });
+      const [invitation] =
+        await sql`select id from club_seat_invitations where organization_id=${organizationId}`;
+      await answerPost(member, invitation!.id as string, 'accept');
+      const [access] =
+        await sql`select state from account_beta_access where user_id=${member.userId}`;
+      states.push(access!.state);
+      await post({ kind: 'remove', userId: member.userId });
+    }
+    assert({
+      given:
+        'a 2-seat paid club whose freed seat is offered to a third waiting member',
+      should:
+        'let the first two in and leave the third waiting: admissions never exceed the paid seats',
+      actual: states,
+      expected: ['approved', 'approved', 'pending'],
+    });
+  });
+});

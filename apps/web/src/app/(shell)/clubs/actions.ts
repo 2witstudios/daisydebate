@@ -14,6 +14,7 @@ import {
   type ClubFormState,
 } from '../../../ui/clubs/club-form-state';
 import { refusalCopy } from '../../../ui/clubs/club-copy';
+import { answerDestination } from '../../../features/clubs/answer-destination';
 import { POST as createRoute } from '../../api/clubs/route';
 import { POST as seatsRoute } from '../../api/clubs/[club]/seats/route';
 import { POST as seatCountRoute } from '../../api/clubs/[club]/billing/seats/route';
@@ -190,15 +191,13 @@ export async function clubInvitationAction(
     return clubFormUnavailable(form);
   }
   revalidatePath('/settings/billing');
-  // A Youth debater goes on to the media release (LAUNCH-19.11); the bound
-  // flag only chooses between two pages that check their own access.
+  // The bound flag only chooses between two pages that check their own access.
   return moveOn(
     incoming,
-    answer !== 'accept'
-      ? '/'
-      : youth === true
-        ? '/settings#media-release'
-        : '/settings/billing',
+    answerDestination(
+      answer === 'accept' ? 'accept' : 'decline',
+      youth === true,
+    ),
   );
 }
 

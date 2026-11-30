@@ -38,6 +38,25 @@ export async function readClubAdmissionAccount(
 }
 
 /**
+ * How many members a club has let in through its seats: its `club:<id>`
+ * admissions of anyone but its manager (ADR 0977). Read under the club row
+ * lock, so concurrent accepts count in turn.
+ */
+export async function readSeatAdmissions(
+  tx: Tx,
+  club: { readonly id: string; readonly ownerUserId: string },
+): Promise<number> {
+  const [row] = await query(
+    tx,
+    z.object({ admitted: z.number() }),
+    sql`select count(*)::int as admitted from account_access_events
+      where principal=${`club:${club.id}`} and to_state='approved'
+        and user_id<>${club.ownerUserId}`,
+  );
+  return row?.admitted ?? 0;
+}
+
+/**
  * A paid club lets an account in (ADR 0974): the gate's own transition and
  * writer under the principal `club:<organisation id>`, nothing else. The
  * application has decided to admit on facts read under this same fence, so

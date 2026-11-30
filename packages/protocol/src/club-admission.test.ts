@@ -77,8 +77,17 @@ test('decideClubManagerAdmission', () => {
 });
 
 test('decideSeatAdmission (LAUNCH-19.9)', () => {
-  const seat = (paid: boolean, account: Partial<typeof waiting> = {}) =>
-    decideSeatAdmission({ paid, account: { ...waiting, ...account } });
+  const seat = (
+    paid: boolean,
+    account: Partial<typeof waiting> = {},
+    admittedBySeats = 0,
+  ) =>
+    decideSeatAdmission({
+      paid,
+      account: { ...waiting, ...account },
+      seatCount: 2,
+      admittedBySeats,
+    });
   assert({
     given:
       'a waiting adult and a waiting 16-17 accepting a seat of a paid club',
@@ -107,6 +116,28 @@ test('decideSeatAdmission (LAUNCH-19.9)', () => {
       'not-admissible',
       'not-admissible',
       'not-admissible',
+    ],
+  });
+});
+
+test('a club lets in no more members than the seats it pays for (LAUNCH-19.9)', () => {
+  const seat = (admittedBySeats: number, seatCount = 2) =>
+    decideSeatAdmission({
+      paid: true,
+      account: waiting,
+      seatCount,
+      admittedBySeats,
+    });
+  assert({
+    given:
+      'a 2-seat club that has let in 1 member, then 2 (a seat freed and offered again), then the same after buying a third seat',
+    should:
+      'admit while under the paid seat count, never by recycling a freed seat, and again once more seats are paid for',
+    actual: [seat(1), seat(2), seat(2, 3)],
+    expected: [
+      { kind: 'admit' },
+      { kind: 'skip', reason: 'admissions-spent' },
+      { kind: 'admit' },
     ],
   });
 });

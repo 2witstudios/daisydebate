@@ -20,7 +20,11 @@ export type BillingSettingsSource = {
   /** When Stripe ended the member's subscription, from the same observation; null while it runs. */
   readonly endedAt: string | null;
   /** The club whose current seat gives this person Premium (ADR 0148), if any. */
-  readonly seat: { readonly name: string; readonly manager: string } | null;
+  readonly seat: {
+    readonly id: string;
+    readonly name: string;
+    readonly manager: string;
+  } | null;
 };
 
 const instant = z.iso.datetime();
@@ -182,7 +186,12 @@ function planOf(input: {
             manageAvailable,
           };
     case 'none': {
-      if (source.seat) return { plan: 'club-seat', club: source.seat };
+      // Only what the seat panel shows: the club read also carries its id.
+      if (source.seat)
+        return {
+          plan: 'club-seat',
+          club: { name: source.seat.name, manager: source.seat.manager },
+        };
       if (source.granted) return { plan: 'granted', manageAvailable };
       const ending = source.evidence
         ? premiumEnding(source.evidence, source.now)
