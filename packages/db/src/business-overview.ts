@@ -8,7 +8,9 @@ import { betaAccessStates } from '@daisy/protocol/beta-access';
 import {
   isEndedSubscription,
   subscriptionLifecycles,
+  usageHoldingStates,
   usageKinds,
+  type SubscriptionSettlement,
 } from '@daisy/protocol/billing';
 import {
   clubChoices,
@@ -25,8 +27,13 @@ import { addMs } from '@daisy/clock';
 import { createAppError } from '@daisy/errors';
 import { sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
+import { freeTrialUse } from './free-trial-held';
 import { instrumented, type DatabaseEventSink } from './instrumented';
 import { lifecycleSql, listedWord, listedWords } from './lifecycle-sql';
+import {
+  memberInvitationCountsSchema,
+  memberInvitationCountsSql,
+} from './member-invitations';
 import { query } from './raw-rows';
 import { actorKinds } from './schema/actors';
 import { inTransaction, type Tx, type TxSource } from './tx';
@@ -79,6 +86,11 @@ const endedLifecycles = listedWords(
   subscriptionLifecycles,
   subscriptionLifecycles.filter(isEndedSubscription),
 );
+const unpaid: SubscriptionSettlement['kind'] = 'unpaid';
+/** Bought and paid at least once: Checkout completed and a first period settled. */
+const everPaid = (subscription: SQL) =>
+  sql`${subscription}.evidence->'settlement'->>'kind' <> ${unpaid}`;
+const holding = listedWords(usageHoldingStates, usageHoldingStates);
 const completed = lifecycleSql(roundStatus.completed);
 const abandoned = lifecycleSql(roundStatus.abandoned);
 
@@ -191,6 +203,30 @@ const activationRead = (tx: Tx, f: Fragments) =>
     left join seats s on s.user_id = c.id`,
   );
 
+/** The invitation feature's own counts, for each window (ADR 0962 §10). */
+const invitationsRead = async (tx: Tx, f: Fragments) => {
+  const { current, previous } = await one(
+    tx,
+    z.object({
+      current: memberInvitationCountsSchema,
+      previous: memberInvitationCountsSchema,
+    }),
+    sql`select json_build_object(
+      'current', ${memberInvitationCountsSql(f.current)},
+      'previous', ${memberInvitationCountsSql(f.previous)}
+    ) as data`,
+  );
+  const both = (measure: keyof typeof current) => ({
+    current: current[measure],
+    previous: previous[measure],
+  });
+  return {
+    sent: both('sent'),
+    accepted: both('accepted'),
+    reachedFirstRound: both('reachedFirstRound'),
+  };
+};
+
 const weeksRead = (tx: Tx, f: Fragments) =>
   query(
     tx,
@@ -232,6 +268,7 @@ const peopleRead = (tx: Tx, f: Fragments) =>
     z.object({
       debaters: comparedRow,
       judges: comparedRow,
+      firstRound: comparedRow,
       spectators: comparedRow,
       returning: z.object({
         previousDebaters: z.number(),
@@ -251,6 +288,13 @@ const peopleRead = (tx: Tx, f: Fragments) =>
       select distinct user_id, current from seated where not judge
     ), judges as (
       select distinct user_id, current from seated where judge
+    ), firsts as (
+      select a.user_id, min(r.started_at) as first_at
+      from round_participants rp
+      join actors a on a.id = rp.actor_id
+      join rounds r on r.id = rp.round_id
+      where a.kind = ${human} and a.user_id is not null
+      group by a.user_id
     )
     select json_build_object(
       'debaters', (select json_build_object(
@@ -259,6 +303,7 @@ const peopleRead = (tx: Tx, f: Fragments) =>
       'judges', (select json_build_object(
         'current', count(*) filter (where current)::int,
         'previous', count(*) filter (where not current)::int) from judges),
+      'firstRound', (select ${f.compared(sql`first_at`)} from firsts),
       'spectators', (select json_build_object(
         'current', count(distinct user_id) filter (where ${f.current(sql`watched_at`)})::int,
         'previous', count(distinct user_id) filter (where ${f.previous(sql`watched_at`)})::int)
@@ -347,14 +392,16 @@ const revenueRead = (tx: Tx, f: Fragments) => {
    * `current` marks the owner's latest subscription, not a live one: a
    * cancelled subscription keeps the flag and its last paid settlement until
    * a new purchase replaces it. So a subscription counts only while its
-   * lifecycle has not ended, and as paying only while its paid period covers
-   * the instant the overview is read.
+   * lifecycle has not ended, and as paying while its paid period covers the
+   * instant the overview is read or its renewal is due but not yet collected.
    */
-  const live = (kind: 'paid' | 'renewal_failed') =>
+  const live = (kind: SubscriptionSettlement['kind']) =>
     sql`s.current and s.evidence->'settlement'->>'kind' = ${kind}
       and s.evidence->>'lifecycle' not in ${endedLifecycles}`;
-  const paying = sql`${live('paid')}
-    and (s.evidence->'settlement'->'period'->>'endsAt')::timestamptz > ${f.to}`;
+  /** A renewal Stripe has not yet tried to collect keeps paying (LAUNCH-4.11). */
+  const paying = sql`((${live('paid')}
+    and (s.evidence->'settlement'->'period'->>'endsAt')::timestamptz > ${f.to})
+    or ${live('renewal_due')})`;
   const planOf = (owner: SQL) => sql`
       'active', count(*) filter (where ${paying} and ${owner})::int,
       'renewalOff', count(*) filter (where ${paying} and ${owner} and s.renewal_off)::int,
@@ -365,7 +412,8 @@ const revenueRead = (tx: Tx, f: Fragments) => {
       mrrMinor: z.number(),
       premium: plan,
       club: plan.extend({ seats: z.number() }),
-      newSubscriptions: comparedRow,
+      premiumStarted: comparedRow,
+      clubStarted: comparedRow,
       checkoutsStarted: comparedRow,
       checkoutsCompleted: comparedRow,
       hostingPaid: comparedRow,
@@ -379,7 +427,8 @@ const revenueRead = (tx: Tx, f: Fragments) => {
       'premium', json_build_object(${planOf(sql`s.user_id is not null`)}),
       'club', json_build_object(${planOf(sql`s.organization_id is not null`)},
         'seats', coalesce(sum(s.seat_count) filter (where ${paying}), 0)::int),
-      'newSubscriptions', ${f.compared(sql`s.created_at`)},
+      'premiumStarted', ${f.compared(sql`s.created_at`, sql`${everPaid(sql.raw('s'))} and s.user_id is not null`)},
+      'clubStarted', ${f.compared(sql`s.created_at`, sql`${everPaid(sql.raw('s'))} and s.organization_id is not null`)},
       'checkoutsStarted', (select ${f.compared(sql`admitted_at`)} from billing_purchases),
       'checkoutsCompleted', (select ${f.compared(sql`admitted_at`, sql`state->>'kind' = 'complete'`)}
         from billing_purchases),
@@ -394,6 +443,44 @@ const revenueRead = (tx: Tx, f: Fragments) => {
     ) as data from billing_subscriptions s`,
   );
 };
+
+/**
+ * The free trial (ADR 0941): each kind's uses that still count, the members
+ * whose first use fell in the window, and of those the members who started a
+ * paid Premium subscription after it.
+ */
+const freeTrialRead = (tx: Tx, f: Fragments) =>
+  one(
+    tx,
+    z.object({
+      usage: z
+        .array(z.object({ kind: z.string(), used: comparedRow }))
+        .nullable(),
+      members: comparedRow,
+      subscribed: comparedRow,
+    }),
+    sql`with trial as (
+      select t.kind, t.reserved_at, a.user_id
+      from usage_reservations t
+      join actors a on a.id = t.actor_id
+      where ${freeTrialUse(sql.raw('t'))}
+    ), firsts as (
+      select user_id, min(reserved_at) as first_at
+      from trial where user_id is not null group by user_id
+    )
+    select json_build_object(
+      'usage', (select json_agg(u) from (
+        select kind, ${f.compared(sql`reserved_at`)} as used
+        from trial group by kind) u),
+      'members', (select ${f.compared(sql`first_at`)} from firsts),
+      'subscribed', (select ${f.compared(
+        sql`first_at`,
+        sql`exists(select 1 from billing_subscriptions s
+          where s.user_id = firsts.user_id and s.created_at >= firsts.first_at
+            and ${everPaid(sql.raw('s'))})`,
+      )} from firsts)
+    ) as data`,
+  );
 
 const featuresRead = (tx: Tx, f: Fragments) =>
   one(
@@ -412,7 +499,9 @@ const featuresRead = (tx: Tx, f: Fragments) =>
     sql`select json_build_object(
       'usage', (select json_agg(u) from (
         select kind, ${f.compared(sql`reserved_at`)} as reservations
-        from usage_reservations group by kind) u),
+        from usage_reservations
+        where state->>'kind' in ${holding}
+        group by kind) u),
       'recordingsReady', (select ${f.compared(sql`created_at`, sql`status = 'ready'`)} from recordings),
       'challengesSent', (select ${f.compared(sql`created_at`)} from challenges),
       'challengesAccepted', (select ${f.compared(sql`created_at`, sql`room_id is not null`)} from challenges),
@@ -511,12 +600,14 @@ export function businessOverviewOperations({
             const accounts = await accountsRead(tx, f);
             const beta = await betaRead(tx, f);
             const activation = await activationRead(tx, f);
+            const invitations = await invitationsRead(tx, f);
             const weeks = await weeksRead(tx, f);
             const people = await peopleRead(tx, f);
             const rounds = await roundsRead(tx, f);
             const formats = await formatsRead(tx, f);
             const rooms = await roomsRead(tx, f);
             const revenue = await revenueRead(tx, f);
+            const freeTrial = await freeTrialRead(tx, f);
             const features = await featuresRead(tx, f);
             const demand = await demandRead(tx, f);
             const trust = await trustRead(tx, f);
@@ -525,10 +616,20 @@ export function businessOverviewOperations({
               accounts,
               beta,
               activation,
+              invitations,
               weeks,
               people,
               rounds: { ...rounds, formats, rooms },
               revenue,
+              freeTrial: {
+                ...freeTrial,
+                usage: usageKinds.map((kind) => ({
+                  kind,
+                  used:
+                    freeTrial.usage?.find((row) => row.kind === kind)?.used ??
+                    zero,
+                })),
+              },
               features: {
                 ...features,
                 usage: usageKinds.map((kind) => ({

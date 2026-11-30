@@ -78,6 +78,30 @@ const planSchema = z.strictObject({
   pastDue: count,
 });
 
+/**
+ * Member invitations sent in the window (ADR 0962), and by now how many were
+ * accepted and how many of those people reached a first Round: the
+ * invitation feature's own counts, the same the Accounts summary shows.
+ */
+const invitationsSchema = z.strictObject({
+  sent: comparedSchema,
+  accepted: comparedSchema,
+  reachedFirstRound: comparedSchema,
+});
+
+/**
+ * The free trial (ADR 0941): uses that still count, per kind, by when they
+ * were reserved; the members whose first trial use fell in the window; and of
+ * those, the members who have since started a paid Premium subscription.
+ */
+const freeTrialSchema = z.strictObject({
+  usage: z.array(
+    z.strictObject({ kind: z.enum(usageKinds), used: comparedSchema }),
+  ),
+  members: comparedSchema,
+  subscribed: comparedSchema,
+});
+
 export const businessOverviewSchema = z.strictObject({
   window: z.strictObject({
     days: z.union(businessWindowDays.map((days) => z.literal(days))),
@@ -100,11 +124,14 @@ export const businessOverviewSchema = z.strictObject({
     medianDecisionHours: hours,
   }),
   activation: activationSchema,
+  invitations: invitationsSchema,
   weeks: z.array(weekSchema).length(businessTrendWeeks),
   people: z.strictObject({
     /** Distinct members seated to debate in a Round that started in the window. */
     debaters: comparedSchema,
     judges: comparedSchema,
+    /** Members whose first seat in any Round was in a Round that started in the window. */
+    firstRound: comparedSchema,
     /** Distinct members whose latest visit to a watched Round is in the window. */
     spectators: comparedSchema,
     /** Of the previous window's debaters, those who debated again in this one. */
@@ -140,7 +167,10 @@ export const businessOverviewSchema = z.strictObject({
     mrrMinor: count,
     premium: planSchema,
     club: planSchema.extend({ seats: count }),
-    newSubscriptions: comparedSchema,
+    /** Member Premium subscriptions bought in the window whose first period was paid. */
+    premiumStarted: comparedSchema,
+    /** Club plans bought in the window whose first period was paid. */
+    clubStarted: comparedSchema,
     checkoutsStarted: comparedSchema,
     checkoutsCompleted: comparedSchema,
     hostingPaid: comparedSchema,
@@ -148,7 +178,9 @@ export const businessOverviewSchema = z.strictObject({
     refunds: comparedSchema,
     refundedMinor: comparedSchema,
   }),
+  freeTrial: freeTrialSchema,
   features: z.strictObject({
+    /** Use that still counts (a released reservation is not use), every source. */
     usage: z.array(
       z.strictObject({
         kind: z.enum(usageKinds),

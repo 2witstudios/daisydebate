@@ -112,10 +112,12 @@ export function Overview({
     accounts,
     beta,
     activation,
+    invitations,
     weeks,
     people,
     rounds,
     revenue,
+    freeTrial,
     features,
     demand,
     trust,
@@ -171,6 +173,49 @@ export function Overview({
           note={`${countText(subscribers)} paying ${subscribers === 1 ? 'subscription' : 'subscriptions'} today`}
         />
       </section>
+
+      <Section
+        title="Launch"
+        reading="At launch Daisy grows through invitations. These follow a new member from the invitation to a first Round, the free trial and Premium. Invitations and the trial count the members who started in this window, and what they have done by now."
+      >
+        <div className="stat-grid" data-testid="business-launch">
+          <Stat label="Sign-ups" compared={accounts.signedUp} />
+          <Stat label="Invitations sent" compared={invitations.sent} />
+          <Ratio
+            label="Invitations accepted"
+            part={invitations.accepted.current}
+            whole={invitations.sent.current}
+            wholeLabel="sent in this window"
+          />
+          <Ratio
+            label="Invited who reached a Round"
+            part={invitations.reachedFirstRound.current}
+            whole={invitations.accepted.current}
+            wholeLabel="who accepted"
+          />
+          <Stat
+            label="First Rounds"
+            compared={people.firstRound}
+            note="Members in their first Round"
+          />
+          <Stat label="Started the free trial" compared={freeTrial.members} />
+          <Ratio
+            label="Trial members who bought Premium"
+            part={freeTrial.subscribed.current}
+            whole={freeTrial.members.current}
+            wholeLabel="who started the trial"
+          />
+          <Stat label="Premium bought" compared={revenue.premiumStarted} />
+        </div>
+        <h3>Free trial used</h3>
+        <CompareTable
+          heading="Trial"
+          rows={freeTrial.usage.map((row) => ({
+            label: usageLabels[row.kind],
+            compared: row.used,
+          }))}
+        />
+      </Section>
 
       <Section
         title="From sign-up to a second Round"
@@ -329,7 +374,8 @@ export function Overview({
             value={countText(revenue.club.active)}
             note={`${countText(revenue.club.seats)} seats · ${countText(revenue.club.renewalOff)} not renewing · ${countText(revenue.club.pastDue)} past due`}
           />
-          <Stat label="New subscriptions" compared={revenue.newSubscriptions} />
+          <Stat label="Premium bought" compared={revenue.premiumStarted} />
+          <Stat label="Club plans bought" compared={revenue.clubStarted} />
           <Ratio
             label="Checkouts completed"
             part={revenue.checkoutsCompleted.current}

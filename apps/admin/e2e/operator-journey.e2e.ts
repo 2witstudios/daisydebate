@@ -165,6 +165,11 @@ test('enroll a passkey, sign in, and approve a pending account', async ({
   await expect(page.getByRole('region', { name: 'Headline' })).toContainText(
     '$612',
   );
+  // The launch numbers: invitations, first Rounds, the trial and Premium.
+  const launch = page.getByTestId('business-launch');
+  await expect(launch).toContainText('Invitations sent');
+  await expect(launch).toContainText('84');
+  await expect(launch).toContainText('Trial members who bought Premium');
   await page.getByRole('link', { name: '90 days' }).click();
   await expect(page).toHaveURL(/\/business\?days=90$/);
   await expect(page.getByRole('link', { name: '90 days' })).toHaveAttribute(

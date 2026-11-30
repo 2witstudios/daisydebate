@@ -16,7 +16,10 @@ const weekly = (
     roundsAbandoned: Math.round((completed[index] ?? 0) / 5),
   }));
 
-/** A beta in use: growing, with a slow approval queue and a leaky first Round. */
+/**
+ * A beta in use: growing, with a slow approval queue, a leaky first Round,
+ * and invited members who accept but do not yet debate.
+ */
 export const busyBusinessOverview: BusinessOverview = {
   ...quietBusinessOverview,
   accounts: {
@@ -40,6 +43,11 @@ export const busyBusinessOverview: BusinessOverview = {
     completedRound: 49,
     completedSecondRound: 22,
   },
+  invitations: {
+    sent: { current: 84, previous: 51 },
+    accepted: { current: 37, previous: 22 },
+    reachedFirstRound: { current: 15, previous: 12 },
+  },
   weeks: weekly(
     [18, 22, 25, 21, 30, 34, 31, 38, 44, 51, 58, 23],
     [9, 12, 12, 15, 19, 18, 24, 27, 26, 33, 41, 17],
@@ -49,6 +57,7 @@ export const busyBusinessOverview: BusinessOverview = {
   people: {
     debaters: { current: 96, previous: 71 },
     judges: { current: 14, previous: 9 },
+    firstRound: { current: 41, previous: 30 },
     spectators: { current: 64, previous: 52 },
     returning: { previousDebaters: 71, returned: 38 },
   },
@@ -79,13 +88,23 @@ export const busyBusinessOverview: BusinessOverview = {
     mrrMinor: 61200,
     premium: { active: 43, renewalOff: 6, pastDue: 2 },
     club: { active: 2, renewalOff: 0, pastDue: 0, seats: 18 },
-    newSubscriptions: { current: 14, previous: 9 },
+    premiumStarted: { current: 13, previous: 8 },
+    clubStarted: { current: 1, previous: 1 },
     checkoutsStarted: { current: 31, previous: 20 },
     checkoutsCompleted: { current: 14, previous: 9 },
     hostingPaid: { current: 3, previous: 1 },
     hostingPaidMinor: { current: 14700, previous: 4900 },
     refunds: { current: 1, previous: 0 },
     refundedMinor: { current: 1200, previous: 0 },
+  },
+  freeTrial: {
+    usage: [
+      { kind: 'ai_round', used: { current: 0, previous: 0 } },
+      { kind: 'casual_ai_judge', used: { current: 48, previous: 30 } },
+      { kind: 'round_analysis', used: { current: 17, previous: 12 } },
+    ],
+    members: { current: 64, previous: 40 },
+    subscribed: { current: 9, previous: 6 },
   },
   features: {
     usage: [

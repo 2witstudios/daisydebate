@@ -33,9 +33,11 @@ describe('what the business overview says needs a decision', () => {
         ['watch', '21% of Rounds were abandoned'],
         ['watch', 'Most new accounts are lost before taking a seat in a Round'],
         ['watch', '40% of new Rooms closed without a Round'],
+        ['watch', 'Only 41% of invited members reached a Round'],
         ['watch', '45% of checkouts were completed'],
         ['watch', '6 subscribers turned renewal off'],
         ['good', '54% of debaters came back'],
+        ['good', '14% of trial members bought Premium'],
         ['good', 'Sign-ups up 43%'],
       ],
     });
@@ -118,9 +120,60 @@ describe('what the business overview says needs a decision', () => {
     );
     assert({
       given: 'the busy beta read over seven days',
-      should: 'say nothing about the funnel or returning debaters',
-      actual: raised.filter((title) => /lost|came back/.test(title ?? '')),
+      should:
+        'say nothing about the funnel, returning debaters, invitations or the trial',
+      actual: raised.filter((title) =>
+        /lost|came back|invit|trial/.test(title ?? ''),
+      ),
       expected: [],
+    });
+  });
+
+  test('invitations that are not taken up are raised', () => {
+    assert({
+      given:
+        'twenty invitations of which three were accepted, and ten accepted of which two reached a Round',
+      should: 'watch both, for different reasons',
+      actual: [
+        titles({
+          ...quiet,
+          invitations: {
+            ...quiet.invitations,
+            sent: { current: 20, previous: 0 },
+            accepted: { current: 3, previous: 0 },
+          },
+        }),
+        titles({
+          ...quiet,
+          invitations: {
+            sent: { current: 12, previous: 0 },
+            accepted: { current: 10, previous: 0 },
+            reachedFirstRound: { current: 2, previous: 0 },
+          },
+        }),
+      ],
+      expected: [
+        [['watch', 'Only 15% of invitations were accepted']],
+        [
+          ['watch', 'Only 20% of invited members reached a Round'],
+          ['good', '83% of invitations were accepted'],
+        ],
+      ],
+    });
+  });
+
+  test('a free trial nobody converts from is raised', () => {
+    assert({
+      given: 'twelve members who started the free trial and none who bought',
+      should: 'watch the trial',
+      actual: titles({
+        ...quiet,
+        freeTrial: {
+          ...quiet.freeTrial,
+          members: { current: 12, previous: 0 },
+        },
+      }),
+      expected: [['watch', 'No trial member has bought Premium']],
     });
   });
 

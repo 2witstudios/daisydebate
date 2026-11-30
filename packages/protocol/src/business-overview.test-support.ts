@@ -44,6 +44,7 @@ export const quietBusinessOverview: BusinessOverview =
       completedRound: 0,
       completedSecondRound: 0,
     },
+    invitations: { sent: none, accepted: none, reachedFirstRound: none },
     weeks: Array.from({ length: businessTrendWeeks }, (_, week) => ({
       weekStart: new Date(firstWeekMs + week * WEEK_MS).toISOString(),
       signups: 0,
@@ -55,6 +56,7 @@ export const quietBusinessOverview: BusinessOverview =
     people: {
       debaters: none,
       judges: none,
+      firstRound: none,
       spectators: none,
       returning: { previousDebaters: 0, returned: 0 },
     },
@@ -75,13 +77,19 @@ export const quietBusinessOverview: BusinessOverview =
       mrrMinor: 0,
       premium: plan,
       club: { ...plan, seats: 0 },
-      newSubscriptions: none,
+      premiumStarted: none,
+      clubStarted: none,
       checkoutsStarted: none,
       checkoutsCompleted: none,
       hostingPaid: none,
       hostingPaidMinor: none,
       refunds: none,
       refundedMinor: none,
+    },
+    freeTrial: {
+      usage: usageKinds.map((kind) => ({ kind, used: none })),
+      members: none,
+      subscribed: none,
     },
     features: {
       usage: usageKinds.map((kind) => ({ kind, reservations: none })),

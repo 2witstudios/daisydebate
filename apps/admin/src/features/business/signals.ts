@@ -189,6 +189,61 @@ const signups: Rule = ({ accounts: { signedUp } }) => {
   };
 };
 
+/** At launch an invitation is the only way in, so its acceptance is growth itself. */
+const invitationAcceptance: Rule = ({ invitations, window }) => {
+  const sent = invitations.sent.current;
+  const share = shareOf(invitations.accepted.current, sent);
+  if (!settled(window) || sent < minimumBase || share === null) return null;
+  const detail = `${countText(invitations.accepted.current)} of the ${countText(sent)} invitations sent in this window were accepted.`;
+  if (share < 20)
+    return {
+      tone: 'watch',
+      title: `Only ${share}% of invitations were accepted`,
+      detail,
+    };
+  if (share >= 50)
+    return {
+      tone: 'good',
+      title: `${share}% of invitations were accepted`,
+      detail,
+    };
+  return null;
+};
+
+/** An invited member who never debates is a seat the inviter still waits on. */
+const invitedWithoutRound: Rule = ({ invitations, window }) => {
+  const accepted = invitations.accepted.current;
+  const share = shareOf(invitations.reachedFirstRound.current, accepted);
+  if (!settled(window) || accepted < minimumBase || share === null) return null;
+  return share < 50
+    ? {
+        tone: 'watch',
+        title: `Only ${share}% of invited members reached a Round`,
+        detail: `${countText(accepted - invitations.reachedFirstRound.current)} of the ${countText(accepted)} members who accepted an invitation have not sat in a Round yet.`,
+      }
+    : null;
+};
+
+const trialConversion: Rule = ({ freeTrial, window }) => {
+  const members = freeTrial.members.current;
+  const share = shareOf(freeTrial.subscribed.current, members);
+  if (!settled(window) || members < minimumBase || share === null) return null;
+  const detail = `${countText(freeTrial.subscribed.current)} of the ${countText(members)} members who started the free trial in this window have bought Premium.`;
+  if (freeTrial.subscribed.current === 0)
+    return {
+      tone: 'watch',
+      title: 'No trial member has bought Premium',
+      detail,
+    };
+  if (share >= 10)
+    return {
+      tone: 'good',
+      title: `${share}% of trial members bought Premium`,
+      detail,
+    };
+  return null;
+};
+
 const rules: readonly Rule[] = [
   betaQueue,
   openReports,
@@ -198,6 +253,9 @@ const rules: readonly Rule[] = [
   activationDrop,
   emptyRooms,
   returningDebaters,
+  invitationAcceptance,
+  invitedWithoutRound,
+  trialConversion,
   checkoutLoss,
   renewalsOff,
   signups,

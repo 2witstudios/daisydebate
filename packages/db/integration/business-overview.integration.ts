@@ -122,11 +122,12 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
       assert({
         given: 'a debater from the window before who debated again',
         should:
-          'count distinct debaters in each window and the one who returned',
+          'count distinct debaters in each window, the one who returned, and each first Round in the window it started',
         actual: after.people,
         expected: {
           debaters: { current: 2, previous: 1 },
           judges: { current: 0, previous: 0 },
+          firstRound: { current: 1, previous: 1 },
           spectators: { current: 0, previous: 0 },
           returning: { previousDebaters: 1, returned: 1 },
         },
@@ -258,6 +259,46 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
         },
         reserved_at: at(10, 10),
       });
+      // Bo's free AI judge was given back when the Round was abandoned; the
+      // free Round analysis that followed still counts.
+      await fixture.insert('usage_reservations', {
+        id: createId(),
+        actor_id: boActor,
+        round_id: lost.id,
+        kind: 'casual_ai_judge',
+        source: { kind: 'lifetime' },
+        state: { kind: 'released', releasedAt: at(11, 11) },
+        reserved_at: at(11, 10),
+      });
+      await fixture.insert('usage_reservations', {
+        id: createId(),
+        actor_id: boActor,
+        round_id: lost.id,
+        kind: 'round_analysis',
+        source: { kind: 'lifetime' },
+        state: {
+          kind: 'delivered',
+          countedAt: at(11, 12),
+          countBasis: 'dispatch_record',
+        },
+        reserved_at: at(11, 12),
+      });
+      // Bo bought Premium after the trial, paid, then cancelled it.
+      const converted = createId();
+      await fixture.sql`insert into billing_subscriptions
+        (id, user_id, vendor_subscription_id, evidence, current, amount_minor, observed_at, created_at)
+        values (${converted}, ${bo}, ${`sub_${converted}`}, ${{
+          lifecycle: 'canceled',
+          settlement: {
+            kind: 'paid',
+            invoiceId: 'in_business_overview_converted',
+            period: {
+              subscriptionId: converted,
+              startsAt: at(14),
+              endsAt: '2004-03-14T12:00:00.000Z',
+            },
+          },
+        }}, true, 1000, ${at(14)}, ${at(14)})`;
 
       const subscriptionId = createId();
       const evidence = {
@@ -298,7 +339,7 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
       await fixture.sql`delete from recordings where round_id = ${played.id}`;
       await fixture.sql`delete from reports where reporter_actor_id in (${adaActor}, ${boActor})`;
       await fixture.sql`delete from billing_purchases where user_id in (${ada}, ${bo})`;
-      await fixture.sql`delete from billing_subscriptions where id = ${subscriptionId}`;
+      await fixture.sql`delete from billing_subscriptions where id in (${subscriptionId}, ${converted})`;
       await fixture.sql`delete from support_messages where id = ${messageId}`;
       assert({
         given: 'two members and a bot debating, and a member who watched',
@@ -343,14 +384,14 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
       });
       assert({
         given:
-          'one paid Premium subscription with renewal off, and two open checkouts',
+          'one paid Premium subscription with renewal off, one bought and cancelled, and two open checkouts',
         should:
-          'add its price and its standing, and count the checkouts as not completed',
+          'add only the paying one to revenue and standing, count both as Premium started, and the checkouts as not completed',
         actual: [
           after.revenue.mrrMinor - before.revenue.mrrMinor,
           after.revenue.premium.active - before.revenue.premium.active,
           after.revenue.premium.renewalOff - before.revenue.premium.renewalOff,
-          after.revenue.newSubscriptions,
+          after.revenue.premiumStarted,
           after.revenue.checkoutsStarted,
           after.revenue.checkoutsCompleted,
         ],
@@ -358,15 +399,16 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
           1200,
           1,
           1,
-          { current: 1, previous: 0 },
+          { current: 2, previous: 0 },
           { current: 2, previous: 0 },
           { current: 0, previous: 0 },
         ],
       });
       assert({
         given:
-          'one bot practice Round, a ready recording, a follow and a reaction',
-        should: 'count each feature once and the unused ones as zero',
+          'one bot practice Round, a Round analysis, an AI judge given back, a ready recording, a follow and a reaction',
+        should:
+          'count each use that still holds once, the given-back one and the unused ones as zero',
         actual: [
           after.features.usage,
           after.features.recordingsReady,
@@ -382,13 +424,35 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
             },
             {
               kind: 'round_analysis',
-              reservations: { current: 0, previous: 0 },
+              reservations: { current: 1, previous: 0 },
             },
           ],
           { current: 1, previous: 0 },
           { current: 1, previous: 0 },
           { current: 1, previous: 0 },
         ],
+      });
+      assert({
+        given:
+          'two members on the free trial, one of whom bought Premium after it, and a trial use given back',
+        should:
+          'count the uses that hold by kind, both members, and the one who subscribed',
+        actual: after.freeTrial,
+        expected: {
+          usage: [
+            { kind: 'ai_round', used: { current: 1, previous: 0 } },
+            { kind: 'casual_ai_judge', used: { current: 0, previous: 0 } },
+            { kind: 'round_analysis', used: { current: 1, previous: 0 } },
+          ],
+          members: { current: 2, previous: 0 },
+          subscribed: { current: 1, previous: 0 },
+        },
+      });
+      assert({
+        given: 'two members whose first Rounds started in the window',
+        should: 'count each first Round once',
+        actual: after.people.firstRound,
+        expected: { current: 2, previous: 0 },
       });
       assert({
         given:
@@ -504,6 +568,23 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
             period: period(lapsed, 1, at(20)),
           },
         }}, true, 1200, ${at(1)}, ${at(1)})`;
+      // A renewal Stripe has not collected yet: still paying (LAUNCH-4.11).
+      const dueOwner = await fixture.user();
+      const due = createId();
+      await fixture.sql`insert into billing_subscriptions
+        (id, user_id, vendor_subscription_id, evidence, current, amount_minor, observed_at, created_at)
+        values (${due}, ${dueOwner}, ${`sub_${due}`}, ${{
+          lifecycle: 'active',
+          settlement: {
+            kind: 'renewal_due',
+            invoiceId: 'in_overview_due',
+            period: period(due, 20, beyond),
+            previous: {
+              invoiceId: 'in_overview_due_previous',
+              period: period(due, 1, at(20)),
+            },
+          },
+        }}, true, 1000, ${at(20)}, ${at(1)})`;
       const paidCheckout = createId();
       await fixture.sql`insert into billing_purchases
         (id, user_id, mode, price_id, vendor_customer_id, return_origin, admitted_at, state)
@@ -593,6 +674,32 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
       await fixture.sql`insert into tournament_hosting_purchases
         (id, lobby_id, payer_user_id, tier, amount, mode, state, vendor_session_id, vendor_payment_intent_id, created_at, paid_at)
         values (${hostingId}, ${lobbyId}, ${ada}, 'event_64', 4900, 'test', 'paid', ${`cs_test_${hostingId}`}, ${`pi_${hostingId}`}, ${at(14)}, ${at(14)})`;
+      // Ada's invitations: two accepted (Cy, who went on to judge, and Dee,
+      // who has not played), one link still open, and one from January.
+      const dee = await fixture.user();
+      const invitation = (
+        state: 'pending' | 'accepted' | 'withdrawn',
+        createdAt: string,
+        accepted: string | null,
+      ) => ({
+        id: createId(),
+        inviter_user_id: ada,
+        channel: state === 'pending' ? 'link' : 'email',
+        email: state === 'withdrawn' ? 'friend@example.test' : null,
+        link_digest: state === 'pending' ? createId() : null,
+        state,
+        accepted_user_id: accepted,
+        expires_at: addMs(createdAt, 14 * 86_400_000),
+        ended_at: state === 'pending' ? null : createdAt,
+        created_at: createdAt,
+      });
+      for (const row of [
+        invitation('accepted', at(2), cy),
+        invitation('accepted', at(2, 13), dee),
+        invitation('pending', at(5), null),
+        invitation('withdrawn', '2005-01-20T12:00:00.000Z', null),
+      ])
+        await fixture.insert('member_invitations', row);
       const after = await readAt();
       await fixture.sql`delete from tournament_hosting_purchases where id = ${hostingId}`;
       await fixture.sql`delete from tournaments where lobby_id = ${lobbyId}`;
@@ -601,13 +708,13 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
       await fixture.sql`delete from friendships where low_actor_id = ${low} and high_actor_id = ${high}`;
       await fixture.sql`delete from contact_pairs where low_actor_id = ${low} and high_actor_id = ${high}`;
       await fixture.sql`delete from billing_purchases where id = ${paidCheckout}`;
-      await fixture.sql`delete from billing_subscriptions where id in (${clubPlan}, ${pastDue}, ${cancelled}, ${lapsed})`;
+      await fixture.sql`delete from billing_subscriptions where id in (${clubPlan}, ${pastDue}, ${cancelled}, ${lapsed}, ${due})`;
       await fixture.sql`delete from organizations where id = ${clubId}`;
       assert({
         given:
-          'a paid Club plan of six $10 seats, a failed Premium renewal, and a cancelled and a lapsed Premium',
+          'a paid Club plan of six $10 seats, a Premium renewal not yet collected, a failed one, and a cancelled and a lapsed Premium',
         should:
-          'add only the Club to recurring revenue, by its seats, and the failure as past due',
+          'add the Club by its seats and the due renewal to recurring revenue, and the failure as past due',
         actual: [
           after.revenue.mrrMinor - before.revenue.mrrMinor,
           after.revenue.club.active - before.revenue.club.active,
@@ -615,7 +722,35 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
           after.revenue.premium.active - before.revenue.premium.active,
           after.revenue.premium.pastDue - before.revenue.premium.pastDue,
         ],
-        expected: [6000, 1, 6, 0, 1],
+        expected: [7000, 1, 6, 1, 1],
+      });
+      assert({
+        given:
+          'three invitations sent in the window, two accepted, one of those people seated, and one sent before',
+        should:
+          'count what was sent, accepted and reached a first Round in each window',
+        actual: after.invitations,
+        expected: {
+          sent: { current: 3, previous: 1 },
+          accepted: { current: 2, previous: 0 },
+          reachedFirstRound: { current: 1, previous: 0 },
+        },
+      });
+      assert({
+        given:
+          'four Premium subscriptions and a Club plan bought and paid in the window',
+        should: 'count Premium apart from the Club',
+        actual: [after.revenue.premiumStarted, after.revenue.clubStarted],
+        expected: [
+          { current: 4, previous: 0 },
+          { current: 1, previous: 0 },
+        ],
+      });
+      assert({
+        given: 'two debaters and a judge in their first Rounds',
+        should: 'count each member once',
+        actual: after.people.firstRound,
+        expected: { current: 3, previous: 0 },
       });
       assert({
         given: 'one completed ranked Round and no casual one',
