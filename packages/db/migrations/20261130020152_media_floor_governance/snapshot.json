@@ -1,9 +1,9 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "52fa28d6-b633-4ff9-b4e7-cd4286ce7dd7",
+  "id": "7e79d731-13da-401c-9f4d-23c22a8ff1fe",
   "prevIds": [
-    "2a642256-9e4c-4597-9b80-43861f31e289"
+    "5ab85f95-5ab6-4526-8676-fd3b44562c1e"
   ],
   "ddl": [
     {
@@ -24989,32 +24989,6 @@
       "table": "usage_reservations"
     },
     {
-      "type": "boolean",
-      "typeSchema": null,
-      "notNull": true,
-      "dimensions": 0,
-      "default": "false",
-      "generated": null,
-      "identity": null,
-      "name": "binds_free_judge",
-      "entityType": "columns",
-      "schema": "public",
-      "table": "usage_reservations"
-    },
-    {
-      "type": "timestamp with time zone",
-      "typeSchema": null,
-      "notNull": false,
-      "dimensions": 0,
-      "default": null,
-      "generated": null,
-      "identity": null,
-      "name": "binding_released_at",
-      "entityType": "columns",
-      "schema": "public",
-      "table": "usage_reservations"
-    },
-    {
       "type": "text",
       "typeSchema": null,
       "notNull": true,
@@ -40033,27 +40007,6 @@
       "method": "btree",
       "concurrently": false,
       "name": "usage_reservations_actor_day_idx",
-      "entityType": "indexes",
-      "schema": "public",
-      "table": "usage_reservations"
-    },
-    {
-      "nameExplicit": true,
-      "columns": [
-        {
-          "value": "actor_id",
-          "isExpression": false,
-          "asc": true,
-          "nullsFirst": false,
-          "opclass": null
-        }
-      ],
-      "isUnique": true,
-      "where": "\"binds_free_judge\" and \"binding_released_at\" is null",
-      "with": "",
-      "method": "btree",
-      "concurrently": false,
-      "name": "usage_reservations_free_binding_unique",
       "entityType": "indexes",
       "schema": "public",
       "table": "usage_reservations"
@@ -56873,13 +56826,6 @@
     {
       "value": "coalesce(case \"source\"->>'kind'\n      when 'lifetime' then \"source\"='{\"kind\":\"lifetime\"}'::jsonb\n      when 'beta' then \"source\"-array['kind','startsAt','endsAt']='{}'::jsonb\n      when 'subscription' then \"source\"-array['kind','subscriptionId','startsAt','endsAt']='{}'::jsonb\n        and \"source\"->>'subscriptionId' ~ '^[a-z][a-z0-9]{23}$'\n      when 'organization_seat' then \"source\"-array['kind','organizationId','startsAt','endsAt']='{}'::jsonb\n        and \"source\"->>'organizationId' ~ '^[a-z0-9]{24}$'\n      else false end, false) and coalesce(\n        \"source\"->>'kind'='lifetime' or (\n          jsonb_typeof(\"source\"->'startsAt')='string' and jsonb_typeof(\"source\"->'endsAt')='string'\n          and isfinite((\"source\"->>'startsAt')::timestamptz) and isfinite((\"source\"->>'endsAt')::timestamptz)\n          and (\"source\"->>'startsAt')::timestamptz < (\"source\"->>'endsAt')::timestamptz), false)",
       "name": "usage_reservations_source_check",
-      "entityType": "checks",
-      "schema": "public",
-      "table": "usage_reservations"
-    },
-    {
-      "value": "\n      (not \"binds_free_judge\" or (\"kind\"='ai_round' and \"source\"->>'kind'='lifetime')) and\n      (\"binding_released_at\" is null or (\"binds_free_judge\" and \"state\"->>'kind'='released'\n        and \"binding_released_at\">=\"reserved_at\"))",
-      "name": "usage_reservations_binding_check",
       "entityType": "checks",
       "schema": "public",
       "table": "usage_reservations"
