@@ -122,10 +122,11 @@ const queues: readonly Queue[] = [
     seed: async (f) => {
       const id = createId();
       const notificationId = createId();
+      const userId = await member(f);
       await f.sql`insert into notifications (id, user_id, kind, round_id)
-        values (${notificationId}, ${await member(f)}, 'round_started', ${await f.round()})`;
-      await f.sql`insert into notification_emails (id, notification_id, state, attempts, next_attempt_at)
-        values (${id}, ${notificationId}, 'queued', 0, ${LONG_AGO}::timestamptz)`;
+        values (${notificationId}, ${userId}, 'round_started', ${await f.round()})`;
+      await f.sql`insert into notification_emails (id, user_id, notification_id, state, attempts, next_attempt_at)
+        values (${id}, ${userId}, ${notificationId}, 'queued', 0, ${LONG_AGO}::timestamptz)`;
       f.track('notification_emails', id);
       return id;
     },

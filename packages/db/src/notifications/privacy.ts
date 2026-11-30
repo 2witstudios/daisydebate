@@ -6,8 +6,8 @@ import { z } from 'zod';
 import { scopeTransaction } from '../tenant-scope';
 
 /**
- * The subject's notifications (and the emails about them, which go with
- * each notification), choices and presentation go, and any
+ * The subject's notifications, notification emails, choices and
+ * presentation go, and any
  * notification telling someone else about the subject (that they were on
  * air, invited them, challenged them, or asked or accepted a friendship).
  * An export names a friendship by its kind alone: the other member's id is
@@ -24,6 +24,10 @@ export const notificationPrivacyAdopter: PrivacyAdopter = {
       where user_id=${subject.userId} or actor_id=${subject.actorId}
         or friendship_low_actor_id=${subject.actorId}
         or friendship_high_actor_id=${subject.actorId}`,
+    );
+    await run(
+      tx,
+      sql`delete from notification_emails where user_id=${subject.userId}`,
     );
     await run(
       tx,
@@ -90,7 +94,7 @@ export const notificationPrivacyAdopter: PrivacyAdopter = {
         await query(
           tx,
           z.object({
-            kind: z.string(),
+            kind: z.string().nullable(),
             state: z.enum(mailJobStates),
             attempts: z.int(),
             last_error_code: z.string().nullable(),
@@ -98,8 +102,8 @@ export const notificationPrivacyAdopter: PrivacyAdopter = {
             completed_at: z.date().nullable(),
           }),
           sql`select n.kind,e.state,e.attempts,e.last_error_code,e.created_at,e.completed_at
-          from notification_emails e join notifications n on n.id=e.notification_id
-          where n.user_id=${subject.userId} order by e.created_at,e.id`,
+          from notification_emails e left join notifications n on n.id=e.notification_id
+          where e.user_id=${subject.userId} order by e.created_at,e.id`,
         ),
       ),
     };

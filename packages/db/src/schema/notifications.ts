@@ -317,25 +317,28 @@ export const notificationEmailErrorCodes = [
  * unread, still stands and is still wanted by email, and is cancelled
  * `not-owed` when not. At most one is queued per notification: a row brought
  * back while one waits pushes that one back. `id` is the provider
- * idempotency key. It goes with its notification.
+ * idempotency key. It names its member itself and outlives its notification
+ * (a declined request deletes the row), so the daily ceiling still counts
+ * what was sent; a job whose notification is gone is owed nothing.
  */
 export const notificationEmails = pgTable(
   'notification_emails',
   {
     id: text('id').primaryKey(),
-    notificationId: text('notification_id')
+    userId: text('user_id')
       .notNull()
-      .references(() => notifications.id, { onDelete: 'cascade' }),
+      .references(() => users.id, { onDelete: 'cascade' }),
+    notificationId: text('notification_id').references(() => notifications.id, {
+      onDelete: 'set null',
+    }),
     ...mailJobColumns<typeof notificationEmailErrorCodes>(),
   },
   (table) => [
     uniqueIndex('notification_emails_one_queued')
       .on(table.notificationId)
       .where(sql`${table.state} = ${listedWord(mailJobStates, 'queued')}`),
-    index('notification_emails_notification_idx').on(
-      table.notificationId,
-      table.completedAt,
-    ),
+    index('notification_emails_notification_idx').on(table.notificationId),
+    index('notification_emails_user_idx').on(table.userId, table.completedAt),
     index('notification_emails_due_idx').on(table.state, table.nextAttemptAt),
     index('notification_emails_completed_idx').on(table.completedAt),
     ...mailJobChecks('notification_emails', table, notificationEmailErrorCodes),

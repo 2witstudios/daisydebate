@@ -18,7 +18,7 @@ const noTournament = { canReadTournament: () => false };
 
 type Email = {
   readonly id: string;
-  readonly notification_id: string;
+  readonly notification_id: string | null;
   readonly state: string;
   readonly due: string;
 };
@@ -72,8 +72,8 @@ const withMember = (
         emails: async () =>
           (await f.sql`select e.id,e.notification_id,e.state,
               to_char(e.next_attempt_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as due
-            from notification_emails e join notifications n on n.id=e.notification_id
-            where n.user_id=${member.userId}
+            from notification_emails e
+            where e.user_id=${member.userId}
             order by e.created_at,e.id`) as Email[],
       });
     } finally {
@@ -147,7 +147,7 @@ test('an email is about its one notification while it is unread and stands', asy
     const before = await read(first!.id);
     await env.notifications.markNotificationsRead({
       userId: env.member.userId,
-      notificationIds: [first!.notification_id],
+      notificationIds: [first!.notification_id!],
       at: minute(2),
     });
     const afterRead = await read(first!.id);
@@ -210,8 +210,7 @@ test('an email postponed while its member is online waits again, or ends for a n
     const claim = async () => {
       await env.f
         .sql`update notification_emails set next_attempt_at=clock_timestamp()
-        where state='queued' and notification_id in
-          (select id from notifications where user_id=${env.member.userId})`;
+        where state='queued' and user_id=${env.member.userId}`;
       const claims = await env.notifications.claimNotificationEmails({
         limit: 50,
         leaseMs: 60_000,
@@ -257,29 +256,52 @@ test('an email postponed while its member is online waits again, or ends for a n
   });
 });
 
-test('the sent count is this member’s sent notification emails in the window', async () => {
+test('the sent count keeps an email whose notification is gone, which is then owed nothing', async () => {
   await withMember(async (env) => {
-    await env.request(0);
+    const friendship = await env.request(0);
     await env.request(1);
-    const [first] = await env.emails();
+    const [first, second] = await env.emails();
     await env.f.sql`update notification_emails set state='sent',
       completed_at=clock_timestamp() where id=${first!.id}`;
     const since = new Date(Date.now() - 60 * MINUTE).toISOString();
     const later = new Date(Date.now() + 60 * MINUTE).toISOString();
+    const count = (from: string) =>
+      env.notifications.countNotificationEmailsSent({
+        userId: env.member.userId,
+        since: from,
+      });
+    const sentBefore = await count(since);
+    // The request is withdrawn: the friendship, and its notification, go.
+    await env.f.sql`delete from friendships
+      where low_actor_id=${friendship.low} and high_actor_id=${friendship.high}`;
+    const gone = await env.f.sql`select notification_id from notification_emails
+      where id=${first!.id}`;
     assert({
-      given: 'one email sent now and one still queued',
-      should: 'count the sent one in the last hour, and none after it',
-      actual: [
-        await env.notifications.countNotificationEmailsSent({
-          userId: env.member.userId,
-          since,
-        }),
-        await env.notifications.countNotificationEmailsSent({
-          userId: env.member.userId,
-          since: later,
-        }),
-      ],
-      expected: [1, 0],
+      given:
+        'one email sent now and one queued, then the sent one’s notification deleted with its friendship',
+      should:
+        'count the sent one in the last hour before and after the delete, none after it, and keep the job without its notification',
+      actual: {
+        sentBefore,
+        sentAfter: await count(since),
+        later: await count(later),
+        gone: gone.map(
+          (row: { notification_id: string | null }) => row.notification_id,
+        ),
+        queued: (
+          await env.notifications.readNotificationEmailDelivery(
+            second!.id,
+            noTournament,
+          )
+        ).kind,
+      },
+      expected: {
+        sentBefore: 1,
+        sentAfter: 1,
+        later: 0,
+        gone: [null],
+        queued: 'send',
+      },
     });
   });
 });

@@ -39,13 +39,12 @@ const MINUTE_MS = 60_000;
  * How long each wait holds an email after its moment (LAUNCH-11): the time
  * a member who comes back has to see it in Daisy first.
  */
-const notificationEmailWaitMs: Readonly<
-  Record<NotificationEmailWait, number>
-> = {
-  'at-once': 0,
-  quiet: 15 * MINUTE_MS,
-  'next-day': 24 * 60 * MINUTE_MS,
-};
+const notificationEmailWaitMs: Readonly<Record<NotificationEmailWait, number>> =
+  {
+    'at-once': 0,
+    quiet: 15 * MINUTE_MS,
+    'next-day': 24 * 60 * MINUTE_MS,
+  };
 
 export type NotificationEmailClaim = {
   readonly id: string;
@@ -117,8 +116,8 @@ export async function oweNotificationEmails(
   const due = sql`${owed.at}::timestamptz+${notificationEmailWaitMs[emailWaitOf(owed.kind)]}*interval '1 millisecond'`;
   await run(
     tx,
-    sql`insert into notification_emails(id,notification_id,state,attempts,next_attempt_at,created_at)
-      select j.id,j.notification_id,'queued',0,${due},${owed.at}::timestamptz
+    sql`insert into notification_emails(id,user_id,notification_id,state,attempts,next_attempt_at,created_at)
+      select j.id,j.user_id,j.notification_id,'queued',0,${due},${owed.at}::timestamptz
       from jsonb_to_recordset(${jobs}::text::jsonb) as j(id text,notification_id text,user_id text)
       where ${wants(owed.kind, 'email', sql`j.user_id`)} and ${emailsMember(sql`j.user_id`)}
       on conflict (notification_id) where state='queued' do update
@@ -163,27 +162,34 @@ export function notificationEmailOperations({
         const [member] = await query(
           database,
           z.object({
-            notification_id: z.string(),
+            notification_id: z.string().nullable(),
             user_id: z.string(),
-            kind: z.enum(notificationKinds),
+            kind: z.enum(notificationKinds).nullable(),
             actor_id: z.string().nullable(),
             email: z.string().nullable(),
             verified: z.boolean().nullable(),
             emails: z.boolean(),
           }),
-          sql`select e.notification_id,n.user_id,n.kind,a.id as actor_id,u.email,
-              u.email_verified as verified,${emailsMember(sql`n.user_id`)} as emails
+          sql`select e.notification_id,e.user_id,n.kind,a.id as actor_id,u.email,
+              u.email_verified as verified,${emailsMember(sql`e.user_id`)} as emails
             from notification_emails e
-            join notifications n on n.id=e.notification_id
-            left join users u on u.id=n.user_id and u.deleted_at is null
+            left join notifications n on n.id=e.notification_id
+            left join users u on u.id=e.user_id and u.deleted_at is null
             left join actors a on a.user_id=u.id
             where e.id=${id}`,
         );
         if (!member) throw createAppError('NOT_FOUND');
         if (!member.email || !member.verified || !member.actor_id)
           return { kind: 'cancel', errorCode: 'recipient-gone' };
-        if (!member.emails || !isEmailedNotificationKind(member.kind))
+        // The notification is gone (its subject was deleted): nothing to say.
+        if (
+          !member.emails ||
+          member.notification_id === null ||
+          member.kind === null ||
+          !isEmailedNotificationKind(member.kind)
+        )
           return { kind: 'cancel', errorCode: 'not-owed' };
+        const notificationId = member.notification_id;
         // Tab's rows stand by Tab's own read (NTF-15).
         const tournament =
           subjectOf(member.kind) === 'fixture'
@@ -196,7 +202,7 @@ export function notificationEmailOperations({
         const [item] = await inTransaction(database, async (tx) => {
           await scopeTransaction(tx, { subjectUserId: member.user_id });
           return readInboxRows(tx, {
-            where: sql`n.id=${member.notification_id} and n.user_id=${member.user_id}
+            where: sql`n.id=${notificationId} and n.user_id=${member.user_id}
               and n.read_at is null
               and ${notificationStands(sql`clock_timestamp()`, tournamentStanding(tournament.keys()))}
               and ${wants(sql`n.kind`, 'email', sql`n.user_id`)}`,
@@ -216,7 +222,8 @@ export function notificationEmailOperations({
       }),
     /**
      * How many notification emails Daisy sent this member since `since`: the
-     * daily away-mail ceiling's count of this queue (LAUNCH-11).
+     * daily away-mail ceiling's count of this queue (LAUNCH-11). A sent job
+     * counts even after its notification is gone.
      */
     countNotificationEmailsSent: (input: {
       readonly userId: string;
@@ -226,10 +233,9 @@ export function notificationEmailOperations({
         const [row] = await query(
           database,
           z.object({ n: postgresInt8 }),
-          sql`select count(*) as n from notification_emails e
-            join notifications n on n.id=e.notification_id
-            where n.user_id=${input.userId} and e.state='sent'
-              and e.completed_at>${input.since}::timestamptz`,
+          sql`select count(*) as n from notification_emails
+            where user_id=${input.userId} and state='sent'
+              and completed_at>${input.since}::timestamptz`,
         );
         return Number(row?.n ?? 0);
       }),
