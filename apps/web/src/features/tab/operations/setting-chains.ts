@@ -1,3 +1,4 @@
+import { isEntryLive } from '@daisy/protocol/lobby';
 import { createAppError } from '@daisy/errors';
 import type { SettingGraph } from '@daisy/db/tab';
 import {
@@ -80,8 +81,7 @@ const eventHoldings = (
       ...new Set(
         branch?.entries
           .filter(
-            (entry) =>
-              entry.eventId === event.id && entry.status !== 'withdrawn',
+            (entry) => entry.eventId === event.id && isEntryLive(entry.status),
           )
           .flatMap((entry) =>
             entry.division === null ? [] : [entry.division],

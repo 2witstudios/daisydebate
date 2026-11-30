@@ -277,3 +277,6 @@ export const judgeCommandCatalogue = {
     refusals: ['strike-exists'],
   },
 } as const satisfies LobbyCommandCatalogue<JudgeCommand>;
+
+export const judgeCommandEnvelopeSchema =
+  lobbyCommandEnvelope(judgeCommandSchema);

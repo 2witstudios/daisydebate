@@ -86,6 +86,20 @@ const looks: Record<NotificationKind, ToastLook> = {
     eyebrow: 'Tournament results',
     action: 'See the results',
   },
+  tournament_entry_answered: {
+    hue: 'bg-hue-sky-soft text-hue-sky',
+    ink: 'text-hue-sky',
+    icon: 'checklist',
+    eyebrow: 'Tournament entry',
+    action: 'See your entry',
+  },
+  tournament_judge_invited: {
+    hue: 'bg-hue-teal-soft text-hue-teal',
+    ink: 'text-hue-teal',
+    icon: 'gavel',
+    eyebrow: 'Invitation to judge',
+    action: 'Answer the invitation',
+  },
   followed_debater_live: {
     hue: 'bg-hue-sky-soft text-hue-sky',
     ink: 'text-hue-sky',

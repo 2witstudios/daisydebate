@@ -69,6 +69,19 @@ export const notificationWords = (
         text: 'Your tournament results have been released.',
         href: `/tournaments/${subject.handle}/standings?event=${subject.eventId}`,
       };
+    case 'tournament_entry_answered':
+      // Which answer is the entries page's to say, never the notice's.
+      return {
+        text: 'The host answered your tournament entry.',
+        href: `/tournaments/${subject.handle}/entries`,
+      };
+    case 'tournament_judge_invited':
+      // The tournament page shows the invitation even where nothing else
+      // there is readable to them yet (INTAKE-6).
+      return {
+        text: 'You have been invited to judge a tournament.',
+        href: `/tournaments/${subject.handle}`,
+      };
     case 'followed_debater_live':
       return {
         text: `${subject.debater ? `@${subject.debater}` : 'A debater you follow'} is on air.`,

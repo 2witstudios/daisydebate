@@ -7,6 +7,7 @@ import {
   notificationChoicePairs,
   notificationKinds,
   notificationPreferencesSchema,
+  tournamentNotificationKinds,
   type NotificationKindSpec,
 } from './notifications';
 
@@ -37,6 +38,8 @@ test('notification kinds', () => {
       'tournament_draw_changed',
       'tournament_room_ready',
       'tournament_results_released',
+      'tournament_entry_answered',
+      'tournament_judge_invited',
       'media_release_requested',
       'media_release_declined',
       'media_release_signed',
@@ -81,6 +84,10 @@ test('choice pairs', () => {
       'tournament_room_ready.email',
       'tournament_results_released.in_app',
       'tournament_results_released.email',
+      'tournament_entry_answered.in_app',
+      'tournament_entry_answered.email',
+      'tournament_judge_invited.in_app',
+      'tournament_judge_invited.email',
       'media_release_requested.in_app',
       'media_release_declined.in_app',
       'media_release_signed.in_app',
@@ -140,6 +147,8 @@ test('catalogue', () => {
       'member_invitation_accepted',
       'tournament_room_ready',
       'tournament_results_released',
+      'tournament_entry_answered',
+      'tournament_judge_invited',
       'premium_trial_used',
     ],
   });
@@ -156,6 +165,8 @@ test('catalogue', () => {
       ['member_invitation_accepted', 'quiet'],
       ['tournament_room_ready', 'at-once'],
       ['tournament_results_released', 'quiet'],
+      ['tournament_entry_answered', 'quiet'],
+      ['tournament_judge_invited', 'quiet'],
       ['premium_trial_used', 'next-day'],
     ],
   });
@@ -167,6 +178,8 @@ test('catalogue', () => {
       kindsAbout('challenge'),
       kindsAbout('friendship'),
       kindsAbout('fixture'),
+      kindsAbout('tournament_entry'),
+      kindsAbout('tournament_judge'),
       kindsAbout('media_release_request'),
       kindsAbout('media_release'),
       kindsAbout('media_release_club_ask'),
@@ -195,6 +208,8 @@ test('catalogue', () => {
         'tournament_room_ready',
         'tournament_results_released',
       ],
+      ['tournament_entry_answered'],
+      ['tournament_judge_invited'],
       ['media_release_requested', 'media_release_declined'],
       [
         'media_release_signed',
@@ -204,6 +219,25 @@ test('catalogue', () => {
       ['media_release_club_asked'],
       ['dm_request'],
       ['member_invitation_accepted'],
+    ],
+  });
+});
+
+test('Tab kinds', () => {
+  assert({
+    given: 'the subjects Tab owns behind its lobby row security',
+    should:
+      'name every kind about a fixture, an entry or a judge invitation, and no other',
+    actual: tournamentNotificationKinds,
+    expected: [
+      'judge_assigned',
+      'judge_replaced',
+      'judge_unassigned',
+      'tournament_draw_changed',
+      'tournament_room_ready',
+      'tournament_results_released',
+      'tournament_entry_answered',
+      'tournament_judge_invited',
     ],
   });
 });

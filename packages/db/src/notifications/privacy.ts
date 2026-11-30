@@ -54,6 +54,8 @@ export const notificationPrivacyAdopter: PrivacyAdopter = {
             fixture_id: z.string().nullable(),
             notification_lobby_id: z.string().nullable(),
             tab_command_id: z.string().nullable(),
+            entry_id: z.string().nullable(),
+            tournament_judge_id: z.string().nullable(),
             media_release_request_id: z.string().nullable(),
             media_release_id: z.string().nullable(),
             media_release_club_ask_id: z.string().nullable(),
@@ -61,7 +63,7 @@ export const notificationPrivacyAdopter: PrivacyAdopter = {
             surfaced_at: z.date(),
             created_at: z.date(),
           }),
-          sql`select kind,round_id,room_invitation_id,challenge_id,dm_channel_id,fixture_id,notification_lobby_id,tab_command_id,media_release_request_id,media_release_id,media_release_club_ask_id,read_at,surfaced_at,created_at
+          sql`select kind,round_id,room_invitation_id,challenge_id,dm_channel_id,fixture_id,notification_lobby_id,tab_command_id,entry_id,tournament_judge_id,media_release_request_id,media_release_id,media_release_club_ask_id,read_at,surfaced_at,created_at
           from notifications where user_id=${subject.userId} order by created_at,id`,
         ),
       ),

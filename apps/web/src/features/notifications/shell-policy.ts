@@ -38,6 +38,7 @@ export const toastWaits = (kind: NotificationKind): boolean => {
     case 'friend_guardian_approval':
     case 'dm_request':
     case 'round_started':
+    case 'tournament_judge_invited':
       return true;
     case 'followed_debater_live':
     case 'recording_ready':
@@ -50,6 +51,7 @@ export const toastWaits = (kind: NotificationKind): boolean => {
     case 'tournament_draw_changed':
     case 'tournament_room_ready':
     case 'tournament_results_released':
+    case 'tournament_entry_answered':
     case 'media_release_requested':
     case 'media_release_declined':
     case 'media_release_signed':
@@ -91,6 +93,8 @@ const toasted = (kind: NotificationKind): boolean => {
     case 'tournament_draw_changed':
     case 'tournament_room_ready':
     case 'tournament_results_released':
+    case 'tournament_entry_answered':
+    case 'tournament_judge_invited':
     case 'media_release_requested':
     case 'media_release_declined':
     case 'media_release_signed':

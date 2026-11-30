@@ -1,3 +1,4 @@
+import { isEntryLive } from '@daisy/protocol/lobby';
 import { tournamentHostingTier } from '../hosting-tier';
 import { ageAdmitted } from '@daisy/auth/authorization';
 import type {
@@ -81,7 +82,7 @@ export const entryEnrollmentFacts = (
       (member) =>
         member.actorId === person.actorId &&
         member.eventId === event.id &&
-        member.entryStatus !== 'withdrawn' &&
+        isEntryLive(member.entryStatus) &&
         member.entryId !== loaded.entry?.id,
     ),
     enteredInSharedSlot:
@@ -115,7 +116,7 @@ export const entryEnrollmentFacts = (
         lobbyId: eligibility.lobbyId,
       },
       entryCount: loaded.entries.filter(
-        (entry) => entry.eventId === event.id && entry.status !== 'withdrawn',
+        (entry) => entry.eventId === event.id && isEntryLive(entry.status),
       ).length,
       registration:
         registration.state === 'window'
