@@ -6,6 +6,7 @@ import { createBillingStripe, type BillingFetch } from './stripe-client';
 import { privacyJobRetryAt } from '../account/data-rights/privacy-jobs';
 import { workerFailures } from '../../server/recoverable-failure';
 import { createScheduledWorker } from '../ops/scheduled-worker';
+import { invoiceStepError } from './invoice-step-error';
 import { createBillingCleanupDelivery } from './cleanup-delivery';
 import { createCleanupRechecks } from './cleanup-rechecks';
 import { createCleanupOverdue } from './cleanup-overdue';
@@ -51,11 +52,20 @@ export function startBillingCleanup(input: {
     'billing.cleanup',
     'Closed-account billing cleanup remains owed',
   );
+  const invoiceEndFailed = workerFailures(app, app.reporter)(
+    'billing.cleanup.failed',
+    'billing.cleanup',
+    'Closed-account billing cleanup remains owed',
+    invoiceStepError,
+  );
   const delivery = createBillingCleanupDelivery({
     store,
     vendor,
     nextId: () => app.ids.next(),
     retryAt: input.retryAt ?? privacyJobRetryAt,
+    // A finalize or void Stripe answered with an error (ISSUE-1588), logged
+    // by its class alone (refused, denied, unavailable).
+    failed: (error) => invoiceEndFailed(error, 'invoice_end'),
   });
   const rechecks = createCleanupRechecks({
     store,

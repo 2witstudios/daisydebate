@@ -33,6 +33,7 @@ const payment = z.object({
     object: z.literal('invoice'),
     customer: ref('cus'),
     livemode: z.boolean(),
+    status: z.string().optional(),
   }),
   status: z.enum(['paid', 'open', 'canceled']),
   amount_paid: minor.nullable().optional(),
@@ -89,7 +90,7 @@ export function normalizePaymentObservation(
   if (!ownsPaymentRead(value, request)) return unavailable;
   const parts = expandedClosurePaymentParts(raw, request.paymentId);
   const facts = {
-    status: value.status,
+    status: paymentStatus(value),
     paidAtSeconds: value.status_transitions.paid_at,
     amountPaidMinor: value.amount_paid ?? null,
     charge: partialCharge(parts, invoice),
@@ -104,6 +105,17 @@ export function normalizePaymentObservation(
   return read.success
     ? ({ kind: 'read', read: read.data } as const)
     : unavailable;
+}
+/**
+ * A payment Stripe still reports open on a void invoice can never be
+ * credited: void is terminal and a void invoice is not payable. It reads
+ * canceled, as Stripe's own canceled payment does (ISSUE-1588); every other
+ * status is read as reported.
+ */
+function paymentStatus(value: z.infer<typeof payment>) {
+  return value.status === 'open' && value.invoice.status === 'void'
+    ? ('canceled' as const)
+    : value.status;
 }
 function ownsPaymentRead(
   value: z.infer<typeof payment>,
