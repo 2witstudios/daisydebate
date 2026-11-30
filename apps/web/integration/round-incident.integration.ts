@@ -585,6 +585,10 @@ test('the pass opens the next speaker with the gate, and capture releases it', a
         await f.sql`select runtime_state->'start_gate' as gate from rounds where id=${f.roundId}`;
       const seats: readonly string[] =
         held!.gate?.phase === 'awaiting' ? held!.gate.seats : [];
+      // Capture heard past due opens the speech at that instant and spends
+      // the gate, as it should (ISSUE-1568). The countdown restarts, a whole
+      // countdown past the reports, so 'ready' never rests on runner speed.
+      await f.sql`update rounds set started_at=clock_timestamp() where id=${f.roundId}`;
       for (const seat of seats) await gate.heard({ roundId: f.roundId, seat });
       const [released] =
         await f.sql`select runtime_state->'start_gate' as gate from rounds where id=${f.roundId}`;
