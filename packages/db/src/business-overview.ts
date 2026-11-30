@@ -5,6 +5,7 @@ import {
   type BusinessWindowDays,
 } from '@daisy/protocol/business-overview';
 import { betaAccessStates } from '@daisy/protocol/beta-access';
+import type { BillingMode } from '@daisy/protocol/billing-mode';
 import {
   isEndedSubscription,
   subscriptionLifecycles,
@@ -93,9 +94,26 @@ const everPaid = (subscription: SQL) =>
 const holding = listedWords(usageHoldingStates, usageHoldingStates);
 const completed = lifecycleSql(roundStatus.completed);
 const abandoned = lifecycleSql(roundStatus.abandoned);
+/**
+ * A Round `r` that reached a result. A Round the platform ended for lost
+ * speech is stored completed with no outcome; it is counted as ended by the
+ * platform, never as a result.
+ */
+const reachedResult = (r: SQL) =>
+  sql`${r}.status = ${completed} and ${r}.platform_ending is null`;
+/**
+ * A started debate its debaters left before a result. A Round abandoned in
+ * its opening never started, and one the platform ended is the platform's.
+ */
+const abandonedDebate = (r: SQL) =>
+  sql`${r}.status = ${abandoned} and ${r}.platform_ending is null and ${r}.started_at is not null`;
+const round = sql.raw('r');
+/** A beta decision the owner made, not an invitation or a preapproval claim. */
+const ownerDecision = (event: SQL) =>
+  sql`${event}.principal like 'operator:%' and ${event}.from_state = ${pending}`;
 
 /** The fragments every statement shares, bound to one window. */
-function fragments(window: Window) {
+function fragments(window: Window, mode: BillingMode) {
   const from = sql`${window.from}::timestamptz`;
   const to = sql`${window.to}::timestamptz`;
   const previousFrom = sql`${window.previousFrom}::timestamptz`;
@@ -110,7 +128,22 @@ function fragments(window: Window) {
   ) => sql`json_build_object(
     'current', coalesce(${measure} filter (where ${current(at)} and ${where}), 0)::int,
     'previous', coalesce(${measure} filter (where ${previous(at)} and ${where}), 0)::int)`;
-  return { from, to, previousFrom, current, previous, compared };
+  /** A billing row's own mode column, against the deployment's. */
+  const billedIn = (column: SQL) => sql`${column} = ${mode}`;
+  /** A subscription billed in the deployment's mode, through its owner's one customer. */
+  const subscribedIn = (subscription: SQL) => sql`exists (
+    select 1 from billing_customers c where ${billedIn(sql`c.mode`)}
+      and (c.user_id = ${subscription}.user_id or c.organization_id = ${subscription}.organization_id))`;
+  return {
+    from,
+    to,
+    previousFrom,
+    current,
+    previous,
+    compared,
+    billedIn,
+    subscribedIn,
+  };
 }
 type Fragments = ReturnType<typeof fragments>;
 
@@ -158,10 +191,14 @@ const betaRead = (tx: Tx, f: Fragments) =>
     sql`select json_build_object(
       'pending', count(*) filter (where state = ${pending})::int,
       'oldestPendingAt', ${iso(sql`min(requested_at) filter (where state = ${pending})`)},
-      'approved', ${f.compared(sql`decided_at`, sql`state = ${approved} and provenance = 'signup'`)},
-      'medianDecisionHours', (percentile_cont(0.5) within group (
-        order by extract(epoch from decided_at - requested_at) / 3600.0)
-        filter (where ${f.current(sql`decided_at`)} and provenance = 'signup'))::float8
+      'approved', (select ${f.compared(sql`e.created_at`, sql`e.to_state = ${approved}`)}
+        from account_access_events e where ${ownerDecision(sql.raw('e'))}),
+      'medianDecisionHours', (select (percentile_cont(0.5) within group (
+          order by extract(epoch from e.created_at - b.requested_at) / 3600.0)
+          filter (where ${f.current(sql`e.created_at`)}))::float8
+        from account_access_events e
+        join account_beta_access b on b.user_id = e.user_id
+        where ${ownerDecision(sql.raw('e'))})
     ) as data from account_beta_access`,
   );
 
@@ -182,7 +219,7 @@ const activationRead = (tx: Tx, f: Fragments) =>
     ), seats as (
       -- Distinct Rounds: a judge who leaves and returns holds two seat rows.
       select a.user_id, count(distinct r.id) as seated,
-        count(distinct r.id) filter (where r.status = ${completed}) as completed
+        count(distinct r.id) filter (where ${reachedResult(round)}) as completed
       from cohort c
       join actors a on a.user_id = c.id
       join round_participants rp on rp.actor_id = a.id
@@ -241,25 +278,28 @@ const weeksRead = (tx: Tx, f: Fragments) =>
     }),
     sql`select ${iso(sql`w.at`)} as "weekStart",
       (select count(*)::int from users u
-        where u.created_at >= w.at and u.created_at < w.at + interval '1 week') as "signups",
+        where u.created_at >= w.at and u.created_at < w.next) as "signups",
       (select count(distinct a.user_id)::int
         from rounds r
         join round_participants rp on rp.round_id = r.id
         join actors a on a.id = rp.actor_id
-        where r.started_at >= w.at and r.started_at < w.at + interval '1 week'
+        where r.started_at >= w.at and r.started_at < w.next
           and a.kind = ${human} and rp.seat_kind in ${debateSeats}) as "activeDebaters",
       (select count(distinct h.user_id)::int from watch_history h
-        where h.watched_at >= w.at and h.watched_at < w.at + interval '1 week') as "spectators",
+        where h.watched_at >= w.at and h.watched_at < w.next) as "spectators",
       (select count(*)::int from rounds r
-        where r.status = ${completed}
-          and r.completed_at >= w.at and r.completed_at < w.at + interval '1 week') as "roundsCompleted",
+        where ${reachedResult(round)}
+          and r.completed_at >= w.at and r.completed_at < w.next) as "roundsCompleted",
       (select count(*)::int from rounds r
-        where r.status = ${abandoned}
-          and r.completed_at >= w.at and r.completed_at < w.at + interval '1 week') as "roundsAbandoned"
+        where ${abandonedDebate(round)}
+          and r.completed_at >= w.at and r.completed_at < w.next) as "roundsAbandoned"
+    -- Weeks are stepped as UTC wall time, so no session time zone moves them.
     from generate_series(
-      date_trunc('week', ${f.to}, 'UTC') - make_interval(weeks => ${businessTrendWeeks - 1}),
-      date_trunc('week', ${f.to}, 'UTC'),
-      interval '1 week') as w(at)
+      date_trunc('week', ${f.to} at time zone 'UTC') - make_interval(weeks => ${businessTrendWeeks - 1}),
+      date_trunc('week', ${f.to} at time zone 'UTC'),
+      interval '1 week') as utc(week)
+    cross join lateral (select utc.week at time zone 'UTC' as at,
+      (utc.week + interval '1 week') at time zone 'UTC' as next) w
     order by w.at`,
   );
 
@@ -334,21 +374,21 @@ const roundsRead = (tx: Tx, f: Fragments) =>
     }),
     sql`select json_build_object(
       'started', ${f.compared(sql`r.started_at`)},
-      'completed', ${f.compared(sql`r.completed_at`, sql`r.status = ${completed}`)},
-      'abandoned', ${f.compared(sql`r.completed_at`, sql`r.status = ${abandoned}`)},
+      'completed', ${f.compared(sql`r.completed_at`, reachedResult(round))},
+      'abandoned', ${f.compared(sql`r.completed_at`, abandonedDebate(round))},
       'platformEnded', ${f.compared(sql`r.completed_at`, sql`r.platform_ending is not null`)},
       'withBot', ${f.compared(
         sql`r.completed_at`,
-        sql`r.status = ${completed} and exists (
+        sql`${reachedResult(round)} and exists (
           select 1 from round_participants rp
           join actors a on a.id = rp.actor_id
           where rp.round_id = r.id and a.kind = ${bot})`,
       )},
-      'ranked', ${f.compared(sql`r.completed_at`, sql`r.status = ${completed} and r.competition_type = ${ranked}`)},
-      'casual', ${f.compared(sql`r.completed_at`, sql`r.status = ${completed} and r.competition_type = ${casual}`)},
+      'ranked', ${f.compared(sql`r.completed_at`, sql`${reachedResult(round)} and r.competition_type = ${ranked}`)},
+      'casual', ${f.compared(sql`r.completed_at`, sql`${reachedResult(round)} and r.competition_type = ${casual}`)},
       'medianMinutes', (percentile_cont(0.5) within group (
         order by extract(epoch from r.completed_at - r.started_at) / 60.0)
-        filter (where ${f.current(sql`r.completed_at`)} and r.status = ${completed}))::float8,
+        filter (where ${f.current(sql`r.completed_at`)} and ${reachedResult(round)}))::float8,
       'incidents', (select ${f.compared(sql`detected_at`)} from round_incidents)
     ) as data from rounds r`,
   );
@@ -362,7 +402,7 @@ const formatsRead = (tx: Tx, f: Fragments) =>
       case when fm.catalog_role is null then 'Custom formats' else fm.name end as name,
       count(*)::int as completed
     from rounds r join formats fm on fm.id = r.format_id
-    where r.status = ${completed} and ${f.current(sql`r.completed_at`)}
+    where ${reachedResult(round)} and ${f.current(sql`r.completed_at`)}
     group by 1 order by 2 desc, 1 limit 8`,
   );
 
@@ -374,13 +414,18 @@ const roomsRead = (tx: Tx, f: Fragments) =>
       started: z.number(),
       closedUnstarted: z.number(),
     }),
-    sql`select json_build_object(
-      'created', ${f.compared(sql`m.created_at`)},
-      'started', count(*) filter (where ${f.current(sql`m.created_at`)} and r.id is not null)::int,
-      'closedUnstarted', count(*) filter (where ${f.current(sql`m.created_at`)}
-        and r.id is null and m.status = ${lifecycleSql(roomStatus.closed)})::int
-    ) as data
-    from rooms m left join rounds r on r.room_id = m.id`,
+    sql`with made as (
+      select m.created_at, m.status, exists (
+        select 1 from rounds r where r.room_id = m.id and r.started_at is not null
+      ) as started
+      from rooms m
+    )
+    select json_build_object(
+      'created', ${f.compared(sql`created_at`)},
+      'started', count(*) filter (where ${f.current(sql`created_at`)} and started)::int,
+      'closedUnstarted', count(*) filter (where ${f.current(sql`created_at`)}
+        and not started and status = ${lifecycleSql(roomStatus.closed)})::int
+    ) as data from made`,
   );
 
 const plan = z.object({
@@ -430,18 +475,19 @@ const revenueRead = (tx: Tx, f: Fragments) => {
         'seats', coalesce(sum(s.seat_count) filter (where ${paying}), 0)::int),
       'premiumStarted', ${f.compared(sql`s.created_at`, sql`${everPaid(sql.raw('s'))} and s.user_id is not null`)},
       'clubStarted', ${f.compared(sql`s.created_at`, sql`${everPaid(sql.raw('s'))} and s.organization_id is not null`)},
-      'checkoutsStarted', (select ${f.compared(sql`admitted_at`)} from billing_purchases),
+      'checkoutsStarted', (select ${f.compared(sql`admitted_at`)}
+        from billing_purchases where ${f.billedIn(sql`mode`)}),
       'checkoutsCompleted', (select ${f.compared(sql`admitted_at`, sql`state->>'kind' = 'complete'`)}
-        from billing_purchases),
+        from billing_purchases where ${f.billedIn(sql`mode`)}),
       'hostingPaid', (select ${f.compared(sql`paid_at`, sql`state = 'paid'`)}
-        from tournament_hosting_purchases),
+        from tournament_hosting_purchases where ${f.billedIn(sql`mode`)}),
       'hostingPaidMinor', (select ${f.compared(sql`paid_at`, sql`state = 'paid'`, sql`sum(amount)`)}
-        from tournament_hosting_purchases),
+        from tournament_hosting_purchases where ${f.billedIn(sql`mode`)}),
       'refunds', (select ${f.compared(sql`admitted_at`, sql`state->>'status' = 'succeeded'`)}
-        from billing_refund_actions),
+        from billing_refund_actions where ${f.billedIn(sql`mode`)}),
       'refundedMinor', (select ${f.compared(sql`admitted_at`, sql`state->>'status' = 'succeeded'`, sql`sum(amount_minor)`)}
-        from billing_refund_actions)
-    ) as data from billing_subscriptions s`,
+        from billing_refund_actions where ${f.billedIn(sql`mode`)})
+    ) as data from billing_subscriptions s where ${f.subscribedIn(sql.raw('s'))}`,
   );
 };
 
@@ -478,7 +524,7 @@ const freeTrialRead = (tx: Tx, f: Fragments) =>
         sql`first_at`,
         sql`exists(select 1 from billing_subscriptions s
           where s.user_id = firsts.user_id and s.created_at >= firsts.first_at
-            and ${everPaid(sql.raw('s'))})`,
+            and ${everPaid(sql.raw('s'))} and ${f.subscribedIn(sql.raw('s'))})`,
       )} from firsts)
     ) as data`,
   );
@@ -503,7 +549,9 @@ const featuresRead = (tx: Tx, f: Fragments) =>
         where state->>'kind' in ${holding}
         group by kind) u),
       'recordingsReady', (select ${f.compared(sql`created_at`, sql`status = 'ready'`)} from recordings),
-      'challengesAccepted', (select ${f.compared(sql`created_at`, sql`room_id is not null`)} from challenges),
+      -- Accepting a challenge opens its Room: that is when it was accepted.
+      'challengesAccepted', (select ${f.compared(sql`m.created_at`)}
+        from challenges c join rooms m on m.id = c.room_id),
       'friendships', (select ${f.compared(sql`accepted_at`)} from friendships),
       'follows', (select ${f.compared(sql`created_at`)} from debater_follows),
       'reactions', (select ${f.compared(sql`created_at`)} from audience_reactions)
@@ -525,7 +573,11 @@ const demandRead = (tx: Tx, f: Fragments) =>
         .nullable(),
     }),
     sql`select json_build_object(
-      'answered', (select count(*)::int from member_onboarding),
+      -- Skipping onboarding stores a row with no answer; it is not an answer.
+      'answered', (select count(*)::int from member_onboarding o
+        where o.experience is not null or o.club is not null
+          or exists (select 1 from member_interests i where i.user_id = o.user_id)
+          or exists (select 1 from member_topics t where t.user_id = o.user_id)),
       'interests', (select json_agg(t) from (
         select interest as choice, count(*)::int as accounts
         from member_interests group by interest) t),
@@ -588,13 +640,15 @@ export function businessOverviewOperations({
     readBusinessOverview: (input: {
       readonly now: string;
       readonly days: BusinessWindowDays;
+      /** The deployment's Stripe mode: money is counted in it alone. */
+      readonly billingMode: BillingMode;
     }): Promise<BusinessOverview> =>
       instrumented(eventSink, 'readBusinessOverview', () =>
         inTransaction(
           database,
           async (tx) => {
             const window = businessWindow(input.now, input.days);
-            const f = fragments(window);
+            const f = fragments(window, input.billingMode);
             // One connection: the statements run in turn, on one snapshot.
             const accounts = await accountsRead(tx, f);
             const beta = await betaRead(tx, f);

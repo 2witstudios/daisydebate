@@ -76,7 +76,10 @@ const platformEndings: Rule = ({ rounds }) =>
       };
 
 const abandonment: Rule = ({ rounds }) => {
-  const ended = rounds.completed.current + rounds.abandoned.current;
+  const ended =
+    rounds.completed.current +
+    rounds.abandoned.current +
+    rounds.platformEnded.current;
   const share = shareOf(rounds.abandoned.current, ended);
   if (ended < minimumBase || share === null || share < 20) return null;
   return {
@@ -111,7 +114,7 @@ const activationDrop: Rule = ({ activation, window }) => {
   if (share === null || share < 30) return null;
   return {
     tone: share >= 60 ? 'act' : 'watch',
-    title: `Most new accounts are lost ${lostBefore[drop.step.key]}`,
+    title: `${share}% of new accounts that ${stepPast[drop.before.key]} are lost ${lostBefore[drop.step.key]}`,
     detail: `${countText(drop.step.lost)} of the ${countText(drop.before.accounts)} new accounts that ${stepPast[drop.before.key]} went no further (${share}%).`,
   };
 };

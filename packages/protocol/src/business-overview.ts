@@ -192,7 +192,9 @@ export const businessOverviewSchema = z.strictObject({
         reservations: comparedSchema,
       }),
     ),
+    /** Recordings made in the window, by when they began, that are ready now. */
     recordingsReady: comparedSchema,
+    /** Challenges accepted in the window, by when the accepted challenge's Room opened. */
     challengesAccepted: comparedSchema,
     friendships: comparedSchema,
     follows: comparedSchema,

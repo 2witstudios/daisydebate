@@ -6,6 +6,7 @@ import {
 import type { BetaAccessStore } from '@daisy/db/stores/beta-access';
 import type { OperatorAccountsStore } from '@daisy/db/stores/operator-accounts';
 import type { BusinessOverviewStore } from '@daisy/db/stores/business-overview';
+import type { BillingMode } from '@daisy/protocol/billing-mode';
 import type { FlagsStore } from '@daisy/db/stores/flags';
 import type { ReportsStore } from '@daisy/db/stores/reports';
 import type { ModerationStore } from '@daisy/db/stores/moderation';
@@ -121,6 +122,11 @@ export type OperatorApiDependencies = {
     readonly ttlSeconds: number;
   }) => Promise<boolean>;
   readonly store: Store;
+  /**
+   * The Stripe mode this deployment bills in: the business overview counts
+   * money in it alone, so test checkouts never reach live revenue.
+   */
+  readonly billingMode: BillingMode;
   readonly contentModeration: ContentModerationStore;
   /** The private profile photo bucket, or null when none is configured. */
   readonly profilePhotos: ProfilePhotoObjects | null;
@@ -612,6 +618,7 @@ async function readBusinessOverview(
   return deps.store.readBusinessOverview({
     now: new Date(deps.nowMs()).toISOString(),
     days: query.data.days,
+    billingMode: deps.billingMode,
   });
 }
 

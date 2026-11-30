@@ -122,14 +122,21 @@ export function Overview({
     demand,
     trust,
   } = overview;
-  const ended = rounds.completed.current + rounds.abandoned.current;
+  /** Every started Round that ended: a result, left by its debaters, or ended by the platform. */
+  const ended =
+    rounds.completed.current +
+    rounds.abandoned.current +
+    rounds.platformEnded.current;
   const subscribers = revenue.premium.active + revenue.club.active;
   const featureRows = [
     ...features.usage.map((row) => ({
       label: usageLabels[row.kind],
       compared: row.reservations,
     })),
-    { label: 'Recordings ready to watch', compared: features.recordingsReady },
+    {
+      label: 'Recordings made that are ready to watch',
+      compared: features.recordingsReady,
+    },
     { label: 'Challenges accepted', compared: features.challengesAccepted },
     { label: 'Friendships made', compared: features.friendships },
     { label: 'Debaters followed', compared: features.follows },
@@ -301,7 +308,12 @@ export function Overview({
             whole={ended}
             wholeLabel="Rounds that ended"
           />
-          <Stat label="Abandoned" compared={rounds.abandoned} better="down" />
+          <Stat
+            label="Abandoned"
+            compared={rounds.abandoned}
+            better="down"
+            note="Left by the debaters after the start"
+          />
           <Stat
             label="Ended by the platform"
             compared={rounds.platformEnded}

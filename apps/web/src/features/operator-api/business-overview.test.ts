@@ -32,12 +32,13 @@ describe('the operator business overview (docs/operations/business-overview.md)'
     const response = await handle(read('28'));
     assert({
       given: 'a signed read of the 28-day overview',
-      should: 'read that window ending now and answer the aggregates',
+      should:
+        "read that window ending now, in the deployment's billing mode, and answer the aggregates",
       actual: [response.status, await response.json(), seen],
       expected: [
         200,
         quietBusinessOverview,
-        [{ now: new Date(now).toISOString(), days: 28 }],
+        [{ now: new Date(now).toISOString(), days: 28, billingMode: 'test' }],
       ],
     });
   });

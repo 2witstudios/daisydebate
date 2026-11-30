@@ -21,7 +21,7 @@ const { databaseUrl: url } = requireTestServices(process.env);
 const now = '2003-03-01T00:00:00.000Z';
 const read = () =>
   withDatabase(url, (database) =>
-    database.readBusinessOverview({ now, days: 28 }),
+    database.readBusinessOverview({ now, days: 28, billingMode: 'test' }),
   );
 
 const account = async (fixture: Fixture, createdAt: string) => {
@@ -31,6 +31,29 @@ const account = async (fixture: Fixture, createdAt: string) => {
     username: `b-${id}`,
     created_at: createdAt,
   });
+  return id;
+};
+
+/**
+ * The one Stripe customer of a member or a club, in test mode. A subscription
+ * counts only in its owner's customer's mode, which the reads give as test.
+ */
+const customer = async (
+  fixture: Fixture,
+  owner: { readonly user: string } | { readonly club: string },
+) => {
+  const id = createId();
+  const at = '2000-01-01T00:00:00.000Z';
+  const synchronization = JSON.stringify({
+    kind: 'pending',
+    revision: 1,
+    requestedAt: at,
+    retryAt: at,
+  });
+  await fixture.sql`insert into billing_customers
+    (id, user_id, organization_id, vendor_customer_id, mode, created_at, synchronization)
+    values (${id}, ${'user' in owner ? owner.user : null}, ${'club' in owner ? owner.club : null},
+      ${`cus_${id}`}, 'test', ${at}, ${synchronization}::text::jsonb)`;
   return id;
 };
 
@@ -44,10 +67,14 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
         await account(fixture, '2003-02-11T09:00:00.000Z'),
       ];
       const dee = await account(fixture, '2003-01-15T09:00:00.000Z');
-      void cy;
+      // The owner approved Ada; Cy came in by a member's invitation.
       await fixture.sql`insert into account_beta_access (user_id, state, requested_at, decided_at, provenance)
         values (${ada}, 'approved', '2003-02-10T08:00:00Z', '2003-02-10T18:00:00Z', 'signup'),
-          (${bo}, 'pending', '2003-02-10T09:00:00Z', null, 'signup')`;
+          (${bo}, 'pending', '2003-02-10T09:00:00Z', null, 'signup'),
+          (${cy}, 'approved', '2003-02-11T09:00:00Z', '2003-02-11T09:05:00Z', 'signup')`;
+      await fixture.sql`insert into account_access_events (id, user_id, from_state, to_state, revision, principal, created_at)
+        values (${createId()}, ${ada}, 'pending', 'approved', 2, ${`operator:owner/${'o'.repeat(24)}`}, '2003-02-10T18:00:00Z'),
+          (${createId()}, ${cy}, 'pending', 'approved', 2, ${`invitation:${'i'.repeat(24)}`}, '2003-02-11T09:05:00Z')`;
       await fixture.sql`insert into member_onboarding (user_id, experience, completed_at)
         values (${ada}, 'new', '2003-02-12T08:00:00Z')`;
       await fixture.sql`insert into member_interests (user_id, interest) values (${ada}, 'debate')`;
@@ -100,8 +127,8 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
         actual: after.activation,
         expected: {
           signedUp: 3,
-          claimedUsername: 2,
-          approved: 1,
+          claimedUsername: 3,
+          approved: 2,
           onboarded: 1,
           seated: 1,
           completedRound: 1,
@@ -110,8 +137,9 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
       });
       assert({
         given:
-          'one request approved ten hours after it was made, and one waiting',
-        should: 'report the approval, the median wait and one more pending',
+          'one request the owner approved ten hours after it was made, one admitted by an invitation, and one waiting',
+        should:
+          "report the owner's approval and median wait alone, and one more pending",
         actual: [
           after.beta.approved,
           after.beta.medianDecisionHours,
@@ -133,9 +161,10 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
         },
       });
       assert({
-        given: 'a 40 minute completed Round and an abandoned one in the window',
+        given:
+          'a 40 minute completed Round and one abandoned before it started, in the window',
         should:
-          'count each ending, the median length and the unnamed custom format',
+          'count the result, the median length and the unnamed custom format, and no debate left',
         actual: {
           started: after.rounds.started,
           completed: after.rounds.completed,
@@ -147,7 +176,8 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
         expected: {
           started: { current: 1, previous: 1 },
           completed: { current: 1, previous: 1 },
-          abandoned: { current: 1, previous: 0 },
+          // Ada's abandoned Round never started: it is not a debate left.
+          abandoned: { current: 0, previous: 0 },
           casual: { current: 1, previous: 1 },
           medianMinutes: 40,
           formats: [{ name: 'Custom formats', completed: 1 }],
@@ -163,7 +193,7 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
           activeDebaters: 2,
           spectators: 0,
           roundsCompleted: 1,
-          roundsAbandoned: 1,
+          roundsAbandoned: 0,
         },
       });
       assert({
@@ -190,6 +220,7 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
         database.readBusinessOverview({
           now: '2004-03-01T00:00:00.000Z',
           days: 28,
+          billingMode: 'test',
         }),
       );
     await withFixture(url, async (fixture) => {
@@ -324,6 +355,15 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
       await fixture.sql`insert into billing_subscriptions
         (id, user_id, vendor_subscription_id, evidence, current, renewal_off, amount_minor, observed_at, created_at)
         values (${subscriptionId}, ${ada}, ${`sub_${subscriptionId}`}, ${evidence}, true, true, 1200, ${at(3)}, ${at(3)})`;
+      const customers = [
+        await customer(fixture, { user: ada }),
+        await customer(fixture, { user: bo }),
+      ];
+      // A checkout in Stripe's other mode is another deployment's money.
+      const elsewhere = await fixture.user();
+      const liveCheckout = createId();
+      await fixture.sql`insert into billing_purchases (id, user_id, mode, price_id, return_origin, admitted_at, state)
+        values (${liveCheckout}, ${elsewhere}, 'live', 'price_overview', 'https://daisy.example', ${at(6)}, '{"kind":"admitted"}'::jsonb)`;
       // One open checkout at a time per account.
       for (const [day, buyer] of [
         [4, ada],
@@ -346,8 +386,9 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
       // the Rounds and accounts it deletes.
       await fixture.sql`delete from recordings where round_id = ${played.id}`;
       await fixture.sql`delete from reports where reporter_actor_id in (${adaActor}, ${boActor})`;
-      await fixture.sql`delete from billing_purchases where user_id in (${ada}, ${bo})`;
+      await fixture.sql`delete from billing_purchases where user_id in (${ada}, ${bo}, ${elsewhere})`;
       await fixture.sql`delete from billing_subscriptions where id in (${subscriptionId}, ${converted}, ${abandonedPremium})`;
+      await fixture.sql`delete from billing_customers where id in ${fixture.sql(customers)}`;
       await fixture.sql`delete from support_messages where id = ${messageId}`;
       assert({
         given: 'two members and a bot debating, and a member who watched',
@@ -366,7 +407,8 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
       assert({
         given:
           'a Round with a bot seated, and one the platform ended after an incident',
-        should: 'count each of them once',
+        should:
+          "count each of them once, the platform's ending apart from debates the debaters left",
         actual: [
           after.rounds.withBot,
           after.rounds.platformEnded,
@@ -377,7 +419,7 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
           { current: 1, previous: 0 },
           { current: 1, previous: 0 },
           { current: 1, previous: 0 },
-          { current: 1, previous: 0 },
+          { current: 0, previous: 0 },
         ],
       });
       assert({
@@ -392,7 +434,7 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
       });
       assert({
         given:
-          'one paid Premium subscription with renewal off, one bought and cancelled, one never paid, and two open checkouts',
+          'one paid Premium subscription with renewal off, one bought and cancelled, one never paid, and two open checkouts, beside a live-mode checkout',
         should:
           'add only the paying one to revenue and standing, count the two paid ones as Premium started, and the checkouts as not completed',
         actual: [
@@ -498,6 +540,7 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
         database.readBusinessOverview({
           now: '2005-03-01T00:00:00.000Z',
           days: 28,
+          billingMode: 'test',
         }),
       );
     await withFixture(url, async (fixture) => {
@@ -524,6 +567,10 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
       const clubId = createId();
       await fixture.sql`insert into organizations (id, kind, name, handle, owner_user_id)
         values (${clubId}, 'school', 'Northside Debate', ${`club-${clubId}`}, ${ada})`;
+      const customers = [
+        await customer(fixture, { club: clubId }),
+        await customer(fixture, { user: bo }),
+      ];
       const clubPlan = createId();
       await fixture.sql`insert into billing_subscriptions
         (id, organization_id, vendor_subscription_id, evidence, current, amount_minor, seat_count, observed_at, created_at)
@@ -558,6 +605,10 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
         await fixture.user(),
       ];
       const [cancelled, lapsed] = [createId(), createId()];
+      customers.push(
+        await customer(fixture, { user: cancelledOwner }),
+        await customer(fixture, { user: lapsedOwner }),
+      );
       await fixture.sql`insert into billing_subscriptions
         (id, user_id, vendor_subscription_id, evidence, current, amount_minor, observed_at, created_at)
         values (${cancelled}, ${cancelledOwner}, ${`sub_${cancelled}`}, ${{
@@ -586,6 +637,7 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
         }}, false, 1000, 4, ${at(5)}, ${at(5)})`;
       // A renewal Stripe has not collected yet: still paying (LAUNCH-4.11).
       const dueOwner = await fixture.user();
+      customers.push(await customer(fixture, { user: dueOwner }));
       const due = createId();
       await fixture.sql`insert into billing_subscriptions
         (id, user_id, vendor_subscription_id, evidence, current, amount_minor, observed_at, created_at)
@@ -725,6 +777,7 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
       await fixture.sql`delete from contact_pairs where low_actor_id = ${low} and high_actor_id = ${high}`;
       await fixture.sql`delete from billing_purchases where id = ${paidCheckout}`;
       await fixture.sql`delete from billing_subscriptions where id in (${clubPlan}, ${pastDue}, ${cancelled}, ${lapsed}, ${due}, ${unpaidClub})`;
+      await fixture.sql`delete from billing_customers where id in ${fixture.sql(customers)}`;
       await fixture.sql`delete from organizations where id = ${clubId}`;
       assert({
         given:
@@ -831,6 +884,7 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
         database.readBusinessOverview({
           now: '2006-03-01T00:00:00.000Z',
           days: 28,
+          billingMode: 'test',
         }),
       );
     await withFixture(url, async (fixture) => {
@@ -884,6 +938,7 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
         database.readBusinessOverview({
           now: addMs((clock!.now as Date).toISOString(), 60_000),
           days: 7,
+          billingMode: 'test',
         }),
       );
     };

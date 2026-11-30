@@ -31,7 +31,10 @@ describe('what the business overview says needs a decision', () => {
         ['act', '2 subscriptions past due'],
         ['act', 'The platform ended 2 Rounds'],
         ['watch', '21% of Rounds were abandoned'],
-        ['watch', 'Most new accounts are lost before taking a seat in a Round'],
+        [
+          'watch',
+          '56% of new accounts that finished onboarding are lost before taking a seat in a Round',
+        ],
         ['watch', '40% of new Rooms closed without a Round'],
         ['watch', 'Only 41% of invited members reached a Round'],
         ['watch', '45% of checkouts were completed'],

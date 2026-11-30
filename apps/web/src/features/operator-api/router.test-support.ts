@@ -39,6 +39,7 @@ export const api = (
       ['k20261101', keyOf(2)],
     ]),
     nowMs: () => now,
+    billingMode: 'test',
     admitNonce: async ({ nonce }) => {
       calls.nonces.push(nonce);
       if (seen.has(nonce)) return false;
