@@ -1,0 +1,349 @@
+import { sha3Hex } from '@daisy/digest';
+import { requireTestServices } from '@daisy/config';
+import { hostWaits } from '@daisy/worker/host';
+import { createId } from '@paralleldrive/cuid2';
+import { memberInvitationAllowance } from '@daisy/protocol/member-invitation';
+import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
+import { createMemberInvitationStore } from '../src/stores/member-invitations';
+import { openDatabaseResources } from '../src/resources';
+import { memberInvitationPrivacyAdopter } from '../src/member-invitation-privacy';
+import { drizzle } from 'drizzle-orm/bun-sql';
+import { withFixture, type Fixture } from './constraint-helpers';
+import { pendingAccount } from './operator-accounts.test-support';
+
+setupRitewayBun();
+const { databaseUrl: url } = requireTestServices(process.env);
+
+const at = () => new Date().toISOString();
+/** The gate's participant rule, as the web app injects it. */
+const admitted = (account: {
+  readonly beta: { readonly state: string } | null;
+  readonly restricted: boolean;
+  readonly erased: boolean;
+}) =>
+  account.beta?.state === 'approved' && !account.restricted && !account.erased;
+
+const approvedMember = async (f: Fixture, birthMonth = '1990-01') => {
+  const account = await pendingAccount(f);
+  await f.sql`update account_beta_access set state='approved', revision=2 where user_id=${account.userId}`;
+  await f.sql`update account_age set birth_month=${birthMonth} where user_id=${account.userId}`;
+  return account;
+};
+
+/** Each test's store, with every row it wrote removed before the fixture's users go. */
+const withStore = (
+  body: (
+    f: Fixture,
+    store: ReturnType<typeof createMemberInvitationStore>,
+  ) => Promise<void>,
+) =>
+  withFixture(url, async (f) => {
+    const resources = openDatabaseResources({ url, waits: hostWaits });
+    const store = createMemberInvitationStore(resources);
+    try {
+      await body(f, store);
+    } finally {
+      const users = f.tracked.get('users') ?? [];
+      await f.sql`delete from mail_intents where member_invitation_id in (
+        select id from member_invitations where inviter_user_id in ${f.sql(users)})`;
+      await f.sql`delete from notifications where user_id in ${f.sql(users)}`;
+      await f.sql`delete from member_invitations where inviter_user_id in ${f.sql(users)}`;
+      await resources.close();
+    }
+  });
+
+const link = (room = null) => ({ channel: 'link' as const, room });
+const email = (address: string) => ({
+  channel: 'email' as const,
+  email: address,
+  room: null,
+});
+
+describe('member invitations (LAUNCH-13)', () => {
+  test('the allowance is one value, and a youth inviter shares links only', async () => {
+    await withStore(async (f, store) => {
+      const inviter = await approvedMember(f);
+      const youth = await approvedMember(f, '2011-06');
+      const results = [];
+      for (let index = 0; index <= memberInvitationAllowance; index += 1)
+        results.push(
+          await store.createMemberInvitation({
+            inviterUserId: inviter.userId,
+            command: link(),
+            linkDigest: sha3Hex(createId()),
+            at: at(),
+            nextId: createId,
+            admitted,
+          }),
+        );
+      const youthEmail = await store.createMemberInvitation({
+        inviterUserId: youth.userId,
+        command: email(`${createId()}@example.test`),
+        linkDigest: null,
+        at: at(),
+        nextId: createId,
+        admitted,
+      });
+      const listed = await store.listMemberInvitations({
+        inviterUserId: inviter.userId,
+        at: at(),
+        limit: 50,
+      });
+      assert({
+        given: `${memberInvitationAllowance + 1} link invitations, then a youth member's email invitation`,
+        should:
+          'create the allowance and refuse the next, and refuse email for a member under 18',
+        actual: {
+          kinds: results.map((result) => result.kind),
+          last: results.at(-1),
+          youthEmail,
+          placesHeld: listed.placesHeld,
+          emailOffered: listed.emailOffered,
+        },
+        expected: {
+          kinds: [
+            ...Array(memberInvitationAllowance).fill('created'),
+            'refused',
+          ],
+          last: { kind: 'refused', reason: 'allowance-spent' },
+          youthEmail: { kind: 'refused', reason: 'email-needs-adult' },
+          placesHeld: memberInvitationAllowance,
+          emailOffered: true,
+        },
+      });
+    });
+  });
+
+  test('a link admits exactly the account that holds it, through the gate', async () => {
+    await withStore(async (f, store) => {
+      const inviter = await approvedMember(f);
+      const newcomer = await pendingAccount(f);
+      const stranger = await pendingAccount(f);
+      const digest = sha3Hex(createId());
+      const created = await store.createMemberInvitation({
+        inviterUserId: inviter.userId,
+        command: link(),
+        linkDigest: digest,
+        at: at(),
+        nextId: createId,
+        admitted,
+      });
+      if (created.kind !== 'created') throw new Error('not created');
+      const offer = await store.readInvitationOffer({
+        userId: newcomer.userId,
+        linkDigest: digest,
+        at: at(),
+      });
+      const forwarded = await store.acceptMemberInvitation({
+        userId: stranger.userId,
+        invitationId: created.invitationId,
+        linkDigest: null,
+        at: at(),
+        nextId: createId,
+        admitted,
+      });
+      const accepted = await store.acceptMemberInvitation({
+        userId: newcomer.userId,
+        invitationId: created.invitationId,
+        linkDigest: digest,
+        at: at(),
+        nextId: createId,
+        admitted,
+      });
+      const again = await store.acceptMemberInvitation({
+        userId: stranger.userId,
+        invitationId: created.invitationId,
+        linkDigest: digest,
+        at: at(),
+        nextId: createId,
+        admitted,
+      });
+      const [access] =
+        await f.sql`select state from account_beta_access where user_id=${newcomer.userId}`;
+      const [event] = await f.sql`select principal from account_access_events
+        where user_id=${newcomer.userId} and to_state='approved'`;
+      const [row] =
+        await f.sql`select state, link_digest, accepted_user_id from member_invitations
+        where id=${created.invitationId}`;
+      const [told] =
+        await f.sql`select kind from notifications where user_id=${inviter.userId}
+        and member_invitation_id=${created.invitationId}`;
+      const [strangerAccess] =
+        await f.sql`select state from account_beta_access where user_id=${stranger.userId}`;
+      assert({
+        given:
+          'a link held by the newcomer, then the same invitation presented without it and after it was spent',
+        should:
+          'offer and admit only the holder, through the gate under the invitation principal, spend the link and tell the inviter',
+        actual: {
+          offered: offer?.invitationId === created.invitationId,
+          forwarded,
+          accepted: accepted.kind,
+          again,
+          access: access?.state,
+          principal: event?.principal,
+          row: {
+            state: row?.state,
+            link_digest: row?.link_digest,
+            accepted_user_id: row?.accepted_user_id,
+          },
+          told: told?.kind,
+          strangerAccess: strangerAccess?.state,
+        },
+        expected: {
+          offered: true,
+          forwarded: { kind: 'refused', reason: 'not-yours' },
+          accepted: 'accepted',
+          again: { kind: 'refused', reason: 'closed' },
+          access: 'approved',
+          principal: `invitation:${created.invitationId}`,
+          row: {
+            state: 'accepted',
+            link_digest: null,
+            accepted_user_id: newcomer.userId,
+          },
+          told: 'member_invitation_accepted',
+          strangerAccess: 'pending',
+        },
+      });
+    });
+  });
+
+  test('an email invitation admits its verified address and supersedes the others', async () => {
+    await withStore(async (f, store) => {
+      const first = await approvedMember(f);
+      const second = await approvedMember(f);
+      const newcomer = await pendingAccount(f);
+      const address = `${newcomer.userId}@operator.invalid`;
+      const invite = (inviterUserId: string) =>
+        store.createMemberInvitation({
+          inviterUserId,
+          command: email(address),
+          linkDigest: null,
+          at: at(),
+          nextId: createId,
+          admitted,
+        });
+      const a = await invite(first.userId);
+      const b = await invite(second.userId);
+      if (a.kind !== 'created' || b.kind !== 'created')
+        throw new Error('not created');
+      const offer = await store.readInvitationOffer({
+        userId: newcomer.userId,
+        linkDigest: null,
+        at: at(),
+      });
+      const accepted = await store.acceptMemberInvitation({
+        userId: newcomer.userId,
+        invitationId: a.invitationId,
+        linkDigest: null,
+        at: at(),
+        nextId: createId,
+        admitted,
+      });
+      const rows = await f.sql`select id, state, email from member_invitations
+        where id in ${f.sql([a.invitationId, b.invitationId])} order by created_at, id`;
+      const mail =
+        await f.sql`select member_invitation_id, state from mail_intents
+        where member_invitation_id in ${f.sql([a.invitationId, b.invitationId])}`;
+      assert({
+        given:
+          'two members inviting the same address, and its verified account accepting',
+        should:
+          'offer the oldest, admit it, clear its address, supersede the other and cancel both unsent mails',
+        actual: {
+          offered: offer?.invitationId,
+          accepted: accepted.kind,
+          states: Object.fromEntries(
+            rows.map(
+              (row: { id: string; state: string; email: string | null }) => [
+                row.id === a.invitationId ? 'a' : 'b',
+                [row.state, row.email],
+              ],
+            ),
+          ),
+          mail: mail.map((row: { state: string }) => row.state).sort(),
+        },
+        expected: {
+          offered: a.invitationId,
+          accepted: 'accepted',
+          states: { a: ['accepted', null], b: ['superseded', address] },
+          mail: ['cancelled', 'cancelled'],
+        },
+      });
+    });
+  });
+
+  test('withdrawal, the owner counts, erasure and retention', async () => {
+    await withStore(async (f, store) => {
+      const inviter = await approvedMember(f);
+      const created = await store.createMemberInvitation({
+        inviterUserId: inviter.userId,
+        command: email(`${createId()}@example.test`),
+        linkDigest: null,
+        at: at(),
+        nextId: createId,
+        admitted,
+      });
+      if (created.kind !== 'created') throw new Error('not created');
+      const before = await store.memberInvitationSummary({ at: at() });
+      const withdrawn = await store.withdrawMemberInvitation({
+        inviterUserId: inviter.userId,
+        invitationId: created.invitationId,
+      });
+      const [mail] =
+        await f.sql`select state from mail_intents where member_invitation_id=${created.invitationId}`;
+      // An invitation that expired more than 30 days ago is swept.
+      await f.sql`update member_invitations set created_at=now() - interval '60 days',
+        expires_at=now() - interval '46 days' where id=${created.invitationId}`;
+      const purged = await store.purgeLapsedMemberInvitations({
+        before: new Date(Date.now() - 30 * 86_400_000).toISOString(),
+        limit: 100,
+      });
+      const second = await store.createMemberInvitation({
+        inviterUserId: inviter.userId,
+        command: link(),
+        linkDigest: sha3Hex(createId()),
+        at: at(),
+        nextId: createId,
+        admitted,
+      });
+      const subject = { userId: inviter.userId, actorId: inviter.actorId };
+      const exported = await memberInvitationPrivacyAdopter.export(
+        drizzle({ client: f.sql }),
+        subject,
+      );
+      await memberInvitationPrivacyAdopter.erase(
+        drizzle({ client: f.sql }),
+        subject,
+        { now: at() },
+      );
+      const [left] =
+        await f.sql`select count(*)::int as c from member_invitations where inviter_user_id=${inviter.userId}`;
+      assert({
+        given:
+          'an email invitation withdrawn, swept after expiry, then a link erased with its inviter',
+        should:
+          'count it as sent, cancel its mail, sweep it, and leave nothing of the erased inviter',
+        actual: {
+          counted: before.recent.sent >= 1,
+          withdrawn,
+          mail: mail?.state,
+          purged: purged >= 1,
+          second: second.kind,
+          exported: exported.member_invitations?.length,
+          left: left?.c,
+        },
+        expected: {
+          counted: true,
+          withdrawn: 'withdrawn',
+          mail: 'cancelled',
+          purged: true,
+          second: 'created',
+          exported: 1,
+          left: 0,
+        },
+      });
+    });
+  });
+});
