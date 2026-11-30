@@ -484,8 +484,9 @@ all Stripe settings absent it answers 404 and the invite gate carries on.
 
 1. In the live Stripe account create the Premium product and its monthly
    USD 10 launch price with lookup key `daisy_premium_monthly_usd_10`
-   (ADR 0941, DEC-514), and the Customer Portal configuration. Checkout
-   refuses any other price.
+   (ADR 0941, DEC-514), and the Customer Portal configuration (cancel at
+   period end and payment-method update on). Checkout refuses any other
+   price.
 2. Create a restricted live key (`rk_live_…`) with only what Checkout,
    Portal, subscriptions, invoices, refunds and customer deletion need.
 3. Register the live webhook endpoint `https://<public host>/api/webhooks/stripe`
@@ -502,6 +503,12 @@ all Stripe settings absent it answers 404 and the invite gate carries on.
    `STRIPE_WEBHOOK_SECRET`, `STRIPE_PREMIUM_PRICE_ID`,
    `STRIPE_PORTAL_CONFIGURATION_ID`. A partial set refuses startup by design.
    The Club and host-event groups stay unset until their flags open.
+5. Turn on Stripe's customer emails, which are Daisy's only billing mail
+   ([billing native](billing-native.md#money-journey-qualification-launch-4)):
+   successful payments and refunds (Settings › Business › Customer emails),
+   failed card payments (Revenue recovery › Emails) and upcoming renewals
+   (Settings › Billing › Subscriptions and emails). The checkout confirmation
+   promises a receipt.
 
 The mode follows the key: a live key makes billing `live`, and a verified
 event whose mode differs from the configured mode is refused. Nothing here

@@ -31,7 +31,13 @@ from `requireFlagAdmission` inside its canonical account-fenced transaction.
   It carries no usage counters (PYL-10): the plan, its price and its dates.
   Bot debates are no part of the page or the offer (ADR 0921).
 - `/settings/billing` renders ordinary POST forms without client JavaScript.
-  Return query values are fixed notices only. The display Flag reader is new
+  Return query values are fixed notices only. Back from Checkout before the
+  purchase settles, the page re-reads itself every three seconds until current
+  evidence shows Premium, and after 90 seconds says plainly that confirmation
+  is late; the return URL never confirms anything. The plan is one state
+  (`billingSettingsSchema`): free, granted, club seat, Premium renewing,
+  cancelled until its end, payment due after a failed renewal (with the date
+  DEC-364's grace ends), or ended (dated when the evidence holds the instant). The display Flag reader is new
   for each settings call; the durable purchase transaction independently
   obtains current Flags authority. Killing purchases does not disable Portal,
   reconciliation or erasure.
@@ -87,7 +93,10 @@ production activation and the recorded minors/legal decisions remain human.
 
 A current-service process sweep independently scans at most three existing
 purchase identities per pass of its worker loop: every five seconds while it
-finds work, backing off to a minute when idle (ADR 0154). Its worker has no
+finds work, backing off to a minute when idle (ADR 0154). A recorded Stripe
+receipt or a purchase that maps its customer notifies `billing` work, which
+wakes the purchase, subscription, refund and cleanup loops at once, so a
+member back from Checkout waits seconds for Premium. Its worker has no
 creation operation. It reads only the admitted mode, original offer and Session
 identity; a replacement configured price cannot reprice an old attempt. Failed
 identities remain durable while the indexed scan advances and revisits its head.
@@ -114,3 +123,43 @@ refuses after process initialization; it cannot replace transport mid-attempt.
 Ordinary startup uses real fetch. Mail capture and the public ingress probe keep
 their separate existing resources. This permits authenticated TEST transport at
 the resource edge without replacing business workers or copying credentials.
+
+## Money journey qualification (LAUNCH-4)
+
+CI walks one member's whole journey against a Stripe test world
+(`features/billing/stripe-test-world.test-support.ts`): a stateful stand-in
+for exactly the Stripe calls Daisy makes, at the vendor `fetch` boundary, so
+the real SDK, Stripe's wire format, signed webhooks and Daisy's own readers
+all run. An unmodelled call answers 404.
+
+- `apps/web/integration/billing-member-journey.integration.ts` runs the real
+  routes, the real billing loops and PostgreSQL, and asserts
+  `/api/billing/settings` after each step: the offer, Checkout at USD 10 under
+  `daisy_premium_monthly_usd_10`, Premium, renewal, a failed renewal in grace,
+  recovery, cancel at period end, the period's end, the Portal, and closure
+  with the subscription cancelled and the customer deleted. The world's
+  periods last seconds, so each boundary is reached in real database time;
+  Daisy verifies the price is monthly, not the period length.
+- `apps/web/e2e/billing-journey.e2e.ts` (`playwright.billing.config.ts`, its
+  own step in the browser job) runs the production server in launch
+  configuration: Stripe configured with fixture values, `PREMIUM_BETA_GRANT`
+  false, pricing-page and premium-checkout open. A member goes from /premium
+  to Billing by a link, posts Get Premium, and the 303 to hosted Checkout is
+  asked for under that document's CSP; the hosted step is taken in the world
+  and the return page settles to Premium by itself. Manage billing reaches the
+  Portal the same way, and cancelling there shows Premium cancelled.
+
+What only real Stripe proves (its hosted pages and their URL shapes, the
+Portal configuration, the webhook endpoint's event list, real renewal dates
+and Stripe's customer emails) is the owner's numbered script on the owner
+playtest page (LAUNCH-4.h1, LAUNCH-4.h2). A hosted-Checkout customer cannot
+join a Stripe test clock, so real renewal and failure are walked on a real
+billing date.
+
+**Billing email.** Daisy sends no billing email. Stripe's customer emails are
+the billing mail: receipts and refunds, failed card payments and upcoming
+renewals, each switched on in the Stripe Dashboard per account. In test mode
+Stripe sends no automatic receipt and sends failed-payment and renewal mail
+only to a confirmed team-member address. The checkout confirmation's "A
+receipt is on its way to your email" holds only while successful-payment
+emails are on, which the production runbook's billing activation checks.

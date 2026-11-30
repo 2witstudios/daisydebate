@@ -699,10 +699,15 @@ cascades into browser reds.
 - **Spec selection.** A native spec runs only in the Isolated Room Launch job:
   name it in both `testMatch` in `apps/web/e2e/support/room-launch-config.ts`
   and the chromium `testIgnore` in `apps/web/playwright.config.ts`. That
-  `testIgnore` also holds the specs with their own configs (analytics and
-  realtime) and `visual`. Every other discovered `apps/web/e2e/*.e2e.ts` runs in
-  the ordinary browser job. The zero-discovery, skipped-test and retry guards
-  stay enforced.
+  `testIgnore` also holds the specs with their own configs (analytics,
+  billing and realtime) and `visual`. Every other discovered
+  `apps/web/e2e/*.e2e.ts` runs in the ordinary browser job. The zero-discovery,
+  skipped-test and retry guards stay enforced.
+- **Billing journey.** `bun run --cwd apps/web test:e2e:billing`
+  (`playwright.billing.config.ts`, a step of the browser job) starts the
+  production server in launch configuration with Stripe answered by the
+  Stripe test world, which the billing integration suites share
+  ([billing native](../operations/billing-native.md#money-journey-qualification-launch-4)).
 
 ### Isolated integration shards (ISSUE-869)
 
