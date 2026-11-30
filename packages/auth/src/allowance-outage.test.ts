@@ -34,7 +34,6 @@ const facts: AllowanceFacts = {
     { entitlement: 'ai_rounds', source: 'beta' },
   ],
   usage: [],
-  freeBotRoundId: null,
   today: null,
 };
 

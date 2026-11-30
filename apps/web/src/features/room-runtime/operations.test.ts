@@ -247,7 +247,7 @@ test('Room creation pins resolved rules and replays the accepted receipt before 
       readOwnEntitlementGrants: async () => [],
       readOwnCasualJudgeAllowance: async () => ({
         kind: 'refuse',
-        reason: 'free-judge-unbound',
+        reason: 'free-limit-reached',
       }),
       readMemberCardRatings: async () => [],
       readRatingBlindings: async () => [],

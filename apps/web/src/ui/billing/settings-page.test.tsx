@@ -162,11 +162,11 @@ test('purchase return claims cannot render confirmed Premium or leak into page c
   });
 });
 
-test('released purchases are plain POST forms at the new price', () => {
+test('released purchases are plain POST forms at the launch price, kept while subscribed', () => {
   const checkout = render(
     <BillingSettingsPage settings={{ ...settings, checkoutAvailable: true }} />,
   );
-  const purchase = formOf(checkout, 'Get Premium · $20/month');
+  const purchase = formOf(checkout, 'Get Premium · $10/month');
   const checkoutFields = [
     purchase?.getAttribute('action'),
     purchase?.getAttribute('method'),
@@ -181,9 +181,15 @@ test('released purchases are plain POST forms at the new price', () => {
   assert({
     given: 'an available purchase or a failed billing read',
     should:
-      'use a native post at $20/month without hidden payment authority and show the failed read honestly',
-    actual: [checkoutFields, failed.has('heading', 'Billing unavailable')],
-    expected: [['/api/billing/checkout', 'post', 0], true],
+      'use a native post at $10/month without hidden payment authority, say the launch price is kept (DEC-514), and show the failed read honestly',
+    actual: [
+      checkoutFields,
+      checkout
+        .textContent()
+        .includes('Launch price, yours for as long as you stay subscribed.'),
+      failed.has('heading', 'Billing unavailable'),
+    ],
+    expected: [['/api/billing/checkout', 'post', 0], true, true],
   });
 });
 

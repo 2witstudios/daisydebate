@@ -234,11 +234,6 @@ const applyInitialCast = async (
             accounts.find((account) => account?.actorId === caller.actorId) ??
             null,
           roundId: null,
-          withBot: targets.some(
-            (target, index) =>
-              target?.aiRole === 'debater' &&
-              seats[index]?.seat.kind !== 'judge',
-          ),
         })
       : null;
   // Creation's timestamp predates profile/allowance waits; it is not cast authority.

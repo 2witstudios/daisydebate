@@ -9,23 +9,24 @@ setupRitewayBun();
 const hrefs = (view: AccessibleView) =>
   view.all('link').map((link) => link.getAttribute('href'));
 
-test('public Premium terms say unlimited at $20 a month, with no counter', () => {
+test('public Premium terms say unlimited at the $10 launch price, with no counter', () => {
   const view = renderAccessible(<PremiumPage />);
   const text = view.textContent();
   assert({
     given: 'the public Premium page',
     should:
-      'state the $20 price, unlimited AI use, the fair-use ceiling, lifetime free use and continuing authorized reads',
+      'state the $10 launch price kept while subscribed, unlimited AI use, the fair-use ceiling, the free trial and continuing authorized reads (DEC-514, DEC-515)',
     actual: [
-      'Premium · $20/month',
-      'Get Premium · $20/month',
+      'Premium · $10/month',
+      'Get Premium · $10/month',
+      'Launch price, yours for as long as you stay subscribed.',
       'Record your casual Rounds.',
       'study them and improve',
       'Unlimited casual AI judging.',
       'Round analysis whenever you ask.',
       'No counters to watch.',
       'Human debate stays free',
-      'one requested Round analysis, ever',
+      'try one AI-judged casual Round and one Round analysis, once each',
       'after Premium ends',
       'visibility rules',
     ].filter((line) => !text.includes(line)),
@@ -40,7 +41,7 @@ test('public Premium terms say unlimited at $20 a month, with no counter', () =>
       hrefs(view).includes('/play'),
       text.includes('authorized to watch'),
       ['button', 'textbox', 'checkbox'].some((role) => view.count(role) > 0),
-      /USD 10|Five bot debates|remaining|\bbots?\b/i.test(text),
+      /USD|\$20|Five bot debates|remaining|\bbots?\b/i.test(text),
     ],
     expected: [true, true, true, false, false],
   });
@@ -68,14 +69,15 @@ test('a viewer who already has Premium is told so and is not offered it', () => 
   assert({
     given: 'a viewer whose current plan is Premium',
     should:
-      'say they have Premium, send them to billing to manage it, keep the terms, and show no Get Premium',
+      'say they have Premium, send them to billing to manage it, keep the terms, and show no Get Premium or launch price',
     actual: [
       text.includes('You have Premium.'),
       text.includes('Get Premium'),
       view.attribute('link', 'Manage billing', 'href'),
       text.includes('Record your casual Rounds.'),
+      text.includes('Launch price'),
     ],
-    expected: [true, false, '/settings/billing', true],
+    expected: [true, false, '/settings/billing', true, false],
   });
 });
 

@@ -25,13 +25,10 @@ export const usagePrivacyAdopter: PrivacyAdopter = {
         kind: z.enum(usageKinds),
         source: z.json(),
         state: z.json(),
-        binds_free_judge: z.boolean(),
         reserved_at: z.string(),
-        binding_released_at: z.string().nullable(),
       }),
-      sql`select id,round_id,kind,source,state,binds_free_judge,
-      to_char(reserved_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as reserved_at,
-      to_char(binding_released_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as binding_released_at
+      sql`select id,round_id,kind,source,state,
+      to_char(reserved_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as reserved_at
       from usage_reservations where actor_id=${subject.actorId} order by reserved_at,id`,
     );
     return { usage_reservations: rows };

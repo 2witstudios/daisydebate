@@ -180,7 +180,6 @@ export type AllowanceFacts = {
     readonly source: UsageSource;
     readonly spent: number;
   }[];
-  readonly freeBotRoundId: string | null;
   /**
    * Holding use admitted during one UTC day, any source; null before it is
    * read. Counts for a day other than the decision's own are not today's.
@@ -233,8 +232,7 @@ export type AllowanceDecision =
         | 'invalid-facts'
         | 'free-limit-reached'
         | 'abuse-ceiling'
-        | 'renewal-grace'
-        | 'free-judge-unbound';
+        | 'renewal-grace';
     }
   | {
       readonly kind: 'admit';
@@ -294,16 +292,6 @@ export type UsageState =
       readonly providerOutcome: UsageProviderOutcome;
     })
   | { readonly kind: 'released'; readonly releasedAt: string };
-
-export type FreeBindingReleaseFacts = {
-  readonly boundRoundId: string | null;
-  readonly roundId: string;
-  readonly abandoned: boolean;
-  readonly bot: UsageState | null;
-  readonly judge:
-    | { readonly kind: 'unselected' | 'missing' }
-    | { readonly kind: 'selected'; readonly state: UsageState };
-};
 
 export type UsageEvent =
   | { readonly kind: 'dispatch' | 'expire'; readonly before: string }

@@ -16,7 +16,7 @@ import { assertRejects } from '@daisy/errors/testing';
 
 import { botAdmissionForTests } from './bot-admission.test-support';
 import { readyRankedRoom } from './ranked-room.test-support';
-import { withRoomRuntime } from './room-runtime.test-support';
+import { trialSpent, withRoomRuntime } from './room-runtime.test-support';
 import { createRoundJudgingOperations } from '../src/features/round-judging/operations';
 import {
   assembleJudgedRoom,
@@ -36,7 +36,34 @@ const casualTemplate = {
   competitionType: 'casual' as const,
 };
 
-test('a casual AI judge seat needs the host’s own grant, refused on the server and unchanged in the Room', async () => {
+test('a casual host without Premium seats the AI judge free on one Round (DEC-515)', async () => {
+  await withRoomRuntime(async (f) => {
+    const { actorId: judgeId } = await f.aiJudge();
+    const host = await f.member();
+    await f.sql`delete from account_entitlement_grants where user_id=${host.userId} and entitlement='casual_ai_judge'`;
+    const open = await f.create({ selection: casualTemplate }, host);
+    const offered = (await f.operations.view(host, open.view.id))
+      .aiJudgeSeating;
+    const seated = await f.command(host, open.view, {
+      type: 'assign-seat',
+      actorId: judgeId,
+      seat: judgeSeat(),
+    });
+    assert({
+      given: 'a casual host holding no AI judging grant and an unspent trial',
+      should: 'offer the free AI judge with no bot in the Room, and seat it',
+      actual: [
+        offered,
+        seated.view.participants.some(
+          (p) => p.kind === 'bot' && isJudgeSeat(p.seat),
+        ),
+      ],
+      expected: ['free', true],
+    });
+  });
+});
+
+test('a casual AI judge seat past the free trial needs the host’s own grant, refused on the server and unchanged in the Room', async () => {
   await withRoomRuntime(async (f) => {
     const { actorId: judgeId } = await f.aiJudge();
     const withdraw = (userId: string) =>
@@ -63,7 +90,8 @@ test('a casual AI judge seat needs the host’s own grant, refused on the server
     const open = await f.create({ selection: casualTemplate }, other);
     const before = await f.snapshot(open.view.id);
     await assertRejects({
-      given: 'a casual host without the grant posting the AI judge seat',
+      given:
+        'a casual host without the grant, trial spent, posting the AI judge seat',
       should: 'refuse the command',
       actual: () =>
         f.command(other, open.view, {
@@ -85,18 +113,18 @@ test('a casual AI judge seat needs the host’s own grant, refused on the server
     assert({
       given: 'that refused seat',
       should:
-        'name the premium refusal, leave the Room exactly unchanged, and tell the host the free AI judge comes with the free bot Round',
+        'name the premium refusal, leave the Room exactly unchanged, and tell the host the free AI-judged Round is used',
       actual: [
         refusal,
         await f.snapshot(open.view.id),
         (await f.operations.view(other, open.view.id)).aiJudgeSeating,
       ],
-      expected: ['ai-judge-premium', before, 'with-bot'],
+      expected: ['ai-judge-premium', before, 'premium'],
     });
-  });
+  }, trialSpent);
 });
 
-test('a casual create casting the AI judge refuses whole without the grant, and the same host can cast a person', async () => {
+test('a casual create casting the AI judge refuses whole past the free trial, and the same host can cast a person', async () => {
   await withRoomRuntime(async (f) => {
     const { actorId: botId } = await f.bot();
     const { actorId: judgeId } = await f.aiJudge();
@@ -138,19 +166,21 @@ test('a casual create casting the AI judge refuses whole without the grant, and 
         practice.view.participants.map((p) => [p.seat, p.kind]),
         practice.view.aiJudgeSeating,
       ],
-      expected: [0, [[sideSeat(negativeSide), 'bot']], 'not-included'],
+      expected: [0, [[sideSeat(negativeSide), 'bot']], 'premium'],
     });
-  });
+  }, trialSpent);
 });
 
-test('the catalog tells a member whether they hold the casual AI judge', async () => {
+test('the catalog tells a member whether their account includes the casual AI judge, never counting the free trial', async () => {
   await withRoomRuntime(async (f) => {
     const member = await f.member();
     const held = (await f.operations.catalog(member)).botDebateAiJudge;
     await f.sql`delete from account_entitlement_grants where user_id=${member.userId} and entitlement='casual_ai_judge'`;
     assert({
-      given: 'an approved member, then the same member without the grant',
-      should: 'say held, then not held',
+      given:
+        'an approved member, then the same member without the grant and the trial unspent',
+      should:
+        'say included, then not: practice never spends the free trial without asking (DEC-515)',
       actual: [held, (await f.operations.catalog(member)).botDebateAiJudge],
       expected: [true, false],
     });
@@ -184,7 +214,7 @@ test('a ranked AI judge seat is free: a host holding no grant at all seats it', 
   });
 });
 
-test('Launch rechecks a casual AI judge seat whose host has since lost the grant', async () => {
+test('Launch rechecks a casual AI judge seat whose host has since lost the grant, trial spent', async () => {
   await withRoomRuntime(async (f) => {
     const { actorId: judgeId } = await f.aiJudge();
     let view = await assembleJudgedRoom(f);
@@ -214,7 +244,7 @@ test('Launch rechecks a casual AI judge seat whose host has since lost the grant
       actual: refusal,
       expected: 'ai-judge-premium',
     });
-  });
+  }, trialSpent);
 });
 
 test('a ballot that exists reads the same after the host loses the casual AI judge grant', async () => {

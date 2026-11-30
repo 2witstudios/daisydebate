@@ -19,8 +19,6 @@ export async function roomAiJudgeSeating(
     switch (decision.reason) {
       case 'abuse-ceiling':
         return 'fair-use';
-      case 'free-judge-unbound':
-        return 'with-bot';
       case 'free-limit-reached':
         return 'premium';
       case 'not-eligible':
