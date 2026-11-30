@@ -6,7 +6,8 @@ import { sha3Hex } from '@daisy/digest';
  * W.start + |W|·(0.20 + 0.20·u₁) and W.start + |W|·(0.60 + 0.20·u₂). Each u
  * is the first 32 bits of SHA3-256 over the Round, the segment and the
  * seat, over 2³². They replay exactly from the stored Round, yet differ
- * from Round to Round, so a speaker cannot learn them.
+ * from Round to Round, so a speaker cannot learn them from play; they are
+ * not secret, since the ids are in the Round view (DEC-545).
  */
 export const offerInstants = (
   seat: {

@@ -1,7 +1,7 @@
 # 0950: Bots in interjections
 
 Status: accepted (owner instruction of 2026-11-29, product decisions
-DEC-510 to DEC-512 delegated; DEC-538 to DEC-544 recorded by the builder;
+DEC-510 to DEC-512 delegated; DEC-538 to DEC-545 recorded by the builder;
 slice bot-interjections, tasks BOTI-1 to BOTI-7 and INTX-20; closes
 ISSUE-1543). Amends [ADR 0122](0122-authored-bot-speech.md) (a speech holds
 and resumes, a bot hears in a speech, and a restarted speech buys one
@@ -130,7 +130,10 @@ its AgentRuns, since an agent's command stores its service, not an actor.
 
   with uᵢ the first 32 bits of SHA3-256(round, sequence, seat, i) / 2³².
   They are replayable from the stored Round, yet differ from Round to
-  Round, so a speaker cannot learn them.
+  Round, so a speaker cannot learn them from play. They are not secret:
+  anyone reading the ids in the Round view could compute them. No stored
+  secret is added, since it would have to be stored per Round to keep them
+  replayable (DEC-545).
 
 - **When it skips an instant:**
   - its side or bench already had a point accepted this speech;
@@ -189,7 +192,7 @@ commands.
 
 - **What is replayable.** The timing and every choice are deterministic,
   given the stored Round. The words are the model's. The bot corpus gains
-  ten virtual-clock logs, and the 171 earlier ones are unchanged.
+  twelve virtual-clock logs, and the 171 earlier ones are unchanged.
 - **A second provider call.** A bot that restarts mid speech pays one
   bounded extra language call to continue, instead of ending its speech.
 - **Hearing in speeches.** A bot opens its listen-only hearing during a

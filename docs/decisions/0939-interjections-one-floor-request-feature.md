@@ -6,7 +6,10 @@ behalf; slice interjections, tasks INTJ-1 to INTJ-14). Supersedes the
 points-of-information section of
 [ADR 0936](0936-points-of-information-and-one-prep-state.md) and amends
 DEC-98 for bench formats only. Closes ISSUE-1541, ISSUE-1542 and ISSUE-1545,
-and supersedes ISSUE-1544.
+and supersedes ISSUE-1544. Amended by
+[ADR 0950](0950-bots-in-interjections.md): bots take part in points of
+information where a Round froze `bot-interjections` on; its sentences that
+say bots take no part hold only where that fact is off.
 
 ## Context
 

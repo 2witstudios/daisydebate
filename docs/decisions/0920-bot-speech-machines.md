@@ -4,7 +4,9 @@ Status: accepted (owner, 2026-11-19: "execute it all" on Plan — reconcile,
 step R4.3; decided for the owner by the reconcile point guard under the
 2026-11-23 delegation). Amends [ADR 0122](0122-authored-bot-speech.md)
 §"Publication and speech models" and [ADR 0164](0164-property-tests-and-virtual-time.md)
-(the bot gets a corpus and walks of its own).
+(the bot gets a corpus and walks of its own). Amended by
+[ADR 0950](0950-bots-in-interjections.md): a claim's speaker starts from the
+stored segment, not afresh.
 
 ## Context
 
