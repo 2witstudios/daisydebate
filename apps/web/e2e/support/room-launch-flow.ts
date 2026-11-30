@@ -237,7 +237,7 @@ export async function closeRoom(
 }
 
 /** "Negative 1", "Judge 1": the seat a numbered seat label names in this Room's format. */
-const seatFromLabel = (view: RoomView, label: string): SeatRef => {
+export const seatFromLabel = (view: RoomView, label: string): SeatRef => {
   const at = label.lastIndexOf(' ');
   const name = label.slice(0, at);
   const slot = Number(label.slice(at + 1)) - 1;

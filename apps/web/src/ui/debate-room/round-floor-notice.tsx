@@ -1,4 +1,3 @@
-import { Announcement } from '../components/announcement/announcement';
 import { formatCountdown } from '../../lib/clock-display';
 import { cn } from '../cn';
 import type { RoundSnapshot } from './round';
@@ -102,7 +101,11 @@ const tones: Readonly<Record<Notice['tone'], string>> = {
   info: 'bg-surface-raised text-ink border border-border',
 };
 
-/** The floor's interjections and called prep, for this seat. */
+/**
+ * The floor's interjections and called prep, for this seat. It shows; the
+ * room's announcer (`RoundAnnouncer`) says each change once, so nothing
+ * here is a live region that would mount already holding its text.
+ */
 export function RoundFloorNotice({
   round,
 }: {
@@ -125,9 +128,7 @@ export function RoundFloorNotice({
           )}
         >
           <p className="flex min-w-0 flex-1 flex-col gap-1">
-            <Announcement as="span" kind="progress" className="font-strong">
-              {notice.title}
-            </Announcement>
+            <span className="font-strong">{notice.title}</span>
             <span className="text-sm">{notice.body}</span>
           </p>
           {notice.timer ? (

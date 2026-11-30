@@ -64,6 +64,9 @@ export type AgentTurn = {
   };
 };
 
+type RoundClockKind =
+  'speech' | 'prep' | 'countdown' | 'preview' | 'judging' | 'call';
+
 /** What the room renders: one debater's view of one round. */
 export type RoundSnapshot = {
   readonly id: string;
@@ -89,6 +92,12 @@ export type RoundSnapshot = {
   readonly liveIndex: number;
   /** The main clock; null when the room cannot read the running round. */
   readonly clock: {
+    /**
+     * What the clock counts: a speech or cross-examination, prep, the
+     * countdown to the next speech, the first speech's length before the
+     * Round starts (nothing runs), the judging window, or a post-round call.
+     */
+    readonly kind: RoundClockKind;
     readonly label: string;
     readonly remainingMs: number;
     /** Something the seat should know while this clock runs. */

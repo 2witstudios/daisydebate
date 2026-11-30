@@ -12,6 +12,8 @@ import {
   setResolution,
 } from './room-launch-flow';
 import { expectRoundResult } from './round-result-proof';
+import { assertNoSeriousFindings } from './axe';
+import { expectSaid, listenToRoomVoice } from './round-voice';
 import {
   assemble,
   expectAutomaticRoundEntry,
@@ -81,6 +83,9 @@ export async function proveMvpJourney(browser: Browser) {
   await provePendingDenied(browser);
   const accounts = await createRoomLaunchAccounts(browser, 3);
   try {
+    // The affirmative's room voice, on every page its context opens
+    // (playEveryTurn reopens it mid-Round).
+    await listenToRoomVoice(accounts.members[0]!.context);
     const [aff, neg, judge] = await openThreePlayers(
       accounts.members,
       'ISSUE-639',
@@ -114,6 +119,13 @@ export async function proveMvpJourney(browser: Browser) {
       roundId,
       () => {},
     );
+    // LAUNCH-12.1, LAUNCH-12.2: a debater's room in the judging window,
+    // where the room has said the speeches are over.
+    await expect(
+      played.affirmative.getByRole('region', { name: 'Ballots' }),
+    ).toBeVisible();
+    await expectSaid(played.affirmative, 'The speeches are over.');
+    await assertNoSeriousFindings(played.affirmative);
     await judgeBallot(judge, roundId);
     for (const page of [played.affirmative, played.negative])
       await page.goto(`/rounds/${roundId}`);
@@ -122,6 +134,8 @@ export async function proveMvpJourney(browser: Browser) {
       { debaters: [played.affirmative, played.negative], judge: judge },
       'Result · Negative won',
     );
+    // LAUNCH-12.1: a debater's result with its ballot and transcript.
+    await assertNoSeriousFindings(played.affirmative);
     const finished = await readRound(played.affirmative, roundId);
     expect([finished.status, finished.outcome]).toEqual([
       'completed',
