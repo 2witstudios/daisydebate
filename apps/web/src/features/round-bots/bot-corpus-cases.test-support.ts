@@ -497,6 +497,26 @@ const speakerCases: readonly CorpusScript[] = [
     { opensExchange: false, answers: [{ phrases: two }] },
   ),
   speaker(
+    // The hard stop is read before the floor (Codex on #944): a peer who
+    // begins while the read is pending holds every phrase until they stop.
+    'a peer who starts during the deadline read is waited out',
+    'cross_ex',
+    [
+      ended,
+      wake,
+      advance(100),
+      spoke,
+      advance(500),
+      { peer: 'end-of-turn', spokeForMs: 300 },
+      advance(3000),
+    ],
+    {
+      opensExchange: false,
+      answers: [{ phrases: two }],
+      store: { verify: [{ delayMs: 300 }] },
+    },
+  ),
+  speaker(
     'errors in one turn never mute a later one',
     'cross_ex',
     [wake, advance(3000), wake, advance(3000), ended, wake, advance(3000)],

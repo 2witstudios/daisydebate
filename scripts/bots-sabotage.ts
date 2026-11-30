@@ -137,6 +137,13 @@ const mutations: readonly Mutation[] = [
     replace: "  return 'said';",
   },
   {
+    name: 'the floor is read before the hard stop',
+    file: `${bots}/speaker.ts`,
+    find: '          await due;\n          await holdOpening(signal);\n          await floorClear(signal);',
+    replace:
+      '          await holdOpening(signal);\n          await floorClear(signal);\n          await due;',
+  },
+  {
     name: 'a sound with no words is answered',
     file: `${bots}/speaker.ts`,
     find: "      if (to.kind === 'peer-turn' && to.brief && words === 'unheard')",
