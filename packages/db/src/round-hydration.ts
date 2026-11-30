@@ -37,6 +37,8 @@ export type RoundHydration = RoundLifecycle & {
   /** The opening and its secret seed, only while the Round is in it. */
   readonly opening: StoredOpening | null;
   readonly currentStage: RoundStage | null;
+  /** Whether bots interject, frozen at Start round (BOTI-6, `rounds.bot_interjections`). */
+  readonly botInterjections: boolean;
   /** When the Round was launched (its row's creation), on the database clock. */
   readonly launchedAt: string;
   readonly rules: RoundRules;
@@ -187,6 +189,7 @@ async function readRoundRows(
     formatVersion: row.formatVersion,
     resolution: row.resolution,
     currentStage: row.currentStage,
+    botInterjections: row.botInterjections,
     launchedAt: row.createdAt.toISOString(),
     rules: row.rulesSnapshot,
     judging: row.judging,

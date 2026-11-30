@@ -381,6 +381,7 @@ const factsOf = (step: RoundStep, f: StepFacts): RoundCommandFacts => ({
   participants: step.state.cast,
   seat: seatOf(step, f.actorId),
   nowMs: f.now,
+  botInterjections: step.state.botInterjections,
 });
 
 const raise = (refusal: RoundCommandRefusal): never =>

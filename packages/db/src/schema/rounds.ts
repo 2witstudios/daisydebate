@@ -118,6 +118,13 @@ export const rounds = pgTable(
     capture: jsonbColumnNullable('capture', roomCaptureSchema),
     /** The Room's post-round call choice, frozen at Launch (ADR 0127). */
     postRoundCall: boolean('post_round_call').notNull().default(false),
+    /**
+     * Whether bots interject in this Round (BOTI-6): the `bot-interjections`
+     * release, decided once for the charged host at Start round's freeze, and
+     * true only for a cast with a bot debater under rules that take an
+     * interjection. Nothing after the freeze reads the flag (ADR 0921 §6).
+     */
+    botInterjections: boolean('bot_interjections').notNull().default(false),
     /** Proof metadata of the Room's draw, frozen at Launch; null without one. */
     resolutionEvidence: jsonbColumn(
       'resolution_evidence',

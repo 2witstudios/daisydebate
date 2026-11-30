@@ -211,6 +211,7 @@ async function fixture(
     aiSeats: () => ({ debater: true, judge: true }),
     botDebatesReleased,
     botRelease: releaseAdmission('bot-debates', false),
+    botInterjectionRelease: releaseAdmission('bot-interjections', false),
     betaGrantsPremium: true,
   });
   const operationsWithBotAvailability = (available: boolean) =>
@@ -224,6 +225,7 @@ async function fixture(
       aiSeats: () => ({ debater: available, judge: available }),
       botDebatesReleased,
       botRelease: releaseAdmission('bot-debates', false),
+      botInterjectionRelease: releaseAdmission('bot-interjections', false),
       betaGrantsPremium: true,
     });
   /** The proof format every Room suite builds on; off the picker (FMT-1), so custom. */

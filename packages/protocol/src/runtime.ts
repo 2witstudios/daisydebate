@@ -23,6 +23,12 @@ import type {
 export type HydratedRound = RoundLifecycle & {
   readonly id: string;
   readonly currentStage: RoundStage | null;
+  /**
+   * Whether bots interject in this Round, frozen at Start round from the
+   * `bot-interjections` release (BOTI-6): a bot debater may then ask for a
+   * point and a bot speaker answers points. Legality reads it, never the flag.
+   */
+  readonly botInterjections: boolean;
 };
 
 /** One `round_segments` row, hydrated. */

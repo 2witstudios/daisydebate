@@ -61,6 +61,16 @@ export const botDebatesReleased: ReleaseAdmission = {
   decide: () => true,
 };
 
+/**
+ * `bot-interjections` decided as closed (BOTI-6): a freeze records its Round's
+ * bots as not interjecting. `bot-room-freeze.integration.ts` proves the
+ * decision from a real account override.
+ */
+export const botInterjectionsClosed: ReleaseAdmission = {
+  keys: ['bot-debates', 'bot-interjections'],
+  decide: () => false,
+};
+
 /** Real admission at busy cap `busyCap` with the beta policy. */
 export const testBotAdmission = (
   run: BoundedTransaction,

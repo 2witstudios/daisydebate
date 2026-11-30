@@ -143,7 +143,7 @@ const walk = (
     segments: readonly HydratedSegment[],
   ): RoundRuntime =>
     createRoundRuntime({
-      round: { ...round, id: 'round-1' },
+      round: { ...round, id: 'round-1', botInterjections: false },
       rules,
       participants: seats,
       checkpoint: round.checkpoint,

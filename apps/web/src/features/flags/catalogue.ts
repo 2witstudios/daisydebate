@@ -84,6 +84,19 @@ export const flagCatalogue = [
     safeDefault: false,
     dependencies: [],
   },
+  {
+    // Bot interjections: a bot debater asks for points of information and a
+    // bot speaker answers them. Start round's freeze decides it for the
+    // charged host and records it on the Round (`rounds.bot_interjections`);
+    // nothing after the freeze reads it (BOTI-6, ADR 0921 §6).
+    key: 'bot-interjections',
+    kind: 'release',
+    owner: 'Bot debaters (@2witstudios)',
+    taskCode: 'BOTI-6',
+    expiresOn: '2027-03-31',
+    safeDefault: false,
+    dependencies: ['bot-debates'],
+  },
 ] as const satisfies readonly FlagDefinition[];
 
 export type ReleaseFlagKey = Extract<
