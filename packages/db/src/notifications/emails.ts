@@ -7,8 +7,6 @@ import {
   type EmailedNotificationKind,
   type NotificationEmailWait,
 } from '@daisy/protocol/notifications';
-import { mailJobStates } from '../schema/columns';
-import { listedWord } from '../lifecycle-sql';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { instrumented, type DatabaseEventSink } from '../instrumented';
@@ -18,7 +16,7 @@ import {
   type MailJobClaimInput,
   type MailJobOutcome,
 } from '../mail-queue';
-import { postgresInt8, query, run } from '../raw-rows';
+import { query, run } from '../raw-rows';
 import { deleteExpiredBatch, type RetentionBatch } from '../retention';
 import {
   notificationEmails,
@@ -47,6 +45,13 @@ const notificationEmailWaitMs: Readonly<Record<NotificationEmailWait, number>> =
     quiet: 15 * MINUTE_MS,
     'next-day': 24 * 60 * MINUTE_MS,
   };
+
+/**
+ * A notification brought back while its email waits pushes the email back,
+ * but never past this long after its wait from when it was first owed (the
+ * digest's hour, ADR 0144), so a row that keeps coming back is still told.
+ */
+const LONGEST_PUSH_BACK_MS = 60 * MINUTE_MS;
 
 export type NotificationEmailClaim = {
   readonly id: string;
@@ -95,7 +100,8 @@ const emailedRow = (row: InboxRow): row is EmailedRow =>
  * Owes one email about each just-written or brought-back notification of an
  * emailed kind, in the producer's transaction (LAUNCH-11): due after its
  * kind's wait from `at`. A row with an email still queued pushes that one
- * back instead, so it stays one email. A member who turned this kind's email
+ * back instead, so it stays one email, never more than an hour past its
+ * first due time. A member who turned this kind's email
  * off, or all email, is owed none; both are asked again at send.
  */
 export async function oweNotificationEmails(
@@ -115,7 +121,8 @@ export async function oweNotificationEmails(
       user_id: row.userId,
     })),
   );
-  const due = sql`${owed.at}::timestamptz+${notificationEmailWaitMs[emailWaitOf(owed.kind)]}*interval '1 millisecond'`;
+  const wait = notificationEmailWaitMs[emailWaitOf(owed.kind)];
+  const due = sql`${owed.at}::timestamptz+${wait}*interval '1 millisecond'`;
   await run(
     tx,
     sql`insert into notification_emails(id,user_id,notification_id,state,attempts,next_attempt_at,created_at)
@@ -123,7 +130,9 @@ export async function oweNotificationEmails(
       from jsonb_to_recordset(${jobs}::text::jsonb) as j(id text,notification_id text,user_id text)
       where ${wants(owed.kind, 'email', sql`j.user_id`)} and ${emailsMember(sql`j.user_id`)}
       on conflict (notification_id) where state='queued' do update
-        set next_attempt_at=greatest(notification_emails.next_attempt_at,excluded.next_attempt_at)`,
+        set next_attempt_at=least(
+          greatest(notification_emails.next_attempt_at,excluded.next_attempt_at),
+          notification_emails.created_at+${wait + LONGEST_PUSH_BACK_MS}*interval '1 millisecond')`,
   );
 }
 
@@ -223,29 +232,19 @@ export function notificationEmailOperations({
           : { kind: 'cancel', errorCode: 'not-owed' };
       }),
     /**
-     * How many notification emails this member was sent since `since`, or
-     * is being sent now by another worker: the daily away-mail ceiling's
-     * share of this queue (LAUNCH-11). A held job counts as spent, so two
-     * workers deciding at once cannot both take the last place; `except` is
-     * the caller's own job. A sent job counts even after its notification
-     * is gone.
+     * What this member's notification emails have spent of the daily
+     * away-mail ceiling since `since` (LAUNCH-11): sent (a send that may
+     * have reached the provider included), and held now by another worker.
+     * A sent job counts even after its notification is gone.
      */
     countNotificationEmailsSpent: (input: {
       readonly userId: string;
       readonly since: string;
-      readonly except: string;
-    }): Promise<number> =>
-      instrumented(eventSink, 'countNotificationEmailsSpent', async () => {
-        const [row] = await query(
-          database,
-          z.object({ n: postgresInt8 }),
-          sql`select count(*) as n from notification_emails
-            where user_id=${input.userId} and id<>${input.except}
-              and ((state=${listedWord(mailJobStates, 'sent')} and completed_at>${input.since}::timestamptz)
-                or (state=${listedWord(mailJobStates, 'leased')} and lease_expires_at>clock_timestamp()))`,
-        );
-        return Number(row?.n ?? 0);
-      }),
+      readonly except: readonly string[];
+    }): Promise<{ readonly sent: number; readonly held: number }> =>
+      instrumented(eventSink, 'countNotificationEmailsSpent', () =>
+        queue.countSpent(database, input),
+      ),
     /** False when the lease lapsed and another worker may now hold the job. */
     settleNotificationEmail: (input: {
       readonly id: string;

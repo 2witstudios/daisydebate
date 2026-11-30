@@ -57,10 +57,17 @@ export function startNotificationMail(input: {
     spentSince: async (spent: {
       readonly userId: string;
       readonly since: string;
-      readonly except: string;
-    }) =>
-      (await app.database.countNotificationEmailsSpent(spent)) +
-      (await app.database.countMessagingUnreadEmailsSpent(spent)),
+      readonly except: readonly string[];
+    }) => {
+      const notifications =
+        await app.database.countNotificationEmailsSpent(spent);
+      const messages =
+        await app.database.countMessagingUnreadEmailsSpent(spent);
+      return {
+        sent: notifications.sent + messages.sent,
+        held: notifications.held + messages.held,
+      };
+    },
   };
   return startMailQueueWorker({
     // Notification emails, then Messaging's unread-messages email, on one tick.

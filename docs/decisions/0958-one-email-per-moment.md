@@ -29,8 +29,8 @@ unsubscribe, follow the youth rules, and send no noise.
 2. **One email per notification** (DEC-554). `oweNotifications` and
    `resurfaceNotifications` owe one `notification_emails` job per written
    or brought-back row of an emailed kind, due after its wait. A row that
-   comes back while its email waits pushes that job back, so at most one is
-   queued per notification. At send the job re-reads: a live, verified
+   comes back while its email waits pushes that job back, never more than an
+   hour past its first due time, so at most one is queued per notification. At send the job re-reads: a live, verified
    member, the all-email switch, the kind's email choice, the row unread,
    its subject standing (Tab's lobby-scoped standing for a fixture kind,
    under the inbox's own read fences). The email waits again while the
@@ -59,9 +59,12 @@ unsubscribe, follow the youth rules, and send no noise.
    the lowest-value mail is withheld first (point guard): an offer goes
    while fewer than three went, a result four, a social moment five, a seat
    six. A withheld email ends `daily-ceiling` and its moment stays in
-   Daisy. A job another worker holds counts as spent, so workers deciding at
-   once never share the last place, and a sent job keeps its member and
-   outlives its notification, so a withdrawn request still counts.
+   Daisy. Sent mail decides it, a send that may have reached the provider
+   (`delivery-unknown`) included. A place another worker holds right now
+   makes the email wait a minute instead, so workers never share the last
+   place and none is lost to a send that is then postponed. A sent job
+   keeps its member and outlives its notification, so a withdrawn request
+   still counts.
 6. **Youth email rules** (DEC-558). `premium_trial_used` stands only for an
    account whose durable age record says adult (`accountIsAdult`; no record
    fails closed) and never about a Youth Round. So a 13 to 17 account is

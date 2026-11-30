@@ -64,6 +64,8 @@ const scripted = (input: {
   online?: boolean;
   /** Away mails already sent to the member today. */
   sentToday?: number;
+  /** Away mails another worker holds for the member right now. */
+  heldElsewhere?: number;
   offerStands?: boolean;
 }) => {
   const asked: unknown[] = [];
@@ -93,7 +95,7 @@ const scripted = (input: {
     offerStands: async () => input.offerStands ?? true,
     spentSince: async (spent) => {
       asked.push(spent);
-      return input.sentToday ?? 0;
+      return { sent: input.sentToday ?? 0, held: input.heldElsewhere ?? 0 };
     },
     isOnline: async () => input.online ?? false,
     deliver:
@@ -344,15 +346,43 @@ describe('notification email delivery (LAUNCH-11)', () => {
     assert({
       given: 'a due invitation email',
       should:
-        'count the member’s sent and held away mail since a day ago, except this job itself',
+        'count the member’s sent and held away mail since a day ago, except this batch’s own jobs',
       actual: run.asked,
       expected: [
         {
           userId: 'judgeuser000000000000001',
           since: '2026-11-09T12:00:00.000Z',
-          except: 'job-1',
+          except: ['job-1'],
         },
       ],
+    });
+  });
+
+  test('a place another worker holds makes the email wait, not lose its turn', async () => {
+    const run = scripted({
+      delivery: invitation,
+      sentToday: 5,
+      heldElsewhere: 1,
+    });
+    const count = await run.delivery.run(1);
+    assert({
+      given:
+        'a member sent five away mails today while another worker holds a sixth',
+      should: 'send nothing and wait a minute for that send to settle',
+      actual: {
+        count,
+        sent: run.sent.length,
+        settled: run.settled,
+        postponed: run.postponed,
+      },
+      expected: {
+        count: 1,
+        sent: 0,
+        settled: [],
+        postponed: [
+          { id: 'job-1', token: 'tok', until: '2026-11-10T12:01:00.000Z' },
+        ],
+      },
     });
   });
 

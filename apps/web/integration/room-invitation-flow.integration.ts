@@ -94,7 +94,7 @@ test('a host invites a judge and a debater; the held judge seat waits for its co
         store: f.store,
         access: { canReadTournament: () => false },
         offerStands: async () => false,
-        spentSince: async () => 0,
+        spentSince: async () => ({ sent: 0, held: 0 }),
         isOnline: async () => false,
         deliver: async (message) => {
           await sender.send(message);

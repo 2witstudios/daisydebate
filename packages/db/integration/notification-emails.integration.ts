@@ -265,7 +265,7 @@ test('the ceiling count keeps a sent email whose notification is gone, and count
       completed_at=clock_timestamp() where id=${first!.id}`;
     const since = new Date(Date.now() - 60 * MINUTE).toISOString();
     const afterWindow = new Date(Date.now() + 60 * MINUTE).toISOString();
-    const count = (from: string, except = 'nobody') =>
+    const count = (from: string, except: readonly string[] = []) =>
       env.notifications.countNotificationEmailsSpent({
         userId: env.member.userId,
         since: from,
@@ -299,7 +299,7 @@ test('the ceiling count keeps a sent email whose notification is gone, and count
       given:
         'one email sent now and one queued, then the sent one’s notification deleted with its friendship',
       should:
-        'count the sent one before and after the delete, none after the window, keep the job without its notification, and count a held job for anyone but its holder',
+        'count the sent one before and after the delete, none after the window, keep the job without its notification, and count a held job as held for anyone but its own batch',
       actual: {
         sentBefore,
         sentAfter,
@@ -309,16 +309,16 @@ test('the ceiling count keeps a sent email whose notification is gone, and count
         ),
         queued,
         heldByAnother: await count(since),
-        heldByMe: await count(since, second!.id),
+        heldByMe: await count(since, [second!.id]),
       },
       expected: {
-        sentBefore: 1,
-        sentAfter: 1,
-        later: 0,
+        sentBefore: { sent: 1, held: 0 },
+        sentAfter: { sent: 1, held: 0 },
+        later: { sent: 0, held: 0 },
         gone: [null],
         queued: 'send',
-        heldByAnother: 2,
-        heldByMe: 1,
+        heldByAnother: { sent: 1, held: 1 },
+        heldByMe: { sent: 1, held: 0 },
       },
     });
   });

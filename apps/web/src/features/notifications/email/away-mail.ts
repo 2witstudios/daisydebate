@@ -37,8 +37,8 @@ export const awayMailCeiling = {
  * `sent` in the window. Each value below a seat stops one place sooner, so
  * the last places are kept for what matters more: with six, an offer goes
  * while fewer than three went, a result four, a social moment five, a seat
- * six. A job another worker holds counts as spent, so workers deciding at
- * once never share the last place.
+ * six. Sent mail decides it; a place another worker holds right now makes
+ * this one wait a minute instead, so workers never share the last place.
  */
 const withinAwayMailCeiling = (value: AwayMailValue, sent: number): boolean =>
   sent <
@@ -61,6 +61,12 @@ type Outcome<Code extends string> =
       readonly errorCode:
         Code | 'suppressed' | 'delivery' | 'delivery-unknown' | 'daily-ceiling';
     };
+
+/** A member's away mail in the ceiling's window: sent, and held elsewhere now. */
+export type AwayMailSpent = { readonly sent: number; readonly held: number };
+
+/** How long a job waits for another worker's send to settle first. */
+const HELD_ELSEWHERE_WAIT_MS = 60_000;
 
 /** What a job's send-time read says: send this, or cancel with a reason. */
 export type AwayMailRead<Code extends string, Send> =
@@ -103,14 +109,15 @@ export function createAwayMailDelivery<
     read: Extract<AwayMailRead<Code, Send>, { kind: 'send' }>,
   ) => AwayMailValue;
   /**
-   * How many away mails of every kind the member was sent since `since`, or
-   * is being sent by another worker now; `except` is this job.
+   * What the member's away mail of every kind has spent of the ceiling
+   * since `since`: sent, and held now by another worker. `except` names
+   * this batch's own jobs, decided here one at a time.
    */
   readonly spentSince: (spent: {
     readonly userId: string;
     readonly since: string;
-    readonly except: string;
-  }) => Promise<number>;
+    readonly except: readonly string[];
+  }) => Promise<AwayMailSpent>;
   readonly settle: (held: Held & { readonly outcome: O }) => Promise<boolean>;
   readonly postpone: (
     held: Held & { readonly until: string },
@@ -136,7 +143,10 @@ export function createAwayMailDelivery<
     claim: Claim,
     errorCode: 'delivery' | 'delivery-unknown' = 'delivery',
   ) => settled(retryOrFail(claim.attempts, input.now(), errorCode));
-  const decide = async (claim: Claim): Promise<Decision> => {
+  const decide = async (
+    claim: Claim,
+    batch: readonly string[],
+  ): Promise<Decision> => {
     const read = await input.read(claim.id);
     if (read.kind === 'cancel')
       return settled({ kind: 'cancelled', errorCode: read.errorCode });
@@ -145,13 +155,21 @@ export function createAwayMailDelivery<
         kind: 'postpone',
         until: addMs(input.now(), ONLINE_POSTPONE_MS),
       };
-    const sent = await input.spentSince({
+    const value = input.value(read);
+    const spent = await input.spentSince({
       userId: read.userId,
       since: addMs(input.now(), -awayMailCeiling.windowMs),
-      except: claim.id,
+      except: batch,
     });
-    if (!withinAwayMailCeiling(input.value(read), sent))
+    if (!withinAwayMailCeiling(value, spent.sent))
       return settled({ kind: 'cancelled', errorCode: 'daily-ceiling' });
+    // Another worker may be sending this member mail right now: wait for it
+    // to settle rather than share the last place, or lose this one.
+    if (!withinAwayMailCeiling(value, spent.sent + spent.held))
+      return {
+        kind: 'postpone',
+        until: addMs(input.now(), HELD_ELSEWHERE_WAIT_MS),
+      };
     const optOut = { userId: read.userId };
     const oneClick = oneClickUnsubscribeUrl(
       input.appUrl,
@@ -195,7 +213,10 @@ export function createAwayMailDelivery<
       });
       let handled = 0;
       for (const claim of claims) {
-        const decision = await decide(claim).catch((error: unknown) => {
+        const decision = await decide(
+          claim,
+          claims.map((held) => held.id),
+        ).catch((error: unknown) => {
           input.failed(error);
           return backOff(claim);
         });

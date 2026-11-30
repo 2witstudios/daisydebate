@@ -4,7 +4,10 @@ import type {
 } from '@daisy/db/stores/messaging';
 import { renderEmailLayout } from '../mail/layout';
 import type { EmailMessage } from '../mail/types';
-import { createAwayMailDelivery } from '../notifications/email/away-mail';
+import {
+  createAwayMailDelivery,
+  type AwayMailSpent,
+} from '../notifications/email/away-mail';
 
 type Store = Pick<
   MessagingStore,
@@ -70,12 +73,12 @@ export function createUnreadMessagesEmailDelivery(input: {
   readonly nextToken: () => string;
   readonly now: () => string;
   readonly failed: (error: unknown) => void;
-  /** Every away mail sent or being sent to the member, for the ceiling. */
+  /** The member's away mail sent and held elsewhere, for the ceiling. */
   readonly spentSince: (spent: {
     readonly userId: string;
     readonly since: string;
-    readonly except: string;
-  }) => Promise<number>;
+    readonly except: readonly string[];
+  }) => Promise<AwayMailSpent>;
 }) {
   const { store, ...edges } = input;
   return createAwayMailDelivery({

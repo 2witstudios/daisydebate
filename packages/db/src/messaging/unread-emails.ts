@@ -2,7 +2,6 @@ import { messagingNotificationLevels } from '@daisy/protocol/messaging/preferenc
 import { listedWord } from '../lifecycle-sql';
 import { createAppError } from '@daisy/errors';
 import { createId } from '@paralleldrive/cuid2';
-import { mailJobStates } from '../schema/columns';
 import { sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { instrumented, type DatabaseEventSink } from '../instrumented';
@@ -192,26 +191,17 @@ export function messagingUnreadEmailOperations({
             };
       }),
     /**
-     * How many unread-messages emails this member was sent since `since`, or
-     * is being sent now by another worker: Messaging's share of the daily
-     * away-mail ceiling (LAUNCH-11). `except` is the caller's own job.
+     * What this member's unread-messages emails have spent of the daily
+     * away-mail ceiling since `since`: Messaging's share (LAUNCH-11).
      */
     countMessagingUnreadEmailsSpent: (input: {
       readonly userId: string;
       readonly since: string;
-      readonly except: string;
-    }): Promise<number> =>
-      instrumented(eventSink, 'countMessagingUnreadEmailsSpent', async () => {
-        const [row] = await query(
-          database,
-          z.object({ n: postgresInt8 }),
-          sql`select count(*) as n from messaging_unread_emails
-            where user_id=${input.userId} and id<>${input.except}
-              and ((state=${listedWord(mailJobStates, 'sent')} and completed_at>${input.since}::timestamptz)
-                or (state=${listedWord(mailJobStates, 'leased')} and lease_expires_at>clock_timestamp()))`,
-        );
-        return Number(row?.n ?? 0);
-      }),
+      readonly except: readonly string[];
+    }): Promise<{ readonly sent: number; readonly held: number }> =>
+      instrumented(eventSink, 'countMessagingUnreadEmailsSpent', () =>
+        queue.countSpent(database, input),
+      ),
     settleMessagingUnreadEmail: (input: {
       readonly id: string;
       readonly token: string;

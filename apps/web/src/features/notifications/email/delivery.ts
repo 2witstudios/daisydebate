@@ -1,7 +1,11 @@
 import type { NotificationsStore } from '@daisy/db/stores/notifications';
 import type { EmailedNotificationKind } from '@daisy/protocol/notifications';
 import type { EmailMessage } from '../../mail/types';
-import { createAwayMailDelivery, type AwayMailValue } from './away-mail';
+import {
+  createAwayMailDelivery,
+  type AwayMailSpent,
+  type AwayMailValue,
+} from './away-mail';
 import { renderNotificationEmail } from './templates';
 
 type Store = Pick<
@@ -51,12 +55,12 @@ export function createNotificationEmailDelivery(input: {
   readonly access: Access;
   /** ADR 0941's trial-used offer for this member and Round, read now. */
   readonly offerStands: (member: Member, roundId: string) => Promise<boolean>;
-  /** Every away mail sent or being sent to the member, for the ceiling. */
+  /** The member's away mail sent and held elsewhere, for the ceiling. */
   readonly spentSince: (spent: {
     readonly userId: string;
     readonly since: string;
-    readonly except: string;
-  }) => Promise<number>;
+    readonly except: readonly string[];
+  }) => Promise<AwayMailSpent>;
   readonly deliver: (message: EmailMessage) => Promise<'sent' | 'suppressed'>;
   /** Whether the member is in Daisy now; unknown should be false. */
   readonly isOnline: (actorId: string) => Promise<boolean>;
