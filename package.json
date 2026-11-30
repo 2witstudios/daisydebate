@@ -114,6 +114,7 @@
     "drill:node-kill": "bun --env-file=.env apps/web/e2e/support/node-kill-drill-runner.ts",
     "drill:first-word": "bun --env-file=.env apps/web/e2e/support/first-word-runner.ts",
     "drill:bot-freestyle": "bun --env-file=.env apps/web/e2e/support/bot-freestyle-runner.ts",
+    "drill:staging": "bun scripts/staging-drill.ts",
     "test:e2e:realtime": "bun --env-file=.env apps/web/e2e/support/realtime-runner.ts room",
     "test:e2e:groups": "bun --env-file=.env apps/web/e2e/support/realtime-runner.ts groups",
     "test:e2e:messaging-realtime": "bun --env-file=.env apps/web/e2e/support/realtime-runner.ts messaging",

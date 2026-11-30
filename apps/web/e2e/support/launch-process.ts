@@ -37,6 +37,14 @@ export function createLaunchProcess(input: {
       clearTimeout(timer!);
     }
   };
+  /** A crash, not a drain: SIGKILL at once, so nothing the process would do on its way out runs. */
+  const kill = async () => {
+    if (!child) return;
+    const owned = child;
+    child = null;
+    owned.kill('SIGKILL');
+    await owned.exited;
+  };
   const start = async () => {
     if (child && child.exitCode === null) return;
     child = Bun.spawn([...input.command], {
@@ -63,6 +71,7 @@ export function createLaunchProcess(input: {
     running: () => child !== null && child.exitCode === null,
     start: () => serialize(start),
     stop: () => serialize(stop),
+    kill: () => serialize(kill),
     restart: () =>
       serialize(async () => {
         await stop();

@@ -38,6 +38,8 @@ const evidenceSchema = z.object({
   ),
   adjudications: z.array(z.object({ decision: z.string() })),
   incidents: z.number().nullable(),
+  /** Each incident's cause, oldest first. */
+  causes: z.array(z.string()),
   resumePoints: z.array(z.string()),
   returnedMs: z.number(),
 });

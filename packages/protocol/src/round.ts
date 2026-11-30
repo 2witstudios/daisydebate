@@ -77,10 +77,16 @@ const roundStages = ['countdown', 'prep', 'live', 'awaiting_ballot'] as const;
 export const roundStageSchema = z.enum(roundStages);
 export type RoundStage = (typeof roundStages)[number];
 
-/** What the server saw that made it pause a Round. Never a player's request. */
+/**
+ * What the server saw that made it pause a Round. Never a player's request.
+ * `control_unreachable` is Daisy's own servers: no web process governed the
+ * Round (ADR 0943's governance lapsed), because web was down or could not
+ * reach its database.
+ */
 export const platformIncidentCauses = [
   'vendor_unreachable',
   'room_retired',
+  'control_unreachable',
 ] as const;
 const platformIncidentCauseSchema = z.enum(platformIncidentCauses);
 

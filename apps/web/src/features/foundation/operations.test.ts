@@ -36,6 +36,7 @@ const foundationFormat = {
 
 const storedRound: RoundHydration = {
   opening: null,
+  control: { lapses: [] },
   id: 'd5e8f2a4c6b1k3m7n9p2r4t6',
   competitionType: 'casual' as const,
   formatId: 'foundation',

@@ -24,6 +24,10 @@ const watchOf = (observation: MediaObservation) => ({
   roomRead: observation.kind === 'room',
 });
 
+/** Web governs this Round now (ADR 0943): no lapse of governance is in progress. */
+const governs = (round: RoundHydration) =>
+  round.control.lapses.every((lapse) => lapse.to !== null);
+
 /** The Round as it stands now, with any resume already due applied. */
 const runtimeOf = (round: RoundHydration, nextId: () => string) =>
   createRoundRuntime({
@@ -68,6 +72,7 @@ export function createRoundIncidentObserver(input: {
           unreachableSinceMs:
             unreachableSince === null ? null : instantMs(unreachableSince),
           captureExpected: round.status === 'active',
+          governs: governs(round),
         });
         if (decision === null) return null;
         const runtime = runtimeOf(round, input.nextId);
