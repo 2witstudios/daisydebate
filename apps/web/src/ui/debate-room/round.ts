@@ -64,7 +64,7 @@ export type AgentTurn = {
   };
 };
 
-export type RoundClockKind =
+type RoundClockKind =
   'speech' | 'prep' | 'countdown' | 'preview' | 'judging' | 'call';
 
 /** What the room renders: one debater's view of one round. */
