@@ -1,0 +1,285 @@
+name: green-on-first-run browser suite x30 (throwaway, never merged)
+on:
+  push:
+    branches: ['green-on-first-run-e2e/**']
+permissions:
+  contents: read
+jobs:
+  e2e:
+    name: Playwright browser suite, run ${{ matrix.run }}
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        run: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]
+    runs-on: ubuntu-24.04
+    # Run 44896579773 completed its first two 612-test passes in 32 and 42
+    # minutes and hit the old 120-minute limit in pass three (ISSUE-1501).
+    # Reserve time after the manual step deadline for artifact retention.
+    # The nightly run takes every Playwright project in turn; under the
+    # 20-minute bound it was cancelled on every night it ran.
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 180 || github.event_name == 'schedule' && 120 || 25 }}
+    # The read-only fixture admission CLI derives the canonical main slot
+    # from this checkout. Dev/test URLs are identity metadata only; browser
+    # connections use the separately provisioned DML-only E2E login below.
+    env:
+      DATABASE_URL: postgres://daisy:ci-only@localhost:5432/daisy
+      TEST_DATABASE_URL: postgres://daisy:ci-only@localhost:5432/daisy_test
+      REDIS_NAMESPACE: daisy
+      E2E_REDIS_NAMESPACE: daisy-e2e
+    services:
+      postgres:
+        image: postgres:18.3-alpine
+        env:
+          # The migration owner, as in ci.yml and every local slot; the
+          # browser suite's server runs as daisy_e2e, a DML-only member of
+          # daisy_web provisioned below, in its own e2e database.
+          POSTGRES_DB: daisy_e2e
+          POSTGRES_USER: daisy
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U daisy -d daisy_e2e"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+      redis:
+        image: redis:8.6.1-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Apply migrations to the e2e database
+        run: bun run --cwd packages/db db:migrate
+        env:
+          DATABASE_URL: postgres://daisy:ci-only@localhost:5432/daisy_e2e
+
+      # The one place test logins are provisioned (packages/db/src/slots.ts).
+      - name: Provision the e2e login
+        run: bun db:roles
+        env:
+          DATABASE_URL: postgres://daisy:ci-only@localhost:5432/daisy_e2e
+
+      - uses: ./.github/actions/turbo-cache
+        with:
+          task: browser-build
+
+      - name: Build production server
+        run: bun run build
+        env:
+          # Nonempty sentinels for check:build-isolation's client-bundle
+          # secret scan (AUTH-6.3) — see ci.yml's `build` job for why an
+          # empty value here would make that scan a no-op. The actual e2e
+          # server this build ships to runs afterward under its own
+          # inert placeholder secrets (playwright.config.ts webServer.env);
+          # these values are for the static build step only.
+          BETTER_AUTH_SECRET: ci-isolation-sentinel-auth-0000000000000000000000000000000000000
+          RECIPIENT_HASH_SECRET: ci-isolation-sentinel-recipient-hash-000000000000000000000000000
+          RESEND_API_KEY: ci-isolation-sentinel-resend-key
+          RESEND_WEBHOOK_SECRET: ci-isolation-sentinel-webhook-secret
+
+      - uses: ./.github/actions/turbo-cache
+        with:
+          task: browser-build
+          phase: save
+
+      - name: Resolve the Playwright version
+        id: playwright
+        run: |
+          echo "version=$(jq -r .version apps/web/node_modules/@playwright/test/package.json)" >> "$GITHUB_OUTPUT"
+      # Browsers keyed on the exact Playwright version, and the OS packages'
+      # .debs: a warm run skips both downloads, including the Ubuntu mirror
+      # that stalled whole jobs.
+      - name: Restore Playwright browsers
+        id: browser-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ (github.event_name == 'push' || github.event_name == 'pull_request' || inputs.review_spec) && 'chromium' || 'chromium-firefox-webkit' }}
+      # The newest .deb set for this version: Ubuntu's updates land in a new
+      # entry (ci-browsers.sh reports debs=changed), never in a stale one.
+      - name: Restore the browsers' OS packages
+        id: deb-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/daisy-apt-archives
+          key: playwright-debs-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ (github.event_name == 'push' || github.event_name == 'pull_request' || inputs.review_spec) && 'chromium' || 'chromium-firefox-webkit' }}_${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: playwright-debs-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-${{ (github.event_name == 'push' || github.event_name == 'pull_request' || inputs.review_spec) && 'chromium' || 'chromium-firefox-webkit' }}_
+
+      # Also installs zip/unzip: scripts/e2e-artifact-sanitizer.ts shells
+      # out to them to redact retained trace archives, a path exercised only
+      # when a test fails, so the job must not rely on the base image.
+      # The step bound covers ci-browsers.sh's stated worst case (650 s of
+      # apt, then the browser download) and sits inside the 25-minute job
+      # budget.
+      - name: Install Playwright browsers
+        id: browsers
+        timeout-minutes: 12
+        env:
+          BROWSERS: ${{ (github.event_name == 'push' || github.event_name == 'pull_request' || inputs.review_spec) && 'chromium' || 'chromium firefox webkit' }}
+        # Word splitting is the point: one argument per browser.
+        run: sh scripts/ci-browsers.sh $BROWSERS
+
+      # Saved straight after the install, so a later test failure still
+      # keeps the warm cache.
+      - name: Save Playwright browsers
+        if: ${{ steps.browser-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.browser-cache.outputs.cache-primary-key }}
+      - name: Save the browsers' refreshed OS packages
+        if: ${{ steps.browsers.outputs.debs == 'changed' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/daisy-apt-archives
+          key: ${{ steps.deb-cache.outputs.cache-primary-key }}
+
+      # A PR and a main push run Chromium alone; the nightly run runs every project.
+      - name: Run browser tests
+        if: ${{ github.event_name != 'workflow_dispatch' }}
+        run: bun run --cwd apps/web test:e2e ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && '--project=chromium' || '' }}
+        env:
+          CI: true
+          # Explicit slot values: the config never defaults to a database.
+          E2E_DATABASE_URL: postgres://daisy_e2e:e2e-loopback-only@localhost:5432/daisy_e2e
+          E2E_REDIS_URL: redis://localhost:6379/2
+
+      # PHOG: configured production-app consent and identity proof with local vendor transport.
+      - name: Run configured analytics native lifecycle
+        if: ${{ !inputs.review_spec }}
+        run: |
+          bun run --cwd apps/web test:e2e:analytics
+          bun scripts/e2e-report-counts.ts apps/web/test-results/analytics-native/results.json
+        env:
+          CI: true
+          E2E_DATABASE_URL: postgres://daisy_e2e:e2e-loopback-only@localhost:5432/daisy_e2e
+          E2E_REDIS_URL: redis://localhost:6379/2
+
+      # LAUNCH-4.8: the member's money journey in launch configuration, with
+      # Stripe answered by a local Stripe test world (no vendor credential).
+      - name: Run billing journey in launch configuration
+        if: ${{ !inputs.review_spec }}
+        run: |
+          bun run --cwd apps/web test:e2e:billing
+          bun scripts/e2e-report-counts.ts apps/web/test-results/billing-journey/results.json
+        env:
+          CI: true
+          E2E_DATABASE_URL: postgres://daisy_e2e:e2e-loopback-only@localhost:5432/daisy_e2e
+          E2E_REDIS_URL: redis://localhost:6379/2
+
+      # AUTH-6.2-AC7: three consecutive full-suite runs, retries disabled
+      # (the standing playwright.config.ts default), every outcome kept.
+      - name: Run release-qualification (three consecutive full-suite runs)
+        if: ${{ github.event_name == 'workflow_dispatch' && !inputs.review_spec }}
+        timeout-minutes: 165
+        run: bun test:e2e:qualify
+        env:
+          CI: true
+          # The step bounds the three passes together. A local queue deadline
+          # must not kill an individual hosted pass before its report is written.
+          DAISY_HEAVY_TIMEOUT_MINUTES: '165'
+          E2E_DATABASE_URL: postgres://daisy_e2e:e2e-loopback-only@localhost:5432/daisy_e2e
+          E2E_REDIS_URL: redis://localhost:6379/2
+
+      - name: Record browser review evidence
+        id: review_evidence
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.review_spec }}
+        env:
+          CI: true
+          REVIEW_SPEC: ${{ inputs.review_spec }}
+          DAISY_BROWSER_REVIEW_EVIDENCE: '1'
+          E2E_DATABASE_URL: postgres://daisy_e2e:e2e-loopback-only@localhost:5432/daisy_e2e
+          E2E_REDIS_URL: redis://localhost:6379/2
+        run: |
+          if [[ ! "$REVIEW_SPEC" =~ ^e2e/([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.e2e\.ts$ ]] || [[ ! -f "apps/web/$REVIEW_SPEC" ]]; then
+            echo 'Select one existing browser spec, relative to apps/web (e.g. e2e/pricing.e2e.ts).'
+            exit 2
+          fi
+          set +e
+          bun run --cwd apps/web test:e2e --project=chromium "^${REVIEW_SPEC//./\\.}$|/${REVIEW_SPEC//./\\.}$"
+          status=$?
+          mkdir -p apps/web/test-results
+          printf '%s\n' "$REVIEW_SPEC" > apps/web/test-results/review-spec.txt
+          exit "$status"
+
+      - name: Report discovered/executed/pass/fail/skip counts
+        if: ${{ !cancelled() && github.event_name != 'workflow_dispatch' }}
+        run: bun scripts/e2e-report-counts.ts apps/web/test-results/results.json
+
+      - name: Sanitize retained artifacts before upload
+        id: sanitize
+        if: ${{ !cancelled() }}
+        run: |
+          bun scripts/e2e-artifact-sanitizer.ts apps/web/test-results apps/web/playwright-report apps/web/qualification-results
+
+      # Never upload when sanitization itself failed (e.g. a corrupt trace
+      # archive it could not extract and scan): an unscanned artifact cannot
+      # be proven clean, so it must not leave the runner.
+      - name: Upload browser artifacts
+        if: ${{ failure() && steps.sanitize.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-artifacts-${{ github.run_id }}-${{ matrix.run }}
+          path: |
+            apps/web/test-results/
+            apps/web/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # The release-qualification report is the AUTH-6.2-AC7 artifact
+      # itself: upload it on success too, not only on failure.
+      - name: Upload release-qualification report
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && !inputs.review_spec && steps.sanitize.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-qualification-${{ github.run_id }}
+          path: apps/web/qualification-results/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Check the sanitized review bundle contains all three media types
+        id: review_media
+        if: ${{ !cancelled() && steps.review_evidence.outcome != 'skipped' && steps.sanitize.outcome == 'success' }}
+        run: |
+          for pattern in '*.webm' 'trace.zip' '*.png'; do
+            if [ -z "$(find apps/web/test-results -type f -name "$pattern" -print -quit)" ]; then
+              echo "Browser review evidence did not capture $pattern"
+              exit 1
+            fi
+          done
+
+      - name: Upload browser review evidence
+        if: ${{ !cancelled() && steps.review_media.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-review-evidence-attempt-${{ github.run_attempt }}-${{ steps.review_evidence.outcome }}
+          path: apps/web/test-results/
+          if-no-files-found: error
+          retention-days: 7
+
