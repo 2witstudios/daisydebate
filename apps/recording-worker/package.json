@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@daisy/clock": "workspace:*",
+    "@daisy/config": "workspace:*",
     "@daisy/db": "workspace:*",
     "@daisy/logger": "workspace:*",
     "@daisy/protocol": "workspace:*",

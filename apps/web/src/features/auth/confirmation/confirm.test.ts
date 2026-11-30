@@ -1,6 +1,10 @@
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { noopErrorReporter } from '@daisy/observability';
-import { silentLogger } from '../../../server/test-loggers.test-support';
+import {
+  createRecordingLogger,
+  silentLogger,
+} from '../../../server/test-loggers.test-support';
+import { logsLeakSecrets } from '../log-leaks.test-support';
 import { createConfirmHandlers } from './confirm';
 
 setupRitewayBun();
@@ -171,6 +175,53 @@ describe('confirm destinations never return to sign-in, auth or api routes (ISSU
       should: 'send the new session to the lobby instead',
       actual: [response.status, response.headers.get('location')],
       expected: [303, '/lobby'],
+    });
+  });
+});
+
+describe('the sign-in confirmation page in the logs (LAUNCH-3)', () => {
+  test('no log entry of a view, a redemption or a failed redemption holds the magic-link token', async () => {
+    const { recorded, logger } = createRecordingLogger();
+    let answer: 'signed-in' | 'outage' = 'signed-in';
+    const confirm = createConfirmHandlers({
+      logger,
+      reporter: noopErrorReporter,
+      auth: () => ({
+        config: { PUBLIC_APP_URL: 'https://daisy.invalid' },
+        handler: async () => {
+          if (answer === 'outage') throw new Error('provider down');
+          return new Response(null, {
+            status: 302,
+            headers: {
+              location: 'https://daisy.invalid/lobby',
+              'set-cookie': 'session=value; Path=/',
+            },
+          });
+        },
+      }),
+    });
+    const page = `http://internal.invalid/auth/confirm?token=${token}&callbackURL=%2Flobby`;
+    const statuses = [
+      (await confirm.GET(new Request(page))).status,
+      (await confirm.HEAD(new Request(page, { method: 'HEAD' }))).status,
+      (await confirm.POST(post({ origin: 'https://daisy.invalid' }))).status,
+    ];
+    answer = 'outage';
+    statuses.push(
+      (await confirm.POST(post({ origin: 'https://daisy.invalid' }))).status,
+    );
+    assert({
+      given:
+        'GET and HEAD of the emailed link, a redemption, and a redemption during an outage',
+      should: 'log each request while no entry carries the token',
+      actual: [
+        statuses,
+        recorded
+          .map((entry) => entry.event)
+          .includes('auth.magic_link.verified'),
+        logsLeakSecrets(recorded, [token]),
+      ],
+      expected: [[200, 200, 303, 503], true, false],
     });
   });
 });

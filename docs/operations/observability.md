@@ -23,7 +23,14 @@ to the cuid2 id alone, and replaces every raw exception message in the
 error's whole linked-cause chain with a `[scrubbed]` marker, because a
 database error's message carries its bound parameters: the type, stack
 frames and mechanism pass through, and the bounded `errorCode` tag stays
-the safe diagnostic channel — and collects nothing at the SDK level
+the safe diagnostic channel. It then cuts the query and fragment from every
+URL left anywhere in the event (LAUNCH-3): breadcrumb `from`, `to`, `url`
+and message, the transaction name, trace and span data and tags, and a
+stack frame's file when it is a web URL, and drops `http.query`/`http.fragment`
+keys. Source lines and bundler module ids in stack frames stay whole, so source
+maps still match. So the sign-in confirmation page's
+magic-link token (`/auth/confirm?token=…`) cannot reach an error report —
+and collects nothing at the SDK level
 (Sentry 11 `dataCollection`: no cookies, headers, query parameters,
 bodies, user info, database payloads or stack-frame variables). An
 unconfigured deployment's CSP names no vendor host, and the only
@@ -87,8 +94,9 @@ Sentry11.10.0 is explicitly pinned to its streaming lifecycle: `beforeSendTransa
 `beforeSendSpan` cannot drop a span. Root sampling and suppressed fetch scopes
 prevent routine root capture; shared `ignoreSpans` filters also exclude routine
 HTTP and named child spans under an ordinary sampled parent. Every delivered streamed span passes through the shared
-pure `scrubSpan`, which removes query-bearing names/URL attributes, query and
-SQL payload attributes, and scrubs linked attributes. Envelope dynamic-sampling
+pure `scrubSpan`, which cuts the query and fragment from the span name and
+from every URL in any attribute value (whatever the key), drops query, header
+and SQL payload attributes, and scrubs linked attributes. Envelope dynamic-sampling
 metadata drops its copied transaction name. Errors keep `sampleRate: 1` and
 `scrubEvent` independently of trace sampling; missing DSNs remain inert. No new
 data class, purpose, processor, retention or consent category is introduced.

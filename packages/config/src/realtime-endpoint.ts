@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { refusedKey } from './configuration-problems';
 const endpointUrl = (value: string): URL | null => {
   try {
     const url = new URL(value);
@@ -31,7 +32,7 @@ export function readRealtimePublicUrl(
     (env.NODE_ENV === 'production' &&
       endpointUrl(parsed.data)?.protocol !== 'wss:')
   )
-    throw new Error('Invalid server configuration: REALTIME_PUBLIC_URL');
+    throw refusedKey('server', 'REALTIME_PUBLIC_URL', env);
   return parsed.data;
 }
 
