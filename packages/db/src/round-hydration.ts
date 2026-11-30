@@ -11,7 +11,12 @@ import type {
   RuntimeCheckpoint,
 } from '@daisy/protocol/round';
 import type { RoundJudging } from '@daisy/protocol/ballot-definition';
-import type { RoundParticipantSeat } from '@daisy/protocol/runtime';
+import type {
+  RoundControl,
+  RoundParticipantSeat,
+} from '@daisy/protocol/runtime';
+import { isRoundRunning } from '@daisy/protocol/round';
+import { readRoundControl } from './round-control-read';
 import type { RoundRules, SegmentType } from '@daisy/protocol/format';
 import { and, eq } from 'drizzle-orm';
 import { seatOfColumns, seatRowOrder } from './seat-columns';
@@ -41,6 +46,8 @@ export type RoundHydration = RoundLifecycle & {
   readonly botInterjections: boolean;
   /** When the Round was launched (its row's creation), on the database clock. */
   readonly launchedAt: string;
+  /** Whether web governed the Round since it launched (LAUNCH-8.1); read only while it runs. */
+  readonly control: RoundControl;
   readonly rules: RoundRules;
   /** What the Round is judged on, frozen when it launched (TAB-6.11). */
   readonly judging: RoundJudging;
@@ -115,6 +122,13 @@ export const roundLifecycleOfRow = (
   return lifecycle;
 };
 
+/** A Round that has ended holds nothing more. */
+const over: RoundControl = {
+  governedUntil: null,
+  lastLapse: null,
+  confirmedUntil: null,
+};
+
 /** How often a read is taken again when a write lands between its statements. */
 const HYDRATION_ATTEMPTS = 4;
 
@@ -180,6 +194,12 @@ async function readRoundRows(
     kind: actorKind,
   }));
   const segments = await segmentRows(tx, id);
+  const control = isRoundRunning(row.status)
+    ? await readRoundControl(tx, {
+        id: row.id,
+        launchedAtMs: row.createdAt.getTime(),
+      })
+    : over;
   return {
     ...roundLifecycleOfRow(row),
     opening: await loadRoundOpening(tx, row),
@@ -191,6 +211,7 @@ async function readRoundRows(
     currentStage: row.currentStage,
     botInterjections: row.botInterjections,
     launchedAt: row.createdAt.toISOString(),
+    control,
     rules: row.rulesSnapshot,
     judging: row.judging,
     checkpoint: row.runtimeState,

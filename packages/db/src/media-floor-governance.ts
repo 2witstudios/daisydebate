@@ -11,7 +11,8 @@ const MAX_LAPSE_MS = 60_000;
  * Web's floor governance (LAUNCH-7.1, ADR 0943): one statement pushes the one
  * instant to `lapseMs` past the database clock. Any live web process renews it
  * and none moves it back, so it lapses only once every web process has
- * stopped renewing. The media worker reads it and never writes it.
+ * stopped renewing. A renewal that finds it run out records the lapse it ends
+ * (LAUNCH-8.1). The media worker reads it and never writes it.
  */
 export const floorGovernanceOperations = ({
   database,
@@ -25,10 +26,20 @@ export const floorGovernanceOperations = ({
       database,
       z.object({ governed_until: postgresInstantMs }),
       sql`
+        with clock as (select clock_timestamp() as now)
         insert into media_floor_governance (singleton, governed_until)
-        values (true, clock_timestamp() + ${lapseMs} * interval '1 millisecond')
-        on conflict (singleton) do update set governed_until =
-          greatest(media_floor_governance.governed_until, excluded.governed_until)
+        select true, now + ${lapseMs} * interval '1 millisecond' from clock
+        on conflict (singleton) do update set
+          governed_until = greatest(
+            media_floor_governance.governed_until, excluded.governed_until),
+          lapsed_from = case
+            when media_floor_governance.governed_until < (select now from clock)
+            then media_floor_governance.governed_until
+            else media_floor_governance.lapsed_from end,
+          lapsed_to = case
+            when media_floor_governance.governed_until < (select now from clock)
+            then (select now from clock)
+            else media_floor_governance.lapsed_to end
         returning governed_until`,
     );
     if (!row) throw createAppError('INVARIANT');

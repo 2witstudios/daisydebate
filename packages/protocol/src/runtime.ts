@@ -19,6 +19,25 @@ import type {
  * storage stay in their owning packages.
  */
 
+/**
+ * Whether web governed this Round (ADR 0943's governance, read by Rounds as a
+ * named input under the Round lock). While no web process governs, nothing
+ * moves a Round, so its clock is held from the instant governance lapsed
+ * (LAUNCH-8.1).
+ */
+export type RoundControl = {
+  /**
+   * When web's governance runs out, on the database clock: in the future while
+   * web governs. Null when it had run out before this Round launched, so no web
+   * ever governed the Round (a deployment without media).
+   */
+  readonly governedUntil: string | null;
+  /** The latest span since the Round launched in which no web governed, once web governs again. */
+  readonly lastLapse: { readonly from: string; readonly to: string } | null;
+  /** The current speakers' last confirmed audio, read when a hold may begin. */
+  readonly confirmedUntil: string | null;
+};
+
 /** The hydrated round row the runtime starts from: one lifecycle, never a mix of two. */
 export type HydratedRound = RoundLifecycle & {
   readonly id: string;
@@ -29,6 +48,8 @@ export type HydratedRound = RoundLifecycle & {
    * point and a bot speaker answers points. Legality reads it, never the flag.
    */
   readonly botInterjections: boolean;
+  /** Whether web governed the Round since it launched (LAUNCH-8.1). */
+  readonly control: RoundControl;
 };
 
 /** One `round_segments` row, hydrated. */

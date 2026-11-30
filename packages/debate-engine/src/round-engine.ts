@@ -73,12 +73,12 @@ const factsAt = (
 ): StepFacts => ({ rules, now, actorId });
 
 /** A platform incident: the clock catches up to its instant, then the hold moves. */
-const incidentStep = (
-  state: RoundState,
+export const incidentStep = (
+  step: RoundStep,
   rules: RoundRules,
   event: IncidentEvent,
 ): RoundStep => {
-  const caughtUp = advance(stepFrom(state), rules, event.atMs);
+  const caughtUp = advance(step, rules, event.atMs);
   const before = clockOf(caughtUp).lifecycle.status;
   const moved = take(
     caughtUp,
@@ -155,6 +155,6 @@ export const stepRound = (
       );
     }
     case 'incident':
-      return incidentStep(state, rules, event.incident);
+      return incidentStep(stepFrom(state), rules, event.incident);
   }
 };

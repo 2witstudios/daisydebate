@@ -37,6 +37,8 @@ export type IncidentFacts = {
   readonly unreachableSinceMs: number | null;
   /** A Round in its opening has no capture to wait for. */
   readonly captureExpected: boolean;
+  /** Web governs by the database clock now (ADR 0943); no countdown begins while it does not. */
+  readonly governs: boolean;
 };
 
 export type IncidentDecision =
@@ -87,11 +89,14 @@ const decisions: {
     return cause === null ? null : { kind: 'pause', cause };
   },
   paused: (facts, incident) => {
+    // A control hold is the clock's own (LAUNCH-8.2): it counts down from web's return.
+    if (incident.cause === 'control_unreachable') return null;
     const { platformBack, seatsBack, speakerHeard, heldMs } = heldFacts(
       facts,
       incident.since,
     );
     if (
+      facts.governs &&
       platformBack &&
       ((seatsBack && speakerHeard) || heldMs >= roundIncidentPolicy.seatGraceMs)
     )
@@ -127,7 +132,9 @@ export const incidentDecision = (facts: IncidentFacts): IncidentDecision => {
  * Whether a pass needs the incident transaction at all. An ordinary pass on a
  * healthy Round changes nothing, so it must not cost a Round lock.
  */
-export const observationMatters = (facts: IncidentFacts): boolean => {
+export const observationMatters = (
+  facts: Omit<IncidentFacts, 'governs'>,
+): boolean => {
   const { observation } = facts;
   if (facts.incident.phase !== 'none' || facts.roomRetired) return true;
   if (observation.kind === 'unreachable') return true;

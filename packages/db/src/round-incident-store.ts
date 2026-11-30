@@ -4,7 +4,7 @@ import { createAppError } from '@daisy/errors';
 import { isRoundRunning } from '@daisy/protocol/round';
 import { idSchema } from '@daisy/protocol/primitives';
 import { type RoundProjection } from '@daisy/protocol/runtime';
-import { and, desc, eq, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, ne } from 'drizzle-orm';
 import type { BoundedTransaction } from './bounded-transaction';
 import { hydrateRoundRows, type RoundHydration } from './round-hydration';
 import {
@@ -12,12 +12,11 @@ import {
   writeProjectionWithPhaseSignal,
 } from './round-projection-writer';
 import { sampleRoundExecutionTime } from './round-execution-time';
+import { confirmedUntil } from './round-confirmed-audio';
 import { writeSpeakingProjection } from './round-speaking-writer';
 import { mediaRoomRotations } from './schema/media-sessions';
 import { roundIncidentWatches } from './schema/round-incident-watches';
 import type { Tx } from './tx';
-import { query } from './raw-rows';
-import { z } from 'zod';
 
 /** What a pass read from the vendor, as far as this store keeps it. */
 export type IncidentWatch = {
@@ -44,40 +43,6 @@ export type IncidentStep = {
 export type IncidentOutcome = {
   readonly kind: 'unchanged' | 'opened' | 'ended';
 };
-
-/**
- * The end of the current speakers' last confirmed audio: what capture heard of a person,
- * and a bot's authored lines (ADR 0122): the end of a phrase it played whole, or the
- * start of one cut short, which it says again whole on resume. Never before the open
- * speaking interval, whose close this becomes. Null when nobody holds an interval.
- */
-async function confirmedUntil(tx: Tx, roundId: string): Promise<string | null> {
-  const rows = await query(
-    tx,
-    z.object({ confirmed_until: z.union([z.string(), z.date()]).nullable() }),
-    sql`
-    with holders as (
-      select segment_id, round_participant_id, started_at
-      from round_speaking_intervals
-      where round_id = ${roundId} and ended_at is null
-    )
-    select greatest(
-      (select max(started_at) from holders),
-      (select max(o.observed_until) from transcript_observations o
-        join holders h using (segment_id, round_participant_id)
-        where o.round_id = ${roundId}),
-      (select max(case when u.complete and not u.interrupted
-          then u.created_at + u.bot_duration_ms * interval '1 millisecond'
-          else u.created_at end)
-        from utterances u
-        join holders h using (segment_id, round_participant_id)
-        where u.round_id = ${roundId} and u.bot_phrase_id is not null)
-    ) as confirmed_until
-  `,
-  );
-  const value = rows[0]?.confirmed_until ?? null;
-  return value === null ? null : new Date(value).toISOString();
-}
 
 /** What this revision did to the incident, as the observer reports it. */
 const outcomeOf = (projection: RoundProjection): IncidentOutcome => {

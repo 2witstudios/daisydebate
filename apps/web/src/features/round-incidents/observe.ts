@@ -24,6 +24,11 @@ const watchOf = (observation: MediaObservation) => ({
   roomRead: observation.kind === 'room',
 });
 
+/** Web governs this Round now (ADR 0943), or no web ever has (no media). */
+const governsAt = (round: RoundHydration, nowMs: number) =>
+  round.control.governedUntil === null ||
+  instantMs(round.control.governedUntil) > nowMs;
+
 /** The Round as it stands now, with any resume already due applied. */
 const runtimeOf = (round: RoundHydration, nextId: () => string) =>
   createRoundRuntime({
@@ -68,6 +73,7 @@ export function createRoundIncidentObserver(input: {
           unreachableSinceMs:
             unreachableSince === null ? null : instantMs(unreachableSince),
           captureExpected: round.status === 'active',
+          governs: governsAt(round, nowMs),
         });
         if (decision === null) return null;
         const runtime = runtimeOf(round, input.nextId);
