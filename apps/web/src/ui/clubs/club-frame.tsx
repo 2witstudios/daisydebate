@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import type { ClubSeatsView } from '../../features/clubs/views';
+import { clubPlanSeats, type ClubSeatsView } from '../../features/clubs/views';
 import { TabLinks } from '../components/tab-links/tab-links';
-import { clubKindLabel, dollars, seatTally } from './club-copy';
+import { clubKindLabel, dollars, planLine, seatTally } from './club-copy';
 
 type Section = 'seats' | 'billing' | 'releases' | 'youth';
 
@@ -22,16 +22,21 @@ type Tab = Parameters<typeof TabLinks>[0]['tabs'][number];
 const seatTabs = (view: SeatsSummary, section: Section): Tab[] => {
   const { club, plan } = view;
   const tally = seatTally({ ...view, invitations: view.invitations ?? [] });
+  // Before the first paid period there are no seats and no bill to count,
+  // so the tabs say the plan's state rather than "0 of 0" and "$0".
+  const paid = clubPlanSeats(plan.state) || plan.state === 'ended';
   return [
     {
       id: 'seats',
-      label: `Seats · ${tally.filled} of ${plan.seatCount}`,
+      label: paid ? `Seats · ${tally.filled} of ${plan.seatCount}` : 'Seats',
       href: `/clubs/${club.id}/seats`,
       selected: section === 'seats',
     },
     {
       id: 'billing',
-      label: `Billing · ${dollars(plan.monthlyTotalMinor)}`,
+      label: paid
+        ? `Billing · ${dollars(plan.monthlyTotalMinor)}`
+        : `Billing · ${planLine(plan)}`,
       href: `/clubs/${club.id}/billing`,
       selected: section === 'billing',
     },
@@ -57,15 +62,22 @@ const releaseTabs = (
   },
 ];
 
+/** Where the frame leads back to: the manager's clubs, or Daisy for a school's staff member. */
+type Back = { readonly href: '/clubs' | '/'; readonly label: string };
+const toClubs: Back = { href: '/clubs', label: 'Your clubs' };
+const toDaisy: Back = { href: '/', label: 'Back to Daisy' };
+
 function Frame({
   club,
   subtitle,
   tabs,
+  back,
   children,
 }: {
   readonly club: { readonly name: string };
   readonly subtitle: string;
   readonly tabs: readonly Tab[];
+  readonly back: Back;
   readonly children: ReactNode;
 }) {
   return (
@@ -78,8 +90,11 @@ function Frame({
           <strong className="font-display text-lg">{club.name}</strong>
           <span className="text-sm text-ink-muted">{subtitle}</span>
         </div>
-        <Link href="/" className="text-sm text-ink-muted hover:text-ink">
-          Back to Daisy
+        <Link
+          href={back.href}
+          className="text-sm text-ink-muted hover:text-ink"
+        >
+          {back.label}
         </Link>
       </div>
       <TabLinks label="Club sections" tabs={tabs} />
@@ -89,12 +104,13 @@ function Frame({
 }
 
 const planSubtitle = (view: SeatsSummary) =>
-  `${clubKindLabel(view.club.kind)} · ${view.plan.seatCount} ${view.plan.seatCount === 1 ? 'seat' : 'seats'}`;
+  view.plan.seatCount === 0
+    ? clubKindLabel(view.club.kind)
+    : `${clubKindLabel(view.club.kind)} · ${view.plan.seatCount} ${view.plan.seatCount === 1 ? 'seat' : 'seats'}`;
 
 /**
  * A club's pages for its owner: the club named once, then its sections. The
- * media release sections show while youth publishing is open; students'
- * Rounds belongs to a later slice.
+ * media release sections show while youth publishing is open.
  */
 export function ClubFrame({
   view,
@@ -111,6 +127,7 @@ export function ClubFrame({
     <Frame
       club={view.club}
       subtitle={planSubtitle(view)}
+      back={toClubs}
       tabs={[
         ...seatTabs(view, section),
         ...(releases === null
@@ -150,6 +167,7 @@ export function ClubReleaseFrame({
     <Frame
       club={club}
       subtitle={seats === null ? clubKindLabel(club.kind) : planSubtitle(seats)}
+      back={seats === null ? toDaisy : toClubs}
       tabs={[
         ...(seats === null ? [] : seatTabs(seats, section)),
         ...releaseTabs(club.id, releases, section),

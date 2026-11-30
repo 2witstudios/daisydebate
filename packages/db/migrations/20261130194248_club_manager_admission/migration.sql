@@ -1,0 +1,1 @@
+ALTER TABLE "account_access_events" DROP CONSTRAINT "account_access_events_principal_check", ADD CONSTRAINT "account_access_events_principal_check" CHECK ("principal" ~ '^(signup|migration:[a-z0-9_]+|operator:[a-z0-9-]+/[a-z0-9]{24}|invitation:[a-z0-9]{24}|club:[a-z0-9]{24})$') NOT VALID;

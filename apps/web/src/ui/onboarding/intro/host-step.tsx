@@ -30,13 +30,19 @@ const tools = [
  * Step 5: Daisy Tab for leagues and hosts, tagged by whether Tab is released
  * to the viewer. Its link is the public Tournaments page, which says what is
  * open to them: Tab has no host landing page yet (`/host` answers missing).
+ * A coach starting a club is led to Start a club while clubs are released
+ * to them (LAUNCH-19.6).
  */
 export function HostStep({
   nextHref,
   backHref,
   skip,
   tabReleased,
-}: HostAwareStepProps) {
+  clubsReleased,
+}: HostAwareStepProps & {
+  /** Whether clubs (ADR 0148) are released to this viewer. */
+  readonly clubsReleased: boolean;
+}) {
   const tag = hostTag(tabReleased);
   return (
     <OnboardingFrame
@@ -59,9 +65,16 @@ export function HostStep({
           <IntroCard key={tool.name} {...tool} />
         ))}
       </ul>
-      <Link href="/tournaments" className="self-start text-base font-strong">
-        Tournaments on Daisy
-      </Link>
+      <div className="flex flex-wrap gap-x-6 gap-y-2">
+        {clubsReleased ? (
+          <Link href="/clubs/new" className="text-base font-strong">
+            Start a club
+          </Link>
+        ) : null}
+        <Link href="/tournaments" className="text-base font-strong">
+          Tournaments on Daisy
+        </Link>
+      </div>
       <StepFooter
         backHref={backHref}
         next={<NextLink href={nextHref}>Next</NextLink>}

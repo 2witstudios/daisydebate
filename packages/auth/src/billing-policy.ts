@@ -4,7 +4,7 @@ import {
   currentEntitlementGrants,
   type EntitlementEvaluation,
 } from './entitlement-validity';
-import { participantAccess } from './participant-access';
+import { organizerAccess, participantAccess } from './participant-access';
 
 /** Current own billing remains manageable after participant access is withdrawn. */
 export const canManageBilling = (
@@ -20,10 +20,13 @@ export const canPurchasePremium = (
   account: AccountAuthorizationFact | null,
 ): boolean => canManageBilling(account) && participantAccess(account);
 
-/** A Club plan is bought by an adult manager for the club (ADR 0148). */
+/**
+ * A Club plan is bought by an adult manager for the club (ADR 0148), who may
+ * still be waiting at the invite gate: the paid club admits them (ADR 0974).
+ */
 export const canPurchaseClub = (
   account: AccountAuthorizationFact | null,
-): boolean => canPurchasePremium(account) && account?.ageBand === 'adult';
+): boolean => canManageBilling(account) && organizerAccess(account);
 
 /**
  * Premium without a subscription: a current beta grant of AI Rounds, which

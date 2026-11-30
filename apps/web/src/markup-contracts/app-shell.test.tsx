@@ -14,6 +14,7 @@ const member: ShellAccount = {
   username: 'ada-byron',
   displayName: null,
   photoId: null,
+  clubs: false,
 };
 
 const render = (

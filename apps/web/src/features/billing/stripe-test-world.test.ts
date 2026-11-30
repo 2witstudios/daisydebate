@@ -11,9 +11,11 @@ import { stripeCheckoutPort } from './checkout-vendor';
 import { discoverCheckout } from './checkout-discovery';
 import { createPortalSession, stripePortalPort } from './portal-session';
 import {
+  readClubSubscriptionObservation,
   readSubscriptionObservation,
   stripeSubscriptionReadPort,
 } from './subscription-reader';
+import { stripeClubPlanPort } from './club-billing';
 import { stripeCleanupPort } from './cleanup-vendor';
 import { readCleanupInvoiceIdentity } from './cleanup-invoice-identity';
 import { stripeInvoicePassReadPort } from './invoice-pass-vendor';
@@ -37,13 +39,26 @@ const iso = (ms: number) => new Date(ms).toISOString();
 const billing: BillingConfig = {
   kind: 'stripe',
   mode: 'test',
-  ...stripeWorldConfig,
+  secretKey: stripeWorldConfig.secretKey,
+  webhookSecret: stripeWorldConfig.webhookSecret,
+  premiumPriceId: stripeWorldConfig.premiumPriceId,
+  portalConfigurationId: stripeWorldConfig.portalConfigurationId,
   hostEventPrices: null,
-  club: null,
+  club: {
+    seatPriceId: stripeWorldConfig.clubSeatPriceId,
+    portalConfigurationId: stripeWorldConfig.clubPortalConfigurationId,
+  },
 };
 const purchase: Purchase = {
   ...fixturePurchase,
   priceId: stripeWorldConfig.premiumPriceId,
+};
+/** A club's Checkout for three seats (ADR 0148). */
+const clubPurchase: Purchase = {
+  ...fixturePurchase,
+  owner: { kind: 'organization', organizationId: 'o'.repeat(24) },
+  quantity: 3,
+  priceId: stripeWorldConfig.clubSeatPriceId,
 };
 
 type Delivery = {
@@ -147,6 +162,7 @@ test('Checkout through the real SDK', async () => {
     expected: {
       sessionId,
       amount: 1000,
+      quantity: 1,
       successUrl: parameters.success_url,
       cancelUrl: parameters.cancel_url,
     },
@@ -267,6 +283,165 @@ test('The billing portal through the real SDK', async () => {
       customerId,
       returnUrl: 'https://daisy.example/settings/billing',
     },
+  });
+});
+
+test('A Club plan through the real SDK (ADR 0148)', async () => {
+  const context = setup();
+  const port = stripeCheckoutPort(context.sdk);
+  const parameters = checkoutParameters(clubPurchase);
+  const created = await port.create(
+    parameters,
+    purchaseIdempotencyKey(clubPurchase),
+  );
+  const sessionId = (created as { id: string }).id;
+  const url = `https://checkout.stripe.com/c/pay/${sessionId}`;
+
+  assert({
+    given: 'a Checkout Session the world created for three Club seats',
+    should: 'pass Daisy as the open Club offer, with its hosted URL',
+    actual: normalizeCheckoutSession(clubPurchase, created, 'current'),
+    expected: {
+      kind: 'observed',
+      session: { kind: 'open', id: sessionId, customerId: null },
+      url,
+    },
+  });
+  assert({
+    given: 'the hosted URL',
+    should:
+      "charge the seat price times the seats and return to the club's billing",
+    actual: context.world.openCheckout(url),
+    expected: {
+      sessionId,
+      amount: 3000,
+      quantity: 3,
+      successUrl: parameters.success_url,
+      cancelUrl: parameters.cancel_url,
+    },
+  });
+
+  await context.world.pay(sessionId);
+  const session = await context.sdk.checkout.sessions.retrieve(sessionId);
+  const customerId = session.customer as string;
+  const vendorSubscriptionId = context.world.subscriptionOf(customerId)!;
+  const identity = {
+    subscriptionId: 'a'.repeat(24),
+    vendorSubscriptionId,
+    customerId,
+    priceId: stripeWorldConfig.clubSeatPriceId,
+    mode: 'test' as const,
+  };
+  const read = stripeSubscriptionReadPort(context.sdk);
+  const observe = async (): Promise<unknown> => {
+    const observed = await readClubSubscriptionObservation(read, identity);
+    if (observed.kind !== 'observed') return observed;
+    const { lifecycle, settlement } = observed.evidence;
+    return {
+      lifecycle,
+      settlement: settlement.kind,
+      endsAt: 'period' in settlement ? settlement.period.endsAt : null,
+      seatCount: observed.seatCount,
+      amountMinor: observed.amountMinor,
+    };
+  };
+  const paidThrough = (periods: number) => ({
+    lifecycle: 'active',
+    settlement: 'paid',
+    endsAt: iso(startMs + periods * periodMs),
+    seatCount: 3,
+    amountMinor: 1000,
+  });
+
+  assert({
+    given: 'the paid Club Checkout',
+    should: 'settle its first period through the Club normaliser, three seats',
+    actual: await observe(),
+    expected: paidThrough(1),
+  });
+
+  context.advance(periodMs);
+  await context.world.renew(customerId);
+  assert({
+    given: 'a Club renewal',
+    should: 'settle the next period as one line of the seat price × seats',
+    actual: await observe(),
+    expected: paidThrough(2),
+  });
+
+  const invoices = (await stripeClubPlanPort(context.sdk).invoices(
+    customerId,
+    vendorSubscriptionId,
+  )) as { data: { total: number; billing_reason: string }[] };
+  assert({
+    given: "the club's invoice list",
+    should: 'show the renewal and the first invoice at $30, newest first',
+    actual: invoices.data.map((row) => [row.total, row.billing_reason]),
+    expected: [
+      [3000, 'subscription_cycle'],
+      [3000, 'subscription_create'],
+    ],
+  });
+
+  const portal = (configurationId: string) =>
+    createPortalSession({
+      mode: 'test',
+      configurationId,
+      returnOrigin: 'https://daisy.example',
+      returnPath: `/clubs/${'o'.repeat(24)}/billing`,
+      customer: async () => ({ id: customerId, mode: 'test' }),
+      create: stripePortalPort(context.sdk),
+    })({ userId: 'u'.repeat(24), actorId: 'u'.repeat(24) });
+  assert({
+    given:
+      "a club's portal opened with the Club and then Premium configuration",
+    should: "open only the Club plan's own configuration",
+    actual: [
+      (await portal(stripeWorldConfig.clubPortalConfigurationId)).kind,
+      (await portal(stripeWorldConfig.portalConfigurationId)).kind,
+    ],
+    expected: ['redirect', 'unavailable'],
+  });
+});
+
+test('Checkout quantities each plan sells', async () => {
+  const context = setup();
+  const create = async (price: string, quantity: string) => {
+    const response = await context.world.fetch(
+      'https://api.stripe.com/v1/checkout/sessions',
+      {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${stripeWorldConfig.secretKey}`,
+          'content-type': 'application/x-www-form-urlencoded',
+        },
+        body: new URLSearchParams({
+          mode: 'subscription',
+          'line_items[0][price]': price,
+          'line_items[0][quantity]': quantity,
+          success_url: 'https://daisy.example/done',
+          cancel_url: 'https://daisy.example/back',
+        }).toString(),
+      },
+    );
+    return response.status;
+  };
+  const { premiumPriceId, clubSeatPriceId } = stripeWorldConfig;
+
+  assert({
+    given:
+      'Premium at 1 and 2 seats, then a Club at 0, 1, 200, 201 and 1.5 seats',
+    should: 'sell Premium only alone and a Club only 1 to 200 whole seats',
+    actual: [
+      await create(premiumPriceId, '1'),
+      await create(premiumPriceId, '2'),
+      await create(clubSeatPriceId, '0'),
+      await create(clubSeatPriceId, '1'),
+      await create(clubSeatPriceId, '200'),
+      await create(clubSeatPriceId, '201'),
+      await create(clubSeatPriceId, '1.5'),
+    ],
+    expected: [200, 400, 400, 200, 200, 400, 400],
   });
 });
 

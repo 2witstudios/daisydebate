@@ -8,14 +8,28 @@ import { Button } from '../components/button/button';
 import { PageHeader } from '../components/page-header/page-header';
 import { Panel } from '../components/panel/panel';
 import { ClubFrame, type ClubReleaseTabs } from './club-frame';
-import { cents, day, dollars, planLine, seatTally } from './club-copy';
+import {
+  cents,
+  clubNotSoldText,
+  day,
+  dollars,
+  planLine,
+  seatTally,
+} from './club-copy';
 import type { ClubFormState } from './club-form-state';
 import { ChangeSeatsForm } from './change-seats-form';
+import { PurchaseConfirming } from '../billing/purchase-confirming';
+import { clubPlanSeats } from '../../features/clubs/views';
+import { ClubAdmission } from './club-admission';
 
 export const clubBillingNotices = {
   'purchase-pending':
     'Your purchase is being checked. Seats start once payment is confirmed.',
   'billing-unavailable': 'Club billing is unavailable. Try again.',
+  'admission-unpaid':
+    'Your club lets you into Daisy once its seats are paid. Pay for seats first.',
+  'admission-refused':
+    'This club cannot let your account into Daisy. You stay on the beta list.',
 } as const;
 export type ClubBillingNotice = keyof typeof clubBillingNotices;
 
@@ -67,7 +81,10 @@ function Fact({
   );
 }
 
-/** Before a first payment: Checkout for the seats chosen when the club started. */
+/**
+ * Before a first payment: Checkout for the seats chosen when the club started,
+ * so an abandoned Checkout resumes where it left off (LAUNCH-19.3).
+ */
 function Checkout({ view }: { readonly view: ClubBillingView }) {
   return (
     <Panel title="Club plan">
@@ -85,7 +102,11 @@ function Checkout({ view }: { readonly view: ClubBillingView }) {
           type="number"
           min={Math.max(1, view.plan.seatsUsed)}
           max={200}
-          defaultValue={Math.max(1, view.plan.seatsUsed, view.plan.seatCount)}
+          defaultValue={Math.max(
+            1,
+            view.plan.seatsUsed,
+            view.plan.chosenSeatCount ?? view.plan.seatCount,
+          )}
           className="h-12 w-club-count rounded-md border border-border bg-surface-raised px-3 text-center"
         />
         <p className="text-sm text-ink-muted">
@@ -113,9 +134,12 @@ export function ClubBillingPage({
   now,
   action,
   releases = null,
+  waiting = false,
 }: {
   /** The media release tabs, while releases are open (ADR 0151). */
   readonly releases?: ClubReleaseTabs | null;
+  /** The manager still waits at the invite gate, which a paid club opens (ADR 0974). */
+  readonly waiting?: boolean;
   readonly view: ClubBillingView;
   readonly seating: ClubSeatsView;
   readonly notice?: ClubBillingNotice;
@@ -126,17 +150,21 @@ export function ClubBillingPage({
 }) {
   const { plan, club } = view;
   const tally = seatTally(seating);
-  const active =
-    plan.state === 'active' ||
-    plan.state === 'cancelled' ||
-    plan.state === 'payment-due';
+  const active = clubPlanSeats(plan.state);
+  // Back from Checkout, or a completed Checkout whose first invoice is not
+  // yet verified: the page re-reads itself until the plan shows (LAUNCH-19.4).
+  const confirming =
+    plan.state === 'starting' || (returned && plan.state === 'none');
   return (
     <ClubFrame view={seating} section="billing" releases={releases}>
       <PageHeader
         title="Billing"
         lede={`One bill for ${club.name}. ${dollars(plan.seatPriceMinor)} per seat a month; every seat is Premium.`}
       />
-      {notice ? (
+      {/* Confirmation re-reads the page whatever notice came with it, so a
+          plan that is starting always settles; a pending purchase's notice
+          says what the confirmation already says. */}
+      {notice && !(confirming && notice === 'purchase-pending') ? (
         <Announcement
           as="p"
           kind="progress"
@@ -144,20 +172,19 @@ export function ClubBillingPage({
         >
           {clubBillingNotices[notice]}
         </Announcement>
-      ) : returned && plan.state === 'none' ? (
-        <Announcement
-          as="p"
-          kind="progress"
-          className="rounded-xl bg-surface-sunken p-4"
-        >
-          Your seats are being confirmed. This page updates once payment is
-          confirmed.
-        </Announcement>
       ) : null}
-      {plan.state === 'none' ? (
-        view.purchaseAvailable ? (
+      {confirming ? (
+        <PurchaseConfirming appears="your seats appear here" />
+      ) : null}
+      {waiting && active ? <ClubAdmission club={club.id} /> : null}
+      {plan.state === 'starting' ? null : plan.state === 'none' ? (
+        confirming ? null : view.purchaseAvailable ? (
           <Checkout view={view} />
-        ) : null
+        ) : (
+          <Panel title="Club plan">
+            <p>{clubNotSoldText}</p>
+          </Panel>
+        )
       ) : (
         <Panel title="Club plan">
           <div className="flex flex-col gap-5">
@@ -193,7 +220,7 @@ export function ClubBillingPage({
           </div>
         </Panel>
       )}
-      {active && view.purchaseAvailable ? (
+      {active && view.purchaseAvailable && !waiting ? (
         <section
           id="change-seats"
           aria-labelledby="change-seats-heading"

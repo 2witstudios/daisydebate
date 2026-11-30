@@ -138,7 +138,12 @@ CI walks one member's whole journey against a Stripe test world
 (`features/billing/stripe-test-world.test-support.ts`): a stateful stand-in
 for exactly the Stripe calls Daisy makes, at the vendor `fetch` boundary, so
 the real SDK, Stripe's wire format, signed webhooks and Daisy's own readers
-all run. An unmodelled call answers 404.
+all run. It sells two plans, each with its own price, product and portal
+configuration: Premium at exactly one seat, and a Club plan
+([ADR 0148](../decisions/0148-club-seats.md)) at 1 to 200 seats, the seat count
+the subscription item's quantity and each creation or renewal invoice one
+non-prorated line of the seat price times the seats. An unmodelled call,
+including a seat change on a live Club subscription, answers 404.
 
 - `apps/web/integration/billing-member-journey.integration.ts` runs the real
   routes, the real billing loops and PostgreSQL, and asserts
@@ -172,6 +177,13 @@ all run. An unmodelled call answers 404.
   asked for under that document's CSP; the hosted step is taken in the world
   and the return page settles to Premium by itself. Manage billing reaches the
   Portal the same way, and cancelling there shows Premium cancelled.
+- `apps/web/e2e/club-journey.e2e.ts` (the same run, with the Club price and
+  portal configured and club-seats opened by the spec) walks a new organizer
+  with no SQL in their half (LAUNCH-19.8): Start a club with three seats posts
+  its server action, whose answer sends the page to hosted Checkout; the pay
+  step is taken in the world, the club's billing page confirms the plan by
+  itself at $30 a month (3 × $10) with its first invoice, and Seats sends an
+  invitation.
 
 What only real Stripe proves (its hosted pages and their URL shapes, the
 Portal configuration, the webhook endpoint's event list, real renewal dates
