@@ -702,6 +702,39 @@ describe('a cross-examination', () => {
         waiting(),
       ],
     });
+    // The move-on owed after the press met silence, not yet said.
+    const moveOnOwed = [...pressed, silence] as const;
+    assert({
+      given:
+        'the move-on owed, then a 600 ms reply that is passed, before it starts or while it is bought (stood down), then silence',
+      should:
+        'owe the move-on still: a turn never said leaves the question as it found it',
+      actual: [
+        after(
+          asker,
+          ...moveOnOwed,
+          spoke(false),
+          turnEnded(5, 600),
+          woke,
+          passed,
+          silence,
+        ).duty,
+        after(
+          asker,
+          ...moveOnOwed,
+          woke,
+          spoke(false, false),
+          turnEnded(5, 600),
+          woke,
+          passed,
+          silence,
+        ).duty,
+      ],
+      expected: [
+        owed({ kind: 'unanswered', again: true }),
+        owed({ kind: 'unanswered', again: true }),
+      ],
+    });
     assert({
       given:
         'a seat that has pressed and moved on, then a wordless sound and silence',

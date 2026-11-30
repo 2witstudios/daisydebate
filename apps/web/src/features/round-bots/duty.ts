@@ -416,18 +416,39 @@ const onSilenceAfter = (to: Owed): OnSilence => {
       return assertNever(to);
   }
 };
-/** What `to` leaves the question with: a peer turn keeps what it found. */
+/** What `to` leaves the question with once said: a peer turn keeps what it found. */
 const leftOpenBy = (to: Owed): OnSilence =>
   to.kind === 'peer-turn' ? to.onSilence : onSilenceAfter(to);
 /**
+ * What the question is while `to` is still unsaid: an owed press or move-on
+ * is still to come, and a peer turn keeps what it found.
+ */
+const heldBefore = (to: Owed): OnSilence => {
+  switch (to.kind) {
+    case 'unanswered':
+      return to.again ? 'move-on' : 'press';
+    case 'peer-turn':
+      return to.onSilence;
+    case 'opening':
+    case 'continuation':
+      return 'press';
+    default:
+      return assertNever(to);
+  }
+};
+/**
  * What silence would do to the asking seat's question if the duty's turn
- * were passed now: a waiting seat's own, or what its turn would leave.
+ * were passed now. A waiting seat has its own; a turn owed, or stood down
+ * from before it bought anything, was never said and leaves the question as
+ * it found it; a turn under way has bought its words (one with nothing
+ * bought stands down when a peer speaks), so it counts as said.
  */
 const openQuestion = (duty: Duty): OnSilence => {
   switch (duty.status) {
     case 'waiting':
-      return duty.yielded ? leftOpenBy(duty.yielded.to) : duty.onSilence;
+      return duty.yielded ? heldBefore(duty.yielded.to) : duty.onSilence;
     case 'owed':
+      return heldBefore(duty.to);
     case 'speaking':
       return leftOpenBy(duty.to);
     case 'over':
