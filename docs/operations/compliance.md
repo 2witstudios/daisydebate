@@ -135,12 +135,14 @@ notification retention, export and erasure rules above and leaves the
 introduction in Messaging.
 
 The [business overview](business-overview.md) adds no data class, processor or retention
-period. It counts rows of the classes above (accounts, access, private
-profile answers, competitive record, billing, watch history, reports, support
-and League requests) to operate and improve the service, under legitimate
-interest, and shows only counts, sums and medians to the owner in the admin
-app. No identifier or member text leaves the participant database, and
-nothing is stored. A small count is still not an anonymity claim.
+period. Its purpose is to count, in aggregate, how the service is used, under
+legitimate interest, and the privacy notice's "Why we keep it" names it. It
+counts rows of the classes above (accounts, access, private profile answers,
+competitive record, member invitations, usage, billing, watch history,
+reports, support and League requests) and shows only counts, sums and
+medians to the owner in the admin app. No identifier or member text leaves
+the participant database, and nothing is stored. A small count is still not
+an anonymity claim.
 
 ## Billing records (BILL-2, BILL-15-r1)
 
