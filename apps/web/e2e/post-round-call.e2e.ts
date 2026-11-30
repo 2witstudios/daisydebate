@@ -133,7 +133,7 @@ test('after a Round with Post-round feedback, the debaters and a judge stay on t
       hidden: false,
       capture: false,
     });
-    expect(debaterState.callJudges?.length).toBeGreaterThanOrEqual(1);
+    expect(debaterState.seenJudges?.length).toBeGreaterThanOrEqual(1);
     await expect(
       affPage.getByRole('figure').filter({ hasText: 'Judge' }).first(),
     ).toBeVisible(MEDIA_POLL);

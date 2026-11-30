@@ -4,6 +4,7 @@ import { ballotCategories } from './ballot';
 import { ballotSchemaFor } from './ballot-schema';
 import { daisyWinnerBallot } from './ballot-definition';
 import { roomConfigSchema } from './room';
+import { defaultOfferOf, defaultSettingFor } from './interjection';
 import { roundRulesSchema } from './format';
 import { runtimeCheckpointSchema, emptyRuntimeCheckpointFor } from './round';
 import { twoSides } from './seats';
@@ -22,13 +23,7 @@ describe('room config', () => {
       countdownMs: 10_000,
       segmentDurationOverrides: { NC: 360_000 },
     },
-    pointsOfInformation: {
-      enabled: true,
-      protectedStartMs: 60_000,
-      protectedEndMs: 60_000,
-      maxDurationMs: 15_000,
-      offerLapseMs: 10_000,
-    },
+    interjections: [defaultSettingFor(defaultOfferOf('poi', { sides: [] }))],
     yielding: { allowed: true, returnsTime: true },
   };
 
@@ -115,7 +110,7 @@ describe('round rules', () => {
     countdownMs: 0,
     interaction: {
       yield: null,
-      pointsOfInformation: { allowed: false as const },
+      interjections: [],
     },
   };
 
@@ -168,7 +163,8 @@ describe('runtime checkpoint', () => {
           version: 2,
           prep_consumed_ms: { affirmative: 0, negative: 0 },
           prep: { phase: 'idle' },
-          point_of_information: { phase: 'none' },
+          interjection: { phase: 'none' },
+          request_cooldowns: [],
           incident: { phase: 'none' },
           start_gate: null,
           clock_stops: [],
@@ -177,7 +173,7 @@ describe('runtime checkpoint', () => {
     });
   });
 
-  test('accepts a live prep anchor and an accepted point of information', () => {
+  test('accepts a live prep anchor, a speaking interjection and a cooldown', () => {
     const live = {
       version: 2,
       prep_consumed_ms: { affirmative: 30_000, negative: 0 },
@@ -186,11 +182,20 @@ describe('runtime checkpoint', () => {
         side: 'affirmative',
         started_at: '2026-01-01T00:04:00.000Z',
       },
-      point_of_information: {
+      interjection: {
         phase: 'speaking',
         holder_participant_id: id,
-        accepted_at: '2026-01-01T00:04:30.000Z',
+        kind: 'poi',
+        granted_at: '2026-01-01T00:04:30.000Z',
+        queue: [],
       },
+      request_cooldowns: [
+        {
+          participant_id: id,
+          kind: 'poi',
+          until: '2026-01-01T00:04:35.000Z',
+        },
+      ],
       start_gate: null,
       incident: {
         phase: 'resuming',

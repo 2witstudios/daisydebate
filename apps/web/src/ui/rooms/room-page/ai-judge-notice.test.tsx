@@ -46,22 +46,6 @@ test('a free host past their AI-judged Round sees the upgrade panel in place', (
   });
 });
 
-test('a free host whose AI judge comes with a bot Round is not told about bots', () => {
-  const view = render('with-bot', 1, 'casual');
-  const html = view.text('status');
-  assert({
-    given: 'a casual host whose free AI judge is bundled with a free bot Round',
-    should:
-      'show the Premium AI judging panel, with no bot Round and no "used" claim (BCS-7)',
-    actual: [
-      html.includes('AI judging on casual Rounds is Premium'),
-      /\bbots?\b/i.test(view.textContent()),
-      html.includes('You’ve used'),
-    ],
-    expected: [true, false, false],
-  });
-});
-
 test('a host refused for another reason gets the panel without a false "used" claim', () => {
   const view = render('not-included', 1, 'casual');
   const html = view.text('status');
@@ -80,9 +64,10 @@ test('a host refused for another reason gets the panel without a false "used" cl
 
 test('the host is told plainly what judging is available', () => {
   assert({
-    given: 'a ranked host, a free casual bot bundle and a host at the ceiling',
+    given:
+      'a ranked host, a free casual host with the trial unused and a host at the ceiling',
     should:
-      'say the AI judge is free, describe the lifetime judge, and name fair use without a number',
+      'say the AI judge is free, offer the free AI-judged Round, and name fair use without a number',
     actual: [
       render('free').text('status').includes('free on ranked rounds'),
       render('free', 1, 'casual').text('status'),
@@ -91,7 +76,7 @@ test('the host is told plainly what judging is available', () => {
         .includes('fair-use ceiling'),
       /\d/.test(text('fair-use', 1, 'casual')),
     ],
-    expected: [true, 'An AI judge is free on this round.', true, false],
+    expected: [true, 'Your first AI-judged casual Round is free.', true, false],
   });
   assert({
     given: 'an entitled casual host, a non-host, and a Room with no judge seat',
@@ -106,16 +91,8 @@ test('only free and included seating offers the AI judge', () => {
     given: 'each seating',
     should: 'offer the AI judge only when free or included',
     actual: (
-      [
-        'free',
-        'included',
-        'premium',
-        'with-bot',
-        'not-included',
-        'fair-use',
-        null,
-      ] as const
+      ['free', 'included', 'premium', 'not-included', 'fair-use', null] as const
     ).map(aiJudgeSeatable),
-    expected: [true, true, false, false, false, false, false],
+    expected: [true, true, false, false, false, false],
   });
 });

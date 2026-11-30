@@ -59,12 +59,13 @@ test('the round analysis view carries content only when ready', () => {
     given: 'each state',
     should: 'parse',
     actual: [
-      { status: 'ready', report },
+      { status: 'ready', report, premiumOffer: null },
+      { status: 'ready', report, premiumOffer: 'trial-used' },
       { status: 'pending' },
       { status: 'unavailable' },
       { status: 'locked' },
     ].map((view) => roundAnalysisViewSchema.safeParse(view).success),
-    expected: [true, true, true, true],
+    expected: [true, true, true, true, true],
   });
 });
 

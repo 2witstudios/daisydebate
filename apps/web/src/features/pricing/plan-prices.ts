@@ -1,4 +1,4 @@
-import { premiumOffer } from '../billing/premium-price';
+import { premiumOfferOnSale, premiumPriceNote } from '../billing/premium-price';
 import {
   hostingEntryCap,
   hostingOffers,
@@ -8,7 +8,7 @@ import {
  * The prices /pricing shows, in integer US cents (decisions 78 and 80). The
  * page reads every amount here and never spells one in copy.
  *
- * Premium's amount is billing's: the offer a new Checkout sells (ADR 0146),
+ * Premium's amount is billing's: the offer a new Checkout sells (DEC-514),
  * read as a named input, so the quote and the charge cannot drift. Host's
  * are the hosting tiers' own (ADR 0149). Club and League prices move to
  * their owning features when S7 and S9 sell them.
@@ -21,6 +21,8 @@ export type HostEventUpgrade = {
 
 export type PlanPrices = {
   readonly premiumMonthlyCents: number;
+  /** The launch price's promise while it is on sale (DEC-514), else null. */
+  readonly premiumPriceNote: string | null;
   readonly clubSeatMonthlyCents: number;
   readonly host: {
     readonly freeEntryLimit: number;
@@ -30,7 +32,8 @@ export type PlanPrices = {
 };
 
 export const planPrices: PlanPrices = {
-  premiumMonthlyCents: premiumOffer.unitAmount,
+  premiumMonthlyCents: premiumOfferOnSale.unitAmount,
+  premiumPriceNote,
   clubSeatMonthlyCents: 1000,
   host: {
     freeEntryLimit: hostingEntryCap('free'),

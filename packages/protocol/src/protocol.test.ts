@@ -31,17 +31,19 @@ describe('identifier shape', () => {
     ] as const;
     for (const [given, identifier] of rejections)
       assert({
-        given: `a point of information's holder that is ${given}`,
+        given: `an interjection's holder that is ${given}`,
         should: 'reject it at the trust boundary',
         actual: parseOutcome(runtimeCheckpointSchema, {
           ...emptyRuntimeCheckpointFor(oneOnOneFormatFixture),
-          point_of_information: {
+          interjection: {
             phase: 'speaking',
             holder_participant_id: identifier,
-            accepted_at: '2026-01-01T00:00:00.000Z',
+            kind: 'poi',
+            granted_at: '2026-01-01T00:00:00.000Z',
+            queue: [],
           },
         }),
-        expected: { issues: ['point_of_information.holder_participant_id'] },
+        expected: { issues: ['interjection.holder_participant_id'] },
       });
   });
 });
@@ -207,7 +209,7 @@ describe('format definition', () => {
         preRoundPrep: null,
         resolutionDraw: null,
         interaction: {
-          pointsOfInformation: null,
+          interjections: [],
           yield: null,
         },
       },

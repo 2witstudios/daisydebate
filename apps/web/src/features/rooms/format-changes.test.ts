@@ -1,4 +1,5 @@
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
+import { interjectionDefaults } from '@daisy/protocol/interjection';
 import { fourTeams, twoSides } from '@daisy/protocol/seats';
 import { formatChangeLine as lineOf } from './format-changes';
 
@@ -64,15 +65,10 @@ describe('formatChangeLine', () => {
           changed: ['NC'],
         }),
         formatChangeLine({
-          kind: 'points-of-information',
-          from: {
-            allowed: true,
-            protectedStartMs: 60_000,
-            protectedEndMs: 60_000,
-            maxDurationMs: 15_000,
-            offerLapseMs: 10_000,
-          },
-          to: { allowed: false },
+          kind: 'interjection',
+          interjection: 'poi',
+          from: interjectionDefaults.poi,
+          to: null,
         }),
         formatChangeLine({
           kind: 'yield',

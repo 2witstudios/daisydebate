@@ -208,25 +208,26 @@ test('two seats pressing on one point at once: one commits, the other is refused
         command,
       });
     const offered = await press(guest, live.version, {
-      type: 'offer_poi',
+      type: 'request_floor',
       participantId: offerer.id,
       sequence: open.sequence,
+      kind: 'poi',
     });
     const results = await Promise.allSettled([
       press(principal, offered.resultingVersion, {
-        type: 'accept_poi',
+        type: 'grant_floor',
         participantId: speaker.id,
         sequence: open.sequence,
-        offererParticipantId: offerer.id,
+        requesterParticipantId: offerer.id,
       }),
       press(guest, offered.resultingVersion, {
-        type: 'withdraw_poi',
+        type: 'withdraw_request',
         participantId: offerer.id,
         sequence: open.sequence,
       }),
     ]);
     const after = (await f.store.getRound(roundId))!;
-    const point = after.checkpoint.point_of_information;
+    const point = after.checkpoint.interjection;
     assert({
       given: 'the speaker accepting and the offerer withdrawing at one version',
       should:
@@ -252,19 +253,19 @@ test('two seats pressing on one point at once: one commits, the other is refused
     // Whichever won, the point is over within its 5 s, with no command.
     if (point.phase === 'none') {
       const again = await press(guest, after.version, {
-        type: 'offer_poi',
+        type: 'request_floor',
         participantId: offerer.id,
         sequence: open.sequence,
+        kind: 'poi',
       });
       await press(principal, again.resultingVersion, {
-        type: 'accept_poi',
+        type: 'grant_floor',
         participantId: speaker.id,
         sequence: open.sequence,
-        offererParticipantId: offerer.id,
+        requesterParticipantId: offerer.id,
       });
     }
-    const speaking = (await f.store.getRound(roundId))!.checkpoint
-      .point_of_information;
+    const speaking = (await f.store.getRound(roundId))!.checkpoint.interjection;
     if (speaking.phase !== 'speaking') throw new Error('No point accepted');
     await Bun.sleep(5_500);
     await operations.tick(roundId);
@@ -273,7 +274,7 @@ test('two seats pressing on one point at once: one commits, the other is refused
       given: 'a point accepted, then its 5 s run out and the Round ticked',
       should: 'return the floor to the speaker with the speech still running',
       actual: {
-        point: returned.checkpoint.point_of_information,
+        point: returned.checkpoint.interjection,
         open: returned.segments.find((s) => s.endedAt === null)?.id,
       },
       expected: { point: { phase: 'none' }, open: open.id },
@@ -284,7 +285,7 @@ test('two seats pressing on one point at once: one commits, the other is refused
         'refuse it as a conflict the round moved past, not an illegal move',
       actual: () =>
         press(guest, returned.version, {
-          type: 'end_poi',
+          type: 'end_interjection',
           participantId: offerer.id,
           sequence: open.sequence,
         }),

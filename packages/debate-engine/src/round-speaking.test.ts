@@ -62,15 +62,15 @@ test('cross-examination keeps both microphones open and takes no points of infor
   const before = world.position(at(331_000));
   await assertRejects({
     given: 'a point of information offered during cross-examination',
-    should: 'refuse with the POI-rule invariant',
+    should: 'refuse with the interjection-policy invariant',
     actual: () =>
       world.execute({
-        command: { type: 'offer_poi', sequence: 1 },
+        command: { type: 'request_floor', sequence: 1, kind: 'poi' },
         actorId: person,
         now: at(331_000),
       }),
     code: 'INVARIANT',
-    invariantId: 'round.poi.requires-rule',
+    invariantId: 'round.interjection.requires-policy',
   });
   await assertRejects({
     given: 'the respondent ending the questioner’s cross-examination',

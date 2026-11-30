@@ -16,6 +16,7 @@ export function PlanCard({
   name,
   price,
   period,
+  note,
   summary,
   features,
   action,
@@ -26,6 +27,8 @@ export function PlanCard({
   readonly name: string;
   readonly price: string;
   readonly period?: string;
+  /** A line about the price itself (Premium's launch price), under it. */
+  readonly note?: string | null;
   readonly summary: string;
   readonly features: readonly string[];
   readonly action: PlanAction;
@@ -56,6 +59,7 @@ export function PlanCard({
           <span className="font-display text-2xl font-bold">{price}</span>
           {period ? <span className="text-ink-muted">{period}</span> : null}
         </p>
+        {note ? <p className="text-sm font-strong">{note}</p> : null}
         <p className="text-ink-muted">{summary}</p>
       </div>
       {children}

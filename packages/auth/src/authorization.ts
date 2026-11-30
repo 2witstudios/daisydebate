@@ -9,8 +9,7 @@ export {
   holdsGrantedPremium,
 } from './billing-policy';
 export { admitAllowance, canUseAiAllowance } from './allowance';
-export { allowanceCeilings } from './allowance-ceilings';
-export { canReleaseFreeJudgeBinding } from './free-judge-binding';
+export { allowanceCeilings, freeTrial } from './allowance-ceilings';
 import {
   allowFixed as allow,
   decide as decision,

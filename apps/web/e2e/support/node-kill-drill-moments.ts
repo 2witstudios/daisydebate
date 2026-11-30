@@ -48,13 +48,17 @@ export const drillChoiceOf = (
           config: {
             ...pointsOfInformationChoice.preset.config,
             // A parliamentary-length point, so the node dies while it is given.
-            pointsOfInformation: {
-              enabled: true,
-              protectedStartMs: 10_000,
-              protectedEndMs: 30_000,
-              maxDurationMs: 15_000,
-              offerLapseMs: 5_000,
-            },
+            interjections: [
+              {
+                kind: 'poi',
+                enabled: true,
+                maxDurationMs: 15_000,
+                protectedStartMs: 10_000,
+                protectedEndMs: 30_000,
+                requestLapseMs: 5_000,
+                requestCooldownMs: 0,
+              },
+            ],
           },
         },
       },
@@ -172,20 +176,21 @@ export async function reachClockMoment(
   const sequence = openOf(speech)!.sequence;
   const offerer = seatOf(speech, negativeSide);
   const offered = await ballotRoundCommand(negative.context.request, speech, {
-    type: 'offer_poi',
+    type: 'request_floor',
     participantId: offerer,
     sequence,
+    kind: 'poi',
   });
   await ballotRoundCommand(affirmative.context.request, offered, {
-    type: 'accept_poi',
+    type: 'grant_floor',
     participantId: seatOf(offered, affirmativeSide),
     sequence,
-    offererParticipantId: offerer,
+    requesterParticipantId: offerer,
   });
   return until(
     members,
     roundId,
-    (v) => v.checkpoint?.point_of_information.phase === 'speaking',
+    (v) => v.checkpoint?.interjection.phase === 'speaking',
     10_000,
     'a point being given',
   );
@@ -242,14 +247,16 @@ export async function settledClockFacts(
       consumedAfterMs: after.checkpoint!.prep_consumed_ms,
     };
   }
-  const point = before.checkpoint!.point_of_information;
+  const point = before.checkpoint!.interjection;
   if (point.phase !== 'speaking') throw new Error('No point was being given');
-  const rule = before.rules.interaction.pointsOfInformation;
-  if (!rule.allowed) throw new Error('The drill Round takes no points');
+  const rule = before.rules.interaction.interjections.find(
+    (policy) => policy.kind === 'poi',
+  );
+  if (rule === undefined) throw new Error('The drill Round takes no points');
   const after = await until(
     members,
     roundId,
-    (v) => v.checkpoint?.point_of_information.phase !== 'speaking',
+    (v) => v.checkpoint?.interjection.phase !== 'speaking',
     rule.maxDurationMs + 60_000,
     'the point returning',
   );
@@ -261,7 +268,7 @@ export async function settledClockFacts(
   );
   return {
     moment,
-    acceptedAt: point.accepted_at,
+    acceptedAt: point.granted_at,
     maxDurationMs: rule.maxDurationMs,
     holderEndedAt: holder?.endedAt ?? null,
     stops: stopsOf(after),

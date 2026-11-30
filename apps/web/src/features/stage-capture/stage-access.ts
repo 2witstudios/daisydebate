@@ -62,8 +62,8 @@ type StagePosition = {
     /** The seat the segment is scheduled to; null for an open floor. */
     readonly lead: SeatRef | null;
   } | null;
-  /** An accepted point of information's holder shares the floor while it lasts. */
-  readonly pointOfInformation: {
+  /** An interjection's holder shares the floor while it lasts. */
+  readonly interjection: {
     readonly holder: { readonly participantId: string } | null;
   } | null;
 };
@@ -104,11 +104,11 @@ const columnOf = (seating: StageSeating, seat: SeatRef) => {
 
 /**
  * Whether a seat holds the floor: the segment's lead seat, every seat of its
- * side for a sided lead, and the seat giving an accepted point of information.
+ * side for a sided lead, and the seat holding an interjection.
  */
 const onFloor = (
   open: StagePosition['openSegment'],
-  point: StagePosition['pointOfInformation'],
+  point: StagePosition['interjection'],
   seat: StageSeat,
 ): boolean => {
   if (open === null) return false;
@@ -203,7 +203,7 @@ export const stageSnapshot = (input: {
       identity: seat.identity,
       floor: onFloor(
         input.position.openSegment,
-        input.position.pointOfInformation,
+        input.position.interjection,
         seat,
       ),
     })),
