@@ -41,7 +41,10 @@ names the open decision ([Open decisions](#open-decisions)) instead of a value.
 - **The migration credential lives only in the release-only migrator.** Web
   and realtime never receive `MIGRATION_DATABASE_URL`; production startup
   refuses it ([ADR 0041](../decisions/0041-migration-credential-in-a-release-only-app.md)).
-  No `release_command` goes anywhere but the two migrator configs.
+  No migration runs anywhere but the two migrator configs. Every other app
+  built from `apps/web/Dockerfile` runs its configuration check as its
+  `release_command`, which never migrates
+  ([ADR 0940](../decisions/0940-release-checks-configuration-before-rollout.md)).
 - **Logs keep the 30-day ceiling** (DEC-42); the log store's TTL is 28 days
   ([ADR 0084](../decisions/0084-operational-log-pipeline.md)).
 - **Vendor adapters stay inert without keys** ([ADR 0037](../decisions/0037-error-tracking-and-product-analytics.md)).
@@ -825,7 +828,25 @@ Production never deploys from a merge. A human promotes one exact candidate.
    changed since the SHA they run (`LIVEKIT_SOURCE_COMMIT` and
    `CLICKHOUSE_SOURCE_COMMIT` on their machines, the rule `deploy-staging.yml`
    applies), always with `--ha=false`, because a LiveKit redeploy ends every
-   live call. Admin deploys use the single-target preflight.
+   live call. Admin deploys use the single-target preflight. Each built
+   app's release runs its configuration check first. A refusal fails that
+   deploy, names only the missing or malformed keys, and replaces no
+   machine. If a named key is a Fly secret, stage the fix as
+   [deploy-staging](deploy-staging.md#changing-configuration) describes,
+   and deploy that app again: `fly secrets import --stage` for a key that
+   is missing or malformed, and `fly secrets unset --stage` for a key the
+   app must not hold, such as `MIGRATION_DATABASE_URL` on any app but the
+   migrator, or a key the new schema refuses. Importing a forbidden key
+   again leaves it present, so the retry fails the same way. If a named key
+   is set in the app's fly config `[env]`, the candidate itself is wrong.
+   Never mask it with a secret of the same name. Fix the value in a new
+   commit on main and promote that new candidate once it qualifies
+   (step 1). Stage every secret the candidate's PRs name before you start.
+   A refusal leaves staged secrets staged, on the refused app and on every
+   app after it in the order, and Fly applies them to the next machine that
+   starts. If you stop there, first restore a configuration its running
+   release accepts on every app that still runs an older release, not only
+   the refused one.
 5. **Verify** as [step 14](#14-verify), then post the promoted SHA on the
    Delivery channel (the SHA only, nothing else from production).
 

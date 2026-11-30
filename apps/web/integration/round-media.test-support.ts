@@ -58,6 +58,7 @@ export const mediaDependencies = (
   observeIncident: async () => undefined,
   awaitCapture: async () => undefined,
   recoveryHeartbeatMs: 0,
+  governs: () => true,
 });
 export const withMediaRound = (
   work: (

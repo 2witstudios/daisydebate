@@ -1,5 +1,6 @@
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { readFileSync } from 'node:fs';
+import { findReleaseCheckProblem } from './release-check-config';
 import {
   EXPECTED_RELEASE_COMMAND,
   findAlwaysOnProblem,
@@ -8,7 +9,6 @@ import {
   findFlyReleaseCommandProblem,
   findMigrationCredentialProblem,
   findMigratorAppProblem,
-  findWebReleaseCommandProblem,
   findWorkflowMigrationOrderProblem,
   verifyDeployConfig,
 } from './verify-deploy-config';
@@ -255,12 +255,20 @@ describe('findMigrationCredentialProblem', () => {
   });
 });
 
-describe('findWebReleaseCommandProblem (ISSUE-102)', () => {
-  test('the committed web fly.toml runs no release command', () => {
+describe('the web release check (ISSUE-620, ISSUE-102)', () => {
+  const check = (toml: string) =>
+    findReleaseCheckProblem({
+      file: 'fly.toml',
+      toml,
+      app: 'apps/web',
+      read: readRepoFile,
+    });
+
+  test('the committed web fly.toml runs its configuration check', () => {
     assert({
       given: 'the real fly.toml',
       should: 'report no problem',
-      actual: findWebReleaseCommandProblem(realFlyToml),
+      actual: check(realFlyToml),
       expected: null,
     });
   });
@@ -270,11 +278,22 @@ describe('findWebReleaseCommandProblem (ISSUE-102)', () => {
       given: `the pre-ISSUE-102 web [deploy] release_command`,
       should:
         'report it, because it would need the owner credential among the web secrets',
-      actual: findWebReleaseCommandProblem(
+      actual: check(
         `[deploy]\n  # the old way\n  release_command = "${EXPECTED_RELEASE_COMMAND}"\n`,
       ),
+      expected: `fly.toml must run its configuration check as [deploy] release_command = "bun /app/apps/web/src/release-check.ts" (ISSUE-620), and never a migration; it runs "${EXPECTED_RELEASE_COMMAND}"`,
+    });
+  });
+
+  test('a web fly.toml with no release command', () => {
+    assert({
+      given: 'a fly.toml whose release check is only a comment',
+      should: 'report it, so a refused configuration cannot crash-loop web',
+      actual: check(
+        '[deploy]\n  # release_command = "bun /app/apps/web/src/release-check.ts"\n',
+      ),
       expected:
-        'fly.toml runs a release_command; migrations run only from fly.migrate.toml, so the web app never holds the owner credential',
+        'fly.toml must run its configuration check as [deploy] release_command = "bun /app/apps/web/src/release-check.ts" (ISSUE-620), and never a migration',
     });
   });
 });

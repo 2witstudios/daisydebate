@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "702e9e3e-3ffd-47a4-94c1-f30940fc9a2b",
+  "id": "7e79d731-13da-401c-9f4d-23c22a8ff1fe",
   "prevIds": [
     "5ab85f95-5ab6-4526-8676-fd3b44562c1e"
   ],
@@ -505,6 +505,12 @@
     {
       "isRlsEnabled": false,
       "name": "mail_intents",
+      "entityType": "tables",
+      "schema": "public"
+    },
+    {
+      "isRlsEnabled": false,
+      "name": "media_floor_governance",
       "entityType": "tables",
       "schema": "public"
     },
@@ -10827,6 +10833,32 @@
       "entityType": "columns",
       "schema": "public",
       "table": "mail_intents"
+    },
+    {
+      "type": "boolean",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "singleton",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "media_floor_governance"
+    },
+    {
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": true,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "governed_until",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "media_floor_governance"
     },
     {
       "type": "text",
@@ -21463,19 +21495,6 @@
       "generated": null,
       "identity": null,
       "name": "post_round_call",
-      "entityType": "columns",
-      "schema": "public",
-      "table": "rounds"
-    },
-    {
-      "type": "boolean",
-      "typeSchema": null,
-      "notNull": true,
-      "dimensions": 0,
-      "default": "false",
-      "generated": null,
-      "identity": null,
-      "name": "bot_interjections",
       "entityType": "columns",
       "schema": "public",
       "table": "rounds"
@@ -49845,6 +49864,16 @@
     },
     {
       "columns": [
+        "singleton"
+      ],
+      "nameExplicit": false,
+      "name": "media_floor_governance_pkey",
+      "schema": "public",
+      "table": "media_floor_governance",
+      "entityType": "pks"
+    },
+    {
+      "columns": [
         "id"
       ],
       "nameExplicit": false,
@@ -53727,6 +53756,13 @@
       "entityType": "checks",
       "schema": "public",
       "table": "mail_intents"
+    },
+    {
+      "value": "\"singleton\" = true",
+      "name": "media_floor_governance_singleton",
+      "entityType": "checks",
+      "schema": "public",
+      "table": "media_floor_governance"
     },
     {
       "value": "isfinite(\"asked_at\")",

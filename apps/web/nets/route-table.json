@@ -334,6 +334,12 @@
     "config": {}
   },
   {
+    "path": "/api/internal/media/[roundId]/guard",
+    "methods": ["POST"],
+    "runtime": "nodejs",
+    "config": {}
+  },
+  {
     "path": "/api/judge/assignments",
     "methods": ["GET"],
     "runtime": "nodejs",

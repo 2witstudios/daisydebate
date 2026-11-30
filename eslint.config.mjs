@@ -1837,6 +1837,10 @@ export default [
     ignores: [
       'apps/web/src/server/process-app.ts',
       'apps/realtime/src/start.ts',
+      // ISSUE-620: each app's release check is a process entry of its own —
+      // Fly runs it in the release machine — and only parses the environment.
+      'apps/web/src/release-check.ts',
+      'apps/realtime/src/release-check.ts',
       // The instrumentation is a process entry: Next runs it per runtime, and
       // it dispatches on NEXT_RUNTIME before importing any edge module.
       'apps/web/src/instrumentation.ts',

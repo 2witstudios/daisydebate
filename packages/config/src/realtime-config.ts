@@ -9,6 +9,7 @@ import {
   requireDeploymentIdentity,
 } from './deployment-identity';
 import { serverTelemetryFields } from './telemetry-config';
+import { refusedConfiguration } from './configuration-problems';
 
 /**
  * `apps/realtime`'s baseline configuration (ADR 0031): no public origin and
@@ -34,8 +35,6 @@ export function readRealtimeConfig(
 ): RealtimeConfig {
   const result = realtimeConfigSchema.safeParse(env);
   if (!result.success)
-    throw new Error(
-      `Invalid realtime configuration: ${result.error.issues.map((issue) => issue.path.join('.')).join(', ')}`,
-    );
+    throw refusedConfiguration('realtime', result.error.issues, env);
   return result.data;
 }

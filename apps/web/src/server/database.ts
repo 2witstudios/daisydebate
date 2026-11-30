@@ -40,6 +40,7 @@ import { createMailStore } from '@daisy/db/stores/mail';
 import { createMediaCaptureStore } from '@daisy/db/stores/media-capture';
 import { createMediaReleaseStore } from '@daisy/db/stores/media-releases';
 import { createMediaSessionStore } from '@daisy/db/stores/media-sessions';
+import { createFloorGovernanceStore } from '@daisy/db/stores/floor-governance';
 import { createMemberDivisionStore } from '@daisy/db/stores/member-division';
 import { createMessagingStore } from '@daisy/db/stores/messaging';
 import { createModerationStore } from '@daisy/db/stores/moderation';
@@ -169,6 +170,7 @@ export function openWebDatabase({
     createRoundStartGateStore(resources, { decisionRelease }),
     createBroadcastStore(resources),
     createMediaSessionStore(resources, { nextId, decisionRelease }),
+    createFloorGovernanceStore(resources),
     createAttendanceStore(resources, { nextId, ...round }),
     createAvailabilityStore(resources),
     createRatingStore(resources),

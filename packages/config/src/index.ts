@@ -85,11 +85,18 @@ export {
   readTrustedProxyConfig,
   TRUSTED_PROXY_GATEWAY,
 } from './trusted-proxies';
+import { refusedConfiguration } from './configuration-problems';
 
 export { readBrowserConfig } from './web-origin-config';
 export { readAuthConfig, type AuthConfig } from './auth-config';
 export { readMailConfig, type MailConfig } from './mail-config';
 export { readMigrationConfig } from './migration-config';
+export {
+  parseConfiguration,
+  refusedKey,
+  refusedKeys,
+  releaseCheck,
+} from './configuration-problems';
 export { readRealtimeConfig } from './realtime-config';
 
 const serverFields = {
@@ -143,9 +150,7 @@ export function readServerConfig(
 ): ServerConfig {
   const result = serverConfigSchema.safeParse(env);
   if (!result.success)
-    throw new Error(
-      `Invalid server configuration: ${result.error.issues.map((issue) => issue.path.join('.')).join(', ')}`,
-    );
+    throw refusedConfiguration('server', result.error.issues, env);
   return result.data;
 }
 /**

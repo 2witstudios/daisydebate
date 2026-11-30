@@ -285,7 +285,9 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
               room: context.binding.roomName,
               identity,
               ...grants,
-              publish: [...grants.publish],
+              // Without floor governance a join publishes nothing (ADR 0943);
+              // a governing pass opens what the engine grants.
+              publish: input.governs() ? [...grants.publish] : [],
               ...(principal.kind === 'bot' ? { subscribe: false } : {}),
             },
       );

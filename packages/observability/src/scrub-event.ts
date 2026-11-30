@@ -1,3 +1,5 @@
+import { EVERYWHERE, scrubUrls, type UrlScrubPolicy } from './url-queries';
+
 /**
  * ADR0037: the pure scrub every vendor adapter runs as `beforeSend`, so a
  * raw exception reaches the error tracker only after these fields are gone.
@@ -86,32 +88,78 @@ const scrubEntry = (entry: ScrubbableExceptionEntry) =>
  * (ADR 0037 § Error tracking). Replaces every raw exception message in the
  * chain with a fixed marker, so a database failure's bound parameters —
  * which vendor query errors embed in their message — never reach the error
- * report; the type, stack frames and mechanism pass through. Every other
- * field passes through untouched, so vendor-specific fields the adapters
- * never set survive the round trip. Generic over the vendor's own event
- * type: each adapter returns exactly the shape its `beforeSend` expects.
+ * report; the type, stack frames and mechanism pass through. Then no URL
+ * anywhere in the event keeps its query or fragment (LAUNCH-3), source lines and
+ * bundler module ids in stack frames aside: not a
+ * breadcrumb's `from`, `to`, `url` or `http.query`, not the transaction
+ * name, not trace or span data, so a magic-link token cannot ride out on
+ * any of them. Every other field passes through, so vendor-specific fields
+ * the adapters never set survive the round trip. Generic over the vendor's
+ * own event type: each adapter returns exactly the shape its `beforeSend`
+ * expects.
  */
 export function scrubEvent<E>(event: E): E {
   const { request, user, breadcrumbs, exception, ...rest } =
     event as ScrubbableEvent;
-  return {
-    ...rest,
-    request:
-      request === undefined || request === null
-        ? request
-        : {
-            ...(request.url !== undefined
-              ? { url: request.url.split('?')[0] }
-              : {}),
-            ...(request.method !== undefined ? { method: request.method } : {}),
-          },
-    user: userIdOf(user),
-    breadcrumbs: Array.isArray(breadcrumbs)
-      ? breadcrumbs.filter((breadcrumb) => breadcrumb.category !== 'console')
-      : breadcrumbs,
-    exception: scrubException(exception),
-  } as E;
+  return scrubUrls(
+    {
+      ...rest,
+      request:
+        request === undefined || request === null
+          ? request
+          : {
+              ...(request.url !== undefined
+                ? { url: request.url.split('?')[0] }
+                : {}),
+              ...(request.method !== undefined
+                ? { method: request.method }
+                : {}),
+            },
+      user: userIdOf(user),
+      breadcrumbs: Array.isArray(breadcrumbs)
+        ? breadcrumbs.filter((breadcrumb) => breadcrumb.category !== 'console')
+        : breadcrumbs,
+      exception: scrubException(exception),
+    },
+    EVENT_RULES,
+  ) as E;
 }
+
+/**
+ * Inside a `stacktrace`, frames carry source lines and bundler module ids,
+ * which are not request URLs: cutting them would mangle the report and stop
+ * source maps matching, so they pass through whole. A frame's file is still
+ * cut when it is a web URL: a browser frame can name the page itself
+ * (`location.href`). Outside a stack trace these keys get the ordinary rule.
+ */
+const FRAME_RULES: UrlScrubPolicy = {
+  untouched: new Set(['context_line', 'pre_context', 'post_context', 'module']),
+  webOnly: new Set(['filename', 'abs_path']),
+  beneath: new Map(),
+};
+
+/** An exception or thread entry: its `stacktrace`, at any depth inside it, holds frames. */
+const ENTRY_RULES: UrlScrubPolicy = {
+  untouched: new Set(),
+  webOnly: new Set(),
+  beneath: new Map([['stacktrace', FRAME_RULES]]),
+};
+
+/**
+ * The event itself: the top-level `debug_meta` (build images, not requests)
+ * stays whole, and frame rules apply only within `exception` and `threads`.
+ * Anywhere else, a key named `stacktrace` or `debug_meta` gets the ordinary
+ * rule.
+ */
+const EVENT_RULES: UrlScrubPolicy = {
+  untouched: new Set(['debug_meta']),
+  webOnly: new Set(),
+  beneath: new Map([
+    ['exception', ENTRY_RULES],
+    ['threads', ENTRY_RULES],
+  ]),
+  rest: EVERYWHERE,
+};
 
 /** The user shrinks to the application id; no id at all means no user. */
 function userIdOf(user: ScrubbableEvent['user']): { id?: string } | undefined {
@@ -120,70 +168,4 @@ function userIdOf(user: ScrubbableEvent['user']): { id?: string } | undefined {
       ? user.id
       : undefined;
   return id === undefined ? undefined : { id };
-}
-
-/** Span attributes that hold a whole URL, query included (Next's `http.target` does). */
-const URL_ATTRIBUTES = new Set([
-  'http.target',
-  'http.url',
-  'url',
-  'url.full',
-  'url.path',
-]);
-/** Span attributes that hold nothing but a query. */
-const QUERY_ATTRIBUTES = new Set(['http.query', 'url.query']);
-
-const withoutQueries = (data: unknown): unknown =>
-  typeof data !== 'object' || data === null
-    ? data
-    : Object.fromEntries(
-        Object.entries(data)
-          .filter(([key]) => !QUERY_ATTRIBUTES.has(key))
-          .map(([key, value]) => [
-            key,
-            URL_ATTRIBUTES.has(key) && typeof value === 'string'
-              ? value.split('?')[0]
-              : value,
-          ]),
-      );
-
-type ScrubbableTransaction = {
-  transaction?: unknown;
-  contexts?: { trace?: { data?: unknown } & Record<string, unknown> };
-  spans?: readonly ({ data?: unknown } & Record<string, unknown>)[];
-};
-
-/**
- * `beforeSend` never sees a transaction, and a query string can carry a token:
- * Next records every request's whole URL on its server span. A transaction gets
- * `scrubEvent`, and then no query survives in its name or any span's attributes.
- */
-export function scrubTransaction<E>(event: E): E {
-  const scrubbed = scrubEvent(event) as ScrubbableTransaction;
-  const { transaction, contexts, spans } = scrubbed;
-  return {
-    ...scrubbed,
-    ...(typeof transaction === 'string'
-      ? { transaction: transaction.split('?')[0] }
-      : {}),
-    ...(contexts?.trace
-      ? {
-          contexts: {
-            ...contexts,
-            trace: {
-              ...contexts.trace,
-              data: withoutQueries(contexts.trace.data),
-            },
-          },
-        }
-      : {}),
-    ...(spans
-      ? {
-          spans: spans.map((span) => ({
-            ...span,
-            data: withoutQueries(span.data),
-          })),
-        }
-      : {}),
-  } as E;
 }

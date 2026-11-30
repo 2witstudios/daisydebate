@@ -39,6 +39,7 @@ alone would protect nothing: anyone who could work out an object key could play 
   someone already holds: a Broadcast's key stays fixed for its life, because its objects
   are already published under it. Taking that feed down is a stop, which withdraws it.
 - Query strings can reach telemetry: Next records each request's whole URL on its server
-  span. `scrubTransaction` removes every query from a transaction before it leaves.
+  span. `scrubEvent` and `scrubSpan` remove the query from every URL before it leaves;
+  `scrubEvent` keeps stack-frame source lines and bundler module ids whole.
 - A viewer holding only the cookie has no link to pass on, so the Recording page offers
   no Copy link on an unlisted Round. The host issues a new one.

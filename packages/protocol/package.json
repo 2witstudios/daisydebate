@@ -36,6 +36,7 @@
     "./support-message": "./src/support-message.ts",
     "./operator": "./src/operator.ts",
     "./flags": "./src/flags.ts",
+    "./floor-guard": "./src/floor-guard.ts",
     "./content-moderation": "./src/content-moderation.ts",
     "./round-analysis-testing": "./src/round-analysis.test-support.ts",
     "./round-floor": "./src/round-floor.ts",
