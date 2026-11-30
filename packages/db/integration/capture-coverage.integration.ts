@@ -1,9 +1,16 @@
 import { requireTestServices } from '@daisy/config';
 import { createId } from '@paralleldrive/cuid2';
-import { frozenCaptureColumns } from '@daisy/protocol/capture-judging-limit';
+import {
+  frozenCaptureColumns,
+  platformLostTooMuch,
+} from '@daisy/protocol/capture-judging-limit';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { captureRule, freezeJudgingPlan } from '@daisy/debate-engine';
 import { readCaptureShortfall } from '../src/capture-shortfall';
+import {
+  closeUnresolvedStreams,
+  lockFinalizationStreams,
+} from '../src/transcript-finalization-streams';
 import { withBoundedRound } from './bounded-transaction.test-support';
 import { historicalCapture } from './media-capture.test-support';
 
@@ -400,5 +407,85 @@ test("a takeover's gap is the platform's, and stated", async () => {
       ).length,
     },
     expected: { gapMs: 400, unheard: 400, gaps: 1 },
+  });
+});
+
+test('speech owed while no capture worker held the session is the platform loss (LAUNCH-8.9a, ADR 0973)', async () => {
+  let result: {
+    readonly lapses: readonly { readonly fromMs: number }[];
+    readonly shortfall: Awaited<ReturnType<typeof readCaptureShortfall>>;
+    readonly startMs: number;
+  } | null = null;
+  await withBoundedRound(async (fixture, transaction, roundId) => {
+    const { store, lease, stream, clip, start } = await historicalCapture(
+      fixture,
+      transaction,
+      roundId,
+      1000,
+      60_000,
+      { durationMs: 5190 },
+    );
+    const at = (ms: number) => new Date(start.getTime() + ms).toISOString();
+    await store.claimMediaWorkerLease({ ...lease, leaseMs: 15000 });
+    await store.observeCapturedStream({
+      ...stream,
+      trackId: clip.trackId,
+      observedFrom: at(1934),
+      observedUntil: at(3000),
+    });
+    // The worker dies 3 s into the speech: its lease runs out there, and nobody seals.
+    await fixture.sql.unsafe(
+      `update media_worker_leases set expires_at=$2 where session_id=$1`,
+      [lease.sessionId, at(3000)],
+    );
+    // A new worker takes the session over after the speech ended.
+    await store.claimMediaWorkerLease({ ...lease, leaseMs: 15000 });
+    await transaction(async (tx) => {
+      const facts = await lockFinalizationStreams(
+        tx as never,
+        roundId,
+        captureRule.botGrantUnused,
+      );
+      await closeUnresolvedStreams(tx as never, roundId, facts);
+    });
+    const lapses = (await fixture.sql`
+      select extract(epoch from lapsed_from)*1000 as "fromMs"
+      from media_capture_lapses where session_id=${lease.sessionId}
+      order by lapsed_from`) as { fromMs: number }[];
+    result = {
+      lapses,
+      startMs: start.getTime(),
+      shortfall: await transaction((tx) =>
+        readCaptureShortfall(tx as never, roundId, captureRule),
+      ),
+    };
+  });
+  const { lapses, shortfall, startMs } = result!;
+  const platform = shortfall.captureGaps.gaps
+    .filter(({ cause }) => cause === 'platform')
+    .map(({ fromOffsetMs, untilOffsetMs }) => [fromOffsetMs, untilOffsetMs]);
+  assert({
+    given:
+      'a speech whose capture worker died 3 s in, its stream closed never-sealed with no other worker evidence',
+    should:
+      'record the lapse at takeover, and freeze the rest of the speech as the platform loss, past the limit',
+    actual: {
+      lapseAtDeath: lapses.some(
+        ({ fromMs }) => Math.round(Number(fromMs)) === startMs + 3000,
+      ),
+      platform,
+      unattributed: shortfall.captureGaps.gaps.filter(
+        ({ cause }) => cause === 'unattributed',
+      ).length,
+      captureGapMs: frozenCaptureColumns(shortfall.capture).captureGapMs,
+      platformLostTooMuch: platformLostTooMuch(shortfall.capture),
+    },
+    expected: {
+      lapseAtDeath: true,
+      platform: [[3000, 5190]],
+      unattributed: 0,
+      captureGapMs: 2190,
+      platformLostTooMuch: true,
+    },
   });
 });
