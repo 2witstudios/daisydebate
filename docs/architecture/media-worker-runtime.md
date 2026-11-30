@@ -26,7 +26,12 @@ broader login or an unreachable database. The worker creates no credentials and 
 service. STT preserves `openai/whisper-large-v3-turbo` explicitly at the
 capture edge.
 
-Every second the supervisor discovers sessions needing capture: not ended,
+The supervisor discovers sessions needing capture as soon as a Round's media
+session is created: that write sends the `media` wake on `daisy_work` (ADR
+0154), which the worker LISTENs for on one dedicated connection of its own.
+Discovery then passes every 200 ms while it launches capture processes or is
+woken, and backs off to once a second when idle, which bounds how late a lost
+wake leaves a session (ISSUE-1590). A session it discovers is one that is not ended,
 not unsafe, no deletion requested, Round scheduled or active, and no live
 lease. Discovery is advisory; the per-session process claims the lease
 through the signed path, which rechecks everything under locks. Each session
@@ -37,10 +42,12 @@ lease is still pending. A failing session backs off exponentially from 1 s to
 8 s after a process exits, without blocking other sessions, and a process that held for
 30 s starts that pace again. This bounds the retry only, not detection or reconnection. SIGTERM stops discovery, sends SIGTERM
 to every capture process, kills any that are still running after 20 s, and
-exits once all have exited. The supervisor logs only `server.ready`,
+exits once all have exited, closing its database connections, the LISTEN's included. The supervisor logs only `server.ready`,
 `server.shutdown`, `media.discovery.failed` (`errorCode`),
-`media.capture.failed` (`status`, `cause`, `errorCode`) and the floor guard's
-`media.floor.*` events.
+`worker.wake.unavailable` (`operation`, `cause`) when its LISTEN cannot start,
+`media.capture.failed` (`status`, `cause`, `errorCode`),
+`media.capture.session_ended` (a capture process's summary) and the floor
+guard's `media.floor.*` events.
 
 The supervisor also runs the floor guard
 ([ADR 0943](../decisions/0943-web-outage-closes-every-microphone.md)), once a

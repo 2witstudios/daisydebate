@@ -5,6 +5,7 @@ import { createAppError } from '@daisy/errors';
 import { z } from 'zod';
 import { postgresInstantMs, query } from './raw-rows';
 import { RUNTIME_SESSION } from './session-bounds';
+import { subscribeWorkWakes } from './work-wake';
 
 /** The only relations `daisy_media_worker` is granted SELECT on. */
 const EVIDENCE_DISCOVERY_COLUMNS = [
@@ -65,7 +66,32 @@ export function createMediaWorkerDatabase(input: {
       idleTimeout: 20,
       connection: RUNTIME_SESSION,
     });
+  /**
+   * One connection held for the `daisy_work` LISTEN (ADR 0154), outside the
+   * two reads use; dialled only when the worker first listens.
+   */
+  let dedicated: SQL | undefined;
+  const listener = () =>
+    (dedicated ??=
+      input.client ??
+      new SQL(input.url, {
+        max: 1,
+        connectionTimeout: 3,
+        connection: RUNTIME_SESSION,
+      }));
   return {
+    /**
+     * Wakes when a Round's media session is created (`media`), and once
+     * whenever the LISTEN is (re)established, since wakes sent while it was
+     * down are lost. A hint only: discovery still decides (ISSUE-1590).
+     */
+    listenMediaWakes: (handlers: { readonly onWake: () => void }) =>
+      subscribeWorkWakes(listener(), {
+        onNotify: (kind) => {
+          if (kind === 'media') handlers.onWake();
+        },
+        onListen: handlers.onWake,
+      }),
     async discoverCaptureSessions(
       limit: number,
       excluded: readonly string[] = [],
@@ -199,6 +225,9 @@ export function createMediaWorkerDatabase(input: {
           : [problem],
       );
     },
-    close: () => client.close(),
+    async close() {
+      await client.close();
+      if (dedicated && dedicated !== input.client) await dedicated.close();
+    },
   };
 }

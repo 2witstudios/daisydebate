@@ -41,6 +41,10 @@ const render = (
     analytics: true,
     replay: false,
   },
+  sections: Pick<
+    Parameters<typeof SettingsPage>[0],
+    'notifications' | 'watchHistory'
+  > = {},
 ) =>
   renderAccessible(
     h(ThemeProvider, {
@@ -61,6 +65,7 @@ const render = (
           available,
         },
         onboarding,
+        ...sections,
       }),
     }),
   );
@@ -270,5 +275,28 @@ test('ranked standings have no unsupported privacy switch', () => {
       view.textContent().includes('private debater'),
     ],
     expected: [false, false],
+  });
+});
+
+test('Settings names only the sections it shows (ISSUE-1587)', () => {
+  const jumps = (view: AccessibleView) =>
+    hrefs(view).filter(
+      (href) => href === '#notifications' || href === '#watch-history',
+    );
+  const shown = render('debater-a', null, undefined, undefined, {
+    notifications: h('p', null, 'Your notification choices'),
+    watchHistory: h('p', null, 'Your watch history'),
+  });
+  const refused = render('debater-a');
+  assert({
+    given:
+      'the notification and watch-history sections, then a render whose read was refused',
+    should: 'link each section shown, and none that is absent',
+    actual: [
+      [...new Set(jumps(shown))],
+      jumps(refused),
+      refused.textContent().includes('Watch history'),
+    ],
+    expected: [['#notifications', '#watch-history'], [], false],
   });
 });
