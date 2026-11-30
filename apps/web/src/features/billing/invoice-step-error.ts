@@ -2,7 +2,8 @@
  * How Stripe answered a closure cleanup's finalize or void (ISSUE-1588), as
  * a fixed class a log line may carry, never Stripe's message: it declined the
  * step (an invalid request: a payment applied or in flight, no longer a draft
- * or open), it denied the key, or it could not be reached.
+ * or open), it denied the key, or any other answer (no reply, a rate limit, a
+ * server error, another client error), which the lane retries with backoff.
  */
 type InvoiceStepError =
   'stripe-refused' | 'stripe-denied' | 'stripe-unavailable';
