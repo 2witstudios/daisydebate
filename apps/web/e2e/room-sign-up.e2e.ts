@@ -14,6 +14,7 @@ import { approveBetaAccounts } from './support/beta-access';
 import { claimUsername } from './support/forms';
 import { walkOnboarding } from './support/onboarding';
 import { closeRoom, createConfiguredRoom } from './support/room-launch-flow';
+import { assertNoSeriousFindings } from './support/axe';
 
 test('a reusable room link survives sign-up without granting beta access', async ({
   browser,
@@ -48,6 +49,8 @@ test('a reusable room link survives sign-up without granting beta access', async
     await guest.getByRole('button', { name: 'Skip' }).click();
     await expect(guest).toHaveURL(/\/beta\?next=/);
     expect(new URL(guest.url()).searchParams.get('next')).toBe(destination);
+    // LAUNCH-12.1: joining from a Room link, waiting for beta access.
+    await assertNoSeriousFindings(guest);
     expect((await guest.request.get(`/api/rooms/${room.id}`)).ok()).toBe(false);
 
     // Approval remains an explicit, separate operator action.
@@ -66,6 +69,8 @@ test('a reusable room link survives sign-up without granting beta access', async
     await expect(
       guest.getByRole('heading', { name: title, exact: true }),
     ).toBeVisible();
+    // LAUNCH-12.1: the Room a new member lands in, its seats open to them.
+    await assertNoSeriousFindings(guest);
     const signedOut = await guest.request.post('/api/auth/sign-out', {
       headers: { origin },
       data: {},

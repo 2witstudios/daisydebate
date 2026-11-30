@@ -84,6 +84,11 @@ export function testPeopleList() {
         .getByRole('region', { name: `Challenge from @${a}` })
         .first();
       await expect(card).toBeVisible({ timeout: 30_000 });
+      // #919 saw the card twice in server HTML (the full rail's and the mini
+      // rail's); CSS hides all but one, so a reader meets exactly one.
+      await expect(
+        challenged.getByRole('region', { name: `Challenge from @${a}` }),
+      ).toHaveCount(1);
       await expect(card).toContainText('Freestyle · Ranked');
       await card.getByRole('button', { name: 'Accept' }).click();
 

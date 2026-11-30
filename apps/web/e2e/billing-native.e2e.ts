@@ -1,5 +1,6 @@
 import { expect, test } from './support/fixtures';
 import { origin, signUpMember } from './support/accounts';
+import { assertNoSeriousFindings } from './support/axe';
 
 test('a member reads their plan without counters and return claims cannot grant Premium', async ({
   page,
@@ -15,6 +16,8 @@ test('a member reads their plan without counters and return claims cannot grant 
     page.getByRole('heading', { name: 'Daisy Premium', exact: true }),
   ).toBeVisible();
   await expect(page.getByText('included with your beta access')).toBeVisible();
+  // LAUNCH-12.1: a member's plan.
+  await assertNoSeriousFindings(page);
   await expect(page.getByText(/remaining|Bot debates/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Get Premium/ })).toHaveCount(
     0,
