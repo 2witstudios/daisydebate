@@ -1,7 +1,10 @@
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { createAppError } from '@daisy/errors';
-import { policyIn } from '@daisy/protocol/interjection-coverage';
+import {
+  askableAgainst,
+  policyIn,
+} from '@daisy/protocol/interjection-coverage';
 import { leadSeatOf } from '@daisy/protocol/format-seating';
 import {
   benchOfSide,
@@ -83,12 +86,13 @@ function pointPartOf(
   const debaters = round.participants.filter((one) => isDebatingSeat(one.seat));
   const owner = debaters.find((one) => sameSeat(one.seat, lead));
   const group = groupOf(seat.seat);
+  // Legality's own rule decides who may offer against the owner (INTJ-6):
+  // the record never restates it.
   const role = sameSeat(seat.seat, lead)
     ? 'owner'
     : owner !== undefined &&
-        group !== null &&
         (policy.from === 'other-side' || policy.from === 'other-bench') &&
-        group !== groupOf(owner.seat)
+        askableAgainst(round.rules, policy, seat.seat, owner.seat)
       ? 'opponent'
       : null;
   if (role === null || owner === undefined || !isDebatingSeat(seat.seat))

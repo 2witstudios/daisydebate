@@ -1,6 +1,5 @@
 import { isAbsentSeat, prepConsumedOf } from '@daisy/protocol/round';
 import {
-  benchOfSide,
   isDebatingSeat,
   isJudgeSeat,
   isModeratorSeat,
@@ -27,7 +26,11 @@ import {
   type ClockSegment,
   type ClockState,
 } from './round-clock-state';
-import { policiesIn, policyIn } from '@daisy/protocol/interjection-coverage';
+import {
+  askableAgainst,
+  policiesIn,
+  policyIn,
+} from '@daisy/protocol/interjection-coverage';
 import {
   cooldownUntilMs,
   isRequesting,
@@ -417,22 +420,22 @@ const requesterRefusal = (
 ): Refusal => {
   if (owner?.id === seat.id)
     return conflict('The floor’s owner does not ask for their own floor');
-  const seatSide = debateSideOf(seat);
-  const ownerSide = debateSideOf(owner);
+  const askable = askableAgainst(
+    facts.rules,
+    policy,
+    seat.seat,
+    owner?.seat ?? null,
+  );
   switch (policy.from) {
     case 'other-side':
       if (!isDebater(seat)) return conflict('Only a seated debater offers');
-      if (ownerSide !== null && seatSide === ownerSide)
+      if (!askable)
         return conflict('Only the other side offers a point of information');
       break;
     case 'other-bench':
-      if (!isDebater(seat) || seatSide === null)
+      if (!isDebater(seat) || debateSideOf(seat) === null)
         return conflict('Only a seated debater offers');
-      if (
-        ownerSide !== null &&
-        benchOfSide(facts.rules.sides, seatSide) ===
-          benchOfSide(facts.rules.sides, ownerSide)
-      )
+      if (!askable)
         return conflict('Only the other bench offers a point of information');
       break;
     case 'judges':
