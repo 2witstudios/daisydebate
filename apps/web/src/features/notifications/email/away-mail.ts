@@ -37,12 +37,10 @@ export const awayMailCeiling = {
  * `sent` in the window. Each value below a seat stops one place sooner, so
  * the last places are kept for what matters more: with six, an offer goes
  * while fewer than three went, a result four, a social moment five, a seat
- * six. Concurrent workers may each send one past it; the bound is per worker.
+ * six. A job another worker holds counts as spent, so workers deciding at
+ * once never share the last place.
  */
-const withinAwayMailCeiling = (
-  value: AwayMailValue,
-  sent: number,
-): boolean =>
+const withinAwayMailCeiling = (value: AwayMailValue, sent: number): boolean =>
   sent <
   awayMailCeiling.mails -
     (awayMailValues.length - 1 - awayMailValues.indexOf(value));
@@ -104,8 +102,15 @@ export function createAwayMailDelivery<
   readonly value: (
     read: Extract<AwayMailRead<Code, Send>, { kind: 'send' }>,
   ) => AwayMailValue;
-  /** How many away mails of every kind the member was sent since `since`. */
-  readonly sentSince: (userId: string, since: string) => Promise<number>;
+  /**
+   * How many away mails of every kind the member was sent since `since`, or
+   * is being sent by another worker now; `except` is this job.
+   */
+  readonly spentSince: (spent: {
+    readonly userId: string;
+    readonly since: string;
+    readonly except: string;
+  }) => Promise<number>;
   readonly settle: (held: Held & { readonly outcome: O }) => Promise<boolean>;
   readonly postpone: (
     held: Held & { readonly until: string },
@@ -140,10 +145,11 @@ export function createAwayMailDelivery<
         kind: 'postpone',
         until: addMs(input.now(), ONLINE_POSTPONE_MS),
       };
-    const sent = await input.sentSince(
-      read.userId,
-      addMs(input.now(), -awayMailCeiling.windowMs),
-    );
+    const sent = await input.spentSince({
+      userId: read.userId,
+      since: addMs(input.now(), -awayMailCeiling.windowMs),
+      except: claim.id,
+    });
     if (!withinAwayMailCeiling(input.value(read), sent))
       return settled({ kind: 'cancelled', errorCode: 'daily-ceiling' });
     const optOut = { userId: read.userId };

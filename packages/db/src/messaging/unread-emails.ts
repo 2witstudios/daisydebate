@@ -191,20 +191,23 @@ export function messagingUnreadEmailOperations({
             };
       }),
     /**
-     * How many unread-messages emails Daisy sent this member since `since`:
-     * Messaging's part of the daily away-mail ceiling (LAUNCH-11).
+     * How many unread-messages emails this member was sent since `since`, or
+     * is being sent now by another worker: Messaging's share of the daily
+     * away-mail ceiling (LAUNCH-11). `except` is the caller's own job.
      */
-    countMessagingUnreadEmailsSent: (input: {
+    countMessagingUnreadEmailsSpent: (input: {
       readonly userId: string;
       readonly since: string;
+      readonly except: string;
     }): Promise<number> =>
-      instrumented(eventSink, 'countMessagingUnreadEmailsSent', async () => {
+      instrumented(eventSink, 'countMessagingUnreadEmailsSpent', async () => {
         const [row] = await query(
           database,
           z.object({ n: postgresInt8 }),
           sql`select count(*) as n from messaging_unread_emails
-            where user_id=${input.userId} and state='sent'
-              and completed_at>${input.since}::timestamptz`,
+            where user_id=${input.userId} and id<>${input.except}
+              and ((state='sent' and completed_at>${input.since}::timestamptz)
+                or (state='leased' and lease_expires_at>clock_timestamp()))`,
         );
         return Number(row?.n ?? 0);
       }),

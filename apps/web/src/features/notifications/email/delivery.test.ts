@@ -66,6 +66,7 @@ const scripted = (input: {
   sentToday?: number;
   offerStands?: boolean;
 }) => {
+  const asked: unknown[] = [];
   const sent: EmailMessage[] = [];
   const settled: Settled[] = [];
   const postponed: Postponed[] = [];
@@ -90,7 +91,10 @@ const scripted = (input: {
     },
     access: { canReadTournament: () => false },
     offerStands: async () => input.offerStands ?? true,
-    sentSince: async () => input.sentToday ?? 0,
+    spentSince: async (spent) => {
+      asked.push(spent);
+      return input.sentToday ?? 0;
+    },
     isOnline: async () => input.online ?? false,
     deliver:
       input.deliver ??
@@ -104,7 +108,7 @@ const scripted = (input: {
     now: () => NOW,
     failed: (error) => failures.push(error),
   });
-  return { delivery, sent, settled, postponed, failures };
+  return { delivery, sent, settled, postponed, failures, asked };
 };
 
 const rejectingSender = (response: 'lost' | 'rejected') =>
@@ -331,6 +335,24 @@ describe('notification email delivery (LAUNCH-11)', () => {
         await outcome(invitation, 6),
       ],
       expected: ['sent', withheld, 'sent', withheld, 'sent', withheld],
+    });
+  });
+
+  test('the ceiling is asked about the member’s last 24 hours, not counting this job', async () => {
+    const run = scripted({ delivery: invitation });
+    await run.delivery.run(1);
+    assert({
+      given: 'a due invitation email',
+      should:
+        'count the member’s sent and held away mail since a day ago, except this job itself',
+      actual: run.asked,
+      expected: [
+        {
+          userId: 'judgeuser000000000000001',
+          since: '2026-11-09T12:00:00.000Z',
+          except: 'job-1',
+        },
+      ],
     });
   });
 

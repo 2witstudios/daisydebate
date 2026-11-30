@@ -70,8 +70,12 @@ export function createUnreadMessagesEmailDelivery(input: {
   readonly nextToken: () => string;
   readonly now: () => string;
   readonly failed: (error: unknown) => void;
-  /** Every away mail sent to the member since `since`, for the ceiling. */
-  readonly sentSince: (userId: string, since: string) => Promise<number>;
+  /** Every away mail sent or being sent to the member, for the ceiling. */
+  readonly spentSince: (spent: {
+    readonly userId: string;
+    readonly since: string;
+    readonly except: string;
+  }) => Promise<number>;
 }) {
   const { store, ...edges } = input;
   return createAwayMailDelivery({

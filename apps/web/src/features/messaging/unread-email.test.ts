@@ -41,7 +41,7 @@ const run = async (online: boolean, sentToday = 0) => {
     nextToken: () => 'tok',
     now: () => NOW,
     failed: () => {},
-    sentSince: async () => sentToday,
+    spentSince: async () => sentToday,
   }).run(1);
   return { sent, settled, postponed };
 };

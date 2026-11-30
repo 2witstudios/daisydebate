@@ -221,21 +221,26 @@ export function notificationEmailOperations({
           : { kind: 'cancel', errorCode: 'not-owed' };
       }),
     /**
-     * How many notification emails Daisy sent this member since `since`: the
-     * daily away-mail ceiling's count of this queue (LAUNCH-11). A sent job
-     * counts even after its notification is gone.
+     * How many notification emails this member was sent since `since`, or
+     * is being sent now by another worker: the daily away-mail ceiling's
+     * share of this queue (LAUNCH-11). A held job counts as spent, so two
+     * workers deciding at once cannot both take the last place; `except` is
+     * the caller's own job. A sent job counts even after its notification
+     * is gone.
      */
-    countNotificationEmailsSent: (input: {
+    countNotificationEmailsSpent: (input: {
       readonly userId: string;
       readonly since: string;
+      readonly except: string;
     }): Promise<number> =>
-      instrumented(eventSink, 'countNotificationEmailsSent', async () => {
+      instrumented(eventSink, 'countNotificationEmailsSpent', async () => {
         const [row] = await query(
           database,
           z.object({ n: postgresInt8 }),
           sql`select count(*) as n from notification_emails
-            where user_id=${input.userId} and state='sent'
-              and completed_at>${input.since}::timestamptz`,
+            where user_id=${input.userId} and id<>${input.except}
+              and ((state='sent' and completed_at>${input.since}::timestamptz)
+                or (state='leased' and lease_expires_at>clock_timestamp()))`,
         );
         return Number(row?.n ?? 0);
       }),

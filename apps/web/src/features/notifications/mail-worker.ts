@@ -52,10 +52,15 @@ export function startNotificationMail(input: {
     nextToken: nextWorkerToken,
     now: () => app.clock.now(),
     failed: (error: unknown) => failed(error, 'decide'),
-    // The daily ceiling counts both queues' sends: each publishes its count.
-    sentSince: async (userId: string, since: string) =>
-      (await app.database.countNotificationEmailsSent({ userId, since })) +
-      (await app.database.countMessagingUnreadEmailsSent({ userId, since })),
+    // The daily ceiling counts both queues' sends and holds: each publishes
+    // its own count.
+    spentSince: async (spent: {
+      readonly userId: string;
+      readonly since: string;
+      readonly except: string;
+    }) =>
+      (await app.database.countNotificationEmailsSpent(spent)) +
+      (await app.database.countMessagingUnreadEmailsSpent(spent)),
   };
   return startMailQueueWorker({
     // Notification emails, then Messaging's unread-messages email, on one tick.

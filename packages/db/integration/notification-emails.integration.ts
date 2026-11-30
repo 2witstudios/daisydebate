@@ -256,7 +256,7 @@ test('an email postponed while its member is online waits again, or ends for a n
   });
 });
 
-test('the sent count keeps an email whose notification is gone, which is then owed nothing', async () => {
+test('the ceiling count keeps a sent email whose notification is gone, and counts another worker’s held one', async () => {
   await withMember(async (env) => {
     const friendship = await env.request(0);
     await env.request(1);
@@ -264,11 +264,12 @@ test('the sent count keeps an email whose notification is gone, which is then ow
     await env.f.sql`update notification_emails set state='sent',
       completed_at=clock_timestamp() where id=${first!.id}`;
     const since = new Date(Date.now() - 60 * MINUTE).toISOString();
-    const later = new Date(Date.now() + 60 * MINUTE).toISOString();
-    const count = (from: string) =>
-      env.notifications.countNotificationEmailsSent({
+    const afterWindow = new Date(Date.now() + 60 * MINUTE).toISOString();
+    const count = (from: string, except = 'nobody') =>
+      env.notifications.countNotificationEmailsSpent({
         userId: env.member.userId,
         since: from,
+        except,
       });
     const sentBefore = await count(since);
     // The request is withdrawn: the friendship, and its notification, go.
@@ -276,24 +277,39 @@ test('the sent count keeps an email whose notification is gone, which is then ow
       where low_actor_id=${friendship.low} and high_actor_id=${friendship.high}`;
     const gone = await env.f.sql`select notification_id from notification_emails
       where id=${first!.id}`;
+    const queued = (
+      await env.notifications.readNotificationEmailDelivery(
+        second!.id,
+        noTournament,
+      )
+    ).kind;
+    const sentAfter = await count(since);
+    const later = await count(afterWindow);
+    // Another worker holds the queued one now.
+    await env.f
+      .sql`update notification_emails set next_attempt_at=clock_timestamp()
+      where id=${second!.id}`;
+    await env.notifications.claimNotificationEmails({
+      limit: 50,
+      leaseMs: 60_000,
+      maxAttempts: 8,
+      nextToken: () => `${createId()}${createId()}`,
+    });
     assert({
       given:
         'one email sent now and one queued, then the sent one’s notification deleted with its friendship',
       should:
-        'count the sent one in the last hour before and after the delete, none after it, and keep the job without its notification',
+        'count the sent one before and after the delete, none after the window, keep the job without its notification, and count a held job for anyone but its holder',
       actual: {
         sentBefore,
-        sentAfter: await count(since),
-        later: await count(later),
+        sentAfter,
+        later,
         gone: gone.map(
           (row: { notification_id: string | null }) => row.notification_id,
         ),
-        queued: (
-          await env.notifications.readNotificationEmailDelivery(
-            second!.id,
-            noTournament,
-          )
-        ).kind,
+        queued,
+        heldByAnother: await count(since),
+        heldByMe: await count(since, second!.id),
       },
       expected: {
         sentBefore: 1,
@@ -301,6 +317,8 @@ test('the sent count keeps an email whose notification is gone, which is then ow
         later: 0,
         gone: [null],
         queued: 'send',
+        heldByAnother: 2,
+        heldByMe: 1,
       },
     });
   });

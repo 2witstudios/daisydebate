@@ -59,7 +59,9 @@ unsubscribe, follow the youth rules, and send no noise.
    the lowest-value mail is withheld first (point guard): an offer goes
    while fewer than three went, a result four, a social moment five, a seat
    six. A withheld email ends `daily-ceiling` and its moment stays in
-   Daisy. Concurrent workers may each send one past the bound.
+   Daisy. A job another worker holds counts as spent, so workers deciding at
+   once never share the last place, and a sent job keeps its member and
+   outlives its notification, so a withdrawn request still counts.
 6. **Youth email rules** (DEC-558). `premium_trial_used` stands only for an
    account whose durable age record says adult (`accountIsAdult`; no record
    fails closed) and never about a Youth Round. So a 13 to 17 account is

@@ -51,8 +51,12 @@ export function createNotificationEmailDelivery(input: {
   readonly access: Access;
   /** ADR 0941's trial-used offer for this member and Round, read now. */
   readonly offerStands: (member: Member, roundId: string) => Promise<boolean>;
-  /** Every away mail sent to the member since `since`, for the ceiling. */
-  readonly sentSince: (userId: string, since: string) => Promise<number>;
+  /** Every away mail sent or being sent to the member, for the ceiling. */
+  readonly spentSince: (spent: {
+    readonly userId: string;
+    readonly since: string;
+    readonly except: string;
+  }) => Promise<number>;
   readonly deliver: (message: EmailMessage) => Promise<'sent' | 'suppressed'>;
   /** Whether the member is in Daisy now; unknown should be false. */
   readonly isOnline: (actorId: string) => Promise<boolean>;
