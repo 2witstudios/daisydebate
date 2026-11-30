@@ -2,7 +2,7 @@ import { virtualClock } from '@daisy/clock/testing';
 import { expect } from 'bun:test';
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { createRedis, redisKey } from './index';
-import { createOutageRedis, createTestRedis } from './test-support';
+import { createOutageRedis, createTestRedis } from './redis.test-support';
 
 setupRitewayBun();
 
