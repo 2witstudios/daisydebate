@@ -15,6 +15,7 @@ import { assertRejects } from '@daisy/errors/testing';
 import { requireTestServices } from '@daisy/config';
 import { createId } from '@paralleldrive/cuid2';
 import { withFixture } from './constraint-helpers';
+import { postgresInstantMs } from '../src/raw-rows';
 setupRitewayBun();
 const { databaseUrl } = requireTestServices(process.env);
 
@@ -47,12 +48,35 @@ async function reconcileFixture(fixture: Parameters<typeof mediaTestHuman>[0]) {
   return { roundId, seat, store, binding, request };
 }
 
+type Fixture = Parameters<typeof mediaTestHuman>[0];
+
+/** The database clock now: a claim that stamps its start after this began after it. */
+async function databaseNow(fixture: Fixture) {
+  const [row] = await fixture.sql`select clock_timestamp() as now`;
+  return postgresInstantMs.parse(row.now);
+}
+
+/**
+ * Restarts the last pass's 500 ms interval at the database's own instant, so a
+ * claim that must land inside it does by the clock the store reads, however
+ * long the runner took over the steps before it (ISSUE-1576). Returns the
+ * start it replaced, so a case still proves the last claim stamped its own.
+ */
+async function passJustStarted(fixture: Fixture, sessionId: string) {
+  const [row] = await fixture.sql`update media_sessions m
+    set reconcile_started_at=clock_timestamp()
+    from (select reconcile_started_at as prior from media_sessions where id=${sessionId}) p
+    where m.id=${sessionId} returning p.prior`;
+  return postgresInstantMs.parse(row.prior);
+}
+
 test('durable reconcile claims serve only the request horizon they actually started with', async () => {
   await withFixture(databaseUrl, async (fixture) => {
     const { store, binding, request } = await reconcileFixture(fixture);
     const otherProcess = mediaTestStore(fixture.sql);
     try {
       const first = await request();
+      const claimedAfter = await databaseNow(fixture);
       const claim = await store.claimMediaReconcile({
         sessionId: binding.sessionId,
         owner: createId(),
@@ -88,15 +112,17 @@ test('durable reconcile claims serve only the request horizon they actually star
         ],
         expected: [1, 2, 1, 'wait', 1, null],
       });
+      const stamped = await passJustStarted(fixture, binding.sessionId);
       const immediate = await store.claimMediaReconcile({
         sessionId: binding.sessionId,
         owner: createId(),
       });
       assert({
-        given: 'a new claim inside the 500ms minimum interval',
+        given:
+          'a claim that stamped its own start, then a new claim inside the 500ms minimum interval',
         should: 'return the next scheduling instant instead of running twice',
-        actual: immediate.kind,
-        expected: 'wait',
+        actual: [stamped >= claimedAfter, immediate.kind],
+        expected: [true, 'wait'],
       });
     } finally {
       await fixture.sql.unsafe('delete from media_sessions where id=$1', [
@@ -344,6 +370,7 @@ test('a floor request is never early, and a claim it leaves unserved skips the m
         sessionId: binding.sessionId,
         owner: createId(),
       });
+    const firstAfter = await databaseNow(fixture);
     const first = await claimNow();
     if (first.kind !== 'claimed') throw new Error('First pass not claimed');
     await finish(first.fence);
@@ -351,10 +378,13 @@ test('a floor request is never early, and a claim it leaves unserved skips the m
       roundId,
       at: new Date(Date.now() + 60_000).toISOString(),
     });
+    const firstStamped = await passJustStarted(fixture, binding.sessionId);
     const paced = await claimNow();
     const requested = await store.requestMediaFloor({ roundId });
+    const floorAfter = await databaseNow(fixture);
     const floor = await claimNow();
     if (floor.kind === 'claimed') await finish(floor.fence);
+    const floorStamped = await passJustStarted(fixture, binding.sessionId);
     const served = await claimNow();
     const already = await store.requestMediaFloor({
       roundId,
@@ -370,7 +400,7 @@ test('a floor request is never early, and a claim it leaves unserved skips the m
       given:
         'a pass just finished, a floor request a minute early, then one now',
       should:
-        'stamp nothing early; claim at once for the floor request; then pace again once a pass started after it',
+        'stamp nothing early; claim at once for the floor request; then pace again once a pass started after it, each claim having stamped its own start',
       actual: [
         early.kind === 'early' && early.inMs > 59_000,
         paced.kind === 'wait' && paced.reason,
@@ -380,8 +410,10 @@ test('a floor request is never early, and a claim it leaves unserved skips the m
           requested.kind === 'requested' &&
           floor.runningVersion >= requested.version,
         served.kind === 'wait' && served.reason,
+        firstStamped >= firstAfter,
+        floorStamped >= floorAfter,
       ],
-      expected: [true, 'interval', true, true, 'interval'],
+      expected: [true, 'interval', true, true, 'interval', true, true],
     });
     await store.requestMediaFloor({ roundId });
     const failing = await claimNow();
