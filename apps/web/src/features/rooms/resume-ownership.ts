@@ -24,6 +24,8 @@ const ownershipSchema = z.strictObject({
   owner: z.string().min(1),
   claimedAtMs: z.number().int().nonnegative(),
   left: z.literal(true).optional(),
+  // Absent in a claim written before generations: the first.
+  generation: z.number().int().nonnegative().optional(),
 });
 
 const parseClaim = (raw: string | null): ResumeOwnership | null => {
@@ -61,11 +63,17 @@ export function claimOwnership(input: {
   readonly roundId: string;
   readonly tabId: string;
   readonly nowMs: number;
+  /** The claim's generation (ResumeOwnership); the first claim's is 0. */
+  readonly generation?: number;
 }): void {
   try {
     input.storage.setItem(
       resumeOwnershipKey(input.actorId, input.roundId),
-      JSON.stringify({ owner: input.tabId, claimedAtMs: input.nowMs }),
+      JSON.stringify({
+        owner: input.tabId,
+        claimedAtMs: input.nowMs,
+        generation: input.generation ?? 0,
+      }),
     );
   } catch {
     // Storage disabled: coordination is impossible, resume still proceeds.
@@ -82,7 +90,7 @@ export function heartbeatOwnership(input: {
 }): void {
   const held = readOwnership(input.storage, input.actorId, input.roundId);
   if (held.owner !== input.tabId || held.left) return;
-  claimOwnership(input);
+  claimOwnership({ ...input, generation: held.generation ?? 0 });
 }
 
 /**

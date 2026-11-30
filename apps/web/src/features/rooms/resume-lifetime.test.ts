@@ -23,16 +23,43 @@ const world = () => {
     },
     key: (index: number) => [...entries.keys()][index] ?? null,
   };
+  // Another tab's view of localStorage: its own writes at once, everyone
+  // else's only once the browser delivers them (catchUp).
+  const lagging = () => {
+    const seen = new Map(entries);
+    return {
+      storage: {
+        getItem: (key: string) => seen.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          seen.set(key, value);
+          entries.set(key, value);
+        },
+        removeItem: (key: string) => {
+          seen.delete(key);
+          entries.delete(key);
+        },
+        get length() {
+          return seen.size;
+        },
+        key: (index: number) => [...seen.keys()][index] ?? null,
+      },
+      catchUp: () => {
+        seen.clear();
+        entries.forEach((value, key) => seen.set(key, value));
+      },
+    };
+  };
   const tab = (
     tabId: string,
     changed: (owner: boolean) => void,
     successor: { id: string | null } = { id: null },
+    view: typeof storage = storage,
   ) =>
     createResumeLifetime({
       actorId: 'actor',
       roundId: 'round',
       tabId,
-      storage,
+      storage: view,
       predecessor: {
         read: () => successor.id,
         write: (id) => {
@@ -60,6 +87,7 @@ const world = () => {
     });
   return {
     tab,
+    lagging,
     left,
     storage,
     tick: (ms: number) => {
@@ -95,10 +123,62 @@ test('direct route and deferred entry share takeover, stepdown and crash expiry'
   });
 });
 
+test('a holder that heartbeats before it sees a takeover never wins the Round back', () => {
+  const host = world();
+  const first: boolean[] = [],
+    second: boolean[] = [];
+  const behind = host.lagging();
+  const holder = host.tab(
+    'first',
+    (value) => first.push(value),
+    undefined,
+    behind.storage,
+  );
+  const taker = host.tab('second', (value) => second.push(value));
+  taker.takeOver();
+  // The holder's heartbeat runs first, on its read from before the takeover.
+  host.tick(2500);
+  const takerAfterStaleHeartbeat = second.at(-1);
+  behind.catchUp();
+  host.event();
+  host.tick(2500);
+  assert({
+    given:
+      'a takeover the holder has not yet read, then the holder’s heartbeat and the taker’s check',
+    should:
+      'keep the taker owning throughout and step the holder down once it reads the takeover',
+    actual: [takerAfterStaleHeartbeat, second, first],
+    expected: [true, [false, true], [true, false]],
+  });
+  holder.stop();
+  taker.stop();
+});
+
 const leaving = {
   actorId: 'actor',
   roundId: 'round',
 } as const;
+
+test('a holder that leaves before it sees a takeover never sends the taker away', () => {
+  const host = world();
+  const second: boolean[] = [];
+  const behind = host.lagging();
+  const holder = host.tab('first', () => undefined, undefined, behind.storage);
+  const taker = host.tab('second', (value) => second.push(value));
+  taker.takeOver();
+  markClaimLeft({ storage: behind.storage, ...leaving, tabId: 'first' });
+  holder.handOff();
+  host.event();
+  host.tick(2500);
+  assert({
+    given:
+      'a takeover the holder has not yet read, then the holder’s leave on its older claim',
+    should: 'keep the taker owning and report no departure',
+    actual: [second, host.left],
+    expected: [[false, true], []],
+  });
+  taker.stop();
+});
 
 test('a tab waiting on a holder that left never takes the Round', () => {
   const host = world();

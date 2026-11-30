@@ -56,7 +56,7 @@ test('a stored claim reads back validated, and garbage reads as unowned', () => 
       'read the written owner back whole and treat every malformed record as unowned',
     actual: [held, garbage, wrongShape],
     expected: [
-      { owner: 'ski', claimedAtMs: 5_000 },
+      { owner: 'ski', claimedAtMs: 5_000, generation: 0 },
       { owner: null, claimedAtMs: null },
       { owner: null, claimedAtMs: null },
     ],
@@ -101,8 +101,8 @@ test('a heartbeat refreshes only its own claim and never displaces another tab',
       'refresh my own claim and leave the foreign owner’s claim untouched',
     actual: [refreshedMine, afterForeignHeartbeat],
     expected: [
-      { owner: 'ski', claimedAtMs: 7_000 },
-      { owner: 'theirs', claimedAtMs: 8_000 },
+      { owner: 'ski', claimedAtMs: 7_000, generation: 0 },
+      { owner: 'theirs', claimedAtMs: 8_000, generation: 0 },
     ],
   });
 });
@@ -125,7 +125,7 @@ test('release steps down only its own claim', () => {
       'ignore the foreign release and remove the claim when its owner asks',
     actual: [foreignStillHeld, readOwnership(storage, actor, round)],
     expected: [
-      { owner: 'ski', claimedAtMs: 5_000 },
+      { owner: 'ski', claimedAtMs: 5_000, generation: 0 },
       { owner: null, claimedAtMs: null },
     ],
   });

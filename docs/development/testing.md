@@ -408,7 +408,8 @@ app shell frame) and settings, the WAIT-4.6 age step, and the AUTH-4.7
 sign-in and email-change confirm pages. A surface keeps a baseline only when it rarely changes on
 purpose and a purely visual regression there would matter; surfaces under
 active design have none. Baselines are Linux-only: fonts render
-differently elsewhere. CI runs on Linux natively. On any other host the
+differently elsewhere. CI runs on Linux natively, on every PR, main push and
+nightly run. On any other host the
 `visual` Playwright project is excluded until a Linux browser is provided:
 
 ```sh
@@ -696,7 +697,9 @@ cascades into browser reds.
   qualification below on every project plus Isolated Room Launch. A red run
   on main gets an owner at once, who fixes forward or reverts, and nothing
   else merges until it is green.
-- **Projects.** `e2e.yml` passes `--project=chromium` on PRs and main pushes. The
+- **Projects.** `e2e.yml` passes `--project=chromium --project=visual` on PRs
+  and main pushes, so a PR that moves a baseline fails before it merges
+  (ISSUE-1617); rebaseline it on the PR as under "Visual parity". The
   nightly scheduled run on main runs every project
   (chromium, chromium-mobile, firefox, webkit, webkit-mobile and visual) and
   posts a failure to the drive's Incidents channel.

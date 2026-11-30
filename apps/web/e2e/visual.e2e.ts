@@ -65,6 +65,20 @@ async function pinDynamicText(
   );
 }
 
+/** Removes Live now's wrapper from the frame; the page renders it on the server only. */
+async function hideLiveNow(page: Page): Promise<void> {
+  await page
+    .locator('section[aria-label="Live now"]')
+    .evaluateAll((sections) => {
+      for (const section of sections)
+        section.parentElement?.style.setProperty(
+          'display',
+          'none',
+          'important',
+        );
+    });
+}
+
 /** Fonts settled, then the deterministic full-page baseline comparison. */
 async function matchesBaseline(
   page: Page,
@@ -128,11 +142,11 @@ for (const screen of shellScreens) {
           await pinDynamicText(page, member.username, 'visual-member');
         }
         // Live now shows only while another spec has a Round live (LAUNCH-14.5),
-        // so the frame is taken without it, as the baseline was.
-        await page.addStyleTag({
-          content:
-            'div:has(> section[aria-label="Live now"]) { display: none !important; }',
-        });
+        // so the frame is taken without it, as the baseline was. The nonce CSP
+        // refuses an injected stylesheet (page.addStyleTag), and rightly so; a
+        // script setting a style property through the CSSOM is outside
+        // style-src, so the section's wrapper is hidden that way.
+        await hideLiveNow(page);
         // The card's avatar still derives from the random name, and the people
         // list (with the card at its top) shows whoever else is in the
         // database (ADR 0105).
