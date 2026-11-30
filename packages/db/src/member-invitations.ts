@@ -23,6 +23,7 @@ import { idSchema } from '@daisy/protocol/primitives';
 import { sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { accountIsAdult } from './account-age';
+import { normalizedEmailSql } from './email-identity';
 import { loadAuthorizationAccount } from './authorization';
 import { writeBetaAccessChange } from './beta-access-change';
 import { instrumented, type DatabaseEventSink } from './instrumented';
@@ -393,7 +394,7 @@ export const memberInvitationOperations = ({
             and mi.inviter_user_id <> me.id
             and ((mi.channel=${channelWord('link')} and mi.link_digest=${digest})
               or (mi.channel=${channelWord('email')} and me.email_verified
-                and mi.email=lower(btrim(me.email))))
+                and mi.email=${normalizedEmailSql(sql`me.email`)}))
           order by (mi.channel=${channelWord('link')}) desc, mi.created_at, mi.id
           limit 1`,
       );
