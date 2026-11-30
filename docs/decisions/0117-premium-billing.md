@@ -386,6 +386,16 @@ resolved service nor cursorless progress; an uncertain purchase cannot indefinit
 block cancellation, invoice/payment and refund work. Idle/stale replies change nothing. Invoice payment subpages retain their
 own cursor and cannot skip the remaining selected invoices.
 
+Every cleanup transaction decides its next state from the money facts its own
+writes left, which are the facts the cleanup guard reads: an invoice pass that
+resolved its invoice after reading them asked for a head restart the guard
+refused on every claim, and the customer was never deleted (ISSUE-1584,
+LAUNCH-15.1). Liveness is watched, not assumed: a closure cleanup still owed
+`cleanupBounds.overdueMs` (two hours) after its current obligation began
+raises `billing_cleanup_overdue` to the operator, naming the account and the
+step it is on (LAUNCH-15.3). The bound is an operational alert, not a
+financial deadline: nothing resolves an owed refund by time.
+
 Observed predecessor invoice IDs whose positive mode/customer routing is not yet
 durable are retained explicitly as `invoiceDebt` in the Stripe job. They are
 obligations, not execution authority: conversion and rotation preserve the exact

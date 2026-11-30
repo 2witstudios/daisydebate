@@ -441,4 +441,42 @@ describe('decideProbeOutcome (ISSUE-156)', () => {
       expected: { healthy: false, namesCondition: true },
     });
   });
+
+  test('an overdue Stripe cleanup names its account in Incidents, never in the public job log (LAUNCH-15.3)', () => {
+    const summary =
+      'Stripe cleanup for account u2b8ezx0ef3dbmfhhfmcqh1d stuck at refunds for 130 min (1 overdue)';
+    const outcome = decideProbeOutcome({
+      originProbe: HEALTHY_ORIGIN,
+      alertConditions: {
+        ok: true,
+        alertStateRead: true,
+        conditions: [
+          {
+            id: 'billing_cleanup_overdue',
+            summary,
+            runbook: 'docs/operations/auth-delivery.md#stripe-cleanup-overdue',
+          },
+        ],
+      },
+    });
+    assert({
+      given: 'billing_cleanup_overdue fired with an account in its summary',
+      should:
+        'post the summary to Incidents, and log only the condition and its runbook',
+      actual: outcome.healthy
+        ? null
+        : {
+            posted: outcome.message.includes(summary),
+            logged: outcome.log.includes('u2b8ezx0ef3dbmfhhfmcqh1d'),
+            logNamesCondition: outcome.log.includes('billing_cleanup_overdue'),
+            logNamesRunbook: outcome.log.includes('#stripe-cleanup-overdue'),
+          },
+      expected: {
+        posted: true,
+        logged: false,
+        logNamesCondition: true,
+        logNamesRunbook: true,
+      },
+    });
+  });
 });

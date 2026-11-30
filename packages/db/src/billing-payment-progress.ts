@@ -74,7 +74,8 @@ export function createBillingPaymentProgress(input: {
                 witness,
                 current,
                 coverage: transition.coverage,
-                context: finalContext,
+                jobId,
+                owner: finalContext.observationOwner,
               })
             : transition;
         if (result.kind !== 'progress' || result.state.kind === 'acknowledged')
