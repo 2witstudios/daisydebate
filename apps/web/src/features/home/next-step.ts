@@ -21,6 +21,11 @@ export type HomeFacts = {
   readonly invitation: InvitedRoom | null;
   /** Null when it could not be read: Home then never guesses a newcomer or a result. */
   readonly record: OwnRecord | null;
+  /**
+   * The username of the member whose invitation admitted them (ADR 0962),
+   * until their first Round; null when none did or it could not be read.
+   */
+  readonly inviter: string | null;
 };
 
 /**
@@ -32,7 +37,7 @@ export type NextStep =
   | { readonly kind: 'room'; readonly room: HeldRoom }
   | { readonly kind: 'invitation'; readonly invitation: InvitedRoom }
   | { readonly kind: 'result'; readonly round: FinishedRound }
-  | { readonly kind: 'first-round' }
+  | { readonly kind: 'first-round'; readonly inviter: string | null }
   | { readonly kind: 'lobby' };
 
 /** How long a finished Round leads Home: after a week it is history, not news. */
@@ -53,6 +58,7 @@ export function nextStep(facts: HomeFacts, now: string): NextStep {
   const { record } = facts;
   if (record?.latest && recent(record.latest, now))
     return { kind: 'result', round: record.latest };
-  if (record && !record.finishedAny) return { kind: 'first-round' };
+  if (record && !record.finishedAny)
+    return { kind: 'first-round', inviter: facts.inviter };
   return { kind: 'lobby' };
 }

@@ -17,7 +17,8 @@ type HomeLead = {
 /**
  * A member's Home lead (LAUNCH-14), from each owning feature's published
  * read: the Room they hold (read by the shell, passed in), the newest Room
- * invitation open to them, their own record and their free-trial standing.
+ * invitation open to them, their own record, their free-trial standing and,
+ * for a newcomer, who invited them (member invitations, ADR 0962).
  * Every input is optional: one that fails to read is absent, so Home never
  * meets an error boundary and never guesses, and the failure goes to the
  * error tracker unless it is a self-clearing pool refusal.
@@ -59,8 +60,15 @@ export async function requestHomeLead(
     // The page already read it (cached per render) and would have failed first.
     requestCompetitionAgeBand(),
   ]);
+  // Who invited them matters only to a newcomer, so only a newcomer reads it.
+  const inviter =
+    record !== null && !record.finishedAny
+      ? await app.database
+          .readOwnInviter(caller.userId)
+          .catch(absent('home.inviter'))
+      : null;
   return {
-    step: nextStep({ heldRoom, invitation, record }, now),
+    step: nextStep({ heldRoom, invitation, record, inviter }, now),
     trial: homeTrialLine(standing, ageBand),
   };
 }

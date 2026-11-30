@@ -63,7 +63,7 @@ describe('MemberHero markup', () => {
           result: 'win',
         },
       },
-      { kind: 'first-round' },
+      { kind: 'first-round', inviter: null },
     ];
     assert({
       given: 'a member holding a Room, invited, with a fresh result, or new',
@@ -124,7 +124,7 @@ describe('MemberHero markup', () => {
         'hide it on a phone with the plain hero and keep it with the first-round one',
       actual: [
         lineWrapper({ kind: 'lobby' }),
-        lineWrapper({ kind: 'first-round' }),
+        lineWrapper({ kind: 'first-round', inviter: null }),
       ],
       expected: [true, false],
     });
@@ -134,7 +134,7 @@ describe('MemberHero markup', () => {
     const html = renderMarkup(
       <MemberHero
         username="ada-byron"
-        step={{ kind: 'first-round' }}
+        step={{ kind: 'first-round', inviter: null }}
         lobbyHref="/lobby"
         footnote={<TrialLineNone />}
       />,

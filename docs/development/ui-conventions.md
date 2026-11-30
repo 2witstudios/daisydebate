@@ -259,7 +259,8 @@ A member's hero is their next step (LAUNCH-14), chosen by one pure function
 Room they hold (Return to room), a Room a host has invited them to (the host,
 the seat and Go to the room), a Round they finished in the last week (its
 result and See the result), their first Round when they have finished none
-(Welcome to Daisy and Find your first round), otherwise Welcome back and the
+(Welcome to Daisy and Find your first round, naming the member whose
+invitation admitted them), otherwise Welcome back and the
 Lobby. A waiting challenge is not repeated there: the challenge cards on every
 page own it. Under the hero, one line states the free trial (what is left to
 try, or that it is used, with See Premium) or that the member has Premium; a

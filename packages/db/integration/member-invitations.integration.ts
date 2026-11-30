@@ -248,9 +248,25 @@ describe('member invitations (LAUNCH-13)', () => {
         summary: await store.memberInvitationSummary({ at: at() }),
       });
       const before = await read();
+      const invitedBy = await store.readOwnInviter(newcomer.userId);
       const roundId = await f.round({});
       await f.seat(roundId, 'affirmative', 0, newcomer.actorId);
       const after = await read();
+      const invitedByAfter = await store.readOwnInviter(newcomer.userId);
+      const [inviterRow] =
+        await f.sql`select username from users where id=${inviter.userId}`;
+      assert({
+        given:
+          'the newcomer the invitation admitted, before and after a first Round',
+        should:
+          'name their inviter on their Home until then, and nobody after (LAUNCH-14.9)',
+        actual: [
+          invitedBy,
+          invitedByAfter,
+          await store.readOwnInviter(inviter.userId),
+        ],
+        expected: [inviterRow?.username, null, null],
+      });
       assert({
         given:
           'an accepted invitation, before and after its person sits in a Round',

@@ -105,7 +105,10 @@ function heroCopy(
       };
     case 'first-round':
       return {
-        eyebrow: null,
+        eyebrow:
+          step.inviter === null
+            ? null
+            : `@${step.inviter} invited you to Daisy`,
         headline: `Welcome to Daisy, ${username}`,
         primary: lobbyLink(lobbyHref, 'Find your first round', primaryClass),
         secondary: newRoomLink,

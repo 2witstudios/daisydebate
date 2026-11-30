@@ -34,7 +34,7 @@ describe('MemberHero', () => {
   });
 
   test('a newcomer is welcomed, not welcomed back', () => {
-    const view = hero({ kind: 'first-round' });
+    const view = hero({ kind: 'first-round', inviter: null });
     assert({
       given: 'a member who has finished no Round',
       should: 'welcome them and lead to a first Round in their Lobby',
@@ -44,6 +44,20 @@ describe('MemberHero', () => {
         view.attribute('link', 'Find your first round', 'href'),
       ],
       expected: [true, false, lobbyHref],
+    });
+  });
+
+  test('an invited newcomer is told who invited them', () => {
+    const view = hero({ kind: 'first-round', inviter: 'grace' });
+    assert({
+      given: 'a newcomer admitted by @grace’s invitation',
+      should: 'name @grace above the welcome and still lead to a first Round',
+      actual: [
+        view.textContent().includes('@grace invited you to Daisy'),
+        view.has('heading', 'Welcome to Daisy, ada-byron', { level: 1 }),
+        view.attribute('link', 'Find your first round', 'href'),
+      ],
+      expected: [true, true, lobbyHref],
     });
   });
 

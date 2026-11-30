@@ -32,7 +32,12 @@ const finished = (completedAt: string): FinishedRound => ({
   resolution: 'This house would vote',
   result: 'win',
 });
-const none: HomeFacts = { heldRoom: null, invitation: null, record: null };
+const none: HomeFacts = {
+  heldRoom: null,
+  invitation: null,
+  record: null,
+  inviter: null,
+};
 
 describe('nextStep', () => {
   test('the Room a member holds comes first', () => {
@@ -44,6 +49,7 @@ describe('nextStep', () => {
           heldRoom,
           invitation,
           record: { latest: finished(ago(1000)), finishedAny: true },
+          inviter: null,
         },
         now,
       ),
@@ -113,15 +119,19 @@ describe('nextStep', () => {
     });
   });
 
-  test('a newcomer is sent to a first Round', () => {
+  test('a newcomer is sent to a first Round, named by who invited them', () => {
+    const newcomer = { latest: null, finishedAny: false };
     assert({
-      given: 'a member who has finished no Round',
-      should: 'make the first Round the next step',
-      actual: nextStep(
-        { ...none, record: { latest: null, finishedAny: false } },
-        now,
-      ).kind,
-      expected: 'first-round',
+      given: 'a member who has finished no Round, alone and invited by @ada',
+      should: 'make the first Round the next step, carrying the inviter',
+      actual: [
+        nextStep({ ...none, record: newcomer }, now),
+        nextStep({ ...none, record: newcomer, inviter: 'ada' }, now),
+      ],
+      expected: [
+        { kind: 'first-round', inviter: null },
+        { kind: 'first-round', inviter: 'ada' },
+      ],
     });
   });
 
