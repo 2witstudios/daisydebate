@@ -69,6 +69,16 @@ const heldRow = z.object({
   reached: z.boolean(),
 });
 
+/** The one read of DEC-560: a member may send invitation email only with an adult age record. */
+async function mayEmailInvitations(tx: Tx, inviterUserId: string) {
+  const [adult] = await query(
+    tx,
+    z.object({ adult: z.boolean() }),
+    sql`select ${accountIsAdult(sql`${inviterUserId}::text`)} as adult`,
+  );
+  return adult?.adult === true;
+}
+
 /** The places an inviter's invitations hold now, by the protocol's one rule. */
 async function placesHeld(tx: Tx, inviterUserId: string, at: string) {
   const rows = await query(
@@ -218,8 +228,8 @@ export const memberInvitationOperations = ({
         const account = await loadAuthorizationAccount(tx, input.inviterUserId);
         const [inviter] = await query(
           tx,
-          z.object({ email: z.string().nullable(), adult: z.boolean() }),
-          sql`select email, ${accountIsAdult(sql`id`)} as adult from users where id=${input.inviterUserId}`,
+          z.object({ email: z.string().nullable() }),
+          sql`select email from users where id=${input.inviterUserId}`,
         );
         const room = input.command.room;
         const hostsRoom =
@@ -236,7 +246,7 @@ export const memberInvitationOperations = ({
               )[0]?.hosts === true;
         const decision = decideMemberInvitation({
           inviterAdmitted: account !== null && input.admitted(account),
-          inviterAdult: inviter?.adult === true,
+          inviterAdult: await mayEmailInvitations(tx, input.inviterUserId),
           placesHeld: await placesHeld(tx, input.inviterUserId, input.at),
           inviterEmail: inviter?.email ?? null,
           command: input.command,
@@ -290,14 +300,9 @@ export const memberInvitationOperations = ({
   /** Whether a member may send email invitations: an adult age record (DEC-560). */
   memberInvitationEmailOffered: (inviterUserId: string): Promise<boolean> => {
     requireId(inviterUserId);
-    return instrumented(eventSink, 'memberInvitationEmailOffered', async () => {
-      const [adult] = await query(
-        database,
-        z.object({ adult: z.boolean() }),
-        sql`select ${accountIsAdult(sql`${inviterUserId}::text`)} as adult`,
-      );
-      return adult?.adult === true;
-    });
+    return instrumented(eventSink, 'memberInvitationEmailOffered', () =>
+      mayEmailInvitations(database, inviterUserId),
+    );
   },
 
   /** The inviter's own invitations, newest first, and the places they hold now. */
@@ -335,14 +340,9 @@ export const memberInvitationOperations = ({
             where mi.inviter_user_id=${input.inviterUserId}
             order by mi.created_at desc, mi.id desc limit ${input.limit}`,
         );
-        const [adult] = await query(
-          tx,
-          z.object({ adult: z.boolean() }),
-          sql`select ${accountIsAdult(sql`${input.inviterUserId}::text`)} as adult`,
-        );
         return {
           placesHeld: await placesHeld(tx, input.inviterUserId, input.at),
-          emailOffered: adult?.adult === true,
+          emailOffered: await mayEmailInvitations(tx, input.inviterUserId),
           invitations: rows.map((row) => ({
             id: row.id,
             channel: row.channel,

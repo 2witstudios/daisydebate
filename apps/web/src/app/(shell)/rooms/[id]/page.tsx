@@ -93,7 +93,10 @@ export default async function RoomRoute({
         invitationAction={roomInvitationAction.bind(null, id)}
         newcomer={{
           action: sendInvitationAction,
-          emailOffered: await requestInvitationEmailOffered(),
+          // Only a host sees the dialog, so only a host's age is read.
+          emailOffered: view.capabilities.host
+            ? await requestInvitationEmailOffered()
+            : false,
         }}
         chat={await roomChatProps(
           id,

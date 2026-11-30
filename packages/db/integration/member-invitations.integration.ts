@@ -304,6 +304,16 @@ describe('member invitations (LAUNCH-13)', () => {
         nextId: createId,
         admitted,
       });
+      const [secondExport] =
+        (
+          await memberInvitationPrivacyAdopter.export(
+            drizzle({ client: f.sql }),
+            {
+              userId: second.userId,
+              actorId: second.actorId,
+            },
+          )
+        ).member_invitations ?? [];
       const secondView = await store.listMemberInvitations({
         inviterUserId: second.userId,
         at: at(),
@@ -334,6 +344,7 @@ describe('member invitations (LAUNCH-13)', () => {
           secondView: {
             status: secondView.invitations[0]?.status,
             placesHeld: secondView.placesHeld,
+            exported: [secondExport?.state, secondExport?.ended_at],
           },
         },
         expected: {
@@ -342,7 +353,12 @@ describe('member invitations (LAUNCH-13)', () => {
           states: { a: ['accepted', null], b: ['superseded', address] },
           mail: ['cancelled', 'cancelled'],
           // The other inviter learns nothing: theirs still waits and holds its place.
-          secondView: { status: 'pending', placesHeld: 1 },
+          secondView: {
+            status: 'pending',
+            placesHeld: 1,
+            // Their own data export reads the same: waiting, with no end.
+            exported: ['pending', null],
+          },
         },
       });
     });
@@ -396,6 +412,119 @@ describe('member invitations (LAUNCH-13)', () => {
           [true, false],
           [false, false],
         ],
+      });
+    });
+  });
+
+  test('the /beta offer skips an invitation whose inviter is no longer admitted', async () => {
+    await withStore(async (f, store) => {
+      const revoked = await approvedMember(f);
+      const admittedInviter = await approvedMember(f);
+      const newcomer = await pendingAccount(f);
+      const address = `${newcomer.userId}@operator.invalid`;
+      const digest = sha3Hex(createId());
+      const byRevoked = await store.createMemberInvitation({
+        inviterUserId: revoked.userId,
+        command: link(),
+        linkDigest: digest,
+        at: at(),
+        nextId: createId,
+        admitted,
+      });
+      const byRevokedEmail = await store.createMemberInvitation({
+        inviterUserId: revoked.userId,
+        command: email(address),
+        linkDigest: null,
+        at: at(),
+        nextId: createId,
+        admitted,
+      });
+      const byAdmitted = await store.createMemberInvitation({
+        inviterUserId: admittedInviter.userId,
+        command: email(address),
+        linkDigest: null,
+        at: at(),
+        nextId: createId,
+        admitted,
+      });
+      if (
+        byRevoked.kind !== 'created' ||
+        byRevokedEmail.kind !== 'created' ||
+        byAdmitted.kind !== 'created'
+      )
+        throw new Error('not created');
+      await f.sql`update account_beta_access set state='revoked', revision=3 where user_id=${revoked.userId}`;
+      const offer = (linkDigest: string | null) =>
+        store.readInvitationOffer({
+          userId: newcomer.userId,
+          linkDigest,
+          at: at(),
+          admitted,
+        });
+      assert({
+        given:
+          'a revoked inviter’s link held and older email invitation, and an admitted member’s email invitation',
+        should: 'offer the admitted member’s, with or without the held link',
+        actual: [
+          (await offer(digest))?.invitationId,
+          (await offer(null))?.invitationId,
+        ],
+        expected: [byAdmitted.invitationId, byAdmitted.invitationId],
+      });
+    });
+  });
+
+  test('the sweep ends mail still owed before it deletes, and an unverified address reads nothing', async () => {
+    await withStore(async (f, store) => {
+      const inviter = await approvedMember(f);
+      const address = `${createId()}@example.test`;
+      const created = await store.createMemberInvitation({
+        inviterUserId: inviter.userId,
+        command: email(address),
+        linkDigest: null,
+        at: at(),
+        nextId: createId,
+        admitted,
+      });
+      if (created.kind !== 'created') throw new Error('not created');
+      const [intent] =
+        await f.sql`select id from mail_intents where member_invitation_id=${created.invitationId}`;
+      // Someone signed up with that address and never verified it.
+      const squatter = await f.user();
+      await f.sql`update users set email=${address}, email_verified=false where id=${squatter}`;
+      const squatterExport = await memberInvitationPrivacyAdopter.export(
+        drizzle({ client: f.sql }),
+        { userId: squatter, actorId: createId() },
+      );
+      // Still queued, long past its expiry: a stalled queue.
+      await f.sql`update member_invitations set created_at=now() - interval '60 days',
+        expires_at=now() - interval '46 days' where id=${created.invitationId}`;
+      const purged = await store.purgeLapsedMemberInvitations({
+        before: new Date(Date.now() - 30 * 86_400_000).toISOString(),
+        limit: 100,
+      });
+      const [row] =
+        await f.sql`select count(*)::int as c from member_invitations where id=${created.invitationId}`;
+      const [mail] =
+        await f.sql`select state, member_invitation_id from mail_intents where id=${intent?.id}`;
+      await f.sql`delete from mail_intents where id=${intent?.id}`;
+      assert({
+        given:
+          'an unverified account at an invited address, then a sweep over an invitation whose mail is still queued',
+        should:
+          'export nothing to the unverified account, and cancel the mail before deleting the invitation',
+        actual: {
+          squatter: squatterExport.member_invitations?.length,
+          purged: purged >= 1,
+          row: row?.c,
+          mail: [mail?.state, mail?.member_invitation_id],
+        },
+        expected: {
+          squatter: 0,
+          purged: true,
+          row: 0,
+          mail: ['cancelled', null],
+        },
       });
     });
   });

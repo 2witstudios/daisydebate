@@ -1,5 +1,6 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { cookies, headers } from 'next/headers';
 import { z } from 'zod';
 import { idSchema } from '@daisy/protocol/primitives';
@@ -55,7 +56,12 @@ export async function acceptInvitationAction(
     (await cookies()).delete(INVITATION_COOKIE);
     return moveOn(incoming, answer.data.href);
   }
-  if (refusal.safeParse(body).success) return refusedWith({}, notAccepted);
+  if (refusal.safeParse(body).success) {
+    // The offer is read again, so the next invitation that can be accepted
+    // (or none) replaces the one that ended.
+    revalidatePath('/beta');
+    return refusedWith({}, notAccepted);
+  }
   // The admission may have committed: never say it failed.
   return unacknowledged(posted);
 }
