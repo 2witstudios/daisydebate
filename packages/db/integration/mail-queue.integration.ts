@@ -4,7 +4,7 @@ import { drizzle } from 'drizzle-orm/bun-sql';
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { cancelPreapprovalInvitations } from '../src/beta-preapproval-claim';
 import { mailIntentOperations } from '../src/mail-intents';
-import { notificationDigestOperations } from '../src/notifications/digests';
+import { notificationEmailOperations } from '../src/notifications/emails';
 import { withFixture, type Fixture } from './constraint-helpers';
 
 setupRitewayBun();
@@ -24,7 +24,7 @@ type Outcome =
 /** One queue as its table's own operations expose it, and a job due long ago. */
 type Queue = {
   readonly name: string;
-  readonly table: 'mail_intents' | 'notification_digests';
+  readonly table: 'mail_intents' | 'notification_emails';
   /** Whether this job's lapsed lease may have reached the provider. */
   readonly unknownAfterLapse: boolean;
   readonly seed: (f: Fixture) => Promise<string>;
@@ -46,7 +46,7 @@ const withMail = (body: (f: Fixture) => Promise<void>) =>
     } finally {
       for (const table of [
         'mail_intents',
-        'notification_digests',
+        'notification_emails',
         'beta_preapprovals',
       ])
         for (const id of f.tracked.get(table) ?? [])
@@ -69,8 +69,8 @@ const intents = (f: Fixture) =>
     database: drizzle({ client: f.sql }),
     eventSink: undefined,
   });
-const digests = (f: Fixture) =>
-  notificationDigestOperations({ database: drizzle({ client: f.sql }) });
+const emails = (f: Fixture) =>
+  notificationEmailOperations({ database: drizzle({ client: f.sql }) });
 
 const claimInput = (maxAttempts: number) => ({
   limit: 50,
@@ -116,18 +116,22 @@ const queues: readonly Queue[] = [
     settle: (f, input) => intents(f).settleMailIntent(input),
   },
   {
-    name: 'a notification digest',
-    table: 'notification_digests',
+    name: 'a notification email',
+    table: 'notification_emails',
     unknownAfterLapse: true,
     seed: async (f) => {
       const id = createId();
-      await f.sql`insert into notification_digests (id, user_id, first_owed_at, state, attempts, next_attempt_at)
-        values (${id}, ${await member(f)}, ${LONG_AGO}::timestamptz, 'queued', 0, ${LONG_AGO}::timestamptz)`;
-      f.track('notification_digests', id);
+      const notificationId = createId();
+      const userId = await member(f);
+      await f.sql`insert into notifications (id, user_id, kind, round_id)
+        values (${notificationId}, ${userId}, 'round_started', ${await f.round()})`;
+      await f.sql`insert into notification_emails (id, user_id, notification_id, state, attempts, next_attempt_at)
+        values (${id}, ${userId}, ${notificationId}, 'queued', 0, ${LONG_AGO}::timestamptz)`;
+      f.track('notification_emails', id);
       return id;
     },
-    claim: (f, max) => digests(f).claimNotificationDigests(claimInput(max)),
-    settle: (f, input) => digests(f).settleNotificationDigest(input),
+    claim: (f, max) => emails(f).claimNotificationEmails(claimInput(max)),
+    settle: (f, input) => emails(f).settleNotificationEmail(input),
   },
 ];
 

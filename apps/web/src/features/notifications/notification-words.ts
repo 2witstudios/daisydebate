@@ -85,9 +85,22 @@ export const notificationWords = (
         href: `/rounds/${subject.roundId}`,
       };
     case 'round_decision_released':
+      // Brought back by the member's own analysis, it says so (LAUNCH-11).
       return {
-        text: `The decision is in for your Round${subject.opponent ? ` with @${subject.opponent}` : ''}.`,
+        text: subject.analysis
+          ? `Your Round analysis is ready for your Round${withOpponent(subject.opponent)}.`
+          : `The decision is in for your Round${withOpponent(subject.opponent)}.`,
         href: `/rounds/${subject.roundId}`,
+      };
+    case 'premium_trial_used':
+      // What the trial was, and what Premium adds: never a price, which the
+      // Premium page reads from the offer on sale (ADR 0941).
+      return {
+        text:
+          subject.trial === 'round_analysis'
+            ? 'You’ve used your free Round analysis. Premium gives you one whenever you ask.'
+            : 'You’ve used your free AI-judged Round. Premium brings the AI judge to every casual Round.',
+        href: '/premium',
       };
     case 'room_invitation':
       return {
@@ -165,6 +178,10 @@ export const notificationWords = (
 };
 
 const mediaReleaseSettings = '/settings#media-release';
+
+/** " with @maya", or nothing once the other member's account is gone. */
+const withOpponent = (opponent: string | null): string =>
+  opponent ? ` with @${opponent}` : '';
 
 /** "29 Nov": the day a release request stops working, in UTC. */
 const releaseDay = (at: string): string =>

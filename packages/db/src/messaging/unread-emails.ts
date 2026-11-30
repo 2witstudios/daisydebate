@@ -190,6 +190,18 @@ export function messagingUnreadEmailOperations({
               conversations,
             };
       }),
+    /**
+     * What this member's unread-messages emails have spent of the daily
+     * away-mail ceiling since `since`: Messaging's share (LAUNCH-11).
+     */
+    countMessagingUnreadEmailsSpent: (input: {
+      readonly userId: string;
+      readonly since: string;
+      readonly except: readonly string[];
+    }): Promise<{ readonly sent: number; readonly held: number }> =>
+      instrumented(eventSink, 'countMessagingUnreadEmailsSpent', () =>
+        queue.countSpent(database, input),
+      ),
     settleMessagingUnreadEmail: (input: {
       readonly id: string;
       readonly token: string;
