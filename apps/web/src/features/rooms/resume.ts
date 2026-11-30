@@ -28,11 +28,6 @@ export type ResumeOwnership = {
   readonly claimedAtMs: number | null;
   /** The holder left this Round explicitly, so no waiting tab inherits it. */
   readonly left?: true | undefined;
-  /**
-   * How many claims preceded this one. A heartbeat keeps it, a claim adds one,
-   * so a takeover can tell an older claim rewritten late from a newer one.
-   */
-  readonly generation?: number | undefined;
 };
 
 /** Whether this tab may resume now: fresh foreign claim defers, else resume. */

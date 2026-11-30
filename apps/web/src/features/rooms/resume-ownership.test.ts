@@ -4,9 +4,13 @@ import { assert, setupRitewayBun, test } from 'riteway/bun';
 import {
   claimOwnership,
   heartbeatOwnership,
+  isLateDisplacedWrite,
   readOwnership,
+  readTakeover,
+  recordTakeover,
   releaseOwnership,
   resumeOwnershipKey,
+  resumeTakeoverKey,
   sweepExpiredClaims,
 } from './resume-ownership';
 
@@ -56,7 +60,7 @@ test('a stored claim reads back validated, and garbage reads as unowned', () => 
       'read the written owner back whole and treat every malformed record as unowned',
     actual: [held, garbage, wrongShape],
     expected: [
-      { owner: 'ski', claimedAtMs: 5_000, generation: 0 },
+      { owner: 'ski', claimedAtMs: 5_000 },
       { owner: null, claimedAtMs: null },
       { owner: null, claimedAtMs: null },
     ],
@@ -101,8 +105,8 @@ test('a heartbeat refreshes only its own claim and never displaces another tab',
       'refresh my own claim and leave the foreign owner’s claim untouched',
     actual: [refreshedMine, afterForeignHeartbeat],
     expected: [
-      { owner: 'ski', claimedAtMs: 7_000, generation: 0 },
-      { owner: 'theirs', claimedAtMs: 8_000, generation: 0 },
+      { owner: 'ski', claimedAtMs: 7_000 },
+      { owner: 'theirs', claimedAtMs: 8_000 },
     ],
   });
 });
@@ -125,7 +129,7 @@ test('release steps down only its own claim', () => {
       'ignore the foreign release and remove the claim when its owner asks',
     actual: [foreignStillHeld, readOwnership(storage, actor, round)],
     expected: [
-      { owner: 'ski', claimedAtMs: 5_000, generation: 0 },
+      { owner: 'ski', claimedAtMs: 5_000 },
       { owner: null, claimedAtMs: null },
     ],
   });
@@ -174,5 +178,71 @@ test('the sweep removes only stale or unreadable claims', () => {
       storage.getItem('daisy:unrelated'),
     ],
     expected: [null, true, null, 'keep'],
+  });
+});
+
+test('a claim with a field this deploy does not know still reads as owned', () => {
+  const storage = new MemoryStorage();
+  storage.setItem(
+    resumeOwnershipKey(actor, round),
+    JSON.stringify({ owner: 'later', claimedAtMs: 5_000, added: 1 }),
+  );
+  assert({
+    given: 'a claim written with a key a later deploy added',
+    should: 'read its owner and time, dropping the unknown key',
+    actual: readOwnership(storage, actor, round),
+    expected: { owner: 'later', claimedAtMs: 5_000 },
+  });
+});
+
+test('only the displaced holder’s own late write gives way to a takeover', () => {
+  const takeover = { owner: 'mine', displaced: 'old' };
+  assert({
+    given:
+      'my takeover of old, then claims by old, by a third tab, by me, and no takeover at all',
+    should: 'treat only old’s claim as a late write',
+    actual: [
+      isLateDisplacedWrite(takeover, 'mine', 'old'),
+      isLateDisplacedWrite(takeover, 'mine', 'third'),
+      isLateDisplacedWrite(takeover, 'mine', 'mine'),
+      isLateDisplacedWrite({ owner: 'third', displaced: 'old' }, 'mine', 'old'),
+      isLateDisplacedWrite(null, 'mine', 'old'),
+    ],
+    expected: [true, false, false, false, false],
+  });
+});
+
+test('a takeover record goes with its claim, on release and on sweep', () => {
+  const storage = new MemoryStorage();
+  const take = (roundId: string) => {
+    recordTakeover({
+      storage,
+      actorId: actor,
+      roundId,
+      tabId: 'ski',
+      displaced: null,
+    });
+    claimOwnership({
+      storage,
+      actorId: actor,
+      roundId,
+      tabId: 'ski',
+      nowMs: 5_000,
+    });
+  };
+  take(round);
+  take('round-2');
+  const recorded = readTakeover(storage, actor, round);
+  releaseOwnership({ storage, actorId: actor, roundId: round, tabId: 'ski' });
+  sweepExpiredClaims(storage, 5_000 + resumeOwnershipStaleMs);
+  assert({
+    given: 'two takeovers, one released by its owner, the other left to expire',
+    should: 'read the takeover back, then leave neither record behind',
+    actual: [
+      recorded,
+      storage.getItem(resumeTakeoverKey(actor, round)),
+      storage.getItem(resumeTakeoverKey(actor, 'round-2')),
+    ],
+    expected: [{ owner: 'ski', displaced: null }, null, null],
   });
 });

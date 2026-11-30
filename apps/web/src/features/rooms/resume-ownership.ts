@@ -20,12 +20,12 @@ export const resumeHeirPrefix = 'daisy:resume-heir:';
 export const resumeHeirKey = (actorId: string, roundId: string) =>
   `${resumeHeirPrefix}${actorId}:${roundId}`;
 
-const ownershipSchema = z.strictObject({
+// Unknown keys are dropped, not refused: a tab on another deploy may read or
+// write this record, so a later field must never read as no claim at all.
+const ownershipSchema = z.object({
   owner: z.string().min(1),
   claimedAtMs: z.number().int().nonnegative(),
   left: z.literal(true).optional(),
-  // Absent in a claim written before generations: the first.
-  generation: z.number().int().nonnegative().optional(),
 });
 
 const parseClaim = (raw: string | null): ResumeOwnership | null => {
@@ -56,6 +56,69 @@ export function readOwnership(
   }
 }
 
+/**
+ * The latest takeover, beside the claim and never inside it, so a tab on an
+ * earlier deploy reads the claim unchanged (ISSUE-1617). It names the tab that
+ * took over and the holder it displaced. localStorage reaches other tabs late:
+ * the displaced holder can heartbeat or leave once more on a read from before
+ * the takeover, writing its claim back. Only that write, by exactly that tab,
+ * gives way to the takeover; any other tab's claim is a takeover of its own.
+ */
+export const resumeTakeoverPrefix = 'daisy:resume-takeover:';
+export const resumeTakeoverKey = (actorId: string, roundId: string) =>
+  `${resumeTakeoverPrefix}${actorId}:${roundId}`;
+
+const takeoverSchema = z.object({
+  owner: z.string().min(1),
+  displaced: z.string().min(1).nullable(),
+});
+export type ResumeTakeover = z.infer<typeof takeoverSchema>;
+
+export function readTakeover(
+  storage: Pick<Storage, 'getItem'>,
+  actorId: string,
+  roundId: string,
+): ResumeTakeover | null {
+  try {
+    const raw = storage.getItem(resumeTakeoverKey(actorId, roundId));
+    if (raw === null) return null;
+    const parsed = takeoverSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Written before the claim: a tab that has read the claim has read this too. */
+export function recordTakeover(input: {
+  readonly storage: Pick<Storage, 'setItem'>;
+  readonly actorId: string;
+  readonly roundId: string;
+  readonly tabId: string;
+  readonly displaced: string | null;
+}): void {
+  try {
+    input.storage.setItem(
+      resumeTakeoverKey(input.actorId, input.roundId),
+      JSON.stringify({ owner: input.tabId, displaced: input.displaced }),
+    );
+  } catch {
+    // Storage disabled: coordination is impossible.
+  }
+}
+
+/** The claim over this tab's is the displaced holder's late write, not a takeover. */
+export const isLateDisplacedWrite = (
+  takeover: ResumeTakeover | null,
+  tabId: string,
+  claimOwner: string | null,
+): boolean =>
+  takeover !== null &&
+  takeover.owner === tabId &&
+  claimOwner !== null &&
+  claimOwner !== tabId &&
+  takeover.displaced === claimOwner;
+
 /** Writes this tab's claim; a storage-disabled tab still returns the claim. */
 export function claimOwnership(input: {
   readonly storage: Pick<Storage, 'getItem' | 'setItem'>;
@@ -63,17 +126,11 @@ export function claimOwnership(input: {
   readonly roundId: string;
   readonly tabId: string;
   readonly nowMs: number;
-  /** The claim's generation (ResumeOwnership); the first claim's is 0. */
-  readonly generation?: number;
 }): void {
   try {
     input.storage.setItem(
       resumeOwnershipKey(input.actorId, input.roundId),
-      JSON.stringify({
-        owner: input.tabId,
-        claimedAtMs: input.nowMs,
-        generation: input.generation ?? 0,
-      }),
+      JSON.stringify({ owner: input.tabId, claimedAtMs: input.nowMs }),
     );
   } catch {
     // Storage disabled: coordination is impossible, resume still proceeds.
@@ -90,7 +147,7 @@ export function heartbeatOwnership(input: {
 }): void {
   const held = readOwnership(input.storage, input.actorId, input.roundId);
   if (held.owner !== input.tabId || held.left) return;
-  claimOwnership({ ...input, generation: held.generation ?? 0 });
+  claimOwnership(input);
 }
 
 /**
@@ -127,6 +184,11 @@ export function releaseOwnership(input: {
   if (held.owner !== input.tabId) return;
   try {
     input.storage.removeItem(resumeOwnershipKey(input.actorId, input.roundId));
+    if (
+      readTakeover(input.storage, input.actorId, input.roundId)?.owner ===
+      input.tabId
+    )
+      input.storage.removeItem(resumeTakeoverKey(input.actorId, input.roundId));
   } catch {
     // Storage disabled: nothing held, nothing to release.
   }
@@ -153,7 +215,7 @@ export function subscribeOwnership(
   return () => window.removeEventListener('storage', onStorage);
 }
 
-/** A claim a dead tab stranded must not outlive its staleness; other Rounds' included. */
+/** A claim a dead tab stranded must not outlive its staleness, nor its takeover the claim; other Rounds' included. */
 export function sweepExpiredClaims(
   storage: Pick<Storage, 'length' | 'key' | 'getItem' | 'removeItem'>,
   nowMs: number,
@@ -168,6 +230,15 @@ export function sweepExpiredClaims(
         expired.push(key);
     }
     for (const key of expired) storage.removeItem(key);
+    // A takeover outlives nothing: once its claim is gone, so is it.
+    const orphaned: string[] = [];
+    for (let index = 0; index < storage.length; index++) {
+      const key = storage.key(index);
+      if (!key?.startsWith(resumeTakeoverPrefix)) continue;
+      const claimKey = `${resumeOwnershipPrefix}${key.slice(resumeTakeoverPrefix.length)}`;
+      if (storage.getItem(claimKey) === null) orphaned.push(key);
+    }
+    for (const key of orphaned) storage.removeItem(key);
   } catch {
     // Storage disabled: nothing was stranded here.
   }

@@ -2,7 +2,10 @@ import { mayResumeTab } from './resume';
 import {
   claimOwnership,
   heartbeatOwnership,
+  isLateDisplacedWrite,
   readOwnership,
+  readTakeover,
+  recordTakeover,
   releaseOwnership,
   resumeOwnershipHeartbeatMs,
   sweepExpiredClaims,
@@ -39,33 +42,32 @@ export function createResumeLifetime(input: {
     owns = value;
     input.changed(value);
   };
-  // The generation of this tab's latest claim.
-  let generation = 0;
   const claim = () => {
     const held = readOwnership(input.storage, input.actorId, input.roundId);
-    generation = (held.generation ?? 0) + 1;
-    claimOwnership({ ...input, nowMs: input.now(), generation });
+    recordTakeover({
+      ...input,
+      displaced: held.owner === input.tabId ? null : held.owner,
+    });
+    claimOwnership({ ...input, nowMs: input.now() });
   };
   const check = () => {
     if (stopped) return;
     const held = readOwnership(input.storage, input.actorId, input.roundId);
-    // Storage reaches other tabs late, so the holder this tab took over from
-    // can heartbeat or leave once more on a read from before the takeover,
-    // writing its older claim back. The takeover stands: it is written again,
-    // and the old holder steps down once it reads it (ISSUE-1617).
-    const older = (held.generation ?? 0) < generation;
-    if (held.left && held.owner !== input.tabId && !older) {
+    // The holder this tab displaced heartbeat or left once more on a read from
+    // before the takeover. The takeover stands: it is written again, and that
+    // holder steps down once it reads it (ISSUE-1617).
+    const late = isLateDisplacedWrite(
+      readTakeover(input.storage, input.actorId, input.roundId),
+      input.tabId,
+      held.owner,
+    );
+    if (held.left && held.owner !== input.tabId && !late) {
       stopTicking();
       input.holderLeft();
       return;
     }
-    if (
-      owns === true &&
-      held.owner !== null &&
-      held.owner !== input.tabId &&
-      older
-    ) {
-      claimOwnership({ ...input, nowMs: input.now(), generation });
+    if (owns === true && late) {
+      claimOwnership({ ...input, nowMs: input.now() });
       return;
     }
     const decision = mayResumeTab(input.tabId, held, input.now());

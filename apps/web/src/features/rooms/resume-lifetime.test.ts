@@ -1,6 +1,6 @@
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { createResumeLifetime } from './resume-lifetime';
-import { markClaimLeft } from './resume-ownership';
+import { markClaimLeft, resumeOwnershipKey } from './resume-ownership';
 
 setupRitewayBun();
 
@@ -213,6 +213,57 @@ test('leaving from a waiting tab costs the holder nothing', () => {
     expected: [[true], []],
   });
   holder.stop();
+});
+
+// A tab on the deploy before ISSUE-1617 writes only the claim, never a takeover.
+const earlierDeployClaim = (owner: string, claimedAtMs: number) =>
+  JSON.stringify({ owner, claimedAtMs });
+
+test('a takeover from a tab on the earlier deploy steps this holder down', () => {
+  const host = world();
+  const owned: boolean[] = [];
+  const holder = host.tab('first', (value) => owned.push(value));
+  host.storage.setItem(
+    resumeOwnershipKey('actor', 'round'),
+    earlierDeployClaim('earlier', 10_000),
+  );
+  host.event();
+  host.tick(2500);
+  assert({
+    given: 'a holder, then a takeover written by a tab on the earlier deploy',
+    should: 'step down and stay down, so one tab holds the Round',
+    actual: owned,
+    expected: [true, false],
+  });
+  holder.stop();
+});
+
+test('a holder on the earlier deploy that heartbeats late never wins the Round back', () => {
+  const host = world();
+  const owned: boolean[] = [];
+  host.storage.setItem(
+    resumeOwnershipKey('actor', 'round'),
+    earlierDeployClaim('earlier', 10_000),
+  );
+  const taker = host.tab('second', (value) => owned.push(value));
+  taker.takeOver();
+  host.storage.setItem(
+    resumeOwnershipKey('actor', 'round'),
+    earlierDeployClaim('earlier', 12_000),
+  );
+  host.event();
+  const stored = JSON.parse(
+    host.storage.getItem(resumeOwnershipKey('actor', 'round')) ?? 'null',
+  ) as { owner: string } | null;
+  assert({
+    given:
+      'a takeover from a holder on the earlier deploy, then its heartbeat on a read from before it',
+    should:
+      'write the takeover again in the shape that deploy reads, and keep owning',
+    actual: [owned, stored?.owner, Object.keys(stored ?? {})],
+    expected: [[false, true], 'second', ['owner', 'claimedAtMs']],
+  });
+  taker.stop();
 });
 
 test('a holder whose leave never navigated takes its claim back', () => {

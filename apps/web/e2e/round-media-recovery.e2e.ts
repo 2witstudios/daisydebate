@@ -116,15 +116,15 @@ test('direct tabs take over without duplicate capture and reload recovers throug
     );
     const admissions = countMediaAdmissions(second);
     await second.reload();
-    await serviceRecovered;
-    // The promise through a long refusal: the member is told camera and sound
-    // are unavailable for now and that the page is trying again, and once
-    // admission answers it is Connected again with nothing pressed.
+    // The promise through a long refusal: while admission is still refused the
+    // member is told camera and sound are unavailable for now and that the page
+    // is trying again, and once it answers they are Connected with nothing pressed.
     await expect(
       second.getByRole('status').filter({
         hasText: 'Camera and sound are unavailable. Trying again…',
       }),
-    ).toBeVisible();
+    ).toBeVisible(MEDIA_POLL);
+    await serviceRecovered;
     await connected(second);
     expect(refusals).toBe(6);
     expect(admissions()).toBe(1);
