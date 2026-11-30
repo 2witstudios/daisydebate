@@ -271,8 +271,9 @@ cooldown after a later decline, withdrawal or lapse.
   judge who asked at 0:42"), which stays the same while the request stands.
   A viewer who may not know the judges (DEC-98, DEC-174) has no name or seat
   id to tell them apart by.
-- **Browser and concurrency proofs still to write:** a moderator-granted hand,
-  British Parliamentary's same-bench refusal in the browser, and concurrent
-  requests ordered by database time in integration (ISSUE-1565). The engine
-  tests prove the same rules today.
+- **Browser and concurrency proofs** (ISSUE-1565): `round-commands.e2e.ts`
+  plays a moderator-granted hand and British Parliamentary's same-bench
+  refusal in the browser, and `round-floor-request-order.integration.ts`
+  orders concurrent requests by database time, then seat order, against
+  PostgreSQL.
 - **The checkpoint keeps version 2**: the migration selects rows by key.
