@@ -58,12 +58,15 @@ export type Duty =
    * keeps what it bought, and a hushed phrase waits for that peer's turn to
    * end. Past the hush limit a talk-over is said through, unhushed, yet
    * still ends as an interjection when it proves brief. `hushes` counts the
-   * talk-overs that proved brief since a phrase was last said.
+   * talk-overs that proved brief since a phrase was last said. `said` once
+   * a phrase of it has been: before that the turn, though bought, is
+   * unheard, and the question it carries is as the turn found it.
    */
   | ({
       readonly status: 'speaking';
       readonly talkOver: TalkOver | null;
       readonly hushes: number;
+      readonly said: boolean;
     } & Turn)
   /** Nothing more is ever said under this claim. */
   | { readonly status: 'over' };
@@ -438,10 +441,9 @@ const heldBefore = (to: Owed): OnSilence => {
 };
 /**
  * What silence would do to the asking seat's question if the duty's turn
- * were passed now. A waiting seat has its own; a turn owed, or stood down
- * from before it bought anything, was never said and leaves the question as
- * it found it; a turn under way has bought its words (one with nothing
- * bought stands down when a peer speaks), so it counts as said.
+ * were passed now. A waiting seat has its own. A turn counts as said once a
+ * phrase of it has been; until then (owed, stood down, or bought and not yet
+ * heard) it leaves the question as it found it.
  */
 const openQuestion = (duty: Duty): OnSilence => {
   switch (duty.status) {
@@ -450,7 +452,7 @@ const openQuestion = (duty: Duty): OnSilence => {
     case 'owed':
       return heldBefore(duty.to);
     case 'speaking':
-      return leftOpenBy(duty.to);
+      return duty.said ? leftOpenBy(duty.to) : heldBefore(duty.to);
     case 'over':
       return null;
     default:
@@ -566,6 +568,7 @@ export function nextSpeakerState(
                 ...costOf(duty),
                 talkOver: null,
                 hushes: 0,
+                said: false,
               },
               midTurn,
             },
@@ -581,11 +584,11 @@ export function nextSpeakerState(
         : { state, effects: [] };
     case 'phrase-said':
       return duty.status === 'speaking' &&
-        (duty.setbacks > 0 || duty.hushes > 0)
+        (duty.setbacks > 0 || duty.hushes > 0 || !duty.said)
         ? {
             state: {
               ...state,
-              duty: { ...duty, setbacks: 0, hushes: 0 },
+              duty: { ...duty, setbacks: 0, hushes: 0, said: true },
               midTurn,
             },
             effects: [],

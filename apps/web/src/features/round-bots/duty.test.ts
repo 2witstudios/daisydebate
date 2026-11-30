@@ -62,6 +62,7 @@ const speaking = (to: Answered, more: object = {}) => ({
   setbacks: 0,
   talkOver: null,
   hushes: 0,
+  said: false,
   ...more,
 });
 const owed = (to: Answered, more: object = {}) => ({
@@ -385,11 +386,11 @@ describe('a cross-examination', () => {
     });
     assert({
       given: 'a phrase said after an interjection',
-      should: 'start the count again',
+      should: 'start the count again, and mark the turn said',
       actual: after(asker, woke, spoke(true), turnEnded(1, 300), {
         type: 'phrase-said',
       }).duty,
-      expected: speaking({ kind: 'opening' }),
+      expected: speaking({ kind: 'opening' }, { said: true }),
     });
   });
   test('a newer peer turn replaces the one being answered', () => {
@@ -734,6 +735,39 @@ describe('a cross-examination', () => {
         owed({ kind: 'unanswered', again: true }),
         owed({ kind: 'unanswered', again: true }),
       ],
+    });
+    assert({
+      given:
+        'the move-on bought and not yet voiced when a 600 ms reply ends and restarts it, the reply passed, then silence',
+      should: 'owe the move-on still: bought is not said',
+      actual: after(
+        asker,
+        ...moveOnOwed,
+        woke,
+        spoke(false, true),
+        turnEnded(5, 600),
+        woke,
+        passed,
+        silence,
+      ).duty,
+      expected: owed({ kind: 'unanswered', again: true }),
+    });
+    assert({
+      given:
+        'the move-on said, phrase and all, then a 600 ms reply that is passed, then silence',
+      should: 'only wait: the move-on was spent',
+      actual: after(
+        asker,
+        ...moveOnOwed,
+        woke,
+        { type: 'phrase-said' },
+        spoke(false, true),
+        turnEnded(5, 600),
+        woke,
+        passed,
+        silence,
+      ).duty,
+      expected: waiting(),
     });
     assert({
       given:

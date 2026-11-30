@@ -112,7 +112,7 @@ question open and counts its silence afresh, with the presses it had left:
 it never starts the cycle again, so a cough after the different question
 buys no further one. A peer turn carries that state (`onSilence`) from
 the wait it ended, because a pass answers nothing; a press or move-on still
-owed, never said, leaves the question as it found it.
+owed or bought but never voiced leaves the question as it found it.
 
 ### First audio is sooner (CXC-8)
 
