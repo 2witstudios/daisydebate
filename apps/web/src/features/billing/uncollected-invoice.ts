@@ -16,7 +16,7 @@ const invoice = z.object({
  * An invoice with any amount paid is never touched: its money follows the
  * refund path. Anything unreadable is left alone.
  */
-export type UncollectedInvoiceStep = 'finalize' | 'void' | null;
+type UncollectedInvoiceStep = 'finalize' | 'void' | null;
 
 export function uncollectedInvoiceStep(raw: unknown): UncollectedInvoiceStep {
   const parsed = invoice.safeParse(raw);
