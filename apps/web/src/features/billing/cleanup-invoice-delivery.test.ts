@@ -74,6 +74,7 @@ test('unknown original offer starts only an unknown-source retention pass, never
   const deliver = createCleanupInvoiceDelivery({
     ...resources(),
     port: {
+      ...resources().port,
       invoice: async () => ({
         object: 'invoice',
         id: binding.invoiceId,
