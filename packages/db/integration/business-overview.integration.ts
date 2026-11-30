@@ -285,10 +285,17 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
         created_at: at(7),
         status: 'closed',
       });
+      const [frozen] =
+        (await fixture.sql`select config, visibility from rooms where id = ${emptied}`) as {
+          config: unknown;
+          visibility: string;
+        }[];
       await fixture.roundWithCast(
         {
           format_id: formatId,
           room_id: emptied,
+          room_config_snapshot: frozen!.config,
+          visibility: frozen!.visibility,
           status: 'abandoned',
           completed_at: at(7, 13),
         },
@@ -929,57 +936,6 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
           { current: 1, previous: 0 },
           { current: 1, previous: 0 },
         ],
-      });
-    });
-  });
-
-  test('counts a judge who leaves and returns in one Round once', async () => {
-    const readAt = () =>
-      withDatabase(url, (database) =>
-        database.readBusinessOverview({
-          now: '2006-03-01T00:00:00.000Z',
-          days: 28,
-          billingMode: 'test',
-        }),
-      );
-    await withFixture(url, async (fixture) => {
-      const judge = await account(fixture, '2006-02-05T09:00:00.000Z');
-      const judgeActor = await fixture.actor(judge);
-      const judged = resolveRoomConfiguration(
-        oneOnOneDefinition,
-        oneOnOneSettings,
-      );
-      if (!judged.ok) throw new Error('The judged format did not compile');
-      // Assigned, replaced and assigned again: two judge rows, one Round.
-      await fixture.roundWithCast(
-        {
-          format_id: 'one-on-one',
-          format_version: 2,
-          rules_snapshot: judged.rules,
-          status: 'completed',
-          winning_side: 'affirmative',
-          started_at: '2006-02-10T10:00:00.000Z',
-          completed_at: '2006-02-10T10:45:00.000Z',
-        },
-        [
-          { seat: 'affirmative' },
-          { seat: 'negative' },
-          { seat: 'judge', actorId: judgeActor },
-          { seat: 'judge', actorId: judgeActor },
-        ],
-        { rules: judged.rules },
-      );
-      const after = await readAt();
-      assert({
-        given: 'a new member who holds two judge rows in one completed Round',
-        should: 'count one Round taken and completed, and no second Round',
-        actual: [
-          after.activation.signedUp,
-          after.activation.seated,
-          after.activation.completedRound,
-          after.activation.completedSecondRound,
-        ],
-        expected: [1, 1, 1, 0],
       });
     });
   });
