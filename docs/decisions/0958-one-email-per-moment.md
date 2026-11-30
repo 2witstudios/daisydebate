@@ -30,7 +30,8 @@ unsubscribe, follow the youth rules, and send no noise.
    `resurfaceNotifications` owe one `notification_emails` job per written
    or brought-back row of an emailed kind, due after its wait. A row that
    comes back while its email waits pushes that job back, never more than an
-   hour past its first due time, so at most one is queued per notification. At send the job re-reads: a live, verified
+   hour past its first due time, so at most one is queued per notification.
+   At send the job re-reads: a live, verified
    member, the all-email switch, the kind's email choice, the row unread,
    its subject standing (Tab's lobby-scoped standing for a fixture kind,
    under the inbox's own read fences). The email waits again while the
