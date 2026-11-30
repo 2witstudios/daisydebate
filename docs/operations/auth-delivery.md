@@ -467,7 +467,10 @@ limiter_unavailable").
    code says whether Incidents heard about it:
    - 0: the run was healthy, or its alert was delivered.
    - 1: the post itself did not reach Incidents, or the probe threw (after
-     it tried to post). Check the job log for the message it printed.
+     it tried to post). The job log names the conditions and their
+     runbooks only, never a summary: read the details from `/api/ops/alerts`
+     with the probe token, or, for `billing_cleanup_overdue`, from the
+     runbook query.
    - 2: a usage error, such as a missing `--origin` or `OPS_PROBE_TOKEN`
      secret. Nothing was probed.
 

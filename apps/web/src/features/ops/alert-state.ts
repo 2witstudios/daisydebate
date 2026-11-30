@@ -152,6 +152,11 @@ const RUNBOOK_ANCHOR = {
   network_limited: '#magic-link-requests-limited-per-network',
 } as const satisfies Record<AlertConditionId, string>;
 
+/** Every condition `evaluateAlerts` can fire; the probe's tests hold its own list to this. */
+export const alertConditionIds = Object.keys(
+  RUNBOOK_ANCHOR,
+) as readonly AlertConditionId[];
+
 const runbook = (id: AlertConditionId) =>
   `docs/operations/auth-delivery.md${RUNBOOK_ANCHOR[id]}`;
 

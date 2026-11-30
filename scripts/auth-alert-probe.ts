@@ -176,9 +176,10 @@ export type AlertConditionsResult =
   | { readonly ok: false; readonly error: string };
 
 /**
- * Every condition id `evaluateAlerts` can fire, keyed by every one so a new
- * condition does not compile until it is listed here; until then the probe
- * would report its body as unreadable rather than pass it through.
+ * Every condition id `evaluateAlerts` can fire. A condition missing here
+ * makes the probe report its body as unreadable rather than pass it through,
+ * so `auth-alert-probe-fail-closed.test.ts` holds this list to
+ * `alertConditionIds`; the key type says the same in an editor.
  */
 const ALERT_CONDITION_IDS: readonly string[] = Object.keys({
   storage_unavailable: true,
