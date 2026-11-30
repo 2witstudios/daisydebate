@@ -30,6 +30,7 @@ test('notification kinds', () => {
       'friend_request_accepted',
       'friend_guardian_approval',
       'dm_request',
+      'member_invitation_accepted',
       'judge_assigned',
       'judge_replaced',
       'judge_unassigned',
@@ -70,6 +71,8 @@ test('choice pairs', () => {
       'friend_guardian_approval.in_app',
       'dm_request.in_app',
       'dm_request.email',
+      'member_invitation_accepted.in_app',
+      'member_invitation_accepted.email',
       'judge_assigned.in_app',
       'judge_replaced.in_app',
       'judge_unassigned.in_app',
@@ -134,6 +137,7 @@ test('catalogue', () => {
       'room_invitation',
       'friend_request_received',
       'dm_request',
+      'member_invitation_accepted',
       'tournament_room_ready',
       'tournament_results_released',
       'premium_trial_used',
@@ -149,6 +153,7 @@ test('catalogue', () => {
       ['room_invitation', 'at-once'],
       ['friend_request_received', 'quiet'],
       ['dm_request', 'quiet'],
+      ['member_invitation_accepted', 'quiet'],
       ['tournament_room_ready', 'at-once'],
       ['tournament_results_released', 'quiet'],
       ['premium_trial_used', 'next-day'],
@@ -166,6 +171,7 @@ test('catalogue', () => {
       kindsAbout('media_release'),
       kindsAbout('media_release_club_ask'),
       kindsAbout('dm_request'),
+      kindsAbout('member_invitation'),
     ],
     expected: [
       [
@@ -197,6 +203,7 @@ test('catalogue', () => {
       ],
       ['media_release_club_asked'],
       ['dm_request'],
+      ['member_invitation_accepted'],
     ],
   });
 });

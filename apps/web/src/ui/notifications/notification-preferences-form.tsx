@@ -38,6 +38,7 @@ const kindLabel: Record<NotificationKind, string> = {
   friend_guardian_approval: 'A friend request needs my approval',
   friend_request_accepted: 'Someone accepts my friend request',
   dm_request: 'Someone sends me a message request',
+  member_invitation_accepted: 'Someone joins Daisy from my invitation',
   media_release_requested: 'My media release request is sent',
   media_release_declined: 'My media release is declined',
   media_release_signed: 'My media release is signed',

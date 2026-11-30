@@ -72,20 +72,6 @@ export const preapprovalPageSchema = z.strictObject({
 });
 export type PreapprovalPage = z.infer<typeof preapprovalPageSchema>;
 
-/** Only a fresh verified, eligible, unrestricted pending account can claim. */
-export const canClaimPreapproval = (input: {
-  readonly verified: boolean;
-  readonly erased: boolean;
-  readonly restricted: boolean;
-  readonly state: string | null;
-  readonly ageBand: string | null;
-}): boolean =>
-  input.verified &&
-  !input.erased &&
-  !input.restricted &&
-  input.state === 'pending' &&
-  ageBandAdmitted(input.ageBand);
-
 export type PreapprovalGrantFact = {
   readonly id: string;
   readonly revision: number;

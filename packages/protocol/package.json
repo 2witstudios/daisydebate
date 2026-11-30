@@ -137,6 +137,7 @@
     "./messaging/channel-messages": "./src/messaging/channel-messages.ts",
     "./messaging/core": "./src/messaging/core.ts",
     "./messaging/files": "./src/messaging/files.ts",
+    "./member-invitation": "./src/member-invitation.ts",
     "./messaging/inbox": "./src/messaging/inbox.ts",
     "./messaging/preferences": "./src/messaging/preferences.ts",
     "./messaging/reactions": "./src/messaging/reactions.ts",

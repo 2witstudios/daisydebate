@@ -37,6 +37,7 @@ const examples: readonly EmailedNotification[] = [
   },
   { ...base, kind: 'friend_request_received', friend: 'sam' },
   { ...base, kind: 'dm_request', channelId: 'dm-1', from: 'lee' },
+  { ...base, kind: 'member_invitation_accepted', member: 'kai' },
   { ...base, ...tournament, kind: 'tournament_room_ready' },
   { ...base, ...tournament, kind: 'tournament_results_released' },
   {
@@ -72,6 +73,7 @@ test('every emailed kind has its own email', () => {
       '@coach invited you to debate on Daisy',
       '@sam wants to be friends on Daisy',
       '@lee sent you a message request',
+      '@kai joined Daisy from your invitation',
       'Your tournament Round is about to start',
       'Your tournament results are out',
       `You’ve used your free AI-judged Round: Premium is ${premiumOfferPrice}`,

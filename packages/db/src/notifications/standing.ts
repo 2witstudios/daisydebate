@@ -1,5 +1,6 @@
 import { messagingDmRequestStates } from '@daisy/protocol/messaging/social';
 import { roomVisibilities } from '@daisy/protocol/room-contract';
+import { memberInvitationStates } from '@daisy/protocol/member-invitation';
 import { listedWord } from '../lifecycle-sql';
 import {
   notificationKinds,
@@ -26,7 +27,7 @@ import { youthRoundSql } from '../youth-round-sql';
  * and `ro` the invitation and its Room, `c` the challenge, `fr` the friendship,
  * `mrq` a media release request, `mr` a release and `mru` its minor, `mca` and
  * `mco` a club ask and its club, `yp` a Youth Round's publication, `dmp` a
- * message request's DM pair.
+ * message request's DM pair, `mi` a member invitation.
  */
 export const standingJoins = sql`left join rounds r on r.id=n.round_id
   left join actors a on a.id=n.actor_id
@@ -42,7 +43,8 @@ export const standingJoins = sql`left join rounds r on r.id=n.round_id
   left join users mru on mru.id=mr.user_id and mru.deleted_at is null
   left join media_release_club_asks mca on mca.id=n.media_release_club_ask_id
   left join organizations mco on mco.id=mca.organization_id and mco.closed_at is null
-  left join messaging_dm_pairs dmp on dmp.channel_id=n.dm_channel_id`;
+  left join messaging_dm_pairs dmp on dmp.channel_id=n.dm_channel_id
+  left join member_invitations mi on mi.id=n.member_invitation_id`;
 
 /**
  * The tournament notifications Tab's own read found standing, as a `jsonb`
@@ -96,6 +98,10 @@ const subjectStands = (
         and not exists (select 1 from contact_pairs cp
           where cp.low_actor_id=dmp.low_actor_id and cp.high_actor_id=dmp.high_actor_id
             and (cp.low_blocks_high or cp.high_blocks_low)))`;
+    case 'member_invitation_accepted':
+      // Its person joined and is still a live, named member.
+      return sql`(mi.state=${listedWord(memberInvitationStates, 'accepted')}
+        and mi.accepted_user_id=u.id and u.username is not null)`;
     case 'media_release_requested':
       return releaseRequestWaiting(now, sql`mrq`);
     case 'media_release_declined':

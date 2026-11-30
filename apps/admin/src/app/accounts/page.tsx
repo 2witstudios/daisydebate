@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { idSchema } from '@daisy/protocol/primitives';
+import { InvitationSummary } from './invitation-summary';
 import { Preapprovals } from './preapprovals';
 import type { OperatorAccountsPage } from '@daisy/protocol/operator';
 import { reconcileOpenCommands } from '../../features/accounts/commands';
@@ -160,6 +161,7 @@ export default async function AccountsPage({
     limit: pageSize,
     ...(cursor.success ? { cursor: cursor.data } : {}),
   });
+  const invitations = await commands.client.readInvitationSummary(operator.id);
   return (
     <>
       {nav}
@@ -182,6 +184,9 @@ export default async function AccountsPage({
           <button type="submit">Reconcile</button>
         </form>
       ) : null}
+      <InvitationSummary
+        summary={invitations.kind === 'ok' ? invitations.value : null}
+      />
       <Preapprovals
         page={preapprovals.kind === 'ok' ? preapprovals.value : null}
       />

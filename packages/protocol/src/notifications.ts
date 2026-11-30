@@ -18,6 +18,8 @@ export const notificationSubjects = [
   'media_release_club_ask',
   // A message request on a DM channel (decision 90).
   'dm_request',
+  // A member invitation its person accepted (LAUNCH-13).
+  'member_invitation',
 ] as const;
 export type NotificationSubjectKind = (typeof notificationSubjects)[number];
 
@@ -99,6 +101,13 @@ const notificationCatalogue = {
   // Messages, never in the notice.
   dm_request: {
     subject: 'dm_request',
+    urgency: 'durable',
+    email: { wait: 'quiet' },
+  },
+  // Someone joined Daisy from the member's invitation (LAUNCH-13): a social
+  // moment that brings the inviter back to debate them.
+  member_invitation_accepted: {
+    subject: 'member_invitation',
     urgency: 'durable',
     email: { wait: 'quiet' },
   },

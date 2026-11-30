@@ -37,6 +37,7 @@ import { createSupportStore } from '@daisy/db/stores/support';
 import { createListenStore } from '@daisy/db/stores/listen';
 import { createLobbyStore } from '@daisy/db/stores/lobbies';
 import { createMailStore } from '@daisy/db/stores/mail';
+import { createMemberInvitationStore } from '@daisy/db/stores/member-invitations';
 import { createMediaCaptureStore } from '@daisy/db/stores/media-capture';
 import { createMediaReleaseStore } from '@daisy/db/stores/media-releases';
 import { createMediaSessionStore } from '@daisy/db/stores/media-sessions';
@@ -182,6 +183,7 @@ export function openWebDatabase({
     createLeagueRequestsStore(resources),
     createSupportStore(resources),
     createBetaAccessStore(resources),
+    createMemberInvitationStore(resources),
     createOperatorAccountsStore(resources),
     createFlagsStore(resources),
     createContentModerationStore(resources, contentModerationPorts),

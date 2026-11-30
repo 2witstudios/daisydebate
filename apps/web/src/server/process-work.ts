@@ -20,6 +20,7 @@ import { contactsInProcess } from '../features/contacts/work';
 import { notificationsInProcess } from '../features/notifications/work';
 import { messagingInProcess } from '../features/messaging/work';
 import { roomInvitationsInProcess } from '../features/room-invitations/work';
+import { memberInvitationsInProcess } from '../features/member-invitations/work';
 import { watchHistoryInProcess } from '../features/watch-history/work';
 import { spectatingInProcess } from '../features/spectating/work';
 import { audienceReactionsInProcess } from '../features/audience-reactions/work';
@@ -112,6 +113,7 @@ const features: readonly ProcessFeature[] = [
   notificationsInProcess,
   messagingInProcess,
   roomInvitationsInProcess,
+  memberInvitationsInProcess,
   watchHistoryInProcess,
   spectatingInProcess,
   audienceReactionsInProcess,
