@@ -4,7 +4,7 @@ import { nowMs as clockNowMs, systemClock } from '@daisy/clock';
 import { requireTestServices } from '@daisy/config';
 import { createRetentionSweep } from '../src/server/retention-sweep';
 import { retentionTargets } from '../src/server/retention-targets.test-support';
-import { createFaultedApp } from './fault-proxy';
+import { createFaultedApp } from './faulted-app';
 import { cookieHeader, createTestApp, linkFrom, tokenOf } from './fixtures';
 import { sampleOf, serveEdge } from './ops-edge';
 import { authComposition } from '../src/features/auth/composition';

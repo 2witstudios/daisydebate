@@ -52,8 +52,7 @@ export function withCommandDeadline(input: {
   type Key = Parameters<RedisTransport['get']>[0];
   return {
     connect: bounded((client) => client.connect()),
-    // Only the bare PING is ever sent; the overload with a message is not.
-    ping: bounded((client) => client.ping()) as RedisTransport['ping'],
+    ping: bounded((client) => client.ping()),
     send: bounded((client, command: string, args: string[]) =>
       client.send(command, args),
     ),

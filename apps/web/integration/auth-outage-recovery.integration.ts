@@ -3,7 +3,7 @@ import { afterAll, setDefaultTimeout } from 'bun:test';
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { systemClock, systemId } from '@daisy/clock';
 import { requireTestServices } from '@daisy/config';
-import { createFaultedApp } from './fault-proxy';
+import { createFaultedApp } from './faulted-app';
 import { createTestApp, linkFrom, tokenOf, withSql } from './fixtures';
 import { CLIENT_IP_HEADER } from '@daisy/ingress/client-ip';
 import type { Fetch } from '../src/features/mail/resend-sender';

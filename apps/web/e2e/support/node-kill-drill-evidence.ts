@@ -37,6 +37,8 @@ const evidenceSchema = z.object({
     }),
   ),
   adjudications: z.array(z.object({ decision: z.string() })),
+  /** Each span no capture worker held the Round's media session (ADR 0973). */
+  captureLapses: z.array(z.object({ from: instant, to: instant })),
   incidents: z.number().nullable(),
   /** Each incident's cause, oldest first. */
   causes: z.array(z.string()),
