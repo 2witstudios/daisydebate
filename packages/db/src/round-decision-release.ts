@@ -5,6 +5,7 @@ import { createId } from '@paralleldrive/cuid2';
 import { sql } from 'drizzle-orm';
 import type { NotificationRecipient } from './notifications/owe';
 import { oweNotifications, resurfaceNotifications } from './notifications/owe';
+import { owePremiumTrialUsed } from './premium-trial-used';
 import { query } from './raw-rows';
 import type { Tx } from './tx';
 import { z } from 'zod';
@@ -50,7 +51,9 @@ export async function roundDecisionAudience(
 /**
  * Tells `recipients` a Round's decision is in (ADR 0144). Finalization calls
  * it for a Round frozen `on_finalize`; a `held` Round's organizer calls it
- * when they release, with the audience they resolved.
+ * when they release, with the audience they resolved. When the AI judge that
+ * decided it was its host's free trial, the host is owed the trial-used
+ * notification too (ADR 0941 §8, LAUNCH-11).
  */
 export async function releaseRoundDecision(
   tx: Tx,
@@ -67,6 +70,18 @@ export async function releaseRoundDecision(
     at: input.at,
     nextId: createId,
   });
+  const [round] = await query(
+    tx,
+    z.object({ host: z.string().nullable() }),
+    sql`select created_by_actor_id as host from rounds where id=${input.roundId}`,
+  );
+  if (round?.host)
+    await owePremiumTrialUsed(tx, {
+      trial: 'casual_ai_judge',
+      roundId: input.roundId,
+      actorId: round.host,
+      at: input.at,
+    });
 }
 
 /** The Round was just finalized: tells its seats now, unless its release is held. */

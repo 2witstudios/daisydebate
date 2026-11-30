@@ -1,10 +1,9 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { usageHoldingStates } from '@daisy/protocol/billing';
 import { isRoundCompleted } from '@daisy/protocol/round';
-import { parsedColumn } from './raw-rows';
+import { freeTrialHeld } from './free-trial-held';
+import { query } from './raw-rows';
 import { rounds } from './schema/rounds';
-import { usageReservations } from './schema/usage-reservations';
 import type { Tx } from './tx';
 import { youthRoundSql } from './youth-round-sql';
 
@@ -36,19 +35,11 @@ export async function readAiJudgeTrialFacts(
     .from(rounds)
     .where(eq(rounds.id, input.roundId));
   if (!round || round.hostActorId !== input.actorId) return null;
-  const [held] = await tx
-    .select({ held: parsedColumn(z.boolean(), sql`true`) })
-    .from(usageReservations)
-    .where(
-      and(
-        eq(usageReservations.actorId, input.actorId),
-        eq(usageReservations.roundId, input.roundId),
-        eq(usageReservations.kind, 'casual_ai_judge'),
-        sql`${usageReservations.source}->>'kind'='lifetime'`,
-        inArray(sql`${usageReservations.state}->>'kind'`, usageHoldingStates),
-      ),
-    )
-    .limit(1);
+  const [held] = await query(
+    tx,
+    z.object({ held: z.boolean() }),
+    sql`select ${freeTrialHeld('casual_ai_judge', sql`${input.actorId}`, sql`${input.roundId}`)} as held`,
+  );
   return {
     casual: round.competitionType === 'casual',
     completed: isRoundCompleted(round.status),

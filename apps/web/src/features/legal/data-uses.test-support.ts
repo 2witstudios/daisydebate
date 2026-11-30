@@ -10,6 +10,11 @@ import {
   freeTrialText,
 } from '../pricing/free-trial-text';
 import { privacyDocument, termsDocument } from './documents';
+import {
+  awayMailCeilingWords,
+  emailedMomentWords,
+  unreadMessagesWords,
+} from '../notifications/email/notice';
 
 /**
  * The legal register (LAUNCH-6.1): every data use the product has, and where
@@ -237,6 +242,15 @@ export const dataClassUses: Readonly<Record<string, DataUse>> = {
   ),
   Notifications: disclosed(
     said('how-long', 'A notification is deleted 90 days after you read it'),
+    // Every emailed moment and the daily ceiling, from the catalogue and the
+    // one ceiling value (LAUNCH-11).
+    said(
+      'your-rights',
+      ...Object.values(emailedMomentWords),
+      unreadMessagesWords,
+      awayMailCeilingWords,
+      'A member under 18 is never emailed an offer',
+    ),
   ),
   'Room invitations': disclosed(
     said('how-long', 'room or club seat invitation'),
@@ -413,7 +427,7 @@ export const retentionUses: Readonly<Record<string, RetentionUse>> = {
     'how-long',
     'for 365 days after the account is closed',
   ),
-  'retention.notification_digests': emailJobs,
+  'retention.notification_emails': emailJobs,
   'retention.notifications': stated(
     'how-long',
     'A notification is deleted 90 days after you read it',

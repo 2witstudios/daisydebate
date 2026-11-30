@@ -30,7 +30,7 @@ const kindLabel: Record<NotificationKind, string> = {
   followed_debater_live: 'A debater I follow is on air',
   recording_ready: 'A recording is ready to watch',
   round_started: 'My Round starts',
-  round_decision_released: 'The decision in my Round is in',
+  round_decision_released: 'The decision, or my Round analysis, is ready',
   room_invitation: 'A host invites me to a room',
   challenge_received: 'Someone challenges me',
   challenge_accepted: 'Someone accepts my challenge',
@@ -44,6 +44,7 @@ const kindLabel: Record<NotificationKind, string> = {
   media_release_club_confirmed: 'My club confirms my media release',
   media_release_withdrawn: 'A media release is withdrawn',
   media_release_club_asked: 'A student asks my club to confirm their release',
+  premium_trial_used: 'My free trial is used, with the Premium offer',
 };
 const channelLabel: Record<NotificationChannel, string> = {
   in_app: 'In Daisy',

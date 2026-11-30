@@ -1126,7 +1126,6 @@ test('a follower hears nothing before release, once after it, and only of a publ
           'actor_id',
           'challenge_id',
           'created_at',
-          'digest_id',
           'dm_channel_id',
           'fixture_id',
           'friendship_high_actor_id',

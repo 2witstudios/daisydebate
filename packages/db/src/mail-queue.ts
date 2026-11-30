@@ -4,7 +4,7 @@ import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { requireLeaseMs, leaseExpiresIn, leaseTokenDigest } from './lease';
 import { run, query, isUniqueViolation } from './raw-rows';
 import type { mailJobColumns } from './schema/columns';
-import { inTransaction, type TxOpener, type Tx } from './tx';
+import { inTransaction, type TxOpener, type TxSource, type Tx } from './tx';
 import { z } from 'zod';
 
 /** A table that carries the mail job recipe's columns. */
@@ -171,6 +171,34 @@ export const mailQueue = (
           returning id`,
       );
       return moved.length === 1;
+    },
+    /**
+     * What a member's jobs in this table have spent of a daily ceiling
+     * since `since` (LAUNCH-11), for a table whose jobs name their member
+     * by `user_id`. `sent`: sent, or ended after a send that may have
+     * reached the provider (`delivery-unknown`). `held`: under a live lease
+     * by a worker other than the caller, which may be sending now; `except`
+     * names the caller's own held jobs, which it decides one at a time.
+     */
+    countSpent: async (
+      database: TxSource,
+      input: {
+        readonly userId: string;
+        readonly since: string;
+        readonly except: readonly string[];
+      },
+    ): Promise<{ readonly sent: number; readonly held: number }> => {
+      const [row] = await query(
+        database,
+        z.object({ sent: z.coerce.number(), held: z.coerce.number() }),
+        sql`select
+            count(*) filter (where (state='sent' or last_error_code='delivery-unknown')
+              and state<>'leased' and completed_at>${input.since}::timestamptz) as sent,
+            count(*) filter (where state='leased' and lease_expires_at>clock_timestamp()
+              and id not in (select jsonb_array_elements_text(${JSON.stringify(input.except)}::text::jsonb))) as held
+          from ${table} where user_id=${input.userId}`,
+      );
+      return { sent: row?.sent ?? 0, held: row?.held ?? 0 };
     },
     /**
      * Cancels the jobs of `owed` that have not ended, held or not: what they

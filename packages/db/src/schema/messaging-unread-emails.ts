@@ -16,6 +16,8 @@ export const messagingUnreadEmailErrorCodes = [
   'recipient-gone',
   'not-owed',
   'unconfigured',
+  // The member had their day's away mail (LAUNCH-11); Messages still holds them.
+  'daily-ceiling',
 ] as const;
 
 /**

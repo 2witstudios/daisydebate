@@ -62,8 +62,9 @@ const withInvitation = (
             seat: 'judge',
           }),
       });
-      const [job] = await f.sql`select digest_id as id from notifications
-        where room_invitation_id=${invitationId}`;
+      const [job] = await f.sql`select e.id from notification_emails e
+        join notifications n on n.id=e.notification_id
+        where n.room_invitation_id=${invitationId}`;
       await body({
         f,
         roomId,
@@ -78,8 +79,11 @@ const withInvitation = (
               now,
             })
           ).rows.some((row) => row.kind === 'room_invitation'),
-          email: (await notifications.readNotificationDigestDelivery(job!.id))
-            .kind,
+          email: (
+            await notifications.readNotificationEmailDelivery(job!.id, {
+              canReadTournament: () => false,
+            })
+          ).kind,
         }),
       });
     } finally {

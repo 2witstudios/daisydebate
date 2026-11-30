@@ -17,6 +17,8 @@ import { recordingReady } from '../recording-round-reads';
 import { roundDecisionReleased, roundUnderway } from '../round-standing';
 import { invitationOpen } from '../room-invitations/open';
 import { releaseRequestWaiting } from '../media-release-standing';
+import { accountIsAdult } from '../account-age';
+import { youthRoundSql } from '../youth-round-sql';
 
 /**
  * The rows the inbox read joins, by alias: `n` the notification, `r` its
@@ -46,7 +48,7 @@ export const standingJoins = sql`left join rounds r on r.id=n.round_id
  * The tournament notifications Tab's own read found standing, as a `jsonb`
  * array of ids (NTF-15). Tab's rows are behind lobby-scoped row security, so Tab reads
  * each lobby in its own scope before this query and hands over the ids;
- * a read that asked Tab nothing (a digest: no Tab kind is emailed) passes none.
+ * a read that asked Tab nothing passes none.
  */
 export type TournamentStanding = SQL;
 const noTournamentStanding: TournamentStanding = sql`'[]'::jsonb`;
@@ -104,6 +106,12 @@ const subjectStands = (
       return sql`(mr.id is not null)`;
     case 'media_release_club_asked':
       return sql`(mco.id is not null)`;
+    case 'premium_trial_used':
+      // That the trial was spent stays true; whether Premium is still offered
+      // is ADR 0941's own read, asked by the email at send. The youth rule
+      // (LAUNCH-11): only to an adult, never about a Youth Round.
+      return sql`(r.id is not null and ${accountIsAdult(sql`n.user_id`)}
+        and not ${youthRoundSql(sql`n.round_id`)})`;
     case 'judge_assigned':
     case 'judge_replaced':
     case 'judge_unassigned':
@@ -116,7 +124,7 @@ const subjectStands = (
 
 /**
  * The one standing rule over every kind: a stored row's subject still stands
- * at `now`. The inbox also asks the in-app choice, a digest the email one.
+ * at `now`. The inbox also asks the in-app choice, an email the email one.
  */
 export const notificationStands = (
   now: SQL,
