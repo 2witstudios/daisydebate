@@ -1,7 +1,9 @@
 # 0943: A web outage closes every microphone within 11 s
 
 Status: accepted (mission LAUNCH-7, ISSUE-1311; slice mic-outage-safety,
-tasks LAUNCH-7.1 to LAUNCH-7.6). The bound is DEC-534, recorded on the
+tasks LAUNCH-7.1 to LAUNCH-7.6). "Return" is amended by
+[ADR 0968](0968-governance-lapse-holds-the-round.md): a lapse now holds the
+Round's clock as a platform incident. The bound is DEC-534, recorded on the
 owner's behalf. Amends §3 and §4 of
 [ADR 0053](0053-live-video-self-hosted-livekit.md) and builds on
 [ADR 0937](0937-floor-requests.md) (floor requests) and

@@ -860,6 +860,31 @@ Production never deploys from a merge. A human promotes one exact candidate.
 Before every promotion, keep the image reference each app runs now
 (`fly releases -a <app> --image`): it is the rollback target.
 
+## When a component dies
+
+Web, PostgreSQL, realtime and the media worker each run as one machine on
+staging. Production's counts are ISSUE-1548. Until those answers give a
+component a second machine, its death is an outage, and a live Round does
+this ([failure drills](failure-drills.md) has the whole table, the CI proofs
+and the owner's drills):
+
+- **PostgreSQL or web.** Members see "Reconnecting to the round". The floor
+  guard closes every microphone within 11 s (ADR 0943). The Round **pauses**
+  from the lapse, 5 s after web last renewed its governance (ADR 0968). If
+  web governs again within 90 s of the lapse, the Round **resumes** after a
+  5 s countdown with the lost time returned. Later than that, it **ends** as
+  the platform's: refunded, no outcome, no rating. Nobody forfeits. A
+  production web deploy over a single machine is this outage. Deploy web
+  with a second machine (rolling) or between Rounds.
+- **Realtime.** The Round **continues** untouched. Pages read it every 5 s and
+  reconnect within 30 s of realtime's return.
+- **Redis, the media worker.** Not yet stated (LAUNCH-8.8, LAUNCH-8.9).
+
+For a production outage: post on the Incidents channel, bring the machine
+back (`fly machine start`), and check `round.incident.opened` and
+`round.incident.ended` against the rule above. A Round that ended as the
+platform's has already been refunded.
+
 ## Rollback
 
 flyctl has no rollback subcommand; redeploy the previous image
@@ -988,27 +1013,28 @@ reuse fence of [ADR 0161](../decisions/0161-youth-rounds-follow-open-visibility.
 Every line needs its named person's recorded answer before members are let in.
 A merged PR or a passing test never stands in for a sign-off.
 
-| #   | Check                                                                                                                                                                                                                | Who                 | Record                           |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | -------------------------------- |
-| 1   | DEC-513 confirmed: one production environment, invite gate, billing on                                                                                                                                               | Owner               | DEC-513                          |
-| 2   | DEC-253 confirmed and the production organisation created by the owner                                                                                                                                               | Owner               | DEC-253, LAUNCH-10               |
-| 3   | Production 6PN admission decision recorded and confirmed; DEC-524 (names) confirmed or the names changed                                                                                                             | Owner               | New DEC (step 2)                 |
-| 4   | Every open decision needed before stand-up answered                                                                                                                                                                  | Owner               | ISSUE-1547 to ISSUE-1555         |
-| 5   | Production configs PR merged with its verifiers                                                                                                                                                                      | Owner (deploy rail) | ISSUE-1556                       |
-| 6   | **BILL-H**: live Stripe account, live keys and webhook, tax registration, counsel-reviewed Terms and refund policy, minors ruling                                                                                    | Owner               | BILL-H                           |
-| 7   | **PRIV-H**: for Fly, Resend, OpenRouter, Sentry, PostHog (production project), Stripe, Tailscale and any Tigris use: organisation ownership, region, transfer safeguard, executed DPA, secrets in the platform store | Owner               | PRIV-H, compliance.md Processors |
-| 8   | **Counsel**: privacy policy and Terms approved and served (WAIT-6.x, ISSUE-720, ISSUE-743, LAUNCH-6); every lawful basis and retention period (COMP-4); 13 to 15 accounts                                            | Counsel, owner      | LAUNCH-10, COMP-4                |
-| 9   | **WATCH-H**: either signed for the concrete release, or Watch confirmed off in production (no capture lines in the web config)                                                                                       | Owner               | WATCH-H                          |
-| 10  | **FOR-H.1**: the freestyle-only-ranked migration's owner sign-off for running it against this environment                                                                                                            | Owner               | FOR-H.1                          |
-| 11  | Postgres backups running and a production-shaped restore rehearsed against the chosen RPO and RTO                                                                                                                    | Owner               | ISSUE-1549                       |
-| 12  | Dedicated prober live at the chosen cadence, alerting Incidents                                                                                                                                                      | Owner               | ISSUE-1550                       |
-| 13  | Load test passed at the recorded launch load (rooms, realtime, media)                                                                                                                                                | Owner               | ISSUE-1551                       |
-| 14  | Step 14 all green on the candidate: `GIT_COMMIT` on every app built from `apps/web/Dockerfile`, and matching `*_SOURCE_COMMIT` on LiveKit and the log store                                                          | Operator (owner)    | Delivery post of the SHA         |
-| 15  | First operator enrolled on a real device; admin unreachable off the tailnet                                                                                                                                          | Owner               | PRIV-H (Tailscale), step 15      |
-| 16  | Attendance probe healthy (three consecutive healthy samples), or launch accepted without absence inference                                                                                                           | Owner               | ISSUE-1557                       |
-| 17  | `flags.release_default` reads `catalogue`; `pricing-page` and `premium-checkout` opened only after rows 6 to 8                                                                                                       | Owner               | ISSUE-1555, LAUNCH-5             |
-| 18  | `PREMIUM_BETA_GRANT` is `false`; `bot-debates` closed                                                                                                                                                                | Owner               | DEC-247, #921                    |
-| 19  | Every production secret's owner, location and rotation date known; no production secret in GitHub, PageSpace or any agent's environment                                                                              | Owner               | This runbook                     |
+| #   | Check                                                                                                                                                                                                                | Who                 | Record                                             |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | -------------------------------------------------- |
+| 1   | DEC-513 confirmed: one production environment, invite gate, billing on                                                                                                                                               | Owner               | DEC-513                                            |
+| 2   | DEC-253 confirmed and the production organisation created by the owner                                                                                                                                               | Owner               | DEC-253, LAUNCH-10                                 |
+| 3   | Production 6PN admission decision recorded and confirmed; DEC-524 (names) confirmed or the names changed                                                                                                             | Owner               | New DEC (step 2)                                   |
+| 4   | Every open decision needed before stand-up answered                                                                                                                                                                  | Owner               | ISSUE-1547 to ISSUE-1555                           |
+| 5   | Production configs PR merged with its verifiers                                                                                                                                                                      | Owner (deploy rail) | ISSUE-1556                                         |
+| 6   | **BILL-H**: live Stripe account, live keys and webhook, tax registration, counsel-reviewed Terms and refund policy, minors ruling                                                                                    | Owner               | BILL-H                                             |
+| 7   | **PRIV-H**: for Fly, Resend, OpenRouter, Sentry, PostHog (production project), Stripe, Tailscale and any Tigris use: organisation ownership, region, transfer safeguard, executed DPA, secrets in the platform store | Owner               | PRIV-H, compliance.md Processors                   |
+| 8   | **Counsel**: privacy policy and Terms approved and served (WAIT-6.x, ISSUE-720, ISSUE-743, LAUNCH-6); every lawful basis and retention period (COMP-4); 13 to 15 accounts                                            | Counsel, owner      | LAUNCH-10, COMP-4                                  |
+| 9   | **WATCH-H**: either signed for the concrete release, or Watch confirmed off in production (no capture lines in the web config)                                                                                       | Owner               | WATCH-H                                            |
+| 10  | **FOR-H.1**: the freestyle-only-ranked migration's owner sign-off for running it against this environment                                                                                                            | Owner               | FOR-H.1                                            |
+| 11  | Postgres backups running and a production-shaped restore rehearsed against the chosen RPO and RTO                                                                                                                    | Owner               | ISSUE-1549                                         |
+| 12  | Dedicated prober live at the chosen cadence, alerting Incidents                                                                                                                                                      | Owner               | ISSUE-1550                                         |
+| 13  | Load test passed at the recorded launch load (rooms, realtime, media)                                                                                                                                                | Owner               | ISSUE-1551                                         |
+| 14  | Step 14 all green on the candidate: `GIT_COMMIT` on every app built from `apps/web/Dockerfile`, and matching `*_SOURCE_COMMIT` on LiveKit and the log store                                                          | Operator (owner)    | Delivery post of the SHA                           |
+| 15  | First operator enrolled on a real device; admin unreachable off the tailnet                                                                                                                                          | Owner               | PRIV-H (Tailscale), step 15                        |
+| 16  | Attendance probe healthy (three consecutive healthy samples), or launch accepted without absence inference                                                                                                           | Owner               | ISSUE-1557                                         |
+| 17  | `flags.release_default` reads `catalogue`; `pricing-page` and `premium-checkout` opened only after rows 6 to 8                                                                                                       | Owner               | ISSUE-1555, LAUNCH-5                               |
+| 18  | `PREMIUM_BETA_GRANT` is `false`; `bot-debates` closed                                                                                                                                                                | Owner               | DEC-247, #921                                      |
+| 19  | Every production secret's owner, location and rotation date known; no production secret in GitHub, PageSpace or any agent's environment                                                                              | Owner               | This runbook                                       |
+| 20  | The database, web and realtime failure drills run on staging and recorded against [their checklists](failure-drills.md); Redis and the media worker stated and drilled                                               | Owner               | LAUNCH-8.h1 to LAUNCH-8.h3, LAUNCH-8.8, LAUNCH-8.9 |
 
 ## Open decisions
 
