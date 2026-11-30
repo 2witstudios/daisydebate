@@ -30,6 +30,12 @@ async function liveSpeech(browser: Browser) {
   const host = accounts.members[0]!.context;
   const round = await createHumanBallotRound(accounts.members);
   const speech = await actualSpeech(host.request, round.id);
+  // Both debaters in the room: the speaker's absence must never be what the proof measures.
+  const speaker = await enterSpeech(
+    host,
+    round.id,
+    'speaker in the room before the crash',
+  );
   const opponent = await enterSpeech(
     accounts.members[1]!.context,
     round.id,
@@ -37,7 +43,7 @@ async function liveSpeech(browser: Browser) {
   );
   await authenticatedAttendanceSocket(opponent.connections, round.id);
   // Media settled first: an empty vendor room is a LiveKit incident, not this one.
-  await opponent.mediaSettled;
+  await Promise.all([speaker.mediaSettled, opponent.mediaSettled]);
   await healthyAttendance(round.id);
   return { accounts, host, round, speech, opponent };
 }
