@@ -40,7 +40,6 @@ export default async function BetaPage({
       invitation={
         identity.reason === 'pending' ? await requestInvitationOffer() : null
       }
-      invitationRefused={params.invitation === 'refused'}
       acceptAction={acceptInvitationAction}
       ageHref={onboardingHref('/beta')}
       signOutFailed={params.signOut === 'failed'}

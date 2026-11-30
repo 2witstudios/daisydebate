@@ -1,14 +1,20 @@
 'use server';
 
 import { headers } from 'next/headers';
-import { redirect } from 'next/navigation';
+import { revalidatePath } from 'next/cache';
 import { idSchema } from '@daisy/protocol/primitives';
+import { stayOn } from '../../../features/forms/form-action';
+import {
+  done,
+  formUnavailable,
+  type FormState,
+} from '../../../features/forms/form-state';
 import { memberInvitationComposition } from '../../../features/member-invitations/composition';
 import {
   inviteAnswerOf,
   inviteCommandOf,
   inviteRejected,
-  inviteUnavailable,
+  inviteUnacknowledged,
   type InviteFormState,
 } from '../../../features/member-invitations/invite-form';
 import { inProcessFetch } from '../../../server/in-process-fetch';
@@ -45,7 +51,8 @@ export async function sendInvitationAction(
       body: JSON.stringify(command),
     },
   );
-  if (!response.ok && response.status !== 409) return inviteUnavailable(posted);
+  if (!response.ok && response.status !== 409)
+    return inviteUnacknowledged(posted);
   return inviteAnswerOf(
     await response.json(),
     posted,
@@ -53,17 +60,27 @@ export async function sendInvitationAction(
   );
 }
 
-/** Withdraw a waiting invitation, then show the list again. */
-export async function withdrawInvitationAction(form: FormData): Promise<void> {
-  const invitationId = idSchema.safeParse(form.get('invitationId'));
-  if (invitationId.success)
-    await inProcessFetch(withdrawRoute, new Headers(await headers()))(
-      '/api/invitations/withdraw',
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ invitationId: invitationId.data }),
-      },
-    );
-  redirect('/invitations');
+/**
+ * Withdraw a waiting invitation, then show the list again: a native post is
+ * sent back to it, a hydrated page stays and takes the refreshed list.
+ */
+export async function withdrawInvitationAction(
+  _previous: FormState,
+  form: FormData,
+): Promise<FormState> {
+  const posted = form instanceof FormData ? form : new FormData();
+  const invitationId = idSchema.safeParse(posted.get('invitationId'));
+  if (!invitationId.success) return formUnavailable(posted);
+  const incoming = new Headers(await headers());
+  const response = await inProcessFetch(withdrawRoute, incoming)(
+    '/api/invitations/withdraw',
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ invitationId: invitationId.data }),
+    },
+  );
+  if (!response.ok) return formUnavailable(posted);
+  revalidatePath('/invitations');
+  return stayOn(incoming, '/invitations') ?? done();
 }

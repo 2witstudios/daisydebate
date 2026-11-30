@@ -2,10 +2,14 @@
 
 import { Announcement } from '../components/announcement/announcement';
 import { Button } from '../components/button/button';
-import { useFormAction, type FormAction } from '../form-action/form-action';
+import {
+  useFocusAfterAnswer,
+  useFormAction,
+  type FormAction,
+} from '../form-action/form-action';
 import {
   initialInviteForm,
-  inviteUnavailable,
+  inviteUnacknowledged,
   type InviteFormState,
 } from '../../features/member-invitations/invite-form';
 
@@ -18,6 +22,12 @@ export type InviteRoom = {
 
 const field =
   'rounded-md border border-border bg-surface px-3 py-2 text-base text-ink';
+
+/** Ids unique to the page the form is on: one per Room dialog, one on /invitations. */
+const emailField = (room: InviteRoom | null) =>
+  `invite-email-${room?.roomId ?? 'page'}`;
+const linkField = (room: InviteRoom | null) =>
+  `invite-link-${room?.roomId ?? 'page'}`;
 
 /**
  * Invite one person who is not on Daisy yet (LAUNCH-13.1): by email, which
@@ -38,12 +48,26 @@ export function InviteSomeone({
   const [answer, post, pending] = useFormAction(
     action,
     initialInviteForm,
-    inviteUnavailable,
+    inviteUnacknowledged,
   );
-  const email =
-    answer.kind === 'refused' || answer.kind === 'unavailable'
-      ? answer.email
-      : '';
+  const kept =
+    answer.kind === 'refused' || answer.kind === 'unacknowledged'
+      ? answer
+      : null;
+  const email = kept?.email ?? '';
+  const seat = room
+    ? kept?.seat === 'judge'
+      ? 'judge'
+      : room.competitor
+    : null;
+  // Focus goes where the answer asks for the next step: the link to copy, or
+  // the address field; in a Room's dialog only when it was lost.
+  useFocusAfterAnswer(
+    answer,
+    answer.kind === 'link' ? linkField(room) : emailField(room),
+    !pending,
+    { onlyWhenLost: room !== null },
+  );
   return (
     <form action={post} className="flex flex-col gap-3">
       {room ? (
@@ -56,12 +80,19 @@ export function InviteSomeone({
                 type="radio"
                 name="seat"
                 value={room.competitor}
-                defaultChecked
+                defaultChecked={seat === room.competitor}
+                key={`${seat}-competitor`}
               />
               Debater
             </label>
             <label className="flex items-center gap-1">
-              <input type="radio" name="seat" value="judge" />
+              <input
+                type="radio"
+                name="seat"
+                value="judge"
+                defaultChecked={seat === 'judge'}
+                key={`${seat}-judge`}
+              />
               Judge
             </label>
           </fieldset>
@@ -71,6 +102,7 @@ export function InviteSomeone({
         <label className="flex flex-col gap-1 text-sm text-ink-muted">
           Their email
           <input
+            id={emailField(room)}
             name="email"
             type="email"
             maxLength={320}
@@ -92,6 +124,7 @@ export function InviteSomeone({
           type="submit"
           name="channel"
           value="link"
+          formNoValidate
           disabled={pending}
         >
           Create a one-person link
@@ -106,6 +139,7 @@ export function InviteSomeone({
         <label className="flex flex-col gap-1 text-sm text-ink-muted">
           Invitation link
           <input
+            id={linkField(room)}
             readOnly
             value={answer.link}
             className={`${field} font-mono`}

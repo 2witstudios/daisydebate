@@ -63,7 +63,7 @@ describe('inviteAnswerOf', () => {
       given:
         'an email sent, a link created, a refusal and an unreadable answer',
       should:
-        'say where it went, make the link absolute to copy, word the refusal and keep the address',
+        'say where it went, make the link absolute to copy, word the refusal keeping the address and seat, and never call a lost answer a failure',
       actual: [
         inviteAnswerOf(
           { version: 1, kind: 'created', invitationId: 'i', linkPath: null },
@@ -94,8 +94,9 @@ describe('inviteAnswerOf', () => {
           kind: 'refused',
           notice: 'That is your own email address.',
           email: 'friend@example.test',
+          seat: '',
         },
-        'unavailable',
+        'unacknowledged',
       ],
     });
   });

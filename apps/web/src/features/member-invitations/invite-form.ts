@@ -8,25 +8,22 @@ import {
 } from '@daisy/protocol/member-invitation';
 import { z } from 'zod';
 
+/** What the form keeps for another try: the address typed and the seat chosen. */
+type Kept = { readonly email: string; readonly seat: string };
+
 /**
  * What an invite form answers (LAUNCH-13.1): nothing yet; an email sent; a
- * link to share, shown once; a refusal in words, keeping the address typed;
- * or the call never arriving.
+ * link to share, shown once; a refusal in words; or unacknowledged, when the
+ * answer was lost and the invitation may already exist. A refusal and an
+ * unacknowledged answer keep the address and seat, so a retry posts them
+ * unchanged.
  */
 export type InviteFormState =
   | { readonly kind: 'idle' }
   | { readonly kind: 'sent'; readonly notice: string }
   | { readonly kind: 'link'; readonly link: string; readonly notice: string }
-  | {
-      readonly kind: 'refused';
-      readonly notice: string;
-      readonly email: string;
-    }
-  | {
-      readonly kind: 'unavailable';
-      readonly notice: string;
-      readonly email: string;
-    };
+  | ({ readonly kind: 'refused'; readonly notice: string } & Kept)
+  | ({ readonly kind: 'unacknowledged'; readonly notice: string } & Kept);
 
 export const initialInviteForm: InviteFormState = { kind: 'idle' };
 
@@ -84,6 +81,11 @@ const answerSchema = z.union([
 ]);
 
 /** The route's answer, as the form shows it. The link is made absolute to be copied. */
+const kept = (form: FormData): Kept => ({
+  email: text(form, 'email'),
+  seat: text(form, 'seat'),
+});
+
 export const inviteAnswerOf = (
   body: unknown,
   form: FormData,
@@ -91,12 +93,12 @@ export const inviteAnswerOf = (
 ): InviteFormState => {
   const email = text(form, 'email');
   const parsed = answerSchema.safeParse(body);
-  if (!parsed.success) return inviteUnavailable(form);
+  if (!parsed.success) return inviteUnacknowledged(form);
   if ('refusal' in parsed.data)
     return {
       kind: 'refused',
       notice: invitationRefusalWords(parsed.data.refusal),
-      email,
+      ...kept(form),
     };
   return parsed.data.linkPath === null
     ? {
@@ -110,16 +112,21 @@ export const inviteAnswerOf = (
       };
 };
 
-export const inviteUnavailable = (form: FormData): InviteFormState => ({
-  kind: 'unavailable',
-  notice: 'That did not work. Try again.',
-  email: text(form, 'email'),
+/**
+ * The answer was lost, so the invitation may exist: never say it failed.
+ * Sending again could spend a second place.
+ */
+export const inviteUnacknowledged = (form: FormData): InviteFormState => ({
+  kind: 'unacknowledged',
+  notice:
+    'We could not confirm it was sent. Check your invitations page before sending again.',
+  ...kept(form),
 });
 
 export const inviteRejected = (form: FormData): InviteFormState => ({
   kind: 'refused',
   notice: 'Enter an email address, or create a link instead.',
-  email: text(form, 'email'),
+  ...kept(form),
 });
 
 /** An invitation's state, as its inviter reads it. */

@@ -32,7 +32,11 @@ import { lockOpenAccount } from './lock-open-account';
 import { mailIntentQueue } from './mail-intent-queue';
 import { oweNotifications } from './notifications/owe';
 import { query, run } from './raw-rows';
-import { deleteExpiredBatch, type RetentionBatch } from './retention';
+import {
+  deleteExpiredBatch,
+  requireRetentionBounds,
+  type RetentionBatch,
+} from './retention';
 import { memberInvitations } from './schema/member-invitations';
 import { inTransaction, type Tx, type TxSource } from './tx';
 
@@ -618,11 +622,21 @@ export const memberInvitationOperations = ({
       };
     }),
 
-  /** Retention: an invitation nobody accepted goes 30 days after it expires. */
+  /**
+   * Retention: an invitation nobody accepted goes 30 days after it expires.
+   * Any mail it still owes is ended first, in the same transaction, so the
+   * delete never leaves a live intent without its invitation.
+   */
   purgeLapsedMemberInvitations: (batch: RetentionBatch): Promise<number> =>
     instrumented(eventSink, 'purgeLapsedMemberInvitations', () =>
-      inTransaction(database, (tx) =>
-        deleteExpiredBatch(
+      inTransaction(database, async (tx) => {
+        requireRetentionBounds(batch);
+        await cancelInvitationMail(
+          tx,
+          sql`select id from member_invitations
+            where state <> ${word('accepted')} and expires_at < ${batch.before}::timestamptz`,
+        );
+        return deleteExpiredBatch(
           tx,
           {
             table: memberInvitations,
@@ -631,7 +645,7 @@ export const memberInvitationOperations = ({
             eligible: sql`${memberInvitations.state} <> ${word('accepted')}`,
           },
           batch,
-        ),
-      ),
+        );
+      }),
     ),
 });

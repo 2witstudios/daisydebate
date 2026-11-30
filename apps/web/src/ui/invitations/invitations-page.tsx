@@ -6,10 +6,11 @@ import {
 } from '@daisy/protocol/member-invitation';
 import { invitationStatusWords } from '../../features/member-invitations/invite-form';
 import type { InviteFormState } from '../../features/member-invitations/invite-form';
-import { Button } from '../components/button/button';
+import type { FormStateAction } from '../form-action/action-form';
 import { PageHeader } from '../components/page-header/page-header';
 import type { FormAction } from '../form-action/form-action';
 import { InviteSomeone } from './invite-someone';
+import { WithdrawInvitation } from './withdraw-invitation';
 
 export type InvitationsPageEntry = {
   readonly id: string;
@@ -36,7 +37,7 @@ export function InvitationsPage({
   readonly emailOffered: boolean;
   readonly invitations: readonly InvitationsPageEntry[];
   readonly inviteAction: FormAction<InviteFormState>;
-  readonly withdrawAction: (form: FormData) => Promise<void>;
+  readonly withdrawAction: FormStateAction;
 }) {
   return (
     <div className="flex max-w-reading flex-col gap-6">
@@ -95,16 +96,10 @@ export function InvitationsPage({
                   </span>
                 </span>
                 {invitation.status === 'pending' ? (
-                  <form action={withdrawAction}>
-                    <input
-                      type="hidden"
-                      name="invitationId"
-                      value={invitation.id}
-                    />
-                    <Button variant="ghost" type="submit">
-                      Withdraw
-                    </Button>
-                  </form>
+                  <WithdrawInvitation
+                    invitationId={invitation.id}
+                    action={withdrawAction}
+                  />
                 ) : invitation.status === 'accepted' && invitation.member ? (
                   <Link
                     className="text-sm"

@@ -32,8 +32,9 @@ newcomer waiting on `/beta`.
 3. **The allowance is one value** (DEC-559). `memberInvitationAllowance` is 5. A member holds at most five invitations: pending ones, and accepted
    ones whose person has not yet sat in a Round. An invitation gives its
    place back once its person reaches a first Round (point guard), or once it
-   is withdrawn, superseded or expired. An invitation expires 14 days after
-   it is sent (`MEMBER_INVITATION_DAYS`).
+   is withdrawn or expired. A superseded one holds its place until its expiry
+   (§5). An invitation expires 14 days after it is sent
+   (`MEMBER_INVITATION_DAYS`).
 4. **Youth inviters share links** (DEC-560). An account without an adult age
    record (13 to 17, or no record) cannot send an email invitation. Its
    invitation email is never sent. It may create the link and share it

@@ -1,0 +1,34 @@
+import {
+  idle,
+  unacknowledged,
+  type Idle,
+  type Moved,
+  type Refused,
+  type Unacknowledged,
+} from '../forms/form-state';
+
+/**
+ * What Accept on /beta answers (LAUNCH-13.3): nothing yet, moved on to the
+ * arrival, refused in words, or unacknowledged when the answer was lost and
+ * the admission may already have committed.
+ */
+export type AcceptFormState = Idle | Moved | Refused | Unacknowledged;
+
+export const initialAcceptForm: AcceptFormState = idle();
+
+/** The call itself never arrived, or its answer was lost. */
+export const acceptUnacknowledged = (form: FormData): AcceptFormState =>
+  unacknowledged(form);
+
+/** The words the form shows for an answer, if any. */
+export const acceptNotice = (answer: AcceptFormState): string | null => {
+  switch (answer.kind) {
+    case 'idle':
+    case 'moved':
+      return null;
+    case 'refused':
+      return answer.error;
+    case 'unacknowledged':
+      return 'We could not confirm that. Reload this page: if you joined, it takes you on.';
+  }
+};
