@@ -35,32 +35,34 @@ export async function finishInvoice(
   )
     throw createAppError('CONFLICT');
   const members = await currentPassMembers(tx, current);
-  const facts = await cleanupFacts(tx, context.observationOwner.userId);
-  const finalContext = {
-    ...(await cleanupContext(tx, context.jobId, facts.effects)),
-    observationOwner: context.observationOwner,
-  };
+  const owner = context.observationOwner;
+  const at = await cleanupContext(tx, context.jobId, undefined);
   const authority = {
-    now: finalContext.now,
+    now: at.now,
     jobId: context.jobId,
-    userId: context.observationOwner.userId,
+    userId: owner.userId,
     claim: input.state.claim,
   };
   if (
     headRetention(current.owner, current.head.reads, members, authority) !==
       'retained' ||
-    !ownsCleanupClaim(input.state, input.claimId, input.work, finalContext)
+    !ownsCleanupClaim(input.state, input.claimId, input.work, at)
   )
     throw createAppError('CONFLICT');
   const result = recordInvoiceEnumeration(input.witness, input.coverage, {
-    ...context.observationOwner,
-    now: finalContext.now,
+    ...owner,
+    now: at.now,
   });
   if (result.kind !== 'recorded') throw createAppError('CONFLICT');
   await tx
     .update(billingPaymentObservations)
     .set(paymentObservationValues(result.observation))
     .where(eq(billingPaymentObservations.id, result.observation.id));
+  // The next state is decided from the money facts this write left, which
+  // are the facts the cleanup guard reads: read before it, the resolved
+  // invoice still counted as owed, so the last invoice asked for a head
+  // restart the guard refused on every claim (ISSUE-1584).
+  const facts = await cleanupFacts(tx, owner.userId);
   return advanceCleanup(
     input.state,
     {
@@ -69,6 +71,6 @@ export async function finishInvoice(
       work: input.work,
       observation: result.observation,
     },
-    finalContext,
+    { ...at, effects: facts.effects, observationOwner: owner },
   );
 }
