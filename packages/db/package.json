@@ -87,6 +87,7 @@
     "./stores/notifications": "./src/stores/notifications.ts",
     "./stores/onboarding": "./src/stores/onboarding.ts",
     "./stores/operator-accounts": "./src/stores/operator-accounts.ts",
+    "./stores/business-overview": "./src/stores/business-overview.ts",
     "./stores/outbox": "./src/stores/outbox.ts",
     "./stores/presence": "./src/stores/presence.ts",
     "./stores/privacy": "./src/stores/privacy.ts",

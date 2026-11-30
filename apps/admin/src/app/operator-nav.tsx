@@ -2,7 +2,12 @@ import Link from 'next/link';
 import { signOutAction } from './actions';
 
 export type Section =
-  'accounts' | 'content-moderation' | 'reports' | 'audit' | 'security';
+  | 'business'
+  | 'accounts'
+  | 'content-moderation'
+  | 'reports'
+  | 'audit'
+  | 'security';
 
 const petals = [0, 60, 120, 180, 240, 300];
 
@@ -47,6 +52,7 @@ export function OperatorNav({
         <span>Operator</span>
       </Link>
       <nav aria-label="Admin" className="site-sections">
+        {link('business', '/business', 'Business')}
         {link('accounts', '/accounts', 'Accounts')}
         {link('reports', '/reports', 'Reports')}
         {link('content-moderation', '/content-moderation', 'Content')}

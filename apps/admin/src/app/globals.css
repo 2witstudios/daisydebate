@@ -359,6 +359,397 @@ td.mono {
   height: 36px;
 }
 
+/* Business (docs/operations/business-overview.md). One column of sections: decisions first, then the
+   headline numbers, then each area. Marks are one hue; colour alone never
+   carries a meaning, so every change has an arrow and every signal a word. */
+.business h2 {
+  margin: 0;
+}
+.business h3 {
+  margin: 28px 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.business-window {
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+  font-size: 13px;
+}
+.business-window p {
+  margin: 0;
+}
+.segments {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.segments a {
+  padding: 7px 14px;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+.segments a + a {
+  border-left: 1px solid var(--border-strong);
+}
+.segments a:hover {
+  text-decoration: none;
+  background: var(--accent-soft);
+}
+.segments a[aria-current='page'] {
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.business-signals {
+  margin-top: 36px;
+}
+.signals {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-raised);
+}
+.signal {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 16px;
+  padding: 16px 20px;
+}
+.signal + .signal {
+  border-top: 1px solid var(--border);
+}
+.signal p {
+  margin: 0;
+}
+.signal-tone {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 1px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.signal-tone::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--text-muted);
+}
+.signal-act .signal-tone {
+  color: var(--live);
+}
+.signal-act .signal-tone::before {
+  background: var(--live);
+}
+.signal-watch .signal-tone {
+  color: var(--gold);
+}
+.signal-watch .signal-tone::before {
+  background: var(--gold);
+}
+.signal-good .signal-tone {
+  color: var(--online);
+}
+.signal-good .signal-tone::before {
+  background: var(--online);
+}
+.signal-title {
+  font-weight: 600;
+}
+.signal-detail {
+  color: var(--text-muted);
+  font-size: 14px;
+}
+.signal-link {
+  align-self: center;
+  padding: 6px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  font-size: 14px;
+}
+.signal-link:hover {
+  text-decoration: none;
+  background: var(--accent-soft);
+}
+.signal-none {
+  margin: 14px 0 0;
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  color: var(--text-muted);
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 28px 24px;
+  margin-top: 24px;
+}
+.stat-grid-headline {
+  margin-top: 28px;
+  padding: 24px;
+  gap: 24px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.stat-grid-side {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 0;
+}
+.stat p {
+  margin: 0;
+}
+.stat-label {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.stat-value {
+  margin-top: 2px;
+  font-family: var(--font-display);
+  font-size: 28px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.stat-headline .stat-value {
+  font-size: 40px;
+}
+.stat-change {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.change-good {
+  color: var(--online);
+}
+.change-bad {
+  color: var(--live);
+}
+.change-neutral {
+  color: var(--text-muted);
+}
+.change-idle {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.stat-previous {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.stat-note {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.business-section {
+  margin-top: 56px;
+  padding-top: 28px;
+  border-top: 1px solid var(--border-strong);
+}
+.business-section-head p {
+  max-width: 640px;
+  margin: 6px 0 0;
+  font-size: 14px;
+}
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 32px 48px;
+  margin-top: 24px;
+  align-items: start;
+}
+.split-even {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 8px;
+}
+.split-even h3 {
+  margin-top: 28px;
+}
+
+.bar-list,
+.funnel {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+  font-size: 14px;
+}
+.bar-list {
+  max-width: 520px;
+}
+.bar-list li {
+  display: grid;
+  grid-template-columns: minmax(96px, 11em) minmax(0, 1fr) 3.5em;
+  align-items: center;
+  gap: 12px;
+}
+.funnel li {
+  display: grid;
+  grid-template-columns: minmax(120px, 13em) minmax(0, 1fr) 5.5em 6.5em;
+  align-items: center;
+  gap: 12px;
+}
+.bar-track {
+  display: block;
+  width: 100%;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+}
+.bar-fill {
+  fill: var(--forest);
+}
+.bar-value,
+.funnel-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.funnel-lost {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.week-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 32px 28px;
+  margin-top: 24px;
+}
+.week-chart {
+  margin: 0;
+}
+.week-chart figcaption {
+  display: grid;
+}
+.week-chart-value {
+  font-family: var(--font-display);
+  font-size: 28px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.week-chart-note {
+  font-size: 12px;
+}
+.week-chart svg {
+  display: block;
+  width: 100%;
+  height: 72px;
+  margin-top: 12px;
+}
+.chart-bar {
+  fill: var(--forest);
+}
+.chart-bar:hover {
+  opacity: 0.75;
+}
+.chart-bar-open {
+  fill: var(--accent-soft);
+  stroke: var(--forest);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
+}
+.chart-baseline {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+.week-chart-axis {
+  display: flex;
+  justify-content: space-between;
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+.business-table {
+  margin-top: 24px;
+  font-size: 14px;
+}
+.business-table summary {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+.compare-table {
+  margin-top: 16px;
+  max-width: 720px;
+}
+.compare-table tbody th {
+  border-bottom-color: var(--border);
+}
+.compare-table .stat-change {
+  margin: 0;
+}
+.demand-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 48px;
+}
+.business-foot {
+  max-width: 720px;
+  margin: 56px 0 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+
+@media (max-width: 860px) {
+  .stat-grid,
+  .week-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .split,
+  .split-even,
+  .demand-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .business-window {
+    justify-items: start;
+  }
+}
+@media (max-width: 520px) {
+  .signal {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .signal-link {
+    justify-self: start;
+  }
+  .funnel {
+    gap: 18px;
+  }
+  .funnel li {
+    grid-template-columns: minmax(0, 1fr) 5.5em;
+    gap: 4px 12px;
+  }
+  .funnel .bar-track {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+  .funnel-lost {
+    grid-column: 1 / -1;
+    order: 4;
+  }
+  .stat-headline .stat-value {
+    font-size: 32px;
+  }
+}
+
 /* Sign-in and passkey enrollment: one centred column. */
 .auth {
   max-width: 420px;

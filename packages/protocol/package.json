@@ -35,6 +35,8 @@
     "./league-request": "./src/league-request.ts",
     "./support-message": "./src/support-message.ts",
     "./operator": "./src/operator.ts",
+    "./business-overview": "./src/business-overview.ts",
+    "./business-overview-testing": "./src/business-overview.test-support.ts",
     "./flags": "./src/flags.ts",
     "./floor-guard": "./src/floor-guard.ts",
     "./content-moderation": "./src/content-moderation.ts",

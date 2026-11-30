@@ -213,6 +213,7 @@ export const appRoutes: readonly string[] = [
   '/auth/confirm-email',
   '/auth/sign-out',
   '/beta',
+  '/business',
   '/clubs/[club]/billing',
   '/clubs/[club]/releases',
   '/clubs/[club]/seats',

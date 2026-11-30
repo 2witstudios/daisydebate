@@ -33,6 +33,7 @@ export const authorizationResourceKindSchema = z.enum([
   'flag_control',
   'account',
   'content_moderation',
+  'business_overview',
   'foundation',
   'organization_collection',
   'organization',
@@ -202,6 +203,7 @@ const rows: Record<AuthorizationCapability, Row> = {
   'report.resolve': on(['account_collection'], null),
   'moderation.collection.read': on(['account_collection'], null, read),
   'moderation.lift': on(['account_collection'], null),
+  'business.overview.read': on(['business_overview'], null, read),
 
   'organization.manage': on(['organization', 'template'], 'lobby'),
   'organization.roles.manage': on(['organization', 'lobby'], 'lobby'),

@@ -121,6 +121,8 @@ const authorizationCapabilities = [
   'report.resolve',
   'moderation.collection.read',
   'moderation.lift',
+  // docs/operations/business-overview.md: the owner's aggregate-only business overview.
+  'business.overview.read',
   ...permissions,
   // Decided from who the person is to the resource; never part of a role.
   'organization.create',

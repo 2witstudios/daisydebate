@@ -29,6 +29,10 @@ import {
   preapprovalResultSchema,
   type PreapprovalCommand,
 } from '@daisy/protocol/beta-preapproval';
+import {
+  businessOverviewSchema,
+  type BusinessWindowDays,
+} from '@daisy/protocol/business-overview';
 import { z } from 'zod';
 import { toBase64Url, type RandomBytes } from '../../auth/secrets';
 
@@ -384,6 +388,17 @@ export function createOperatorClient(deps: {
         operatorRef,
         { method: 'PUT', path, query: [], body: JSON.stringify(body) },
         contentModerationCommandResultSchema,
+      ),
+    /** The aggregate business overview for one window (docs/operations/business-overview.md). */
+    readBusinessOverview: (operatorRef: string, days: BusinessWindowDays) =>
+      call(
+        operatorRef,
+        {
+          method: 'GET',
+          path: '/operator/v1/business-overview',
+          query: [['days', String(days)]],
+        },
+        businessOverviewSchema,
       ),
     readCommand: (operatorRef: string, commandId: string) =>
       call(

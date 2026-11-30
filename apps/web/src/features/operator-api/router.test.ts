@@ -24,6 +24,9 @@ const storeOf = () => ({
   },
   readOperatorCommand: async () => null,
   listOperatorReports: async () => [],
+  readBusinessOverview: async () => {
+    throw createAppError('CONFLICT');
+  },
   listOperatorRestrictions: async () => [],
   resolveReport: async () => {
     throw createAppError('CONFLICT');
@@ -217,6 +220,9 @@ describe('the private operator API (ADR 0079)', () => {
           throw new Error('unused');
         },
         listOperatorReports: async () => [],
+        readBusinessOverview: async () => {
+          throw new Error('Unexpected business overview read');
+        },
         listOperatorRestrictions: async () => [],
         resolveReport: async () => {
           throw new Error('Unexpected report command');
@@ -336,6 +342,9 @@ test('an unexpected handler failure reaches the error reporter; a refusal does n
         throw new Error('unused');
       },
       listOperatorReports: async () => [],
+      readBusinessOverview: async () => {
+        throw new Error('Unexpected business overview read');
+      },
       listOperatorRestrictions: async () => [],
       resolveReport: async () => {
         throw new Error('Unexpected report command');
