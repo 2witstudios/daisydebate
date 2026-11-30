@@ -64,11 +64,15 @@ const missingWords = (
       .map((word) => `${document}#${section}: ${word}`),
   );
 
+/** A phrase as a whole token: "80 days" never matches inside "180 days". */
+const wholePhrase = (phrase: string) =>
+  new RegExp(`(?<![\\p{L}\\p{N}])${phrase}(?![\\p{L}\\p{N}])`, 'u');
+
 /** Whether any of the words spells a window of `windowMs`. */
 const saysWindow = (words: readonly string[], windowMs: number | null) =>
   windowMs !== null &&
   periodPhrases(windowMs).some((phrase) =>
-    words.some((each) => each.includes(phrase)),
+    words.some((each) => wholePhrase(phrase).test(each)),
   );
 
 const usesMissingWords = (uses: Readonly<Record<string, DataUse>>) =>
@@ -205,13 +209,15 @@ describe('the legal register (LAUNCH-6.1)', () => {
       watchHistory?.kind === 'stated' ? watchHistory.disclosure.words : [];
     assert({
       given:
-        'watch history, which the notice says is kept for one year, against its own window and a 180-day one',
+        'watch history, which the notice says is kept for one year, against its own window and a 180-day one; then 180 days against 80',
       should: 'pass only for the window the sweep applies',
       actual: [
         saysWindow(words, windowMs('retention.watch_history')),
         saysWindow(words, 180 * DAY_MS),
+        saysWindow(['deleted after 180 days'], 80 * DAY_MS),
+        saysWindow(['deleted after 180 days'], 180 * DAY_MS),
       ],
-      expected: [true, false],
+      expected: [true, false, false, true],
     });
   });
 
