@@ -1,0 +1,101 @@
+name: green-on-first-run repeat (throwaway, never merged)
+on:
+  push:
+    branches: ['green-on-first-run/**']
+permissions:
+  contents: read
+jobs:
+  scan:
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [fixed, main]
+    name: lifecycle-sql-tags x30 (${{ matrix.version }}), 8 CPU burners
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: '1.4.2'
+      - run: bun install --frozen-lockfile
+      - name: Run the scan 30 times beside the CPU burners
+        working-directory: packages/db
+        run: |
+          file=src/lifecycle-sql-tags.test.ts
+          if [ "${{ matrix.version }}" = main ]; then git show 940bf06e9:packages/db/src/lifecycle-sql-tags.test.ts > src/zz-main-lifecycle-sql-tags.test.ts; file=src/zz-main-lifecycle-sql-tags.test.ts; fi
+          for i in $(seq 1 8); do (while :; do :; done) & done
+          bun test "$file" --rerun-each 30 2>&1 | tee "$RUNNER_TEMP/out.log"
+          code=${PIPESTATUS[0]}
+          times=$(grep -o '^(pass).*\[[0-9.]*ms\]\|^(fail).*\[[0-9.]*ms\]' "$RUNNER_TEMP/out.log" | grep -o '[0-9.]*ms' | tr '\n' ' ')
+          echo "### scan ${{ matrix.version }}: $(grep -c '^(pass)' "$RUNNER_TEMP/out.log") pass, $(grep -c '^(fail)' "$RUNNER_TEMP/out.log") fail; exit $code; times: $times" >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+  media-reconcile:
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [fixed, main]
+        burners: [0, 4]
+    name: media-reconcile x30 (${{ matrix.version }}), ${{ matrix.burners }} CPU burners
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TURBO_TELEMETRY_DISABLED: '1'
+      NEXT_TELEMETRY_DISABLED: '1'
+      DATABASE_URL: postgres://daisy:ci-only@127.0.0.1:5432/daisy_test
+      TEST_DATABASE_URL: postgres://daisy:ci-only@127.0.0.1:5432/daisy_test
+      # The admin app's own test database (ADR 0077), created and migrated below.
+      TEST_ADMIN_DATABASE_URL: postgres://daisy:ci-only@127.0.0.1:5432/daisy_admin_test
+      REDIS_URL: redis://127.0.0.1:6379/1
+      TEST_REDIS_URL: redis://127.0.0.1:6379/1
+      REDIS_NAMESPACE: ci
+      PUBLIC_APP_URL: http://127.0.0.1:3100
+      NODE_ENV: development
+      FOUNDATION_PROOF_ENABLED: 'true'
+      CLAMD_TEST_PORT: '3310'
+      # The compose log store (ADR 0084) and its dev-only role passwords.
+      TEST_CLICKHOUSE_URL: http://127.0.0.1:18123
+      TEST_CLICKHOUSE_SHIPPER_PASSWORD: local-shipper-only
+      TEST_CLICKHOUSE_READER_PASSWORD: local-reader-only
+      APP_VERSION: ci
+      GIT_COMMIT: ${{ github.sha }}
+    services:
+      postgres:
+        image: postgres:18.3-alpine
+        env:
+          POSTGRES_DB: daisy_test
+          POSTGRES_USER: daisy
+          POSTGRES_PASSWORD: ci-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U daisy -d daisy_test"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: '1.4.2'
+      - run: bun install --frozen-lockfile
+      - run: docker compose -f infra/compose.yaml up -d --wait redis livekit clamd clickhouse
+      - run: bun db:migrate
+      - run: bun db:roles
+      - name: Create and migrate the admin test database
+        run: |
+          bun -e "const sql = new Bun.SQL(process.env.DATABASE_URL); await sql.unsafe('create database daisy_admin_test'); await sql.close();"
+          ADMIN_MIGRATION_DATABASE_URL="$TEST_ADMIN_DATABASE_URL" bun apps/admin/src/db/migrate.ts
+      - name: Run media-reconcile 30 times beside the CPU burners
+        working-directory: packages/db
+        run: |
+          suite=media-reconcile
+          if [ "${{ matrix.version }}" = main ]; then git show 940bf06e9:packages/db/integration/media-reconcile.integration.ts > integration/zz-main-media-reconcile.integration.ts; suite=zz-main-media-reconcile; fi
+          for i in $(seq 1 ${{ matrix.burners }}); do (while :; do :; done) & done
+          bun ../../scripts/test-integration.ts integration/$suite.integration.ts --rerun-each 30 2>&1 | tee "$RUNNER_TEMP/out.log"
+          code=${PIPESTATUS[0]}
+          echo "### media-reconcile ${{ matrix.version }}, ${{ matrix.burners }} burners: $(grep -c '^(pass) durable reconcile' "$RUNNER_TEMP/out.log") + $(grep -c '^(pass) a floor request is never early' "$RUNNER_TEMP/out.log") pass, $(grep -c '^(fail) durable reconcile' "$RUNNER_TEMP/out.log") + $(grep -c '^(fail) a floor request is never early' "$RUNNER_TEMP/out.log") fail (durable + floor); exit $code" >> "$GITHUB_STEP_SUMMARY"
+          exit $code
