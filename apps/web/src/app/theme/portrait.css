@@ -1,6 +1,7 @@
 /* Idle life for a bot portrait: breathing, blinking, a slow sway, and a
-   mouth that moves while the bot speaks (or while it is pointed at). The
-   global reduced-motion rule shortens every animation to its end state. */
+   mouth that moves while the bot speaks (and, where it is offered as a
+   choice, while it is pointed at). The global reduced-motion rule shortens
+   every animation to its end state. */
 
 /* The framed picture of a bot: a fixed width and a portrait ratio. */
 @utility portrait-frame {
@@ -8,15 +9,26 @@
   aspect-ratio: 5 / 6;
 }
 
-/* The drawing itself. While speaking (or pointed at) the open mouth moves and
-   the closed one steps aside. */
+/* The drawing itself. While speaking the open mouth moves and the closed one
+   steps aside. */
 @utility portrait {
-  &[data-speaking='true'] .portrait-mouth-open,
+  &[data-speaking='true'] .portrait-mouth-open {
+    animation: portrait-speak 0.62s ease-in-out infinite;
+  }
+
+  &[data-speaking='true'] .portrait-mouth-closed {
+    opacity: 0;
+  }
+}
+
+/* A portrait that also moves its mouth while pointed at: for a picture to
+   choose from, never for a seat in a live Round, where a moving mouth means
+   the bot is being heard. */
+@utility portrait-pointable {
   &:hover .portrait-mouth-open {
     animation: portrait-speak 0.62s ease-in-out infinite;
   }
 
-  &[data-speaking='true'] .portrait-mouth-closed,
   &:hover .portrait-mouth-closed {
     opacity: 0;
   }

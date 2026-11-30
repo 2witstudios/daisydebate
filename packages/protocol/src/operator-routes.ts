@@ -94,6 +94,13 @@ const operatorRoutes = [
     /^\/operator\/v1\/moderation\/([a-z0-9]{24})\/lift$/,
     [],
   ),
+  staticRoute(
+    'operator',
+    'readBusinessOverview',
+    'GET',
+    /^\/operator\/v1\/business-overview$/,
+    ['days'],
+  ),
   parameterizedRoute(
     'operator',
     'readCommand',

@@ -62,6 +62,7 @@ export const eventRegistry = {
   'operator.listener.disabled': 'info',
   'round.control.failed': 'error',
   'round.speaking.failed': 'error',
+  'round.speaking.observed': 'info',
   'round.hearing.failed': 'error',
   'round.hearing.observed': 'info',
   'round.maintenance.failed': 'error',

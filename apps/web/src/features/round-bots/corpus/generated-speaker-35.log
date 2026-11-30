@@ -5,42 +5,47 @@
 0 failed generate Error
 108 peer barge-in peer
 108 peer end-of-turn peer
+108 heard peer@2000
+108 generate peer-turn peer@2000
+108 settle answer 2
 108 peer speech-start peer
 108 peer end-of-turn peer
-1007 heard peer@3000
-1007 generate peer-turn peer@3000
-1007 settle answer 2
-1087 settle answer 2 -> Error
-1087 failed generate Error
-1287 settle answer 2
-1287 tts "One."
-1287 settle tts "One."
-1287 close answer 2
-1287 abandon answer 2
-1287 verify
-1287 verify
-1287 token
-1287 join TR_0
-1287 begin id1 120ms in=0 at=2027-01-15T08:00:01.287Z room
-1287 reveal id1 room at=2027-01-15T08:00:01.287Z
-1287 frames TR_0 x12
-1407 end id1 whole
-9287 generate unanswered
-9287 settle answer 3
-9327 settle answer 3 -> Error
-9327 failed generate Error
-9527 settle answer 3
-9777 tts "One."
-9777 settle tts "One."
-9777 verify
-9777 begin id4 120ms in=0 at=2027-01-15T08:00:09.777Z room
-9777 begin -> Error
-9877 begin id4 120ms in=0 at=2027-01-15T08:00:09.777Z room
-9877 reveal id4 room at=2027-01-15T08:00:09.877Z
-9877 frames TR_0 x12
-9917 reveal -> Error
-10017 reveal id4 room at=2027-01-15T08:00:09.877Z
-10117 close answer 3
-10117 abandon answer 3
-10117 end id4 whole
+188 settle answer 2 -> Error
+188 abandon answer 2
+188 heard peer@3000
+188 generate peer-turn peer@3000
+188 settle answer 3
+228 settle answer 3 -> Error
+228 failed generate Error
+428 settle answer 3
+678 tts "One."
+678 settle tts "One."
+678 close answer 3
+678 abandon answer 3
+678 verify
+678 verify
+678 token
+678 join TR_0
+678 begin id1 120ms in=0 at=2027-01-15T08:00:00.678Z room
+678 reveal id1 room at=2027-01-15T08:00:00.678Z
+678 frames TR_0 x12
+798 end id1 whole
+8678 generate unanswered
+8678 settle answer 4
+8718 settle answer 4 -> Error
+8718 failed generate Error
+8918 settle answer 4
+9168 tts "One."
+9168 settle tts "One."
+9168 verify
+9168 begin id4 120ms in=0 at=2027-01-15T08:00:09.168Z room
+9168 begin -> Error
+9268 begin id4 120ms in=0 at=2027-01-15T08:00:09.168Z room
+9268 reveal id4 room at=2027-01-15T08:00:09.268Z
+9268 frames TR_0 x12
+9308 reveal -> Error
+9408 reveal id4 room at=2027-01-15T08:00:09.268Z
+9508 close answer 4
+9508 abandon answer 4
+9508 end id4 whole
 11007 close TR_0

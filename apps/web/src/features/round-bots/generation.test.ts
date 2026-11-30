@@ -25,7 +25,7 @@ const synthesizeOne = (
     nowMs: () => 0,
     waits: inertWaits,
     stallMs: 1000,
-    maxTokens: 100,
+    maxTokens: { speech: 100, cross_ex: 100 },
     reasoning: 'none',
   }).synthesize(
     scope,
@@ -38,7 +38,7 @@ const synthesizeOne = (
 
 test('a refused settlement retried records the received usage once', async () => {
   const finished: string[] = [];
-  let verifications = 0;
+  let records = 0;
   const answer = await synthesizeOne({
     beginRoundBotGeneration: (async () => ({
       execution: 'execution',
@@ -47,14 +47,8 @@ test('a refused settlement retried records the received usage once', async () =>
       round: { segments: [] },
     })) as never,
     finishRoundBotGeneration: async (_scope, _execution, outcome) => {
+      if (++records === 1) throw refuseCapacity();
       finished.push(outcome);
-    },
-    verifyRoundBotPublication: async () => {
-      if (++verifications === 1) throw refuseCapacity();
-      return {
-        segmentDueAt: '2026-10-23T10:01:00.000Z',
-        now: new Date(0).toISOString(),
-      };
     },
     verifyRoundBotPoint: async () => undefined,
   });
@@ -63,12 +57,14 @@ test('a refused settlement retried records the received usage once', async () =>
     () => 'refused',
   );
   await answer.settle();
+  await answer.settle();
   assert({
     given:
-      'a synthesized phrase whose first settlement is refused at verification, then settled again',
-    should: 'record the received usage once and verify twice',
-    actual: { first, finished, verifications },
-    expected: { first: 'refused', finished: ['received'], verifications: 2 },
+      'a synthesized phrase whose usage record is refused once, then settled twice more',
+    should:
+      'ask for the record again alone, record the received usage once, and read no authority of its own',
+    actual: { first, finished, records },
+    expected: { first: 'refused', finished: ['received'], records: 2 },
   });
 });
 
@@ -164,7 +160,6 @@ function streamedGeneration(
         if (refusals-- > 0) throw refuseCapacity();
         finished.push(`${outcome}:${usage.outputTokens}`);
       },
-      verifyRoundBotPublication: (async () => undefined) as never,
       verifyRoundBotPoint: async () => undefined,
     },
     voice: () =>
@@ -195,12 +190,17 @@ function streamedGeneration(
       sleep: (ms, signal) => waitUntilMs(clock + Math.max(0, ms), signal),
     },
     stallMs: 9000,
-    maxTokens: 100,
+    maxTokens: { speech: 100, cross_ex: 40 },
     reasoning: options.reasoning ?? 'none',
   });
   const generate = (
     to: Parameters<typeof generation.generate>[3] = { kind: 'opening' },
-  ) => generation.generate(scope, 'token', new AbortController().signal, to);
+    segmentType: 'speech' | 'cross_ex' = 'speech',
+  ) =>
+    generation.generate(scope, 'token', new AbortController().signal, to, {
+      segmentType,
+      heard: true,
+    });
   const settle = async () => {
     for (let i = 0; i < 20; i++) await Promise.resolve();
   };
@@ -449,10 +449,6 @@ test('a point’s voice settles under the point’s window, never the floor (BOT
         round: { segments: [] },
       })) as never,
       finishRoundBotGeneration: async () => undefined,
-      verifyRoundBotPublication: async () => {
-        verified.push('floor');
-        throw refuseCapacity();
-      },
       verifyRoundBotPoint: async () => {
         verified.push('point');
       },
@@ -468,5 +464,144 @@ test('a point’s voice settles under the point’s window, never the floor (BOT
     should: 'settle under the point’s own window, never asking for the floor',
     actual: { settled, verified },
     expected: { settled: 'settled', verified: ['point'] },
+  });
+});
+
+const peerTurn = {
+  kind: 'peer-turn',
+  peer: 'p'.repeat(24),
+  spokeUntilMs: 1,
+  brief: false,
+  onSilence: 'press',
+} as const;
+const stopped = (text: string) => ({
+  text,
+  finish: 'stop' as const,
+  refused: false,
+  promptTokens: 7,
+  completionTokens: 1,
+});
+
+test('an answer to a peer may be a pass: no phrase, no failure, and its usage recorded', async () => {
+  const passing = streamedGeneration();
+  const opening = passing.generate(peerTurn, 'cross_ex');
+  await passing.settle();
+  passing.hear('PASS');
+  passing.answer.resolve(stopped('PASS'));
+  const opened = await opening;
+  const settled = await opened.settle().then(
+    () => 'settled',
+    () => 'failed',
+  );
+  await opened.close();
+  assert({
+    given: 'a reply to a peer’s turn that is only the pass',
+    should:
+      'open as a pass with no phrase to say, settle without failing, and record what the call used',
+    actual: [
+      opened.value.pass,
+      opened.value.phrases.ended(),
+      opened.value.phrases.ready(0),
+      settled,
+      passing.finished,
+    ],
+    expected: [true, true, undefined, 'settled', ['received:1']],
+  });
+  const chatty = streamedGeneration();
+  const second = chatty.generate(peerTurn, 'cross_ex');
+  await chatty.settle();
+  chatty.hear('Pass. They asked nothing. ');
+  chatty.answer.resolve(stopped('Pass. They asked nothing.'));
+  assert({
+    given: 'a pass followed by words the model should not have added',
+    should: 'still be a pass, and say none of them',
+    actual: await second.then(({ value }) => [
+      value.pass,
+      value.phrases.ready(0),
+    ]),
+    expected: [true, undefined],
+  });
+});
+
+test('only a peer’s turn can be passed; an answer that opens with words is said', async () => {
+  const opener = streamedGeneration();
+  const opening = opener.generate({ kind: 'opening' }, 'cross_ex');
+  await opener.settle();
+  opener.hear('Pass. ');
+  const answered = streamedGeneration();
+  const reply = answered.generate(peerTurn, 'cross_ex');
+  await answered.settle();
+  answered.hear('No. Pass. ');
+  answered.answer.resolve(stopped('No. Pass.'));
+  await answered.settle();
+  assert({
+    given:
+      'the seat’s own opening written as the pass, and a reply that says the word after it has started',
+    should: 'say both: the first is never a pass, the second already spoke',
+    actual: [
+      await opening.then(({ value }) => [value.pass, value.phrases.ready(0)]),
+      await reply.then(({ value }) => [
+        value.pass,
+        value.phrases.ready(0),
+        value.phrases.ready(1),
+      ]),
+    ],
+    expected: [
+      [false, 'Pass.'],
+      [false, 'No.', 'Pass.'],
+    ],
+  });
+});
+
+test('a cross-examination answer is bounded and cut into short phrases', async () => {
+  const exchange = streamedGeneration();
+  const opening = exchange.generate(peerTurn, 'cross_ex');
+  await exchange.settle();
+  const text =
+    'No. Fares are a small share of the budget. The city already pays for roads from general revenue, and nobody calls that a subsidy.';
+  exchange.hear(`${text} `);
+  exchange.answer.resolve(stopped(text));
+  const opened = await opening;
+  await exchange.settle();
+  const speech = streamedGeneration();
+  const speaking = speech.generate();
+  await speech.settle();
+  speech.hear(`${text} `);
+  speech.answer.resolve(stopped(text));
+  const spoken = await speaking;
+  await speech.settle();
+  assert({
+    given:
+      'the same three sentences as a cross-examination answer and as a speech',
+    should:
+      'ask for far fewer tokens in cross-examination and give its long sentence a phrase of its own, where a speech carries it with the one before',
+    actual: {
+      crossEx: [
+        exchange.requests[0]?.['maxTokens'],
+        opened.value.phrases.ready(0),
+        opened.value.phrases.ready(1),
+        opened.value.phrases.ready(2),
+      ],
+      speech: [
+        speech.requests[0]?.['maxTokens'],
+        spoken.value.phrases.ready(0),
+        spoken.value.phrases.ready(1),
+        spoken.value.phrases.ready(2),
+      ],
+    },
+    expected: {
+      crossEx: [
+        40,
+        'No.',
+        'Fares are a small share of the budget.',
+        'The city already pays for roads from general revenue, and nobody calls that a subsidy.',
+      ],
+      speech: [
+        100,
+        'No.',
+        'Fares are a small share of the budget. The city already pays for roads from general revenue, and nobody calls that a subsidy.',
+        undefined,
+      ],
+    },
   });
 });

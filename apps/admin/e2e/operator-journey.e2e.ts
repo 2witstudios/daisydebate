@@ -155,6 +155,32 @@ test('enroll a passkey, sign in, and approve a pending account', async ({
     path: testInfo.outputPath('preapprovals.png'),
   });
 
+  // The business overview (docs/operations/business-overview.md): what needs a decision comes first, and
+  // a window is a link, so the page works with no client script.
+  await page.getByRole('link', { name: 'Business' }).click();
+  await expect(page.getByRole('heading', { name: 'Business' })).toBeVisible();
+  await expect(page.getByTestId('business-signals')).toContainText(
+    '37 accounts waiting for beta approval',
+  );
+  await expect(page.getByRole('region', { name: 'Headline' })).toContainText(
+    '$612',
+  );
+  // The launch numbers: invitations, first Rounds, the trial and Premium.
+  const launch = page.getByTestId('business-launch');
+  await expect(launch).toContainText('Invitations sent');
+  await expect(launch).toContainText('84');
+  await expect(launch).toContainText('Trial members who bought Premium');
+  await page.getByRole('link', { name: '90 days' }).click();
+  await expect(page).toHaveURL(/\/business\?days=90$/);
+  await expect(page.getByRole('link', { name: '90 days' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await page.screenshot({
+    path: testInfo.outputPath('business.png'),
+    fullPage: true,
+  });
+
   // The e2e server has no log store: the page says so, never empty tables.
   await page.getByRole('link', { name: 'Security' }).click();
   await expect(page.getByRole('status')).toContainText(

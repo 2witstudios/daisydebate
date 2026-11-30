@@ -106,6 +106,61 @@ const mutations: readonly Mutation[] = [
     find: '    duty.to.spokeUntilMs >= event.spokeUntilMs',
     replace: '    duty.to.spokeUntilMs > event.spokeUntilMs',
   },
+  {
+    name: 'a talk-over no longer hushes the phrase in play',
+    file: `${bots}/duty.ts`,
+    find: "          effects: hushes ? ['hush'] : [],",
+    replace: '          effects: [],',
+  },
+  {
+    name: 'an interjection over the bot replaces its answer',
+    file: `${bots}/duty.ts`,
+    find: '    event.spokeForMs < INTERJECTION_MS',
+    replace: '    event.spokeForMs < 0',
+  },
+  {
+    name: 'a noisy room hushes every sentence',
+    file: `${bots}/duty.ts`,
+    find: 'const MAX_HUSHES = 2;',
+    replace: 'const MAX_HUSHES = 99;',
+  },
+  {
+    name: 'speech that goes on no longer takes the floor after two interjections',
+    file: `${bots}/duty.ts`,
+    find: '    duty.talkOver?.hushed === true\n  )\n    return { state, effects: [] };',
+    replace: '    true\n  )\n    return { state, effects: [] };',
+  },
+  {
+    name: 'a hushed phrase is never said again',
+    file: `${bots}/model/speech-state.ts`,
+    find: "  return saidEnough(rules, outcome.played) ? 'said' : 'say-again';",
+    replace: "  return 'said';",
+  },
+  {
+    name: 'the floor is read before the hard stop',
+    file: `${bots}/speaker.ts`,
+    find: '          await due;\n          await holdOpening(signal);\n          await floorClear(signal);',
+    replace:
+      '          await holdOpening(signal);\n          await floorClear(signal);\n          await due;',
+  },
+  {
+    name: 'a sound with no words is answered',
+    file: `${bots}/speaker.ts`,
+    find: "      if (to.kind === 'peer-turn' && to.brief && words === 'unheard')",
+    replace: '      if (false)',
+  },
+  {
+    name: 'a cross-examination turn holds its opening for later voices',
+    file: `${bots}/model/speech-state.ts`,
+    find: '    rules.crossEx ||\n    run.status',
+    replace: '    run.status',
+  },
+  {
+    name: 'a pass is spoken',
+    file: `${bots}/generation.ts`,
+    find: '      if (!said && mayPass && isPass(first)) {',
+    replace: '      if (false) {',
+  },
 ];
 
 const checkout = resolve(import.meta.dir, '..');

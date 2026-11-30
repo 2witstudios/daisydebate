@@ -1,0 +1,52 @@
+0 peer end-of-turn peer
+0 heard peer@1000 -> unheard
+0 generate peer-turn peer@1000
+0 settle answer 1
+0 close answer 1
+0 abandon answer 1
+0 peer speech-start peer
+0 peer speech-start peer
+0 peer sustained peer
+0 peer barge-in peer
+0 verify
+5397 peer speech-start peer
+5397 peer end-of-turn peer
+5397 heard peer@2000
+5397 generate peer-turn peer@2000
+5397 settle answer 2
+5397 tts "One."
+5397 tts "Two."
+5397 tts "Three."
+5397 settle tts "One."
+5397 settle tts "Two."
+5397 settle tts "Three."
+5397 verify
+5397 verify
+5397 token
+5397 join TR_0
+5397 begin id1 660ms in=0 at=2027-01-15T08:00:05.397Z room
+5397 begin id3 180ms in=660 at=2027-01-15T08:00:06.057Z room
+5397 reveal id1 room at=2027-01-15T08:00:05.397Z
+5397 frames TR_0 x31
+5407..5637 frames TR_0 x24 every 10ms
+5647 floor room
+5647..5737 frames TR_0 x10 every 10ms
+5747 begin id5 880ms in=490 at=2027-01-15T08:00:06.237Z room
+5747..5927 frames TR_0 x19 every 10ms
+6057 end id1 whole
+6057 reveal id3 room at=2027-01-15T08:00:06.057Z
+6057 frames TR_0 x13
+6067..6227 frames TR_0 x17 every 10ms
+6237 end id3 whole
+6237 reveal id5 room at=2027-01-15T08:00:06.237Z
+6237..6297 frames TR_0 x7 every 10ms
+6307 floor room
+6307..6547 frames TR_0 x25 every 10ms
+6557 floor room
+6557..6797 frames TR_0 x25 every 10ms
+6807 close answer 2
+6807 abandon answer 2
+6807 floor room
+6807 frames TR_0 x1
+7117 end id5 whole
+11397 close TR_0
