@@ -106,13 +106,15 @@ export function createInboxReads({
       schedule(asked !== generation ? 0 : inboxRingCoalesceMs * pages);
     } else if (answer === null && failures < inboxRetriesMost) {
       failures += 1;
-      schedule(retryAfterMs(failures));
-      retrying = cancelPending !== null;
+      // A ring that came in during the read keeps its own timer.
+      retrying = schedule(retryAfterMs(failures));
     }
   };
-  const schedule = (ms: number) => {
-    if (cancelPending !== null) return;
+  /** Sets the one timer, unless one is already waiting; whether it did. */
+  const schedule = (ms: number): boolean => {
+    if (cancelPending !== null) return false;
     cancelPending = scheduler.after(() => void refresh(), ms);
+    return true;
   };
   return {
     /** A doorbell: something changed; ask once the burst has passed. */
