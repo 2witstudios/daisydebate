@@ -84,8 +84,12 @@ export type BillingJourney = {
   readonly passed: (at: string) => Promise<void>;
   /** Closes the member's account at the database's now, returning that instant. */
   readonly close: () => Promise<string>;
-  /** Starts closure's vendor cleanup loop, as a web process runs it. */
-  readonly startCleanup: () => void;
+  /**
+   * Starts closure's vendor cleanup loop, as a web process runs it, and
+   * returns the deadline (`performance.now()`) by which the whole cleanup
+   * must finish: one bound for every wait that follows.
+   */
+  readonly startCleanup: () => number;
 };
 
 /**
@@ -250,7 +254,10 @@ export function withBillingJourney(
         settled,
         passed,
         close,
-        startCleanup: () => startCleanup(),
+        startCleanup: () => {
+          startCleanup();
+          return performance.now() + CLEANS_UP_WITHIN_MS;
+        },
       });
     } finally {
       // Every step runs, whichever fails; a failure is raised after the
@@ -327,24 +334,46 @@ export function withBillingJourney(
 }
 
 /**
- * Waits for closure's vendor cleanup to finish with the Stripe customer
- * deleted, within `CLEANS_UP_WITHIN_MS`, or fails naming the step it never
- * finished and every Stripe call made.
+ * Waits until `holds`, or fails at the cleanup's one `deadline` (from
+ * `startCleanup`) naming the step and every Stripe call made. Every wait in
+ * a closure shares that deadline, so the whole cleanup is held to
+ * `CLEANS_UP_WITHIN_MS`, not each step to its own.
  */
-export async function cleanedUp(world: World, customer: string) {
-  /** A recorded request is not a done one: wait on the world's own state. */
-  const done = async (step: string, holds: () => boolean) => {
-    const started = performance.now();
-    while (performance.now() - started < CLEANS_UP_WITHIN_MS) {
-      if (holds()) return;
-      await Bun.sleep(250);
-    }
-    throw Error(
-      `closure: ${step} not done within ${CLEANS_UP_WITHIN_MS} ms; Stripe calls: ${world.calls().join(', ')}`,
-    );
-  };
-  await done('refund', () => world.refundsOf(customer).length > 0);
-  await done('customer deletion', () => world.customerDeleted(customer));
+export async function byCleanupDeadline<T>(
+  world: World,
+  deadline: number,
+  step: string,
+  holds: () => T | null | false,
+): Promise<T> {
+  while (performance.now() < deadline) {
+    const held = holds();
+    if (held !== null && held !== false) return held;
+    await Bun.sleep(250);
+  }
+  throw Error(
+    `closure: ${step} not done within ${CLEANS_UP_WITHIN_MS} ms of the cleanup starting; Stripe calls: ${world.calls().join(', ')}`,
+  );
+}
+
+/**
+ * Waits for closure's vendor cleanup to finish with the Stripe customer
+ * deleted by the cleanup's deadline. A recorded request is not a done one:
+ * it waits on the world's own state.
+ */
+export async function cleanedUp(
+  world: World,
+  customer: string,
+  deadline: number,
+) {
+  await byCleanupDeadline(
+    world,
+    deadline,
+    'refund',
+    () => world.refundsOf(customer).length > 0,
+  );
+  await byCleanupDeadline(world, deadline, 'customer deletion', () =>
+    world.customerDeleted(customer),
+  );
   await world.settled();
 }
 

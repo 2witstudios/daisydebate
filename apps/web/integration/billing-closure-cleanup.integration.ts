@@ -2,7 +2,7 @@ import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { requireTestServices } from '@daisy/config';
 import { instantMs } from '@daisy/clock';
 import {
-  CLEANS_UP_WITHIN_MS,
+  byCleanupDeadline,
   cleanedUp,
   cleanedUpAtStripe,
   closureCleanupAtStripe,
@@ -43,19 +43,13 @@ test(
         await settled('fail', (view) => view.plan === 'payment-due');
         const subscription = world.subscriptionOf(customer!);
         const closedAt = await close();
-        startCleanup();
-        /** Waits for the cleanup to make `call` after the call at `after`. */
-        const calledAfter = async (call: string, after: number) => {
-          const started = performance.now();
-          while (performance.now() - started < CLEANS_UP_WITHIN_MS) {
+        const deadline = startCleanup();
+        /** The index of the cleanup's first `call` after the call at `after`. */
+        const calledAfter = (call: string, after: number) =>
+          byCleanupDeadline(world, deadline, `no ${call}`, () => {
             const at = world.calls().indexOf(call, after);
-            if (at >= 0) return at;
-            await Bun.sleep(100);
-          }
-          throw Error(
-            `closure: no ${call}; Stripe calls: ${world.calls().join(', ')}`,
-          );
-        };
+            return at >= 0 ? at : null;
+          });
         const cancelled = await calledAfter(
           `DELETE /v1/subscriptions/${subscription}`,
           0,
@@ -65,7 +59,7 @@ test(
         await calledAfter('GET /v1/invoice_payments', cancelled);
         await passed(iso(instantMs(closedAt) + 1_000));
         await world.collectOpenInvoice(customer!);
-        await cleanedUp(world, customer!);
+        await cleanedUp(world, customer!, deadline);
         assert({
           given:
             'the account closed with a renewal open, and Stripe collecting it after the cleanup cancelled the subscription and began its invoice pass',

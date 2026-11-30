@@ -262,8 +262,8 @@ test(
         // closed; then the closure's vendor cleanup runs and must refund it.
         await passed(iso(instantMs(closedAt) + 1_000));
         await world.recover(customer);
-        startCleanup();
-        await cleanedUp(world, customer);
+        const deadline = startCleanup();
+        await cleanedUp(world, customer, deadline);
         assert({
           given:
             'the paying member closing their account, and a Stripe retry collecting the open renewal just after',
