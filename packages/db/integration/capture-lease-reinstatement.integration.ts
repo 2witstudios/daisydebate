@@ -148,3 +148,40 @@ for (const framesLost of [false, true])
       });
     });
   });
+
+test('only a claim that changes the epoch records a capture lapse (LAUNCH-8.9a, ADR 0973)', async () => {
+  await withClaimedCapture(async (f, capture) => {
+    const expire = () =>
+      f.sql`update media_worker_leases set expires_at=clock_timestamp()-interval '1 second' where session_id=${capture.lease.sessionId}`;
+    const lapses = async () =>
+      Number(
+        (
+          (await f.sql`select count(*)::int n from media_capture_lapses where session_id=${capture.lease.sessionId}`) as {
+            n: number;
+          }[]
+        )[0]!.n,
+      );
+    const claimed = await lapses();
+    await expire();
+    await capture.store.claimMediaWorkerLease({
+      ...capture.lease,
+      leaseMs: 15000,
+      expectedEpoch: 1,
+    });
+    const reinstated = await lapses();
+    await expire();
+    await capture.store.claimMediaWorkerLease({
+      ...capture.lease,
+      workerId: createId(),
+      leaseMs: 15000,
+    });
+    assert({
+      given:
+        'a first claim, then its own worker reinstating the epoch after expiry, then a takeover after expiry',
+      should:
+        'record the first claim and the takeover as lapses, never the ride-through',
+      actual: { claimed, reinstated, takenOver: await lapses() },
+      expected: { claimed: 1, reinstated: 1, takenOver: 2 },
+    });
+  });
+});

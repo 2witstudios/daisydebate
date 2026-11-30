@@ -41,15 +41,14 @@ export function createReadinessHandler({
       request,
       'health.readiness',
       async () => {
-        const [databaseAnswer] = await Promise.allSettled([
-          withTimeout(waits, database.health(), 2000),
-          withTimeout(waits, redis.health(), 2000),
-        ]);
-        const ready =
-          !isDraining() &&
-          startupChecked() &&
-          databaseAnswer.status === 'fulfilled' &&
-          databaseAnswer.value;
+        // Asked, never awaited: Redis adds no latency to a gate it does not decide.
+        void withTimeout(waits, redis.health(), 2000).catch(() => undefined);
+        const databaseHealthy = await withTimeout(
+          waits,
+          database.health(),
+          2000,
+        ).catch(() => false);
+        const ready = !isDraining() && startupChecked() && databaseHealthy;
         return Response.json(
           { status: ready ? 'ready' : 'unavailable' },
           { status: ready ? 200 : 503 },

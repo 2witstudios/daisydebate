@@ -1,3 +1,4 @@
+import { hostWaits } from '@daisy/worker/host';
 import { sha3Hex } from '@daisy/digest';
 import { expect, test } from 'bun:test';
 import { createId } from '@paralleldrive/cuid2';
@@ -45,7 +46,11 @@ async function issuedFixtureWithRawAccess(): Promise<{
   readonly key: string;
 }> {
   const fixture = ticketFixture();
-  const redis = createRedis({ url, namespace: fixture.namespace });
+  const redis = createRedis({
+    url,
+    namespace: fixture.namespace,
+    waits: hostWaits,
+  });
   const raw = await rawClient(url);
   const key = redisKey(fixture.namespace, 'ticket', fixture.ticketHash);
   try {
@@ -60,7 +65,11 @@ async function issuedFixtureWithRawAccess(): Promise<{
 
 test('a ticket is single-use: the second GETDEL finds nothing', async () => {
   const fixture = ticketFixture();
-  const redis = createRedis({ url, namespace: fixture.namespace });
+  const redis = createRedis({
+    url,
+    namespace: fixture.namespace,
+    waits: hostWaits,
+  });
   try {
     await issueFixtureTicket(redis, fixture);
 
@@ -88,7 +97,11 @@ test('a ticket is single-use: the second GETDEL finds nothing', async () => {
 
 test('a ticket bound to a different origin is rejected, and still consumed', async () => {
   const fixture = ticketFixture();
-  const redis = createRedis({ url, namespace: fixture.namespace });
+  const redis = createRedis({
+    url,
+    namespace: fixture.namespace,
+    waits: hostWaits,
+  });
   try {
     await issueFixtureTicket(redis, fixture);
 
@@ -130,7 +143,11 @@ test('an expired ticket is rejected as not-found', async () => {
 
 test('an unknown ticket hash is rejected as not-found', async () => {
   const fixture = ticketFixture();
-  const redis = createRedis({ url, namespace: fixture.namespace });
+  const redis = createRedis({
+    url,
+    namespace: fixture.namespace,
+    waits: hostWaits,
+  });
   try {
     expect(
       await redis.consumeConnectTicket(sha3(createId()), 'https://x.example'),
@@ -142,13 +159,17 @@ test('an unknown ticket hash is rejected as not-found', async () => {
 
 test('25 concurrent consumers on separate connections accept the ticket exactly once', async () => {
   const fixture = ticketFixture();
-  const issuer = createRedis({ url, namespace: fixture.namespace });
+  const issuer = createRedis({
+    url,
+    namespace: fixture.namespace,
+    waits: hostWaits,
+  });
   // Each consumer dials its own connection: a shared client would already
   // serialize commands and hide a non-atomic implementation (get-then-del)
   // behind Bun's own connection queue, so this would not actually exercise
   // Redis's cross-connection atomicity.
   const consumers = Array.from({ length: 25 }, () =>
-    createRedis({ url, namespace: fixture.namespace }),
+    createRedis({ url, namespace: fixture.namespace, waits: hostWaits }),
   );
   try {
     await issueFixtureTicket(issuer, fixture);

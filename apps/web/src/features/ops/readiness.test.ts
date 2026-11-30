@@ -100,9 +100,10 @@ describe('createReadinessHandler (ISSUE-146: cold-start ordering)', () => {
     let asked = 0;
     const handler = createReadinessHandler({
       database: probe(true),
-      redis: probe(async () => {
+      // A stalled Redis: asked, and never answering.
+      redis: probe(() => {
         asked += 1;
-        throw new Error('Redis command timed out');
+        return new Promise<boolean>(() => {});
       }),
       isDraining: () => false,
       logger: createRecordingLogger().logger,
@@ -111,7 +112,7 @@ describe('createReadinessHandler (ISSUE-146: cold-start ordering)', () => {
     });
     const response = await handler(new Request('http://x/api/health/ready'));
     assert({
-      given: 'PostgreSQL answering and Redis refusing',
+      given: 'PostgreSQL answering and Redis stalled',
       should:
         'answer 200 ready, so Fly keeps routing members and capture to web, having asked Redis for its report',
       actual: { status: response.status, asked },

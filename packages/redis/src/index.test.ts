@@ -1,3 +1,4 @@
+import { virtualClock } from '@daisy/clock/testing';
 import { expect } from 'bun:test';
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { createRedis, redisKey } from './index';
@@ -117,6 +118,7 @@ describe('redis adapter failures', () => {
     const redis = createRedis({
       url: 'redis://127.0.0.1:1',
       namespace: 'test',
+      waits: virtualClock(),
       eventSink: (event, fields, message) =>
         events.push({ event, fields, message }),
     });

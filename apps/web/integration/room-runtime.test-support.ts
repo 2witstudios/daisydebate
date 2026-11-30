@@ -103,7 +103,12 @@ async function fixture(
     namespace = testNamespace(createId());
   // Refusal-only cases may never issue an adapter command; cleanup still scans its namespace.
   await client.connect();
-  const redis = createRedis({ url: services.redisUrl, namespace, client });
+  const redis = createRedis({
+    url: services.redisUrl,
+    namespace,
+    client,
+    waits: hostWaits,
+  });
   const store = openWebDatabase({
     waits: hostWaits,
     decisionRelease: roundDecisionReleasePolicy,

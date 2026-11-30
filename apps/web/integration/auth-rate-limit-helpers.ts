@@ -103,6 +103,7 @@ export function createSecondInstances(testApp: TestApp) {
     const redis = createRedis({
       url: overrides.redisUrl ?? testRedisUrl,
       namespace: testApp.redisNamespace,
+      waits: hostWaits,
     });
     const base = createRateLimiter(redis);
     const sent: string[] = [];

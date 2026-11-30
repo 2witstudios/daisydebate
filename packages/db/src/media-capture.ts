@@ -114,7 +114,9 @@ export const mediaCaptureOperations = (dependencies: CaptureDependencies) => ({
           set: { workerId: input.workerId, epoch, expiresAt },
         });
       // No worker held the session until this claim: that span is the platform's (ADR 0973).
-      if (!current || current.expiresAt < now)
+      // A reinstatement keeps its epoch: that worker rode through holding its frames
+      // (ADR 0094), so its own coverage, never its lease, says what it heard.
+      if (!current || (current.expiresAt < now && epoch !== current.epoch))
         await recordCaptureLapse(tx, {
           sessionId: input.sessionId,
           leaseRanOutAt: current?.expiresAt ?? null,

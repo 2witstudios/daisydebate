@@ -19,6 +19,7 @@
  *      negative controls: the sweep keeps a namespace that is not idle, and
  *      an unbounded writer leaves immortal keys that the post-run scan finds.
  */
+import { hostWaits } from '@daisy/worker/host';
 import { RedisClient } from 'bun';
 import { createRedis } from '@daisy/redis';
 import {
@@ -70,6 +71,7 @@ async function child(url: string, mode: string) {
       url,
       namespace,
       client: createBoundedTestClient(url),
+      waits: hostWaits,
     });
     await Promise.all(
       Array.from({ length: KILLED_RUN_KEYS }, (_, index) =>

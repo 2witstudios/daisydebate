@@ -103,22 +103,17 @@ export function createRedis({
   readonly eventSink?: RedisEventSink;
   /** Overrides dialing `url`; tests inject a scripted client at this seam. */
   readonly client?: RedisTransport;
-  /**
-   * The time every command's deadline runs on (LAUNCH-8.8a). Each deployed
-   * process passes its own; without it, a command waits as long as Redis does.
-   */
-  readonly waits?: Waits;
+  /** The time every command's deadline runs on (LAUNCH-8.8a, ADR 0915). */
+  readonly waits: Waits;
 }) {
   redisKey(namespace);
   const dial = (): RedisTransport =>
     injectedClient ?? new RedisClient(url, redisClientOptions);
-  const client = waits
-    ? withCommandDeadline({
-        dial,
-        waits,
-        deadlineMs: REDIS_COMMAND_DEADLINE_MS,
-      })
-    : dial();
+  const client = withCommandDeadline({
+    dial,
+    waits,
+    deadlineMs: REDIS_COMMAND_DEADLINE_MS,
+  });
   const reportFailure = (operation: string) =>
     eventSink?.('redis.command.failed', { operation }, 'Redis command failed');
   return {

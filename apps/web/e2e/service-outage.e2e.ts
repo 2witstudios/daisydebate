@@ -6,6 +6,7 @@ import { test, expect } from './support/fixtures';
 import { createRoomLaunchAccounts } from './support/room-launch-accounts';
 import {
   createHumanBallotRound,
+  postRoundCommand,
   readBallotRound,
 } from './support/human-ballot-round';
 import {
@@ -173,13 +174,33 @@ test('Redis severed, stalled and emptied mid-speech leaves the Round untouched, 
   try {
     const before = await drillEvidence(round.id);
     /**
-     * What a member can still do while Redis is down: read the Round, and
-     * re-enter the room, whose check-in is the member's own act in it.
+     * What a member can still do while Redis is down: read the Round, send it
+     * a command, and re-enter the room, whose check-in is the member's own act
+     * and whose media entry is the Round's. The command is malformed on
+     * purpose: it spends the Round's command budget, then is refused for its
+     * shape (400), never for Redis (503), and changes nothing.
      */
     const memberSurface = async () => {
       const view = await readBallotRound(host.request, round.id);
+      const command = await postRoundCommand(
+        host.request,
+        round.id,
+        view.version,
+        { type: 'not-a-round-command' },
+      );
+      const media = opponent.page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname ===
+          `/api/rounds/${round.id}/media/reconcile`,
+        { timeout: 30_000 },
+      );
       const receipt = await receiptAfterReload(opponent.page, round.id);
-      return { read: view.id, checkedIn: receipt.roundId };
+      return {
+        read: view.id,
+        command: command.status(),
+        checkedIn: receipt.roundId,
+        mediaEntered: (await media).status(),
+      };
     };
     const surfaces: unknown[] = [];
     for (const fault of ['sever-redis', 'stall-redis'] as const) {
@@ -199,7 +220,12 @@ test('Redis severed, stalled and emptied mid-speech leaves the Round untouched, 
     const after = await drillEvidence(round.id);
     const startedAt = (evidence: typeof before) =>
       evidence.segments.find((row) => row.id === speech.id)?.startedAt;
-    const reached = { read: round.id, checkedIn: round.id };
+    const reached = {
+      read: round.id,
+      command: 400,
+      checkedIn: round.id,
+      mediaEntered: 200,
+    };
     expect({
       surfaces,
       incidents: after.incidents,

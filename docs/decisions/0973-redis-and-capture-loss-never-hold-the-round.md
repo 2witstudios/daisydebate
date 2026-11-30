@@ -47,9 +47,10 @@ the Round owns was lost.
   `REDIS_COMMAND_DEADLINE_MS` (1 s). A command past its deadline abandons its
   connection, since a stalled connection may still answer the command it lost
   into a later one, and the next command dials afresh.
-- **The Round's own budget survives.** Every Round route
-  (`composeRoundMemberDependencies`: read, view, command, ballots, analysis,
-  attendance check-in) and the Round's media entry spend `app.roundLimiter`:
+- **The Round's own budget survives.** Every route composed by
+  `composeRoundMemberDependencies` (the Round's read, view and command, its
+  ballots, analysis and AI-judge trial, and the attendance check-in) and the
+  Round's media entry spend `app.roundLimiter`:
   the shared limiter while it answers, else the same rule counted in this web
   process (`createProcessLimiter`, at most 10,000 windows). It is never
   unlimited. With N web processes a member's budget is N times the rule while
@@ -58,7 +59,8 @@ the Round owns was lost.
   limiter and still fail closed (ADR 0025).
 - **Web stays ready.** Readiness is not draining, start-up settled, and
   PostgreSQL answering. Redis is still asked, so its failure is reported
-  (`redis.command.failed`), but it never decides. Realtime's readiness still
+  (`redis.command.failed`), but never awaited: it neither decides nor slows
+  the answer. Realtime's readiness still
   waits on Redis: realtime cannot redeem a connect ticket without it, and
   pages read the Round every 5 s while their socket is down.
 - **What is rebuilt, and how fast.** Each writer rebuilds its own keys:
@@ -83,9 +85,12 @@ Instead the platform owns the transcript it lost.
 - **Capture lapses.** Web's signed lease claim records each span in which no
   worker held a media session, in `media_capture_lapses`: from the instant
   the lease ran out (or, when none was ever held, the session's start) to the
-  claim that ended it. At freeze, a lease that has run out is a lapse open
-  until the freeze, and a session no worker ever held is one open from its
-  start. The database's clock decides.
+  claim that ended it. Only a claim that changes the epoch (a first claim or a
+  takeover) ends a lapse. A worker that reinstates its own epoch after expiry
+  rode through holding its frames (ADR 0094), so its own coverage, never its
+  lease, says what it heard. At freeze, a lease that has run out is a lapse
+  open until the freeze, and a session no worker ever held is one open from
+  its start. The database's clock decides.
 - **Attribution.** The capture rule splits every gap at those lapses
   (`splitAtLapses`). The part inside a lapse is a `platform` gap, whatever
   the seat did. The rest keeps its old attribution: `platform` for lost
