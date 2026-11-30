@@ -40,11 +40,16 @@ import {
   type BotPhraseEnd,
 } from './bot-phrases';
 import { peerLineCovers } from './bot-peer-line';
+import {
+  readBotSegmentRecord,
+  type BotSegmentRecord,
+} from './bot-segment-record';
 import { agentRuns } from './schema/agent-runs';
 import { scanBotWorkers } from './bot-worker-discovery';
 import { roundBotPublications } from './schema/round-bot-publications';
 export type { BotPublicationScope } from './bot-publication-context';
 export type { BotPhrase, BotPhraseEnd } from './bot-phrases';
+export type { BotSegmentRecord } from './bot-segment-record';
 type Target = Pick<
   BotPublicationScope,
   'roundId' | 'roundParticipantId' | 'segmentId'
@@ -55,6 +60,8 @@ type ClaimResult = BotClaimActivity & {
   readonly scope: BotPublicationScope;
   readonly token: string;
   readonly leaseExpiresAt: string;
+  /** The segment as stored when the claim started, which a restart resumes from. */
+  readonly record: BotSegmentRecord;
 };
 export type BotClaimSession = {
   readonly round: ClaimContext['round'];
@@ -217,6 +224,9 @@ export function createBotPublicationOperations(input: {
                 });
 
               writing();
+              // Read after the takeover closed the lost worker's lines.
+              const record = await readBotSegmentRecord(tx, target);
+              writing();
               state = {
                 kind: 'settled',
                 result: {
@@ -224,6 +234,7 @@ export function createBotPublicationOperations(input: {
                   scope: claim.scope,
                   token,
                   leaseExpiresAt: value.leaseExpiresAt.toISOString(),
+                  record,
                 },
               };
             },

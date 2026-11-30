@@ -96,6 +96,11 @@ export function createSpeakingBotControl(input: {
     const crossEx = claim.segmentType === 'cross_ex';
     const speaker = createBotSpeaker({
       claim,
+      resumed: {
+        self: claim.scope.roundParticipantId,
+        peers: claim.peerParticipantIds,
+        lines: claim.record.lines,
+      },
       generate: (scope, token, signal, to) =>
         // A streamed answer is bounded by its own stall watch, not by one
         // deadline for its whole length.

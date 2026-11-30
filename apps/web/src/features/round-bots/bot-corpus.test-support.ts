@@ -5,6 +5,7 @@ import { createPhraseSource } from './phrase-source';
 import { createBotPublisher, type BotSpeechJob } from './publication';
 import { createBotSpeaker } from './speaker';
 import { scope } from './bot-scope.test-support';
+import type { SaidLine } from './rebuilt-duty';
 
 /**
  * The bot corpus (R4.3 net first): a scripted round drives the real speaker
@@ -90,6 +91,11 @@ export type CorpusScript =
       readonly kind: 'speaker';
       readonly segment: 'speech' | 'cross_ex';
       readonly opensExchange?: boolean;
+      /**
+       * The segment's lines already stored when the claim starts, by `seat`
+       * (the bot) or a peer: the claim is a restart (INTX-20).
+       */
+      readonly resumed?: readonly SaidLine[];
       readonly answers?: readonly Answer[];
       /** Per phrase text, each synthesis call's answer in turn. */
       readonly voices?: Readonly<Record<string, readonly Reply[]>>;
@@ -583,6 +589,17 @@ async function runSpeaker(
       token: 't',
       segmentType: script.segment,
       opensExchange: script.opensExchange ?? true,
+    },
+    resumed: {
+      self: scope.roundParticipantId,
+      peers: [
+        ...new Set(
+          (script.resumed ?? [])
+            .map((line) => line.participantId)
+            .filter((seat) => seat !== scope.roundParticipantId),
+        ),
+      ],
+      lines: script.resumed ?? [],
     },
     generate: async (_scope, _token, signal, to) => {
       const answer = script.answers?.[bought] ?? script.answers?.at(-1);

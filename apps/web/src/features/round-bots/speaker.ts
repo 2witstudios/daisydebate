@@ -2,8 +2,9 @@ import type { BotPublicationScope } from '@daisy/db/bot-publication';
 import { createAppError } from '@daisy/errors';
 import type { Waits } from '@daisy/clock';
 import { retryPauseMs, type DutyEvent, type Owed } from './duty';
+import { rebuiltSpeakerState, type SegmentRecord } from './rebuilt-duty';
 import {
-  initialSpeechState,
+  speechStateFrom,
   nextSpeechState,
   nextSpeechWork,
   phraseAt,
@@ -86,6 +87,11 @@ export function createBotSpeaker(input: {
     /** The scheduled seat asks first; every other cross-examination seat waits. */
     readonly opensExchange: boolean;
   };
+  /**
+   * What the stored Round held for this segment when the claim started: a
+   * restarted seat resumes its duty from it (INTX-20).
+   */
+  readonly resumed: SegmentRecord;
   /** Opens the answer to `to`; resolves once its first phrase exists, or it ended. */
   readonly generate: (
     scope: BotPublicationScope,
@@ -143,7 +149,7 @@ export function createBotSpeaker(input: {
     asks: opensExchange,
     maxAttempts: input.maxAttempts,
   };
-  let state = initialSpeechState(rules);
+  let state = speechStateFrom(rebuiltSpeakerState(rules, input.resumed));
   // Paid answers and pending I/O are resources keyed by the pure receipt ledger.
   const freshGoods = () => ({
     generated: null as Generated | null,
