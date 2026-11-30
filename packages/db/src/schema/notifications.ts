@@ -31,6 +31,7 @@ import { challenges } from './challenges';
 import { friendships } from './friends';
 import { messagingDmPairs } from './messaging-social';
 import { roomInvitations } from './room-invitations';
+import { memberInvitations } from './member-invitations';
 import { rounds } from './rounds';
 import { fixtures } from './fixtures';
 import { lobbies } from './lobbies';
@@ -56,6 +57,7 @@ export const notificationSubjectColumns = {
   media_release: ['media_release_id'],
   media_release_club_ask: ['media_release_club_ask_id'],
   dm_request: ['dm_channel_id'],
+  member_invitation: ['member_invitation_id'],
 } as const satisfies Record<NotificationSubjectKind, readonly string[]>;
 
 /** A row names exactly the subject its kind requires, and no other. */
@@ -150,6 +152,11 @@ export const notifications = pgTable(
       () => messagingDmPairs.channelId,
       { onDelete: 'cascade' },
     ),
+    /** An accepted member invitation; it goes when the invitation does. */
+    memberInvitationId: text('member_invitation_id').references(
+      () => memberInvitations.id,
+      { onDelete: 'cascade' },
+    ),
     readAt: timestampColumn('read_at'),
     createdAt: createdAtColumn(),
     /** When it last reached the member: written, or brought back unread. */
@@ -160,6 +167,9 @@ export const notifications = pgTable(
       .on(table.userId, table.kind, table.roundId)
       .where(sql`${table.roundId} is not null`),
     uniqueIndex('notifications_invitation_once').on(table.roomInvitationId),
+    uniqueIndex('notifications_member_invitation_once').on(
+      table.memberInvitationId,
+    ),
     uniqueIndex('notifications_challenge_once')
       .on(table.userId, table.kind, table.challengeId)
       .where(sql`${table.challengeId} is not null`),

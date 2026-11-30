@@ -43,6 +43,7 @@ export const toastWaits = (kind: NotificationKind): boolean => {
     case 'recording_ready':
     case 'round_decision_released':
     case 'friend_request_accepted':
+    case 'member_invitation_accepted':
     case 'judge_assigned':
     case 'judge_replaced':
     case 'judge_unassigned':
@@ -80,6 +81,7 @@ const toasted = (kind: NotificationKind): boolean => {
     case 'friend_request_received':
     case 'friend_guardian_approval':
     case 'friend_request_accepted':
+    case 'member_invitation_accepted':
     case 'dm_request':
     case 'round_started':
     case 'round_decision_released':

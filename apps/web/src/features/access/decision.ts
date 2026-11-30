@@ -27,6 +27,8 @@ const GUARDED_AREAS: Readonly<Record<string, Requirement>> = {
   '/judge': 'participant',
   '/notifications': 'participant',
   '/friends': 'participant',
+  // A member's own invitations (LAUNCH-13); /invite, where a link lands, stays public.
+  '/invitations': 'participant',
   '/messages': 'participant',
   '/prep': 'participant',
   '/train': 'participant',

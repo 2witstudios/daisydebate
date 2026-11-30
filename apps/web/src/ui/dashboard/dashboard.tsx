@@ -2,15 +2,16 @@ import type { ReactNode } from 'react';
 import { cn } from '../cn';
 import { ActionTile } from './action-tile/action-tile';
 import { tiles } from './tiles';
+import { playHref } from '../../features/destinations/destinations';
 import type { SeasonGlance } from '../../features/leaderboard/season';
-import { BetaOpenTeaser } from './beta-open-teaser/beta-open-teaser';
 import { AboutStrip } from './about-strip/about-strip';
 
 /**
  * Main-column composition of the home dashboard. Pure layout: owns the
  * interior gaps of the column; content owns its own appearance. The hero is
- * the page's: a visitor's waitlist join or a member's way into the Lobby. A
- * phone stops at the menu, and a visitor there sees only the join.
+ * the page's: a visitor's waitlist join or a member's next step. A phone
+ * stops at the menu, and a visitor there sees only the join. Every panel is
+ * real: Live now shows only while something is live.
  */
 export function Dashboard({
   audience,
@@ -22,8 +23,8 @@ export function Dashboard({
   readonly playLobbyId?: string | null;
   readonly audience: 'visitor' | 'member';
   readonly hero: ReactNode;
-  /** Who is live; the page reads it. */
-  readonly liveNow: ReactNode;
+  /** Who is live, read by the page; null when nobody is, so no empty panel shows. */
+  readonly liveNow: ReactNode | null;
   /** The Seasons note's reveal; null when no season is running. */
   readonly seasonGlance?: SeasonGlance | null;
 }) {
@@ -42,9 +43,7 @@ export function Dashboard({
             <ActionTile
               {...tile}
               href={
-                tile.destination === 'lobby' && playLobbyId
-                  ? `/lobby?lobby=${encodeURIComponent(playLobbyId)}`
-                  : tile.href
+                tile.destination === 'lobby' ? playHref(playLobbyId) : tile.href
               }
               seasonGlance={
                 tile.destination === 'seasons' ? seasonGlance : null
@@ -53,10 +52,9 @@ export function Dashboard({
           </li>
         ))}
       </ul>
-      <div className="grid grid-cols-dash-lower gap-4 max-compact:grid-cols-1 max-narrow:hidden">
-        <BetaOpenTeaser />
-        {liveNow}
-      </div>
+      {liveNow === null ? null : (
+        <div className="max-narrow:hidden">{liveNow}</div>
+      )}
       <AboutStrip />
     </div>
   );

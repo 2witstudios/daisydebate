@@ -11,12 +11,14 @@ import {
 import { users } from './users';
 import { betaPreapprovals } from './beta-preapprovals';
 import { clubSeatInvitations } from './club-seats';
+import { memberInvitations } from './member-invitations';
 
 export const mailIntentPurposes = [
   'beta-invitation',
   'beta-approved',
   'beta-requests-digest',
   'club-seat-invitation',
+  'member-invitation',
 ] as const;
 export const mailIntentErrorCodes = [
   'delivery',
@@ -53,6 +55,11 @@ export const mailIntents = pgTable(
       () => clubSeatInvitations.id,
       { onDelete: 'set null' },
     ),
+    /** The member invitation this mail carries (LAUNCH-13); the address is read at send time. */
+    memberInvitationId: text('member_invitation_id').references(
+      () => memberInvitations.id,
+      { onDelete: 'set null' },
+    ),
     dedupeKey: text('dedupe_key').notNull().unique(),
     /** A digest's UTC window start: the accounts it counts joined in this window. */
     windowStart: timestampColumn('window_start'),
@@ -72,6 +79,11 @@ export const mailIntents = pgTable(
       sql`(${table.purpose} = ${listedWord(mailIntentPurposes, 'club-seat-invitation')} and (${table.clubSeatInvitationId} is not null or ${table.state} in ${listedWords(mailJobStates, ['sent', 'failed', 'cancelled'])})) or (${table.purpose} <> ${listedWord(mailIntentPurposes, 'club-seat-invitation')} and ${table.clubSeatInvitationId} is null)`,
     ),
     index('mail_intents_club_invitation_idx').on(table.clubSeatInvitationId),
+    check(
+      'mail_intents_member_invitation_check',
+      sql`(${table.purpose} = ${listedWord(mailIntentPurposes, 'member-invitation')} and (${table.memberInvitationId} is not null or ${table.state} in ${listedWords(mailJobStates, ['sent', 'failed', 'cancelled'])})) or (${table.purpose} <> ${listedWord(mailIntentPurposes, 'member-invitation')} and ${table.memberInvitationId} is null)`,
+    ),
+    index('mail_intents_member_invitation_idx').on(table.memberInvitationId),
     /** A club's daily invitation-mail count reads one purpose's recent rows (ADR 0148). */
     index('mail_intents_purpose_created_idx').on(
       table.purpose,

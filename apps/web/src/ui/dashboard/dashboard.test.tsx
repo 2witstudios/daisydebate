@@ -4,6 +4,7 @@ import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { Dashboard } from './dashboard';
 import { HeroBanner } from './hero-banner/hero-banner';
 import { LiveNow } from './live-now/live-now';
+import { liveCard } from '../../features/watch/live-card.test-support';
 import { tiles } from './tiles';
 import { initialLinkForm } from '../auth/request-link';
 import { renderInStore } from '../test-support/render-in-store';
@@ -28,7 +29,7 @@ const render = () =>
       hero: h(HeroBanner, {
         requestLink: () => Promise.resolve(initialLinkForm),
       }),
-      liveNow: h(LiveNow, { rounds: [] }),
+      liveNow: h(LiveNow, { rounds: [liveCard()] }),
     }),
   );
 
@@ -98,15 +99,24 @@ describe('Dashboard', () => {
   test('shows every destination as a note, with Live now and nothing closed', () => {
     const view = render();
     assert({
-      given: 'the home dashboard',
+      given: 'the home dashboard with a Round live',
       should:
-        'carry no Coming soon tag, link the Beta Open to its page, and show Live now',
+        'carry no Coming soon tag and no placeholder tournament, and show Live now',
       actual: [
         occurrences(view.textContent(), 'Coming soon'),
-        view.attribute('link', 'Learn more', 'href'),
+        /Public Beta Open|TBD/.test(view.textContent()),
         view.has('region', 'Live now'),
       ],
-      expected: [0, '/tournaments', true],
+      expected: [0, false, true],
+    });
+  });
+
+  test('shows no empty panel when nothing is live', () => {
+    assert({
+      given: 'the home dashboard with nothing live',
+      should: 'leave Live now off',
+      actual: renderWithGlance().has('region', 'Live now'),
+      expected: false,
     });
   });
 

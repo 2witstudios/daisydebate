@@ -140,3 +140,36 @@ test('the free AI judge is the trial on a human debate, once (DEC-515)', async (
     });
   });
 });
+
+test('Home reads the free trial’s standing per kind, from the same quotes (LAUNCH-14.4)', async () => {
+  await withRoomRuntime(async (f) => {
+    const premium = await f.store.readOwnTrialStanding(f.host);
+    await f.sql`delete from account_entitlement_grants where user_id=${f.host.userId}`;
+    const fresh = await f.store.readOwnTrialStanding(f.host);
+    const judge = await f.aiJudge();
+    const room = await assembleJudgedRoom(f);
+    let view = (
+      await f.command(f.host, room, {
+        type: 'assign-seat',
+        actorId: judge.actorId,
+        seat: judgeSeat(),
+      })
+    ).view;
+    for (const caller of [f.host, f.guest])
+      view = (await f.consent(caller, view, 'ready')).view;
+    await launchRuntimeRound(f, view);
+    const spent = await f.store.readOwnTrialStanding(f.host);
+    assert({
+      given:
+        'a Premium-beta host, the same host with no grant, and after their free AI judge launched',
+      should:
+        'read both kinds included, then both on the trial, then the judge used and the analysis still on the trial',
+      actual: [premium, fresh, spent],
+      expected: [
+        { casualJudge: 'included', roundAnalysis: 'included' },
+        { casualJudge: 'trial', roundAnalysis: 'trial' },
+        { casualJudge: 'used', roundAnalysis: 'trial' },
+      ],
+    });
+  });
+});

@@ -93,6 +93,11 @@ export type InboxRow = {
       /** Who asked, or null once their account is gone. */
       readonly from: string | null;
     }
+  | {
+      readonly kind: 'member_invitation_accepted';
+      /** Who joined from the member's invitation; standing keeps them a live, named member. */
+      readonly member: string;
+    }
   | (TournamentNotificationFacts & {
       readonly kind: TournamentNotificationKind;
     })
@@ -227,6 +232,12 @@ const inboxRow = (
         kind: row.kind,
         channelId: requiredInboxField(row, 'dmChannelId'),
         from: row.about,
+      };
+    case 'member_invitation_accepted':
+      return {
+        ...base,
+        kind: row.kind,
+        member: requiredInboxField(row, 'about'),
       };
     case 'media_release_requested':
       return {

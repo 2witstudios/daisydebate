@@ -7,6 +7,8 @@ import {
   type SearchParams,
 } from '../../../features/access/decision';
 import { BetaWaiting } from '../../../ui/beta/beta-waiting';
+import { requestInvitationOffer } from '../../../features/member-invitations/page-reads';
+import { acceptInvitationAction } from './actions';
 
 export const metadata: Metadata = {
   title: "You're on the beta list",
@@ -14,7 +16,8 @@ export const metadata: Metadata = {
 };
 
 /**
- * Where an account waits for beta access (ADR 0075). Anyone else goes on:
+ * Where an account waits for beta access (ADR 0075), and where a member's
+ * invitation to it is accepted (LAUNCH-13.3). Anyone else goes on:
  * a visitor signs in, an account without a username claims one, and an
  * approved member continues to the destination it was sent here from.
  */
@@ -29,12 +32,17 @@ export default async function BetaPage({
   );
   if (identity.state === 'provisional') redirect(onboardingHref(destination));
   if (identity.state === 'member') redirect(destination);
+  const params = await searchParams;
   return (
     <BetaWaiting
       username={identity.username}
       reason={identity.reason}
+      invitation={
+        identity.reason === 'pending' ? await requestInvitationOffer() : null
+      }
+      acceptAction={acceptInvitationAction}
       ageHref={onboardingHref('/beta')}
-      signOutFailed={(await searchParams).signOut === 'failed'}
+      signOutFailed={params.signOut === 'failed'}
     />
   );
 }
