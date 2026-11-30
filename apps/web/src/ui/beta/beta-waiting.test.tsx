@@ -31,6 +31,19 @@ describe('BetaWaiting (ADR 0075)', () => {
     });
   });
 
+  test('a waiting coach is led to start a club while clubs are released (ADR 0974)', () => {
+    const hrefs = (clubs: boolean) =>
+      render({ reason: 'pending', clubs })
+        .all('link')
+        .map((link) => link.getAttribute('href'));
+    assert({
+      given: 'a pending account with clubs released, then without',
+      should: 'offer Your clubs only where clubs are open to them',
+      actual: [hrefs(true).includes('/clubs'), hrefs(false).includes('/clubs')],
+      expected: [true, false],
+    });
+  });
+
   test('a refused Accept that left nothing to offer says the invitation ended (ISSUE-1585)', () => {
     const ended = render({ invitationEnded: true });
     const waiting = render();

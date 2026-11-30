@@ -16,6 +16,8 @@ export type ShellAccount =
       readonly displayName: string | null;
       /** Their published profile photo, which anyone may see, or null. */
       readonly photoId: string | null;
+      /** Clubs are released to them, so More leads to their clubs (LAUNCH-19.6). */
+      readonly clubs: boolean;
     };
 
 /**

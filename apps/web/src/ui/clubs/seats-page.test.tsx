@@ -155,8 +155,65 @@ test('a seat the paid count no longer covers says so; an unpaid plan points to B
     should: 'mark the seat and send the manager to Billing',
     actual: [
       text.includes('Not covered by the seat count'),
-      text.includes('Seats start once the club plan is paid.'),
+      text.includes(
+        'Pay for seats in Billing, then invite your students here.',
+      ),
     ],
     expected: [true, true],
+  });
+});
+
+test('before the first paid period the board asks for payment, never an invitation it would refuse (LAUNCH-19.5)', () => {
+  const unpaid = (state: 'none' | 'starting') =>
+    render('everyone', {
+      ...seatsView,
+      plan: { ...seatsView.plan, state, seatCount: 0, monthlyTotalMinor: 0 },
+      seats: [],
+      invitations: [],
+    });
+  const none = unpaid('none');
+  const starting = unpaid('starting');
+  assert({
+    given:
+      'a club that has not paid, then one whose payment is being confirmed',
+    should:
+      'offer Pay for seats (or say it is confirming), with no invite form, Add seats, $0 or 0 of 0',
+    actual: [none, starting].map((view) => [
+      view.textContent().includes('Pay for seats'),
+      view.textContent().includes('Your payment is being confirmed.'),
+      view.textContent().includes('Send invitation'),
+      view.textContent().includes('Add seats'),
+      view.textContent().includes('$0'),
+      view.textContent().includes('0 of 0'),
+    ]),
+    expected: [
+      [true, false, false, false, false, false],
+      [false, true, false, false, false, false],
+    ],
+  });
+});
+
+test('a waiting manager of a paid club lets themselves in before giving seats (ADR 0974)', () => {
+  const view = renderAccessible(
+    <ClubSeatsPage
+      view={seatsView}
+      filter="everyone"
+      action={noAction}
+      waiting
+    />,
+  );
+  assert({
+    given: 'a paid club whose manager still waits at the gate',
+    should:
+      'offer Enter Daisy and no seat or invitation control the member-only commands would refuse',
+    actual: [
+      view.has('button', 'Enter Daisy'),
+      view.textContent().includes('Send invitation'),
+      view.textContent().includes('Move seat'),
+      view.has('form', 'Give Nia Okafor a seat'),
+      view.has('form', 'Remove Sam Rivera’s seat'),
+      view.has('form', 'Resend to rosa.j@lakeside.edu'),
+    ],
+    expected: [true, false, false, false, false, false],
   });
 });

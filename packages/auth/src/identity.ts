@@ -91,6 +91,16 @@ export const claimedUsername = (identity: Identity): string | null =>
     ? identity.username
     : null;
 
+/**
+ * Waiting for approval, and nothing else: not paused (`revoked`) and not
+ * missing an age record. The web side of `organizerAccess` (ADR 0974): only
+ * such an account may start and pay for a club before it is admitted.
+ */
+export const awaitsApproval = (
+  identity: Identity,
+): identity is Extract<Identity, { state: 'waitlisted' }> =>
+  identity.state === 'waitlisted' && identity.reason === 'pending';
+
 const ANONYMOUS: Identity = { state: 'anonymous', principal: anonymous };
 const UNAVAILABLE: Identity = { state: 'unavailable', principal: anonymous };
 const TEMPORARILY_UNAVAILABLE: Identity = { ...UNAVAILABLE, temporary: true };

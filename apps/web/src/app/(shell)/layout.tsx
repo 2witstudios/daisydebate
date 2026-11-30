@@ -30,6 +30,7 @@ import type { ShellRatings } from '../../ui/layout/app-shell/account';
 import { requestActiveRoom } from './active-room';
 import { toggleRail } from './rail-actions';
 import { VisitorFeatures } from '../visitor-features';
+import { isReleaseEnabled } from '../../features/flags/server';
 
 /** A member's card in each place it sits: the people rail, its mini form, the phone's More. */
 function selfCards(
@@ -100,12 +101,16 @@ export default async function ShellLayout({
           readModerationNotices(),
           // A failed read shows the username and initials, as before ADR 0143.
           requestOwnProfileCard(identity.principal.actorId).catch(() => null),
+          // More leads to Your clubs only where clubs are released to them.
+          isReleaseEnabled('club-seats', identity.principal.userId).catch(
+            () => false,
+          ),
         ])
-      : Promise.resolve([null, [], null] as const);
+      : Promise.resolve([null, [], null, false] as const);
   // Your card, built once the status and profile card are read: the people
   // rail waits for it beside its own reads, so neither waits on the other.
-  const self = memberReads.then(([chosen, , card]) => {
-    const account = shellAccount(identity, card);
+  const self = memberReads.then(([chosen, , card, clubs]) => {
+    const account = shellAccount(identity, card, clubs);
     return account.state === 'member' && ratings
       ? selfCards(account, ratings, chosen)
       : null;
@@ -120,7 +125,7 @@ export default async function ShellLayout({
           self,
         })
       : null;
-  const [, notices, card] = await memberReads;
+  const [, notices, card, clubs] = await memberReads;
   const cards = await self;
   return (
     <>
@@ -134,7 +139,7 @@ export default async function ShellLayout({
           />
         )}
         <AppShell
-          account={shellAccount(identity, card)}
+          account={shellAccount(identity, card, clubs)}
           activeRoom={activeRoom}
           rail={rail}
           toggleRail={toggleRail}

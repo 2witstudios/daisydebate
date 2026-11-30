@@ -1,6 +1,7 @@
 export type { AuthorizationPrincipal as Principal } from './authorization';
 export { parseUsername } from '@daisy/protocol/username';
 export {
+  awaitsApproval,
   claimedUsername,
   resolveIdentity,
   type ClaimedIdentity,

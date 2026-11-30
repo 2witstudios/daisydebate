@@ -18,6 +18,7 @@ const member: ShellAccount = {
   username: 'ada-byron',
   displayName: null,
   photoId: null,
+  clubs: false,
 };
 
 const roomHref = `/rooms/${'a'.repeat(24)}`;
@@ -167,6 +168,16 @@ describe('AppShell', () => {
         false,
         false,
       ],
+    });
+  });
+
+  test('a member clubs are released to finds Your clubs in More (LAUNCH-19.6)', () => {
+    const [rail] = navs(render({ ...member, clubs: true }));
+    assert({
+      given: 'the rail of a member to whom clubs are released',
+      should: 'lead from More to their clubs, after Settings',
+      actual: hrefsOf(rail.within('group').within('list', 'More').all('link')),
+      expected: ['/settings', '/clubs', '/help', '/about'],
     });
   });
 

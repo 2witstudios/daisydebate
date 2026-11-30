@@ -28,6 +28,8 @@ export type BetaWaitingProps = {
     readonly inviter: string;
   } | null;
   readonly acceptAction?: FormAction<AcceptFormState>;
+  /** Clubs are released to this account: a coach can start one and be let in by paying (ADR 0974). */
+  readonly clubs?: boolean;
   /** The page's validated `next`, kept through an Accept that is refused. */
   readonly destination?: string;
   /**
@@ -62,8 +64,15 @@ const whileYouWait = [
   ],
 ] as const;
 
+/** A team's organizer waiting here can start a club; its paid seats let them in (ADR 0974). */
+const yourClubs = [
+  'Running a team?',
+  'Start a club. Paying for its seats lets you in.',
+  '/clubs',
+] as const;
+
 /** The pending account's status: a three-step line and things to do meanwhile. */
-function WaitingStatus() {
+function WaitingStatus({ clubs }: { readonly clubs: boolean }) {
   return (
     <>
       <ol className="grid grid-cols-3 gap-4 rounded-lg bg-surface-sunken px-5 py-4 max-narrow:grid-cols-1">
@@ -96,16 +105,18 @@ function WaitingStatus() {
           While you wait
         </h2>
         <div className="grid grid-cols-2 gap-3 max-narrow:grid-cols-1">
-          {whileYouWait.map(([title, detail, href]) => (
-            <Link
-              key={title}
-              href={href}
-              className="flex flex-col gap-1 rounded-lg border border-border px-4 py-3 no-underline hover:bg-surface-sunken hover:no-underline"
-            >
-              <span className="text-md font-strong text-ink">{title}</span>
-              <span className="text-sm text-ink-muted">{detail}</span>
-            </Link>
-          ))}
+          {[...whileYouWait, ...(clubs ? [yourClubs] : [])].map(
+            ([title, detail, href]) => (
+              <Link
+                key={title}
+                href={href}
+                className="flex flex-col gap-1 rounded-lg border border-border px-4 py-3 no-underline hover:bg-surface-sunken hover:no-underline"
+              >
+                <span className="text-md font-strong text-ink">{title}</span>
+                <span className="text-sm text-ink-muted">{detail}</span>
+              </Link>
+            ),
+          )}
         </div>
       </div>
     </>
@@ -125,6 +136,7 @@ export function BetaWaiting({
   signOutFailed = false,
   invitation = null,
   acceptAction,
+  clubs = false,
   invitationEnded = false,
   clubInvitationWaiting = false,
   destination = '/lobby',
@@ -193,7 +205,7 @@ export function BetaWaiting({
           See the leaderboard
         </Link>
       ) : (
-        <WaitingStatus />
+        <WaitingStatus clubs={clubs} />
       )}
       <div className="mt-auto border-t border-border pt-4">
         <AccountExit failed={signOutFailed} returnTo="/beta">
