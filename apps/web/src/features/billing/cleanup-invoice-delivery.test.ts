@@ -118,7 +118,7 @@ test('starting an owned invoice pass preserves its original purchase and observe
   const steps: unknown[] = [];
   const deliver = createCleanupInvoiceDelivery({
     ...resources(),
-    port: { invoice: async () => facts.invoice },
+    port: { ...resources().port, invoice: async () => facts.invoice },
     store: {
       ...store(),
       frozenOffer: async () => frozen(),
@@ -142,7 +142,7 @@ test('new invoice facts reopen before pass admission and late HEAD members persi
     batches = 0;
   const newInvoice = createCleanupInvoiceDelivery({
     ...resources(),
-    port: { invoice: async () => facts.invoice },
+    port: { ...resources().port, invoice: async () => facts.invoice },
     store: {
       ...store(),
       recordInvoices: async () => 'recorded',
@@ -251,5 +251,108 @@ test('unavailable reads, database failures and shutdown preserve their distinct 
       lateWrites,
     ],
     expected: ['failure', true, 'idle', 1, 0],
+  });
+});
+
+test('an owned renewal that moved no money is ended before its pass reads it (ISSUE-1588)', async () => {
+  const calls: string[] = [];
+  const draft = { ...facts.invoice, status: 'draft', amount_paid: 0 };
+  let status = 'draft';
+  const starts: unknown[] = [];
+  const deliver = createCleanupInvoiceDelivery({
+    ...resources(),
+    port: {
+      invoice: async () => {
+        calls.push(`read ${status}`);
+        return { ...draft, status };
+      },
+      finalizeInvoice: async () => {
+        calls.push('finalize');
+        status = 'open';
+        return {};
+      },
+      voidInvoice: async () => {
+        calls.push('void');
+        status = 'void';
+        return {};
+      },
+    },
+    store: {
+      ...store(),
+      frozenOffer: async () => frozen(),
+      invoicePassStep: async (_job, _claim, _work, step) => {
+        starts.push(step.kind);
+        return 'progress';
+      },
+    },
+  });
+  const paidCalls: string[] = [];
+  const paid = createCleanupInvoiceDelivery({
+    ...resources(),
+    port: {
+      invoice: async () => {
+        paidCalls.push('read');
+        return { ...facts.invoice, status: 'open', amount_paid: 500 };
+      },
+      finalizeInvoice: unexpected,
+      voidInvoice: unexpected,
+    },
+    store: {
+      ...store(),
+      frozenOffer: async () => frozen(),
+      invoicePassStep: async () => 'progress',
+    },
+  });
+  assert({
+    given:
+      'a closed account’s draft renewal with nothing paid, and an open one partly paid',
+    should:
+      'finalize then void the draft, reading it after each step, and start its pass on the void invoice; never end the one with money',
+    actual: {
+      draft: [await deliver(request(null)), calls, starts],
+      paid: [await paid(request(null)), paidCalls],
+    },
+    expected: {
+      draft: [
+        'progress',
+        ['read draft', 'finalize', 'read open', 'void', 'read void'],
+        ['start'],
+      ],
+      paid: ['progress', ['read']],
+    },
+  });
+});
+
+test('a void Stripe refuses (a payment in flight) leaves the invoice to its pass, as before (ISSUE-1588)', async () => {
+  const calls: string[] = [];
+  const starts: unknown[] = [];
+  const deliver = createCleanupInvoiceDelivery({
+    ...resources(),
+    port: {
+      invoice: async () => {
+        calls.push('read');
+        return { ...facts.invoice, status: 'open', amount_paid: 0 };
+      },
+      finalizeInvoice: unexpected,
+      voidInvoice: async () => {
+        calls.push('void refused');
+        throw Error('payment in progress');
+      },
+    },
+    store: {
+      ...store(),
+      frozenOffer: async () => frozen(),
+      invoicePassStep: async (_job, _claim, _work, step) => {
+        starts.push(step.kind);
+        return 'progress';
+      },
+    },
+  });
+  assert({
+    given: 'an open renewal with nothing paid whose void Stripe refuses',
+    should:
+      'read it again and start its pass on it as it is, so its money facts decide',
+    actual: [await deliver(request(null)), calls, starts],
+    expected: ['progress', ['read', 'void refused', 'read'], ['start']],
   });
 });

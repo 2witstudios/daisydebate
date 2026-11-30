@@ -51,7 +51,7 @@ const CLEANS_UP_WITHIN_MS = 240_000;
 export const iso = (ms: number) => new Date(ms).toISOString();
 
 type Sql = Parameters<Parameters<typeof withSql>[0]>[0];
-type World = ReturnType<typeof createStripeTestWorld>;
+export type World = ReturnType<typeof createStripeTestWorld>;
 type Routes = ReturnType<typeof composeBillingRoutes>;
 
 /** Every public table's row count, in one statement (ISSUE-192: a suite leaves no rows). */

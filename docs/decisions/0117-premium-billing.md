@@ -396,6 +396,22 @@ raises `billing_cleanup_overdue` to the operator, naming the account and the
 step it is on (LAUNCH-15.3). The bound is an operational alert, not a
 financial deadline: nothing resolves an owed refund by time.
 
+A renewal Stripe will never collect is ended by the cleanup, never left owed
+(ISSUE-1588). Cancelling the subscription turns off collection of its open and
+draft invoices without ending them, so a renewal still a draft at closure, or
+open after a failed charge, would stay owed for ever. When the invoices lane
+reads an owned invoice that moved no money (`amount_paid` 0, `draft` or
+`open`), it voids it, finalizing a draft first with `auto_advance:false` so
+nothing is collected, then reads it again before its pass. Every finalized
+invoice has its default payment, so the pass keeps its nonzero membership. A
+payment Stripe reports `canceled`, or still `open` on a void invoice (which can
+never be credited), with nothing paid, captured or timed as paid, resolves on
+the new basis `canceled`: no money moved, and no refund action is created. Any
+invoice with money paid is never voided, and a void Stripe refuses (a payment in
+flight) leaves the invoice to its pass, whose money facts decide as before.
+Closure means no further charge, so forgiving that renewal is the intended
+outcome.
+
 Observed predecessor invoice IDs whose positive mode/customer routing is not yet
 durable are retained explicitly as `invoiceDebt` in the Stripe job. They are
 obligations, not execution authority: conversion and rotation preserve the exact

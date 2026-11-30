@@ -1,0 +1,29 @@
+import { assert, setupRitewayBun, test } from 'riteway/bun';
+import { uncollectedInvoiceStep } from './uncollected-invoice';
+
+setupRitewayBun();
+
+const invoice = (status: string, amountPaid: number) => ({
+  object: 'invoice',
+  status,
+  amount_paid: amountPaid,
+});
+
+test('closure cleanup ends only an invoice that moved no money (ISSUE-1588)', () => {
+  assert({
+    given:
+      'a draft and an open renewal with nothing paid, a partly paid open one, and paid, void and uncollectible ones',
+    should:
+      'finalize the draft, void the open one, and leave every invoice with money or already ended alone',
+    actual: [
+      uncollectedInvoiceStep(invoice('draft', 0)),
+      uncollectedInvoiceStep(invoice('open', 0)),
+      uncollectedInvoiceStep(invoice('open', 500)),
+      uncollectedInvoiceStep(invoice('paid', 1000)),
+      uncollectedInvoiceStep(invoice('void', 0)),
+      uncollectedInvoiceStep(invoice('uncollectible', 0)),
+      uncollectedInvoiceStep({ object: 'invoice' }),
+    ],
+    expected: ['finalize', 'void', null, null, null, null, null],
+  });
+});

@@ -63,7 +63,11 @@ export const resources = (): Input => ({
   mode: binding.mode,
   running: () => true,
   nextId: () => 'n'.repeat(24),
-  port: { invoice: unexpected },
+  port: {
+    invoice: unexpected,
+    finalizeInvoice: unexpected,
+    voidInvoice: unexpected,
+  },
   readPass: async () => ({ kind: 'unavailable' }),
 });
 export function frozen(): Extract<

@@ -14,6 +14,10 @@ export type CleanupVendorPort = InvoicePassReadPort & {
   readonly subscription: (id: string) => Promise<unknown>;
   readonly customer: (id: string) => Promise<unknown>;
   readonly cancelSubscription: (id: string) => Promise<unknown>;
+  /** Finalizes a draft without collecting it, so it can be voided (ISSUE-1588). */
+  readonly finalizeInvoice: (id: string) => Promise<unknown>;
+  /** Voids an open invoice that moved no money, cancelling its payment (ISSUE-1588). */
+  readonly voidInvoice: (id: string) => Promise<unknown>;
   readonly deleteCustomer: (id: string) => Promise<unknown>;
 };
 
@@ -47,6 +51,20 @@ export function stripeCleanupPort(
         id,
         { invoice_now: false, prorate: false },
         options,
+      ),
+    // A closed account's uncollected renewal is ended, never collected: the
+    // draft is finalized with auto_advance off, so nothing is attempted.
+    finalizeInvoice: (id) =>
+      stripe.invoices.finalizeInvoice(
+        id,
+        { auto_advance: false },
+        { ...options, idempotencyKey: `daisy-cleanup-finalize-${id}` },
+      ),
+    voidInvoice: (id) =>
+      stripe.invoices.voidInvoice(
+        id,
+        {},
+        { ...options, idempotencyKey: `daisy-cleanup-void-${id}` },
       ),
     deleteCustomer: (id) => stripe.customers.del(id, {}, options),
   };

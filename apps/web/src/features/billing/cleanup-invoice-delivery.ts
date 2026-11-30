@@ -10,6 +10,7 @@ import { readCleanupInvoiceIdentity } from './cleanup-invoice-identity';
 import type { CleanupDeliveryRequest } from './cleanup-delivery-request';
 import type { createInvoicePassReader } from './invoice-pass-reader';
 import type { CleanupVendorPort } from './cleanup-vendor';
+import { uncollectedInvoiceStep } from './uncollected-invoice';
 type Store = Pick<
   ReturnType<BillingStore['billingCleanup']>,
   | 'inspect'
@@ -23,7 +24,10 @@ type Store = Pick<
 >;
 type Resources = {
   readonly store: Store;
-  readonly port: Pick<CleanupVendorPort, 'invoice'>;
+  readonly port: Pick<
+    CleanupVendorPort,
+    'invoice' | 'finalizeInvoice' | 'voidInvoice'
+  >;
   readonly readPass: ReturnType<typeof createInvoicePassReader>;
   readonly mode: 'test' | 'live';
   readonly nextId: () => string;
@@ -182,12 +186,56 @@ async function startCurrent(
     return input.running() ? failure(input, request) : ('idle' as const);
   }
   if (!input.running()) return 'idle' as const;
+  const owned = readCleanupInvoiceIdentity(
+    { mode: route.mode, customerId: route.customerId },
+    raw,
+  );
+  if (!owned || owned.invoiceId !== invoiceId) return failure(input, request);
+  const ended = await endUncollected(input, invoiceId, raw);
+  if (ended === null)
+    return input.running() ? failure(input, request) : ('idle' as const);
+  raw = ended;
   const read = readCleanupInvoiceIdentity(
     { mode: route.mode, customerId: route.customerId },
     raw,
   );
   if (!read || read.invoiceId !== invoiceId) return failure(input, request);
   return startOwnedInvoice(input, request, current, read, raw);
+}
+/**
+ * Ends an owned invoice that moved no money before its pass reads it
+ * (ISSUE-1588): a draft is finalized without collection, then voided; an
+ * open one is voided. Ending is best effort: Stripe refuses to void an
+ * invoice with a payment in flight, and then the pass reads it as it is and
+ * its money facts decide, as before. Answers the invoice as it now reads, or
+ * null when it cannot be read again. Each call is keyed to the invoice.
+ */
+async function endUncollected(
+  input: Resources,
+  invoiceId: string,
+  raw: unknown,
+): Promise<unknown> {
+  let current = raw;
+  // A draft takes two steps (finalize, then void); nothing takes more.
+  for (let step = 0; step < 2; step += 1) {
+    const next = uncollectedInvoiceStep(current);
+    if (next === null || !input.running()) return current;
+    const refused = await (
+      next === 'finalize'
+        ? input.port.finalizeInvoice(invoiceId)
+        : input.port.voidInvoice(invoiceId)
+    ).then(
+      () => false,
+      () => true,
+    );
+    try {
+      current = await input.port.invoice(invoiceId);
+    } catch {
+      return null;
+    }
+    if (refused) return current;
+  }
+  return current;
 }
 async function startOwnedInvoice(
   input: Resources,

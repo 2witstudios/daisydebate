@@ -150,11 +150,20 @@ all run. An unmodelled call answers 404.
   a minute, so each boundary is reached in real database time; Daisy verifies
   the price is monthly, not the period length.
 - `apps/web/integration/billing-closure-cleanup.integration.ts` walks the
-  other closure ordering (LAUNCH-15.2): Stripe collects the open renewal only
-  after the cleanup has cancelled the subscription and begun its invoice pass,
-  and the cleanup still refunds it in full and deletes the customer. Both
-  journeys share `billing-journey.test-support.ts` and must finish the cleanup
-  within `CLEANS_UP_WITHIN_MS`.
+  other closure orderings. In LAUNCH-15.2, Stripe's retry is in flight at
+  closure, so the renewal cannot be voided; it lands only after the cleanup
+  has cancelled the subscription and begun its invoice pass, and the cleanup
+  still refunds it in full and deletes the customer. In ISSUE-1588's two
+  journeys, Stripe never collects the renewal: a draft at closure is finalized
+  without collection and voided, an open one after a failed charge is voided,
+  nothing is refunded and the customer is deleted. Every journey shares
+  `billing-journey.test-support.ts` and must finish the cleanup within
+  `CLEANS_UP_WITHIN_MS`.
+- The Stripe test world models what those journeys rely on: finalizing an
+  invoice creates its default payment (`open` until paid), cancelling a
+  subscription turns off collection of its open and draft invoices, voiding
+  cancels the default payment and is refused while a payment is applied or in
+  flight (`beginCollection`).
 - `apps/web/e2e/billing-journey.e2e.ts` (`playwright.billing.config.ts`, its
   own step in the browser job) runs the production server in launch
   configuration: Stripe configured with fixture values, `PREMIUM_BETA_GRANT`
