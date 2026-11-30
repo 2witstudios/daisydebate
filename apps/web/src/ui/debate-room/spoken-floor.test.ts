@@ -2,7 +2,12 @@ import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { sampleRound } from '../mock/debate-room.test-support';
 import type { LocalPublication } from '../../features/round-media/model/media-publication';
 import type { RoundSnapshot } from './round';
-import { spokenChange, spokenFloor, spokenFloorKey } from './spoken-floor';
+import {
+  microphoneLeftToStatusLine,
+  spokenChange,
+  spokenFloor,
+  spokenFloorKey,
+} from './spoken-floor';
 
 setupRitewayBun();
 
@@ -187,19 +192,56 @@ describe('spokenFloor: the microphone', () => {
       given:
         'a granted speech whose microphone starts publishing, then drops, then the grant closes',
       should:
-        'say live only once it publishes, then reconnecting, then closed; a seat off the floor never hears its connection',
+        'say live only once it publishes, leave a loss on the floor to the media status line, say a loss the floor arrives to, then say closed; a seat off the floor never hears its connection',
       actual: [
         said(speech, speech, [null, 'published']),
         said(speech, speech, ['published', 'ill']),
+        said(speech, speech, ['published', 'failed']),
+        said(speech, speech, ['published', 'disconnected']),
+        said(closed, speech, ['disconnected', 'disconnected']),
         said(speech, closed, ['ill', null]),
         said(closed, closed, [null, 'ill']),
       ],
       expected: [
         'Your microphone is live.',
-        'Your microphone is reconnecting.',
+        // Said once, by the media status line with its Retry (ISSUE-1586).
+        null,
+        null,
+        null,
+        // Lost before the floor arrived: the line said it then, not now.
+        'Your microphone is not connected.',
         'Your microphone is closed.',
         null,
       ],
+    });
+  });
+});
+
+describe('microphoneLeftToStatusLine (ISSUE-1586)', () => {
+  test('a loss on the floor is the status line’s; one the floor arrives to is not', () => {
+    const speech = negative('own-speech');
+    const closed: RoundSnapshot = { ...speech, micLive: false };
+    const left = (
+      before: RoundSnapshot,
+      after: RoundSnapshot,
+      publications: readonly [LocalPublication, LocalPublication],
+    ) =>
+      microphoneLeftToStatusLine(
+        spokenFloor(before, publications[0]),
+        spokenFloor(after, publications[1]),
+      );
+    assert({
+      given:
+        'a live microphone that fails, one that reconnects, the floor arriving to a lost one, and no change',
+      should:
+        'leave the two drops to the status line and keep the other two the announcer’s',
+      actual: [
+        left(speech, speech, ['published', 'failed']),
+        left(speech, speech, ['published', 'ill']),
+        left(closed, speech, ['disconnected', 'disconnected']),
+        left(speech, speech, ['published', 'published']),
+      ],
+      expected: [true, true, false, false],
     });
   });
 });

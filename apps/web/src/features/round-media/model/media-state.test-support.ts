@@ -167,8 +167,14 @@ export const localPublicationOf = (input: {
   readonly grants: readonly Source[] | undefined;
   readonly captured: readonly Source[] | undefined;
   readonly muted: boolean | undefined;
+  /** A source's trouble, as the status line names it (ISSUE-1586). */
+  readonly illHealth?: Evidence['illHealth'];
+  readonly missing?: readonly Source[];
 }) => {
-  const base = linkFor(input.connection, [], { failure: input.failure });
+  const base = linkFor(input.connection, input.missing ?? [], {
+    failure: input.failure,
+    illHealth: input.illHealth ?? [],
+  });
   return publicationOf(
     stateWith(
       base.phase === 'live'

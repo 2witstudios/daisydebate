@@ -80,6 +80,18 @@ const missingOf = (live: LiveConnection): readonly Source[] =>
     );
   });
 
+/**
+ * Whether the status line names this source's trouble (it failed, is
+ * missing, waits for permission or is stuck): what it says there, with its
+ * Retry, nothing else repeats (ISSUE-1586).
+ */
+export const sourceTroubleSaid = (
+  live: LiveConnection,
+  source: Source,
+): boolean =>
+  illHealthOf(live).some(([troubled]) => troubled === source) ||
+  missingOf(live).includes(source);
+
 const illHealthWord = {
   permission: 'access is denied',
   absence: 'is unavailable',

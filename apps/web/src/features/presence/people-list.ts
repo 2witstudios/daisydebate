@@ -33,6 +33,8 @@ export type PeopleListDependencies = {
   readonly now: () => string;
   readonly limit: (actorId: string) => Promise<void>;
   readonly onlineActorIds: () => Promise<readonly string[]>;
+  /** Every listed member, shared across readers and kept a while (ISSUE-1595). */
+  readonly listedMembers: () => Promise<number>;
   readonly activity: (
     actorIds: readonly string[],
   ) => Promise<ReadonlyMap<string, PresenceActivity | null>>;
@@ -42,6 +44,7 @@ export type PeopleListDependencies = {
       readonly onlineActorIds: readonly string[];
       readonly admittedAgeBands: readonly AgeBand[];
       readonly now: string;
+      readonly listedMembers: number;
       readonly filter: PeopleFilter;
       readonly query: string | null;
       readonly after: PeopleListCursor | null;
@@ -148,7 +151,10 @@ export async function readPeopleList(
   const { actorId, userId } = requireMemberActor(principal);
   await dependencies.limit(actorId);
   const after = decodePeopleListCursor(input.cursor);
-  const onlineActorIds = await dependencies.onlineActorIds();
+  const [onlineActorIds, listedMembers] = await Promise.all([
+    dependencies.onlineActorIds(),
+    dependencies.listedMembers(),
+  ]);
   const now = dependencies.now();
   const page = await dependencies.page(
     { userId, actorId },
@@ -156,6 +162,7 @@ export async function readPeopleList(
       onlineActorIds,
       admittedAgeBands: ADMITTED_AGE_BANDS,
       now,
+      listedMembers,
       filter: input.filter,
       query: input.query,
       after,

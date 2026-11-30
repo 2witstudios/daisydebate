@@ -26,12 +26,15 @@ const ACCEPT_BUTTON = 'accept-invitation';
  */
 export function AcceptInvitation({
   invitation,
+  destination,
   action,
 }: {
   readonly invitation: {
     readonly invitationId: string;
     readonly inviter: string;
   };
+  /** The page's own `next`, which a refusal that ends the offer keeps. */
+  readonly destination: string;
   readonly action: FormAction<AcceptFormState>;
 }) {
   const [answer, post, posting] = useFormAction(
@@ -55,6 +58,7 @@ export function AcceptInvitation({
         name="invitationId"
         value={invitation.invitationId}
       />
+      <input type="hidden" name="next" value={destination} />
       <h2 className="text-md font-strong text-ink">
         @{invitation.inviter} invited you to Daisy
       </h2>

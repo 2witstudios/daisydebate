@@ -35,6 +35,7 @@ export function ActionForm({
   id,
   className,
   focusOnRefusal,
+  onlyWhenLost = false,
   children,
 }: {
   readonly action: FormStateAction;
@@ -44,6 +45,11 @@ export function ActionForm({
   readonly className?: string;
   /** The element that takes focus once a refusal renders (ISSUE-107). */
   readonly focusOnRefusal?: string;
+  /**
+   * For one row's form among several: a refusal moves focus only if it was
+   * lost, never away from where the member has since put it (ISSUE-1593).
+   */
+  readonly onlyWhenLost?: boolean;
   readonly children: (body: ActionFormBody) => ReactNode;
 }) {
   const [answered, post, posting] = useFormAction(
@@ -59,6 +65,7 @@ export function ActionForm({
     answered,
     error === undefined ? undefined : focusOnRefusal,
     !pending,
+    { onlyWhenLost },
   );
   return (
     <form

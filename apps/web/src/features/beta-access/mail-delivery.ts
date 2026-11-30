@@ -74,20 +74,17 @@ export function createMailIntentDelivery(input: {
         kind: 'postponed',
         until: addMs(input.now(), ADDRESS_WAIT_MS),
       };
-    // A member invitation never tried before is plainly unsent at its
-    // deadline, so it must not count as perhaps sent to that address.
-    if (
-      delivery.kind === 'member-invitation' &&
-      claim.attempts <= 1 &&
-      nowMs(input) >= instantMs(delivery.sendBefore)
-    )
-      return { kind: 'cancelled', errorCode: 'not-owed' };
-    if (
+    // One reading of the clock decides the deadline (ISSUE-1592): a member
+    // invitation never tried before is plainly unsent at it, so it must not
+    // count as perhaps sent to that address.
+    const pastDeadline =
       (delivery.kind === 'invitation' ||
         delivery.kind === 'member-invitation') &&
-      nowMs(input) >= instantMs(delivery.sendBefore)
-    )
-      return { kind: 'failed', errorCode: 'delivery-unknown' };
+      nowMs(input) >= instantMs(delivery.sendBefore);
+    if (pastDeadline)
+      return delivery.kind === 'member-invitation' && claim.attempts <= 1
+        ? { kind: 'cancelled', errorCode: 'not-owed' }
+        : { kind: 'failed', errorCode: 'delivery-unknown' };
     // An owner digest with no owner address configured has nowhere to go.
     const addressed:
       | readonly [string, Pick<EmailMessage, 'subject' | 'text' | 'html'>]
