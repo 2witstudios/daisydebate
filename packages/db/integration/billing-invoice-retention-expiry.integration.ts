@@ -1,5 +1,4 @@
 import { hostWaits } from '@daisy/worker/host';
-import { addMs } from '@daisy/clock';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { requireTestServices } from '@daisy/config';
 import { assertRejects } from '@daisy/errors/testing';
@@ -9,6 +8,11 @@ import { finishedOrBlockedBehind } from '../src/testing';
 import { withSelectedInvoice } from './billing-invoice-retention.test-support';
 requireTestServices(process.env);
 setupRitewayBun();
+
+/** How long the claim lives once the write's table is held. */
+const CLAIM_WINDOW_MS = 3_000;
+/** How soon the write must be seen waiting on the lock: well inside the window. */
+const BLOCKED_WITHIN_MS = 1_500;
 
 test(
   'invoice write wait crossing claim expiry rolls back retained witness and exact cursor',
@@ -50,19 +54,23 @@ test(
           !claimed.state.claim
         )
           throw Error('Missing short initial claim');
-        claimed.state.claim.expiresAt = addMs(
-          claimed.state.claim.claimedAt,
-          700,
-        );
+        // The claim keeps its own expiry through the setup below; the short
+        // window starts only once the write's table is held (ISSUE-1614: a
+        // 700 ms window from the claim ran out during setup on a slow runner,
+        // so the call was refused at its first authority check and never
+        // reached the lock).
         await fixture.sql`update privacy_jobs set billing_cleanup=${JSON.stringify(claimed.state)}::text::jsonb where id=${jobId}`;
-        const [before] =
-          await fixture.sql`select attempts,retry_at,billing_cleanup from privacy_jobs where id=${jobId}`;
         const holder = await fixture.sql.reserve();
         let observed: Promise<unknown> | undefined;
         try {
           await holder`begin`;
           await holder`lock table billing_payment_observations in share mode`;
           const [backend] = await holder`select pg_backend_pid() as pid`;
+          await fixture.sql`update privacy_jobs set billing_cleanup=jsonb_set(billing_cleanup, '{claim,expiresAt}',
+            to_jsonb(to_char((clock_timestamp() + (${CLAIM_WINDOW_MS} * interval '1 millisecond')) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')))
+            where id=${jobId}`;
+          const [before] =
+            await fixture.sql`select attempts,retry_at,billing_cleanup from privacy_jobs where id=${jobId}`;
           const result = cleanup.retainInvoice(
             jobId,
             claimed.state.claim.id,
@@ -74,7 +82,7 @@ test(
             result,
             fixture.sql,
             Number(backend!.pid),
-            { waits: hostWaits, deadlineMs: 300 },
+            { waits: hostWaits, deadlineMs: BLOCKED_WITHIN_MS },
           );
           const [edge] =
             await holder`select clock_timestamp()<(billing_cleanup->'claim'->>'expiresAt')::timestamptz as live from privacy_jobs where id=${jobId}`;
@@ -111,5 +119,5 @@ test(
         }
       },
     ),
-  15000,
+  30_000,
 );
