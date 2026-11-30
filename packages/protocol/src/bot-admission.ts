@@ -108,8 +108,18 @@ export type BotGenerationAdmission =
       readonly kind: 'language';
       readonly model: string | null;
       readonly workerKind: string;
+      /**
+       * What the answer is for: the seat's turn, a restarted speech's
+       * continuation (BOTI-5), or a point of information's one line, which
+       * is never the speech's answer.
+       */
+      readonly line: 'turn' | 'continuation' | 'point';
+      /** A speech's answer was received, by any claim of this seat. */
       readonly answered: boolean;
+      /** The seat has said lines in this speech. */
       readonly said: boolean;
+      /** This claim's own run already bought a continuation. */
+      readonly continued: boolean;
     }
   | {
       readonly kind: 'tts';
@@ -118,18 +128,34 @@ export type BotGenerationAdmission =
       readonly characters: number;
       readonly budget: number;
     };
-/** A received or already-spoken answer is bought once, even across control recovery. */
+/**
+ * A received or already-spoken answer is bought once, even across control
+ * recovery. A restarted speech instead buys one continuation per claim
+ * (BOTI-5); a point's line is bought beside the speech's answer.
+ */
 export function decideBotGeneration(
   input: BotGenerationAdmission,
 ):
   | { readonly kind: 'admit'; readonly model: string }
   | { readonly kind: 'final'; readonly message: string }
   | { readonly kind: 'unconfigured' } {
-  if (input.kind === 'language' && input.workerKind === 'speech') {
-    if (input.answered)
-      return { kind: 'final', message: 'Speech already answered' };
-    if (input.said) return { kind: 'final', message: 'Speech already begun' };
-  }
+  if (input.kind === 'language' && input.workerKind === 'speech')
+    switch (input.line) {
+      case 'turn':
+        if (input.answered)
+          return { kind: 'final', message: 'Speech already answered' };
+        if (input.said)
+          return { kind: 'final', message: 'Speech already begun' };
+        break;
+      case 'continuation':
+        if (!input.said)
+          return { kind: 'final', message: 'Nothing to continue' };
+        if (input.continued)
+          return { kind: 'final', message: 'Speech already continued' };
+        break;
+      case 'point':
+        break;
+    }
   if (input.kind === 'tts' && input.spoken + input.characters > input.budget)
     return { kind: 'final', message: 'Speech budget exhausted' };
   if (!input.model?.trim()) return { kind: 'unconfigured' };

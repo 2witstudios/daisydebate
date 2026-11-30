@@ -20,6 +20,7 @@ const round = {
   startedAt: roundAt(0),
   completedAt: null,
   outcome: null,
+  botInterjections: false,
 };
 const snapshot = { round, rules, checkpoint: emptyCheckpoint, segments: [] };
 const read = (now: number) =>

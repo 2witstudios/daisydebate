@@ -13,6 +13,7 @@ import { createAppError } from '@daisy/errors';
 import { idSchema } from '@daisy/protocol/primitives';
 import type { ProviderCall } from '../../server/provider-budget';
 import type { Owed } from './duty';
+import type { PointLine } from './model/point-line';
 import { debaterPrompt } from './debater-prompt';
 import { createPhraseSource } from './phrase-source';
 
@@ -22,6 +23,8 @@ type Store = {
   readonly beginRoundBotGeneration: Producer['beginGeneration'];
   readonly finishRoundBotGeneration: Producer['finishGeneration'];
   readonly verifyRoundBotPublication: Producer['verifyBotPublication'];
+  /** A point's line re-checks the point's window, never the floor (BOTI-3, BOTI-4). */
+  readonly verifyRoundBotPoint: Producer['verifyBotPoint'];
 };
 function requireActive(signal: AbortSignal) {
   if (signal.aborted) throw createAppError('CONFLICT', 'Generation cancelled');
@@ -31,6 +34,15 @@ type Usage = {
   readonly outputTokens: number;
   readonly characters: number;
 };
+/**
+ * The most tokens a point's line asks for (BOTI-3, BOTI-4), in place of the
+ * speech's own bound: its one sentence is at most 20 words, about 30 tokens,
+ * and a low reasoning effort spends a fifth or so of the bound before the
+ * first word, so 400 leaves the sentence ample room while the stream still
+ * ends within a second or two of it, instead of running on for a speech's
+ * worth. Only the first sentence is ever said.
+ */
+export const POINT_LINE_MAX_TOKENS = 400;
 /** How long after each refused usage record it is asked again, by itself. */
 const SETTLE_AGAIN_AFTER_MS = [200, 400, 800, 1600, 3200];
 const NO_USAGE: Usage = { inputTokens: 0, outputTokens: 0, characters: 0 };
@@ -65,6 +77,19 @@ export function createBotGeneration(input: {
    * did not serve it (`failed`) or may have (`unknown`), and `finish` records
    * whichever usage is then known.
    */
+  /**
+   * The authority an answer settles under: a point's line under the
+   * point's own window, anything else under the claim's live floor.
+   */
+  const verifyFor = async (
+    scope: BotPublicationScope,
+    token: string,
+    request: Parameters<Producer['beginGeneration']>[2],
+  ) => {
+    if (request.line === 'point')
+      await input.store.verifyRoundBotPoint(scope, token);
+    else await input.store.verifyRoundBotPublication(scope, token);
+  };
   const send = <P, R>(
     scope: BotPublicationScope,
     token: string,
@@ -156,7 +181,7 @@ export function createBotGeneration(input: {
             finished = true;
           }
           requireActive(signal);
-          await input.store.verifyRoundBotPublication(scope, token);
+          await verifyFor(scope, token, request);
         },
       };
     });
@@ -170,7 +195,7 @@ export function createBotGeneration(input: {
     scope: BotPublicationScope,
     token: string,
     signal: AbortSignal,
-    to: Owed,
+    to: Owed | PointLine,
   ) => {
     const producer = createPhraseSource();
     const stream = createPhraseStream();
@@ -201,11 +226,20 @@ export function createBotGeneration(input: {
       });
       await recorded;
     };
-    const ended = send(scope, token, { kind: 'language' }, signal, {
+    // A point's one line is bought beside the speech's answer (BOTI-3,
+    // BOTI-4); a restarted speech's rest is its continuation (BOTI-5).
+    const request =
+      to.kind === 'point-question' || to.kind === 'point-reply'
+        ? ({ kind: 'language', line: 'point' } as const)
+        : to.kind === 'continuation'
+          ? ({ kind: 'language', line: 'continuation' } as const)
+          : ({ kind: 'language' } as const);
+    const ended = send(scope, token, request, signal, {
       buildProviderInput: (context) => ({
         model: context.model,
         messages: debaterPrompt(context, scope, input.nowMs(), to),
-        maxTokens: input.maxTokens,
+        maxTokens:
+          request.line === 'point' ? POINT_LINE_MAX_TOKENS : input.maxTokens,
         temperature: 0.6,
         // Thinking comes before the first word: the least the model accepts.
         reasoning: input.reasoning,
@@ -286,7 +320,7 @@ export function createBotGeneration(input: {
         }
         if (verified) return;
         requireActive(signal);
-        await input.store.verifyRoundBotPublication(scope, token);
+        await verifyFor(scope, token, request);
         verified = true;
       },
       close,
@@ -301,6 +335,8 @@ export function createBotGeneration(input: {
       phraseId: string,
       text: string,
       signal: AbortSignal,
+      /** A point of information's line, voiced before its seat holds a floor (BOTI-4). */
+      line?: 'point',
     ) => {
       if (
         !idSchema.safeParse(phraseId).success ||
@@ -311,7 +347,9 @@ export function createBotGeneration(input: {
       return dispatch(
         scope,
         token,
-        { kind: 'tts', characters: text.length },
+        line === undefined
+          ? { kind: 'tts', characters: text.length }
+          : { kind: 'tts', characters: text.length, line },
         signal,
         {
           buildProviderInput: (context) => ({

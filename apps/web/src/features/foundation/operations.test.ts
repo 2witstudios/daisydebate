@@ -43,6 +43,7 @@ const storedRound: RoundHydration = {
   resolution: 'A representative resolution',
   status: 'opening',
   currentStage: null,
+  botInterjections: false,
   launchedAt: '2026-10-10T12:00:00.000Z',
   startedAt: null,
   completedAt: null,

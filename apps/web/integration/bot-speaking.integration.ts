@@ -114,6 +114,9 @@ for (const mode of ['valid', 'provider-error'] as const)
         listenToken: media.botListenToken,
         readPeers: media.botPeers,
         waits: time.waits,
+        // This Round takes no bot points: a seat presses nothing.
+        roundCommand: () =>
+          Promise.reject(new Error('This Round takes no bot points')),
         nextId: createId,
         nowMs: () => Date.now(),
         callTimeoutMs: 10000,

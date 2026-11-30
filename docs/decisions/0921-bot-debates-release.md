@@ -7,7 +7,8 @@ work on it with only some users having access to it"). Builds on
 [ADR 0118](0118-release-and-ops-flags.md) (release flags and account
 overrides). Amended by [ADR 0941](0941-premium-launch-offer.md): a free
 account's AI judge is its own trial, on any casual Round, no longer bound to
-the free bot Round.
+the free bot Round. Amended by [ADR 0950](0950-bots-in-interjections.md): a
+second release flag, `bot-interjections`, frozen on the Round the same way.
 
 ## Context
 

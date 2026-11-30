@@ -249,3 +249,58 @@ test('the actual generation owner never buys a received speech again after contr
     });
   }, botControlOptions);
 });
+
+test('a restarted speech buys one continuation per claim, and anything beyond is final (BOTI-5)', async () => {
+  await withRoomRuntime(async (f) => {
+    const { roundId, claim } = await ownSpeech(f);
+    const usage = { inputTokens: 1, outputTokens: 1, characters: 0 };
+    const bought = await f.store.beginRoundBotGeneration(
+      claim.scope,
+      claim.token,
+      { kind: 'language' },
+    );
+    await f.store.finishRoundBotGeneration(
+      claim.scope,
+      bought.execution,
+      'received',
+      usage,
+    );
+    // The seat said its first line, then its worker was lost.
+    await f.sql`insert into utterances(id,round_id,segment_id,round_participant_id,sequence,text,complete,bot_phrase_id,bot_duration_ms)
+      values(${'u'.repeat(24)},${roundId},${claim.scope.segmentId},${claim.scope.roundParticipantId},0,'My first point stands.',true,${'p'.repeat(24)},2000)`;
+    await f.sql`update round_bot_publications set lease_expires_at=clock_timestamp()-interval '1 second' where round_id=${roundId}`;
+    const successor = await f.store.claimRoundBotWorker(claim.scope);
+    const outcome = async (line?: 'continuation') => {
+      try {
+        const begun = await f.store.beginRoundBotGeneration(
+          successor.scope,
+          successor.token,
+          line === undefined
+            ? { kind: 'language' }
+            : { kind: 'language', line },
+        );
+        await f.store.finishRoundBotGeneration(
+          successor.scope,
+          begun.execution,
+          'received',
+          usage,
+        );
+        return 'admitted';
+      } catch (error) {
+        return isFinalBotSpeechRefusal(error) ? 'final' : 'refused';
+      }
+    };
+    assert({
+      given:
+        'a speech whose seat said a line under a lost claim: its successor asking to open again, to continue, and to continue a second time',
+      should:
+        'refuse the opening as final, admit one continuation, and refuse the second as final',
+      actual: [
+        await outcome(),
+        await outcome('continuation'),
+        await outcome('continuation'),
+      ],
+      expected: ['final', 'admitted', 'final'],
+    });
+  }, botControlOptions);
+});

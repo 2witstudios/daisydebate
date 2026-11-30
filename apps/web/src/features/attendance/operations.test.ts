@@ -67,6 +67,7 @@ const facts = (
       id: 'round',
       status: 'active',
       currentStage: 'live',
+      botInterjections: false,
       version: 1,
       startedAt: iso(openedAtMs - rules.countdownMs),
       completedAt: null,

@@ -10,6 +10,7 @@ import {
   type RequestCooldown,
 } from '@daisy/protocol/interjection';
 import { segmentDueAtMs } from '@daisy/protocol/segment-end';
+import { policiesIn } from '@daisy/protocol/interjection-coverage';
 import type { ClockSegment, ClockState } from './round-clock-state';
 import type { ClockChange, ClockTransition } from './round-clock-transition';
 
@@ -24,42 +25,6 @@ import type { ClockChange, ClockTransition } from './round-clock-transition';
  */
 
 const iso = (ms: number): string => new Date(ms).toISOString();
-
-type RulesSegment = RoundRules['segments'][number];
-
-/** Whether a policy takes requests in this segment: its coverage, less its exclusions (INTJ-7). */
-const covers = (policy: InterjectionPolicy, segment: RulesSegment): boolean => {
-  if (policy.except.includes(segment.key)) return false;
-  switch (policy.in) {
-    case 'one-speaker-speeches':
-      return segment.type === 'speech' && segment.speak.rights === 'one';
-    case 'speeches':
-      return segment.type === 'speech';
-    case 'all-segments':
-      return true;
-  }
-};
-
-/** The policies the rules freeze that take requests in this segment. */
-export const policiesIn = (
-  rules: RoundRules,
-  sequence: number,
-): readonly InterjectionPolicy[] => {
-  const segment = rules.segments[sequence];
-  return segment === undefined
-    ? []
-    : rules.interaction.interjections.filter((policy) =>
-        covers(policy, segment),
-      );
-};
-
-/** The kind's policy if it takes requests in this segment, else null. */
-export const policyIn = (
-  rules: RoundRules,
-  sequence: number,
-  kind: InterjectionKind,
-): InterjectionPolicy | null =>
-  policiesIn(rules, sequence).find((policy) => policy.kind === kind) ?? null;
 
 /**
  * Airtime the open segment's row holds for a stopped clock right now. A
