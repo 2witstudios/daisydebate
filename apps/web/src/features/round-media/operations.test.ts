@@ -771,3 +771,50 @@ test("another seat's revocation never refuses an eligible caller while the room 
     actual: () => operations.session(world.roundId, affirmative.actorId),
   });
 });
+
+test('a read waiting on a pass this runtime holds claims when that pass ends, without polling its lease (FAST-11)', async () => {
+  const { world, affirmative } = await admitted();
+  let holding = false;
+  let claimsWhileHeld = 0;
+  let waits = 0;
+  const claim = world.input.store.claimMediaReconcile;
+  const operations = createRoundMediaOperations({
+    ...world.input,
+    store: {
+      ...world.input.store,
+      // The lease as the store keeps it: a claim waits while the hold runs.
+      claimMediaReconcile: (async (...args: Parameters<typeof claim>) => {
+        if (!holding) return claim(...args);
+        claimsWhileHeld++;
+        return { kind: 'wait', reason: 'lease', retryAt: '' };
+      }) as typeof claim,
+    },
+    wait: async () => {
+      waits++;
+      await new Promise(setImmediate);
+    },
+  });
+  const inHold = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const hold = operations.holdForCapture(world.sessionId, async () => {
+    holding = true;
+    inHold.resolve();
+    await release.promise;
+    holding = false;
+  });
+  await inHold.promise;
+  const read = operations.reconcile(world.roundId, affirmative.actorId);
+  for (let turn = 0; turn < 20; turn++)
+    await new Promise((done) => setImmediate(done));
+  const whileHeld = { claimsWhileHeld, waits };
+  release.resolve();
+  await hold;
+  const answered = await read;
+  assert({
+    given: 'a read arriving while capture holds the session in this runtime',
+    should:
+      'try the lease once, wait for that pass to end rather than polling, then be served',
+    actual: { ...whileHeld, served: answered.roundId === world.roundId },
+    expected: { claimsWhileHeld: 1, waits: 0, served: true },
+  });
+});

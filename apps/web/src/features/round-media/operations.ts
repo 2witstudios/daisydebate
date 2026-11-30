@@ -52,6 +52,7 @@ const mediaDeferred = (cause?: unknown) =>
   createRefusal('INFRASTRUCTURE', 'media-deferred', undefined, cause);
 export const isMediaDeferred = (error: unknown) =>
   isAppError(error) && error.reason === 'media-deferred';
+const ignore = () => undefined;
 /** One read waiting until a pass has served its own version. */
 type ServeWaiter = {
   readonly version: number;
@@ -78,7 +79,35 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
     if (!state) throw createAppError('NOT_FOUND');
     return state;
   };
-  const run = createMediaReconcileRun(input, buildProjection, snapshot);
+  const runClaimed = createMediaReconcileRun(input, buildProjection, snapshot);
+  /** The pass this runtime is running on each session, which holds its lease. */
+  const passing = new Map<string, Promise<unknown>>();
+  const run: typeof runClaimed = (claim, ...rest) => {
+    const pass = runClaimed(claim, ...rest);
+    const { sessionId } = claim.fence;
+    passing.set(sessionId, pass);
+    const done = () => {
+      if (passing.get(sessionId) === pass) passing.delete(sessionId);
+    };
+    void pass.then(done, done);
+    return pass;
+  };
+  /**
+   * After a claim that waited: a lease a pass here holds is released when that
+   * pass ends, so its waiters claim then, with no polling meanwhile (FAST-11).
+   * A lease held elsewhere (another process) is polled at `input.wait`.
+   */
+  const waitAfter = async (
+    sessionId: string,
+    claim: Awaited<ReturnType<Store['claimMediaReconcile']>>,
+  ) => {
+    const pass =
+      claim.kind === 'wait' && claim.reason === 'lease'
+        ? passing.get(sessionId)
+        : undefined;
+    if (pass) await pass.then(ignore, ignore);
+    else await input.wait();
+  };
   /** The reads each session's one polling loop is still serving. */
   const polls = new Map<string, Set<ServeWaiter>>();
   /** The Rounds the recovery tick is reconciling here, one pass each at a time. */
@@ -95,7 +124,7 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
           owner,
         });
         if (claim.kind === 'claimed') return claim;
-        await input.wait();
+        await waitAfter(sessionId, claim);
         await input.priority(sessionId, 'enter', owner);
       }
     } finally {
@@ -123,7 +152,7 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
           owner: input.nextId(),
         });
         if (claim.kind === 'claimed') await run(claim);
-        else await input.wait();
+        else await waitAfter(sessionId, claim);
       }
     } catch (error) {
       // Readers get only the deferral, so the tracker must get the fault. A pass
