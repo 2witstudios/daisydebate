@@ -151,7 +151,7 @@ export function openWebDatabase({
       drainLaneHolds: resources.drainLaneHolds,
       close: resources.close,
     },
-    createBillingStore(resources, { nextId }),
+    createBillingStore(resources, { nextId, aiAllowance }),
     createMediaReleaseStore(resources, { nextId }),
     createRoundBotAdmissionStore(resources, admission),
     createRoundMaintenanceStore(resources, round),

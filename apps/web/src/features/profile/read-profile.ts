@@ -19,6 +19,7 @@ import {
   type MatchHistoryEntry,
   type MatchHistoryQuery,
   type MemberProfile,
+  type RecordResult,
 } from '@daisy/protocol/member-profile';
 
 export type ProfileStore = Pick<
@@ -127,6 +128,62 @@ const toEntry = (row: HistoryRow): MatchHistoryEntry[] => {
     },
   ];
 };
+
+/** The member's newest completed Round, from their own record. */
+export type FinishedRound = {
+  readonly roundId: string;
+  readonly completedAt: string;
+  /** Null when the Round ended before a resolution was chosen. */
+  readonly resolution: string | null;
+  readonly result: RecordResult;
+};
+
+/** What a member's own record says, for their Home. */
+export type OwnRecord = {
+  readonly latest: FinishedRound | null;
+  /** Whether they have finished any Round at all. */
+  readonly finishedAny: boolean;
+};
+
+/**
+ * A member's own record as their Home reads it (LAUNCH-14): their newest
+ * completed Round and whether they have finished any, in the owner's scope
+ * the profile itself decides. Null when the scope is not the owner's (the
+ * caller is not this member, or the account is closed) or no member holds
+ * the name.
+ */
+export async function readOwnRecord(
+  { store }: { readonly store: Pick<ProfileStore, 'readMemberProfile'> },
+  input: {
+    readonly caller: Caller;
+    readonly username: string;
+    /** The render's instant. */
+    readonly now: string;
+  },
+): Promise<OwnRecord | null> {
+  const read = await store.readMemberProfile({
+    username: input.username,
+    caller: input.caller,
+    decide: (memberActorId, account) =>
+      historyScope(input.caller, memberActorId, account),
+    before: null,
+    limit: 1,
+    clock: spectatorClockAt(input.now),
+  });
+  if (read === null || read.scope !== 'owner') return null;
+  const [entry] = read.rows.flatMap(toEntry);
+  return {
+    latest: entry
+      ? {
+          roundId: entry.roundId,
+          completedAt: entry.completedAt,
+          resolution: entry.resolution,
+          result: entry.result,
+        }
+      : null,
+    finishedAny: read.rows.length > 0,
+  };
+}
 
 /**
  * A member's profile as `identity` may see it (ISSUE-600), or null when no

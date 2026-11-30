@@ -4,7 +4,6 @@ import type {
   JudgePanel,
   MatchHistoryEntry,
   MemberProfile,
-  RecordResult,
 } from '@daisy/protocol/member-profile';
 import { twoSides } from '@daisy/protocol/seats';
 import { sideName } from '../../../features/debate-room/seat-names';
@@ -12,7 +11,6 @@ import type { ProfileView } from '../../../features/profile/read-profile';
 import { Avatar } from '../../components/avatar/avatar';
 import { PremiumMark } from '../../components/premium-mark/premium-mark';
 import { Badge } from '../../components/badge/badge';
-import type { BadgeTone } from '../../components/badge/badge-class';
 import { buttonClass } from '../../components/button/button-class';
 import { cn } from '../../cn';
 import { liveHref } from '../../../features/watch/routes';
@@ -20,6 +18,7 @@ import { MediaPageLink } from '../../round-media/media-page-link';
 import { profileHref } from '../../layout/app-shell/components/destinations';
 import { ProfileActions } from '../profile-actions/profile-actions';
 import { profilePhotoSrc } from '../photo-src';
+import { recordResults } from '../record-result';
 
 const card = 'flex flex-col gap-4 rounded-xl bg-surface p-6 shadow-1';
 const heading = 'text-xs font-bold tracking-widest text-ink-muted uppercase';
@@ -37,14 +36,6 @@ const day = (iso: string) =>
     year: 'numeric',
     timeZone: 'UTC',
   });
-
-const results: Readonly<
-  Record<RecordResult, { readonly label: string; readonly tone: BadgeTone }>
-> = {
-  win: { label: 'Won', tone: 'accent' },
-  loss: { label: 'Lost', tone: 'clay' },
-  'no-ruling': { label: 'No ruling', tone: 'neutral' },
-};
 
 const judges: Readonly<Record<JudgePanel, string>> = {
   ai: 'AI judge',
@@ -97,7 +88,7 @@ function HistoryRow({
   readonly entry: MatchHistoryEntry;
   readonly me: boolean;
 }) {
-  const result = results[entry.result];
+  const result = recordResults[entry.result];
   const title = entry.resolution ?? 'Ended before a resolution was chosen';
   return (
     <li className="flex flex-col gap-1 py-3">
