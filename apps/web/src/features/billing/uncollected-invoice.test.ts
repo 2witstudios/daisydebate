@@ -25,7 +25,12 @@ test('closure cleanup ends only an invoice that moved no money (ISSUE-1588)', ()
       uncollectedInvoiceStep(invoice('uncollectible', 0)),
       uncollectedInvoiceStep({ object: 'invoice' }),
       uncollectedInvoiceStep(invoice('draft', 0, -500)),
+      uncollectedInvoiceStep({
+        object: 'invoice',
+        status: 'draft',
+        amount_paid: 0,
+      }),
     ],
-    expected: ['finalize', 'void', null, null, null, 'void', null, null],
+    expected: ['finalize', 'void', null, null, null, 'void', null, null, null],
   });
 });

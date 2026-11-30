@@ -11,6 +11,7 @@ import type { CleanupDeliveryRequest } from './cleanup-delivery-request';
 import type { createInvoicePassReader } from './invoice-pass-reader';
 import type { CleanupVendorPort } from './cleanup-vendor';
 import { uncollectedInvoiceStep } from './uncollected-invoice';
+import { invoiceStepError } from './invoice-step-error';
 type Store = Pick<
   ReturnType<BillingStore['billingCleanup']>,
   | 'inspect'
@@ -235,7 +236,9 @@ async function endUncollected(
       () => 'done' as const,
       (error: unknown) => {
         input.failed(error);
-        return stripeRefusedStep(error) ? ('refused' as const) : null;
+        return invoiceStepError(error) === 'stripe-refused'
+          ? ('refused' as const)
+          : null;
       },
     );
     if (outcome === null) return null;
@@ -252,11 +255,6 @@ async function endUncollected(
   return current;
 }
 
-/** Stripe declining the step itself, as an invalid request (HTTP 400). */
-const stripeRefusedStep = (error: unknown) =>
-  typeof error === 'object' &&
-  error !== null &&
-  (error as { readonly statusCode?: unknown }).statusCode === 400;
 async function startOwnedInvoice(
   input: Resources,
   request: CleanupDeliveryRequest,

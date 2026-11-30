@@ -143,7 +143,7 @@ type Invoice = {
   readonly periodStart: number;
   readonly periodEnd: number;
   readonly amount: number;
-  status: 'draft' | 'open' | 'paid' | 'void';
+  status: 'draft' | 'open' | 'paid' | 'uncollectible' | 'void';
   paidAt: number | null;
   attemptCount: number;
   /** Stripe's automatic collection; cancelling the subscription turns it off. */
@@ -1012,7 +1012,7 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
   function voidInvoice(_call: Call, invoiceId: string): Reply {
     const invoice = invoices.get(invoiceId);
     if (!invoice) return missing('invoice', invoiceId);
-    if (invoice.status !== 'open')
+    if (invoice.status !== 'open' && invoice.status !== 'uncollectible')
       return stripeError(
         400,
         'You can only void an invoice in open or uncollectible status.',

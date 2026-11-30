@@ -426,3 +426,52 @@ test('a void Stripe denies for want of permission is reported and retried, never
     expected: ['progress', [403], ['failure'], 'progress', ['failure']],
   });
 });
+
+test('a refused finalize goes on to void when the invoice already reads open (ISSUE-1588)', async () => {
+  const calls: string[] = [];
+  let status = 'draft';
+  const starts: unknown[] = [];
+  const deliver = createCleanupInvoiceDelivery({
+    ...resources(),
+    port: {
+      invoice: async () => {
+        calls.push(`read ${status}`);
+        return {
+          ...facts.invoice,
+          status,
+          amount_paid: 0,
+          starting_balance: 0,
+        };
+      },
+      finalizeInvoice: async () => {
+        calls.push('finalize refused');
+        // Another delivery finalized it first.
+        status = 'open';
+        throw Object.assign(Error('not a draft'), { statusCode: 400 });
+      },
+      voidInvoice: async () => {
+        calls.push('void');
+        status = 'void';
+        return {};
+      },
+    },
+    store: {
+      ...store(),
+      frozenOffer: async () => frozen(),
+      invoicePassStep: async (_job, _claim, _work, step) => {
+        starts.push(step.kind);
+        return 'progress';
+      },
+    },
+  });
+  assert({
+    given: 'a draft whose finalize is refused because it already reads open',
+    should: 'read it again, void it, and start its pass on the void invoice',
+    actual: [await deliver(request(null)), calls, starts],
+    expected: [
+      'progress',
+      ['read draft', 'finalize refused', 'read open', 'void', 'read void'],
+      ['start'],
+    ],
+  });
+});
