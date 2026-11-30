@@ -182,6 +182,7 @@ function interjectionOf(round: Snapshot): Part {
         said: 'Nobody is waiting for the floor now.',
         unless: 'any-grant',
       },
+      waiting: true,
     };
   }
   if (role === 'requesting')
