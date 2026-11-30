@@ -173,9 +173,15 @@ test('a database severed mid-speech holds the Round at the lapse, and its return
       // Past the lapse, and long enough that a running clock would visibly have moved.
       await Bun.sleep(FLOOR_GOVERNANCE_LAPSE_MS + 5_000);
       const during = await roundRow(f, roundId);
-      web.failures.length = 0;
       web.proxy.resume();
       const restoredAt = await databaseNow(f);
+      // A step already in flight at the return may still fail on its reconnect;
+      // once the hold is taken, web is back, and nothing may refuse from then on.
+      await until(
+        async () => (await incidentRow(f, roundId)) !== undefined,
+        30_000,
+      );
+      web.failures.length = 0;
       await until(
         async () => (await incidentRow(f, roundId))?.resumed_at != null,
         30_000,
@@ -184,7 +190,7 @@ test('a database severed mid-speech holds the Round at the lapse, and its return
       assert({
         given: 'the severed path restored',
         should:
-          'hold and resume the Round, with web’s loops refusing nothing once it is back',
+          'hold and resume the Round, with web’s loops refusing nothing once the hold is taken',
         actual: {
           resumed: incident?.resumed_at != null,
           failures: web.failures,
@@ -259,8 +265,12 @@ test('a database severed past the recovery bound ends the Round as the platform�
       await Bun.sleep(
         FLOOR_GOVERNANCE_LAPSE_MS + roundIncidentPolicy.recoveryBoundMs + 2_000,
       );
-      web.failures.length = 0;
       web.proxy.resume();
+      await until(
+        async () => (await incidentRow(f, roundId)) !== undefined,
+        30_000,
+      );
+      web.failures.length = 0;
       await until(
         async () => (await roundRow(f, roundId)).status !== 'active',
         30_000,
