@@ -6,7 +6,7 @@ import { createId } from '@paralleldrive/cuid2';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { createResendSender } from '../src/features/mail/resend-sender';
 import { resendRequest } from '../src/features/mail/resend-capture.test-support';
-import { createNotificationDigestDelivery } from '../src/features/notifications/email/delivery';
+import { createNotificationEmailDelivery } from '../src/features/notifications/email/delivery';
 import { inviteToRoom } from '../src/features/room-invitations/operations';
 import { withRoomRuntime } from './room-runtime.test-support';
 
@@ -86,11 +86,15 @@ test('a host invites a judge and a debater; the held judge seat waits for its co
           });
         },
       });
-      // The quiet time has passed and both members are away.
-      await f.sql`update notification_digests set next_attempt_at=clock_timestamp()
-        where user_id in (${judge.userId},${debater.userId})`;
-      await createNotificationDigestDelivery({
+      // Both members are away: an invitation is emailed at once.
+      await f.sql`update notification_emails set next_attempt_at=clock_timestamp()
+        where notification_id in (select id from notifications
+          where user_id in (${judge.userId},${debater.userId}))`;
+      await createNotificationEmailDelivery({
         store: f.store,
+        access: { canReadTournament: () => false },
+        offerStands: async () => false,
+        spentSince: async () => ({ sent: 0, held: 0 }),
         isOnline: async () => false,
         deliver: async (message) => {
           await sender.send(message);
@@ -109,13 +113,13 @@ test('a host invites a judge and a debater; the held judge seat waits for its co
           .filter((mail) => mail.to === emailOf(userId))
           .map((mail) => ({
             judge: mail.text.includes('invited you to judge'),
-            inbox: mail.text.includes(`${APP}/notifications`),
+            room: mail.text.includes(`${APP}/rooms/${view.id}`),
             unsubscribe: mail.text.includes(`${APP}/unsubscribe?`),
           }));
       assert({
         given: 'a host inviting one member to judge and another to debate',
         should:
-          'give each an unread inbox row and one digest in the inbox’s words, linking the inbox and how to unsubscribe',
+          'give each an unread inbox row and one email about it, opening the Room and saying how to unsubscribe',
         actual: {
           judgeInbox: await inboxOf(judge.userId),
           debaterInbox: await inboxOf(debater.userId),
@@ -129,8 +133,8 @@ test('a host invites a judge and a debater; the held judge seat waits for its co
           debaterInbox: [
             { kind: 'room_invitation', roomId: view.id, seat: 'side' },
           ],
-          judgeMail: [{ judge: true, inbox: true, unsubscribe: true }],
-          debaterMail: [{ judge: false, inbox: true, unsubscribe: true }],
+          judgeMail: [{ judge: true, room: true, unsubscribe: true }],
+          debaterMail: [{ judge: false, room: true, unsubscribe: true }],
         },
       });
 

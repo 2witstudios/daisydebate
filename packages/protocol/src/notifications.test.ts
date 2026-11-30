@@ -2,6 +2,7 @@ import { assert, setupRitewayBun, test } from 'riteway/bun';
 import {
   defaultNotificationChoices,
   emailedNotificationKinds,
+  emailWaitOf,
   kindsAbout,
   notificationChoicePairs,
   notificationKinds,
@@ -41,6 +42,7 @@ test('notification kinds', () => {
       'media_release_club_confirmed',
       'media_release_withdrawn',
       'media_release_club_asked',
+      'premium_trial_used',
     ],
   });
 });
@@ -48,7 +50,7 @@ test('notification kinds', () => {
 test('choice pairs', () => {
   assert({
     given: 'the channels each kind is sent on',
-    should: 'offer email only for the kinds gathered into email',
+    should: 'offer email only for the kinds sent by email',
     actual: notificationChoicePairs.map(
       ({ kind, channel }) => `${kind}.${channel}`,
     ),
@@ -73,13 +75,17 @@ test('choice pairs', () => {
       'judge_unassigned.in_app',
       'tournament_draw_changed.in_app',
       'tournament_room_ready.in_app',
+      'tournament_room_ready.email',
       'tournament_results_released.in_app',
+      'tournament_results_released.email',
       'media_release_requested.in_app',
       'media_release_declined.in_app',
       'media_release_signed.in_app',
       'media_release_club_confirmed.in_app',
       'media_release_withdrawn.in_app',
       'media_release_club_asked.in_app',
+      'premium_trial_used.in_app',
+      'premium_trial_used.email',
     ],
   });
 });
@@ -128,6 +134,24 @@ test('catalogue', () => {
       'room_invitation',
       'friend_request_received',
       'dm_request',
+      'tournament_room_ready',
+      'tournament_results_released',
+      'premium_trial_used',
+    ],
+  });
+  assert({
+    given: 'each emailed kind (LAUNCH-11)',
+    should:
+      'send an invitation and a ready Room at once, the trial offer the next day, and the rest after a quiet wait',
+    actual: emailedNotificationKinds.map((kind) => [kind, emailWaitOf(kind)]),
+    expected: [
+      ['round_decision_released', 'quiet'],
+      ['room_invitation', 'at-once'],
+      ['friend_request_received', 'quiet'],
+      ['dm_request', 'quiet'],
+      ['tournament_room_ready', 'at-once'],
+      ['tournament_results_released', 'quiet'],
+      ['premium_trial_used', 'next-day'],
     ],
   });
   assert({
@@ -149,6 +173,7 @@ test('catalogue', () => {
         'recording_ready',
         'round_started',
         'round_decision_released',
+        'premium_trial_used',
       ],
       ['challenge_received', 'challenge_accepted'],
       [
@@ -182,7 +207,7 @@ test('an urgent kind cannot be emailed', () => {
     subject: 'challenge',
     urgency: 'urgent',
     // @ts-expect-error an urgent kind has no email policy
-    email: 'batched',
+    email: { wait: 'at-once' },
   } satisfies NotificationKindSpec;
   assert({
     given: 'an urgent entry written with an email policy',

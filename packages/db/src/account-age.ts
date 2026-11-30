@@ -1,4 +1,6 @@
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
+import { ageBands } from '@daisy/protocol/ladder';
+import { listedWord } from './lifecycle-sql';
 import { idSchema } from '@daisy/protocol/primitives';
 import { createAppError } from '@daisy/errors';
 import type { PrivacyAdopter } from './privacy/contracts';
@@ -31,6 +33,15 @@ export async function loadAccountAgeSource(tx: Tx, userId: string) {
       }
     : null;
 }
+
+/**
+ * Whether the account `user` names is an adult now: its durable age record
+ * (`daisy_age_band`, the one rule) says 18 or over. No valid record is not
+ * an adult, so a rule that asks fails closed. The alias is its own.
+ */
+export const accountIsAdult = (user: SQL): SQL =>
+  sql`exists(select 1 from account_age adult_age where adult_age.user_id=${user}
+    and public.daisy_age_band(adult_age.birth_month,adult_age.version,adult_age.recorded_at,clock_timestamp())=${listedWord(ageBands, 'adult')})`;
 
 export const accountAgePrivacyAdopter: PrivacyAdopter = {
   id: 'account-age',

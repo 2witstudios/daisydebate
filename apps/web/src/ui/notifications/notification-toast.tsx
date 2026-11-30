@@ -133,7 +133,7 @@ const looks: Record<NotificationKind, ToastLook> = {
     ink: 'text-gold',
     icon: 'trophy',
     eyebrow: 'Decision in',
-    action: 'See the decision',
+    action: 'Open the Round',
   },
   friend_request_received: {
     hue: 'bg-accent-soft text-accent',
@@ -169,6 +169,14 @@ const looks: Record<NotificationKind, ToastLook> = {
   media_release_club_confirmed: release('check', 'See your release'),
   media_release_withdrawn: release('lock', 'See the release'),
   media_release_club_asked: release('users', 'Confirm releases'),
+  // Never toasted (shell policy); the shape stays total.
+  premium_trial_used: {
+    hue: 'bg-gold-soft text-gold',
+    ink: 'text-gold',
+    icon: 'trophy',
+    eyebrow: 'Premium',
+    action: 'See Premium',
+  },
 };
 
 /**
