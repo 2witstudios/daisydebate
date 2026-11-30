@@ -44,6 +44,7 @@ const deps = (
   now: () => '2026-11-02T00:00:00.000Z',
   limit: async () => {},
   onlineActorIds: async () => [me, ada, bea],
+  listedMembers: async () => 3,
   activity: async () =>
     new Map([
       [me, 'active' as const],
@@ -138,6 +139,24 @@ describe('readPeopleList', () => {
       should: 'ask for exactly the bands the account floor admits',
       actual: seen,
       expected: [ADMITTED_AGE_BANDS],
+    });
+  });
+
+  test('the list is counted from the shared total, never per poll (ISSUE-1595)', async () => {
+    const seen: number[] = [];
+    const base = deps();
+    await read({
+      listedMembers: async () => 10_000,
+      page: (scope, input) => {
+        seen.push(input.listedMembers);
+        return base.page(scope, input);
+      },
+    });
+    assert({
+      given: 'a shared count of 10,000 listed members',
+      should: 'hand that count to the page read',
+      actual: seen,
+      expected: [10_000],
     });
   });
 

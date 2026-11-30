@@ -64,6 +64,7 @@ describe('observedRoundOf', () => {
       expected: [
         'speech',
         {
+          kind: 'speech',
           label: `${rules[0]!.key} · ${rules[0]!.label}`,
           remainingMs: rules[0]!.durationMs - 60_000,
         },
@@ -81,7 +82,11 @@ describe('observedRoundOf', () => {
       actual: [watched.stage, watched.clock, watched.speeches[0]?.state],
       expected: [
         'countdown',
-        { label: 'Starts in', remainingMs: countdown - 4_000 },
+        {
+          kind: 'countdown',
+          label: 'Starts in',
+          remainingMs: countdown - 4_000,
+        },
         'next',
       ],
     });
@@ -215,7 +220,11 @@ describe('observedRoundOf, the opening and the judging window', () => {
         ['strike', null, 'next'],
         [
           'opening-prep',
-          { label: 'Prep before the round', remainingMs: 19 * 60_000 },
+          {
+            kind: 'prep',
+            label: 'Prep before the round',
+            remainingMs: 19 * 60_000,
+          },
           ['preparing', 'preparing'],
           'next',
           null,
@@ -262,7 +271,7 @@ describe('observedRoundOf, the opening and the judging window', () => {
       actual: [watched.stage, watched.clock, watched.prepMs],
       expected: [
         'judging',
-        { label: 'Judging window', remainingMs: 29 * 60_000 },
+        { kind: 'judging', label: 'Judging window', remainingMs: 29 * 60_000 },
         null,
       ],
     });

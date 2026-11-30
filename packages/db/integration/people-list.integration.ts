@@ -12,7 +12,12 @@ import {
   purgeExpiredChallenges,
 } from '../src/challenges/store';
 import { readChosenStatus, writeChosenStatus } from '../src/presence/settings';
-import { readPeopleListPage } from '../src/presence/people-list';
+import {
+  countListedMembers,
+  listedNamesAfter,
+  readPeopleListPage,
+} from '../src/presence/people-list';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { createReportStore, reportOperations } from '../src/reports/store';
 import { contactReactions } from '../src/contact-composition';
 import { createContactStore } from '../src/contacts/store';
@@ -56,7 +61,7 @@ const open = async () => {
   };
 };
 
-const page = (
+const page = async (
   ctx: Awaited<ReturnType<typeof open>>,
   over: Partial<Parameters<typeof readPeopleListPage>[2]> = {},
 ) =>
@@ -67,6 +72,10 @@ const page = (
       onlineActorIds: [ctx.me.actorId, ctx.them.actorId],
       admittedAgeBands: ADMITTED_AGE_BANDS,
       now: ctx.now,
+      listedMembers: await countListedMembers(ctx.database, {
+        now: ctx.now,
+        admittedAgeBands: ADMITTED_AGE_BANDS,
+      }),
       filter: 'all',
       // Other suites' members share this database: read only this fixture's.
       query: ctx.them.userId,
@@ -84,6 +93,10 @@ test('the people list shows everyone, online or not, except the reader and a blo
       (await page(ctx)).rows.map((row) => [row.actorId, row.online]);
     const reader = await page(ctx, { query: ctx.me.userId });
     const open_ = await seen();
+    // A fixed shared total: the list subtracts only the reader and its blocks.
+    const everyone = async () =>
+      (await page(ctx, { listedMembers: 1000 })).counts.everyone;
+    const everyoneOpen = await everyone();
     // Counts span the shared database, but only these ids hold a lease here.
     const onlineCount = async () => (await page(ctx)).counts.online;
     const leased = await onlineCount();
@@ -121,6 +134,14 @@ test('the people list shows everyone, online or not, except the reader and a blo
         }),
     );
     const blocked = await page(ctx);
+    const everyoneBlocked = await everyone();
+    assert({
+      given: 'a shared total of 1000 listed members, then a block',
+      should:
+        'count everyone but the reader, then everyone but the reader and the blocked pair',
+      actual: [everyoneOpen, everyoneBlocked],
+      expected: [999, 998],
+    });
     assert({
       given:
         'the other member online, with no lease, appearing offline, Busy, then blocking the reader',
@@ -231,6 +252,264 @@ test('the people list counts, and orders friends, then online, then by name, acr
   }
 });
 
+test('the people list reads friends, then online, then the rest, each from its own order (ISSUE-1595)', async () => {
+  const ctx = await open();
+  const prefix = ctx.me.userId.slice(0, 12);
+  const others = [createId(), createId(), createId()].map((id, index) => ({
+    userId: id,
+    actorId: createId(),
+    // The friend's name sorts last, so friends-first is the order's doing.
+    username: `${prefix}${['zz', 'mm', 'aa'][index]}${id.slice(0, 6)}`,
+  }));
+  const [friend, online, offline] = others as [
+    (typeof others)[number],
+    (typeof others)[number],
+    (typeof others)[number],
+  ];
+  try {
+    for (const other of others) {
+      await ctx.client.unsafe(
+        'insert into users(id,username,email_verified) values($1,$2,true)',
+        [other.userId, other.username],
+      );
+      await ctx.client.unsafe(
+        "insert into actors(id,kind,user_id) values($1,'human',$2)",
+        [other.actorId, other.userId],
+      );
+    }
+    await admitParticipants(
+      ctx.client,
+      others.map((other) => other.userId),
+      ctx.now,
+    );
+    const [low, high] = [ctx.me.actorId, friend.actorId].sort();
+    // A friendship stands on the pair's contact row.
+    await ctx.client.unsafe(
+      'insert into contact_pairs(low_actor_id,high_actor_id) values($1,$2)',
+      [low, high],
+    );
+    await ctx.client.unsafe(
+      "insert into friendships(low_actor_id,high_actor_id,requester_actor_id,state,requested_at,accepted_at) values($1,$2,$3,'accepted',$4,$4)",
+      [low, high, ctx.me.actorId, ctx.now],
+    );
+    const base = { onlineActorIds: [online.actorId], query: prefix };
+    const whole = await page(ctx, base);
+    const walked: string[] = [];
+    let after: Parameters<typeof readPeopleListPage>[2]['after'] = null;
+    for (let step = 0; step < 4; step++) {
+      const one = await page(ctx, { ...base, limit: 1, after });
+      const row = one.rows[0];
+      if (!row) break;
+      walked.push(row.actorId);
+      after = {
+        friend: row.friend,
+        online: row.online,
+        username: row.username,
+        actorId: row.actorId,
+      };
+    }
+    const friends = await page(ctx, { ...base, filter: 'friends' });
+    assert({
+      given:
+        'an offline friend whose name sorts last, an online member and an offline one',
+      should:
+        'list the friend, then the online member, then the offline one, page through them one at a time without repeating, and count one friend and one online',
+      actual: {
+        order: whole.rows.map((row) => row.actorId),
+        walked,
+        friendsTab: friends.rows.map((row) => row.actorId),
+        counts: [whole.counts.friends, whole.counts.online],
+      },
+      expected: {
+        order: [friend.actorId, online.actorId, offline.actorId],
+        walked: [friend.actorId, online.actorId, offline.actorId],
+        friendsTab: [friend.actorId],
+        counts: [1, 1],
+      },
+    });
+  } finally {
+    await ctx.client.unsafe(
+      'delete from friendships where low_actor_id = $1 or high_actor_id = $1',
+      [ctx.me.actorId],
+    );
+    await ctx.client.unsafe(
+      'delete from contact_pairs where (low_actor_id = $1 or high_actor_id = $1) and not (low_actor_id = $2 and high_actor_id = $3)',
+      [ctx.me.actorId, ctx.low, ctx.high],
+    );
+    for (const other of others) {
+      await ctx.client.unsafe('delete from actors where id = $1', [
+        other.actorId,
+      ]);
+      await ctx.client.unsafe(
+        'delete from account_beta_access where user_id = $1',
+        [other.userId],
+      );
+      await ctx.client.unsafe('delete from users where id = $1', [
+        other.userId,
+      ]);
+    }
+    await ctx.cleanup();
+    await ctx.client.close();
+  }
+});
+
+/** Every node of an EXPLAIN (format json) plan. */
+type PlanNode = {
+  readonly 'Node Type': string;
+  readonly 'Relation Name'?: string;
+  readonly 'Index Name'?: string;
+  readonly Plans?: readonly PlanNode[];
+};
+const planNodes = (node: PlanNode): readonly PlanNode[] => [
+  node,
+  ...(node.Plans ?? []).flatMap(planNodes),
+];
+
+test('the rest of the people list is read from the name index, never a scan of every member (ISSUE-1595)', async () => {
+  const ctx = await open();
+  const members = Array.from({ length: 3000 }, () => ({
+    userId: createId(),
+    actorId: createId(),
+  }));
+  const rolledBack = new Error('rolled back');
+  let nodes: readonly PlanNode[] = [];
+  try {
+    await ctx.client
+      .begin(async (tx) => {
+        const userIds = `{${members.map((m) => m.userId).join(',')}}`;
+        const actorIds = `{${members.map((m) => m.actorId).join(',')}}`;
+        await tx`insert into users(id, username, email_verified)
+          select id, 'plan' || id, true from unnest(${userIds}::text[]) as id`;
+        await tx`insert into actors(id, kind, user_id)
+          select a, 'human', u from unnest(${actorIds}::text[], ${userIds}::text[]) as t(a, u)`;
+        await admitParticipants(
+          tx,
+          members.map((m) => m.userId),
+          ctx.now,
+        );
+        for (const table of [
+          'users',
+          'actors',
+          'account_beta_access',
+          'account_age',
+        ])
+          await tx.unsafe(`analyze ${table}`);
+        const query = new PgDialect().sqlToQuery(
+          listedNamesAfter(null, null, 100),
+        );
+        const [row] = await tx.unsafe(
+          `explain (format json) ${query.sql}`,
+          query.params as unknown[],
+        );
+        const plan = (row as Record<string, unknown>)['QUERY PLAN'];
+        const parsed = (typeof plan === 'string' ? JSON.parse(plan) : plan) as {
+          readonly Plan: PlanNode;
+        }[];
+        nodes = planNodes(parsed[0]!.Plan);
+        throw rolledBack;
+      })
+      .catch((error: unknown) => {
+        if (error !== rolledBack) throw error;
+      });
+    assert({
+      given:
+        'the rest of a list with thousands of listed members, a batch of names at a time',
+      should: 'walk users_username_lower_unique and never scan every user',
+      actual: {
+        nameIndex: nodes.some(
+          (node) => node['Index Name'] === 'users_username_lower_unique',
+        ),
+        usersScanned: nodes.some(
+          (node) =>
+            node['Node Type'] === 'Seq Scan' &&
+            node['Relation Name'] === 'users',
+        ),
+      },
+      expected: { nameIndex: true, usersScanned: false },
+    });
+  } finally {
+    await ctx.cleanup();
+    await ctx.client.close();
+  }
+});
+
+test('the rest of the people list reads on past a batch of names it skips, in order (ISSUE-1595)', async () => {
+  const ctx = await open();
+  const prefix = ctx.me.userId.slice(0, 12);
+  // 120 named accounts still waiting for access sort before two members.
+  const waiting = Array.from({ length: 120 }, (_, index) => ({
+    userId: createId(),
+    actorId: createId(),
+    username: `${prefix}a${String(index).padStart(3, '0')}`,
+  }));
+  const listed = ['zb', 'zc'].map((tail) => ({
+    userId: createId(),
+    actorId: createId(),
+    username: `${prefix}${tail}`,
+  }));
+  try {
+    for (const other of [...waiting, ...listed]) {
+      await ctx.client.unsafe(
+        'insert into users(id,username,email_verified) values($1,$2,true)',
+        [other.userId, other.username],
+      );
+      await ctx.client.unsafe(
+        "insert into actors(id,kind,user_id) values($1,'human',$2)",
+        [other.actorId, other.userId],
+      );
+    }
+    await admitParticipants(
+      ctx.client,
+      listed.map((other) => other.userId),
+      ctx.now,
+    );
+    const base = { onlineActorIds: [], query: prefix };
+    const first = await page(ctx, { ...base, limit: 1 });
+    const row = first.rows[0];
+    const second = row
+      ? await page(ctx, {
+          ...base,
+          limit: 1,
+          after: {
+            friend: row.friend,
+            online: row.online,
+            username: row.username,
+            actorId: row.actorId,
+          },
+        })
+      : null;
+    assert({
+      given:
+        '120 waiting accounts whose names sort first, then two members, a page of one at a time',
+      should:
+        'read past the waiting names to the first member, then on from its name to the second',
+      actual: [
+        first.rows.map((person) => person.actorId),
+        second?.rows.map((person) => person.actorId),
+      ],
+      expected: [[listed[0]!.actorId], [listed[1]!.actorId]],
+    });
+  } finally {
+    for (const other of [...waiting, ...listed]) {
+      await ctx.client.unsafe('delete from actors where id = $1', [
+        other.actorId,
+      ]);
+      await ctx.client.unsafe(
+        'delete from account_beta_access where user_id = $1',
+        [other.userId],
+      );
+      await ctx.client.unsafe('delete from account_age where user_id = $1', [
+        other.userId,
+      ]);
+      await ctx.client.unsafe('delete from users where id = $1', [
+        other.userId,
+      ]);
+    }
+    await ctx.cleanup();
+    await ctx.client.close();
+  }
+});
+
 test('the people list leaves out a member who could not sign in', async () => {
   const listed = async (ctx: Awaited<ReturnType<typeof open>>) =>
     (await page(ctx)).rows.length;
@@ -328,6 +607,11 @@ test('the web role can run the people list read', async () => {
             onlineActorIds: [ctx.them.actorId],
             admittedAgeBands: ['16-17', 'adult'],
             now: ctx.now,
+            // The shared count runs as the web role too.
+            listedMembers: await countListedMembers(tx as never, {
+              now: ctx.now,
+              admittedAgeBands: ['16-17', 'adult'],
+            }),
             filter: 'all',
             query: ctx.them.userId,
             after: null,

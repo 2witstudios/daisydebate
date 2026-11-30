@@ -6,13 +6,30 @@ import { container, seen, load, loadMany } from './web-gate.test-support';
 setupRitewayBun();
 requireTestServices(process.env);
 
+/** The gate's anonymous Watch cache window (`proxy_cache_valid 200 5s`) and lock wait. */
+const WATCH_CACHE_MS = 5_000;
+
 test("an anonymous Watch page is web's work once, however many load it", async () => {
-  await loadMany(30, '/watch/cached', undefined, '203.0.113.2');
+  const started = performance.now();
+  const answers = await loadMany(30, '/watch/cached', undefined, '203.0.113.2');
+  const tookMs = performance.now() - started;
+  // What the gate says it did: a fill (MISS, EXPIRED) reached web, a HIT did not.
+  const filled = answers.filter(
+    (answer) => answer.headers.get('x-gate-cache') !== 'HIT',
+  ).length;
+  const reached = await seen('/watch/cached');
+  // Inside the 5 s window, the cache lock makes every load wait on one fill.
+  // A runner too slow to answer all 30 inside it may fill again: then only
+  // the gate's own fills may reach web, never a load it answered from the
+  // cache (ISSUE-1597).
+  const inWindow = tookMs < WATCH_CACHE_MS;
   assert({
-    given: '30 loads of an anonymous Watch page inside its 5 s',
-    should: 'reach web once',
-    actual: await seen('/watch/cached'),
-    expected: 1,
+    given: `30 loads of an anonymous Watch page, answered in ${inWindow ? 'under' : 'over'} its 5 s`,
+    should: inWindow
+      ? 'reach web once'
+      : 'reach web once for each fill the gate made, never for a cached answer',
+    actual: reached,
+    expected: inWindow ? 1 : filled,
   });
 });
 

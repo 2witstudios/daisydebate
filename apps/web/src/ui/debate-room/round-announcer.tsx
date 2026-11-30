@@ -6,6 +6,7 @@ import { Announcement } from '../components/announcement/announcement';
 import type { LocalPublication } from '../../features/round-media/model/media-publication';
 import type { RoundSnapshot } from './round';
 import {
+  microphoneLeftToStatusLine,
   spokenChange,
   spokenFloor,
   spokenFloorKey,
@@ -37,9 +38,13 @@ export function RoundAnnouncer({
   const heard = useRef<SpokenFloor>(floor);
   useAnswer(spokenFloorKey(floor), () => {
     const sentence = spokenChange(heard.current, floor);
+    const silenced = microphoneLeftToStatusLine(heard.current, floor);
     heard.current = floor;
-    if (sentence !== null && region.current)
-      region.current.textContent = sentence;
+    if (!region.current) return;
+    if (sentence !== null) region.current.textContent = sentence;
+    // A loss the status line says leaves no stale word here: emptying the
+    // region says nothing, and "live" is no longer true (ISSUE-1586).
+    else if (silenced) region.current.textContent = '';
   });
   return (
     <Announcement
