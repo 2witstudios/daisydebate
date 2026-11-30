@@ -84,8 +84,10 @@ long ago it ended (`silentForMs`), which the activity layer used to derive.
 
 Speech under 400 ms heard while the bot waits is owed an answer, marked
 `brief`. The answer is written only if capture puts that turn's words in the
-transcript within 2.5 s; otherwise it was a sound, nothing is bought, and
-the asking seat's question is still unanswered. This amends DEC-398, which
+transcript within the 4 s any turn's words are waited for (a one-word
+answer's line lands as late as a question's, and one called a sound too
+soon would never be answered); otherwise it was a sound, nothing is
+bought, and the asking seat's question is still unanswered. This amends DEC-398, which
 let every such turn go. Heard while a turn is owed or under way, a brief
 sound still owes nothing.
 
@@ -136,8 +138,12 @@ itself; the seconds left, and one last question under 20 s; the level's own
 behaviour (a beginner asks open questions and concedes, an advanced bot
 leads and volunteers nothing); a line that was cut off is not started again;
 and a reply written after the wait for the other side's words ran out asks
-for them rather than answering an older line. A turn may write at most 200
-tokens, in phrases of about a sentence, so a phrase said again is short.
+for them rather than answering an older line. A turn may write at most 400
+tokens, in phrases of about a sentence, so a phrase said again is short. The
+prompt's word limits keep the turn short; the token bound only stops a
+monologue, and leaves room for the reasoning tokens a model spends before
+its first word, which count against it (a bound reasoning could exhaust
+would leave the seat silent).
 
 ### Each turn is traced (CXC-10)
 

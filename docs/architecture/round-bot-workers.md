@@ -246,7 +246,7 @@ reply is a line of its own, bought beside the speech's answer.
 
 A cross-examination turn is sized for an exchange
 ([ADR 0971](../decisions/0971-cross-examination-is-an-exchange.md)): its answer may
-write at most 200 tokens, its phrases are about a sentence each (90
+write at most 400 tokens (room for reasoning before the first word), its phrases are about a sentence each (90
 characters), and it holds no opening for later voices, so its first sentence
 plays as soon as it is voiced. Authority is read where it decides something:
 by the deadline read and by each phrase's authorization. Settling a language
@@ -341,8 +341,9 @@ name the effects the speaker runs. In cross-examination:
 - Speech heard for under 400 ms, first frame to last, may be a one-word
   answer or only a sound (a cough, a click); the hearing cannot tell. Heard
   while the bot waits, it is owed an answer only once capture has put its
-  words in the transcript: the wait is 2.5 s, and with no words it is owed
-  nothing. Heard while a turn is owed or being prepared, it holds the bot's
+  words in the transcript: the wait is the 4 s any turn's words get, since a
+  one-word answer's line lands as late as a question's, and with no words it
+  is owed nothing. Heard while a turn is owed or being prepared, it holds the bot's
   audio and owes nothing; a turn that stood down for it before buying
   anything is owed again. This amends DEC-398.
 - A reply to a peer's turn may be a pass: the model's whole answer that

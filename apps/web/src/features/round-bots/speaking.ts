@@ -25,9 +25,13 @@ type Claim = Awaited<ReturnType<RoundWorkerStore['claimRoundBotWorker']>>;
 const ACTIVITY_POLL_MS = 50;
 /**
  * A speech may fill its minutes; a cross-examination turn is asked for a
- * sentence or two, and is stopped short of a monologue if the model writes on.
+ * sentence or two (at most 35 words, about 50 tokens) and is stopped short of
+ * a monologue if the model writes on. Reasoning tokens count against the
+ * bound and come before the first word, so the turn's bound leaves them room
+ * at any of the policy's efforts: the prompt's word limits keep it short,
+ * and a bound that reasoning could exhaust would leave the seat silent.
  */
-const MAX_TOKENS = { speech: 2000, cross_ex: 200 } as const;
+const MAX_TOKENS = { speech: 2000, cross_ex: 400 } as const;
 const MAX_ATTEMPTS = 2;
 /** How often a seat in a Round that takes bot points reads its speech's points. */
 const POINTS_POLL_MS = 250;
@@ -194,11 +198,7 @@ export function createSpeakingBotControl(input: {
           // The reply answers the holder's words: heard to their end, then in the transcript.
           const spokeUntilMs = await hearHolder(line.holder, signal);
           if (spokeUntilMs !== null)
-            await heard(
-              // A point is a question, never only a sound: the full wait.
-              { peer: line.holder, spokeUntilMs, brief: false },
-              signal,
-            );
+            await heard({ peer: line.holder, spokeUntilMs }, signal);
         }
         return pointLines.line(claim, line, signal);
       },

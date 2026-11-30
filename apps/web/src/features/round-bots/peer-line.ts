@@ -2,20 +2,19 @@ import type { BotPublicationScope } from '@daisy/db/bot-publication';
 
 /** How often the transcript is read while waiting. */
 const READ_EVERY_MS = 100;
-/** Past this the answer is made from what the transcript holds. */
-const WAIT_AT_MOST_MS = 4000;
 /**
- * A brief turn's word or two is transcribed sooner than a question, and it
- * may hold no words at all: past this it was only a sound.
+ * Past this the answer is made from what the transcript holds. A brief turn
+ * waits as long: a one-word answer's line lands as late as a question's, and
+ * one called a sound too soon would never be answered.
  */
-const WAIT_FOR_BRIEF_MS = 2500;
+const WAIT_AT_MOST_MS = 4000;
 
 /**
  * Waits for a peer's own words to reach the transcript before a
  * cross-examination answer is made from it. Capture writes a line a few
  * seconds after its speaker stops, so an answer made at once would answer
  * the line before. Capture stays the one source of those words: this only
- * reads, at most for `WAIT_AT_MOST_MS` (less for a brief turn), and then
+ * reads, at most for `WAIT_AT_MOST_MS`, and then
  * says whether the words were `heard` or the wait ran out `unheard`. An
  * answer to a turn goes ahead either way; a brief turn left unheard was only
  * a sound, and is owed nothing. It never rejects: a read that fails is asked
@@ -49,11 +48,10 @@ export function createPeerLineWait(input: {
     turn: {
       readonly peer: string;
       readonly spokeUntilMs: number;
-      readonly brief: boolean;
     },
     signal: AbortSignal,
   ): Promise<'heard' | 'unheard'> => {
-    const atMostMs = turn.brief ? WAIT_FOR_BRIEF_MS : WAIT_AT_MOST_MS;
+    const atMostMs = WAIT_AT_MOST_MS;
     // The line that holds that instant, by capture's own account of its clips.
     const at = new Date(turn.spokeUntilMs).toISOString();
     const startedAt = input.monotonicNowMs();

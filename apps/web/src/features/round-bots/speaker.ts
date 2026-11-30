@@ -475,8 +475,11 @@ export function createBotSpeaker(input: {
     work('publish');
     // The speech's hard stop is read beside its first voice: only the first
     // phrase's start waits on the read, and it verifies the claim as it goes.
+    // A read that lands after its turn was stopped or replaced records
+    // nothing, so it never overwrites the stop the newer turn read.
     const due = input.publication.deadline().then((atMs) => {
-      record({ type: 'deadline', atMs });
+      if (!signal.aborted && state.generation === generation)
+        record({ type: 'deadline', atMs });
     });
     due.catch(() => undefined);
     for (;;) {
