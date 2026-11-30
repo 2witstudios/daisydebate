@@ -14,7 +14,7 @@ test('closure cleanup ends only an invoice that moved no money (ISSUE-1588)', ()
     given:
       'a draft and an open renewal with nothing paid, a partly paid open one, and paid, void and uncollectible ones',
     should:
-      'finalize the draft, void the open one, and leave every invoice with money or already ended alone',
+      'finalize the draft, void the open and the uncollectible one (still payable), and leave every invoice with money or already void alone',
     actual: [
       uncollectedInvoiceStep(invoice('draft', 0)),
       uncollectedInvoiceStep(invoice('open', 0)),
@@ -24,6 +24,6 @@ test('closure cleanup ends only an invoice that moved no money (ISSUE-1588)', ()
       uncollectedInvoiceStep(invoice('uncollectible', 0)),
       uncollectedInvoiceStep({ object: 'invoice' }),
     ],
-    expected: ['finalize', 'void', null, null, null, null, null],
+    expected: ['finalize', 'void', null, null, null, 'void', null],
   });
 });

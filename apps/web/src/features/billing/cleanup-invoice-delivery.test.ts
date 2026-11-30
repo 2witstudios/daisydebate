@@ -336,7 +336,7 @@ test('a void Stripe refuses (a payment in flight) leaves the invoice to its pass
       finalizeInvoice: unexpected,
       voidInvoice: async () => {
         calls.push('void refused');
-        throw Error('payment in progress');
+        throw Object.assign(Error('payment in progress'), { statusCode: 400 });
       },
     },
     store: {
@@ -354,5 +354,60 @@ test('a void Stripe refuses (a payment in flight) leaves the invoice to its pass
       'read it again and start its pass on it as it is, so its money facts decide',
     actual: [await deliver(request(null)), calls, starts],
     expected: ['progress', ['read', 'void refused', 'read'], ['start']],
+  });
+});
+
+test('a void Stripe denies for want of permission is reported, never read as a refusal; a failed re-read retries (ISSUE-1588)', async () => {
+  const forbidden = createCleanupInvoiceDelivery({
+    ...resources(),
+    port: {
+      invoice: async () => ({
+        ...facts.invoice,
+        status: 'open',
+        amount_paid: 0,
+      }),
+      finalizeInvoice: unexpected,
+      voidInvoice: async () => {
+        throw Object.assign(Error('permission'), { statusCode: 403 });
+      },
+    },
+    store: { ...store(), frozenOffer: async () => frozen() },
+  });
+  let reads = 0;
+  const recorded: string[] = [];
+  const unreadable = createCleanupInvoiceDelivery({
+    ...resources(),
+    port: {
+      invoice: async () => {
+        reads += 1;
+        if (reads > 1) throw Error('read lost');
+        return { ...facts.invoice, status: 'open', amount_paid: 0 };
+      },
+      finalizeInvoice: unexpected,
+      voidInvoice: async () => ({}),
+    },
+    store: {
+      ...store(),
+      record: async (_job, outcome) => {
+        recorded.push(outcome.kind);
+        return 'progress';
+      },
+    },
+  });
+  assert({
+    given:
+      'a void denied with a 403, and a void whose invoice then cannot be read again',
+    should:
+      'throw the denial for the worker to report, and record the second as a failure without starting a pass',
+    actual: [
+      await forbidden(request(null)).then(
+        () => 'answered',
+        (error: unknown) =>
+          (error as { readonly statusCode?: number }).statusCode,
+      ),
+      await unreadable(request(null)),
+      recorded,
+    ],
+    expected: [403, 'progress', ['failure']],
   });
 });

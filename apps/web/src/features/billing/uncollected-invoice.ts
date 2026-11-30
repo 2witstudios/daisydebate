@@ -7,6 +7,8 @@ const invoice = z.object({
   amount_paid: minor,
 });
 
+type UncollectedInvoiceStep = 'finalize' | 'void' | null;
+
 /**
  * What closure cleanup does with an owned invoice of a closed account that
  * moved no money (ISSUE-1588). Cancelling the subscription stops Stripe from
@@ -14,13 +16,14 @@ const invoice = z.object({
  * ends them itself: a draft is finalized without collection, then voided, and
  * voiding cancels its default payment, which then reads as no money moved.
  * An invoice with any amount paid is never touched: its money follows the
- * refund path. Anything unreadable is left alone.
+ * refund path. Anything unreadable is left alone. An `uncollectible`
+ * invoice is still payable, so it is voided too.
  */
-type UncollectedInvoiceStep = 'finalize' | 'void' | null;
-
 export function uncollectedInvoiceStep(raw: unknown): UncollectedInvoiceStep {
   const parsed = invoice.safeParse(raw);
   if (!parsed.success || parsed.data.amount_paid !== 0) return null;
   if (parsed.data.status === 'draft') return 'finalize';
-  return parsed.data.status === 'open' ? 'void' : null;
+  return parsed.data.status === 'open' || parsed.data.status === 'uncollectible'
+    ? 'void'
+    : null;
 }

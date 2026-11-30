@@ -489,6 +489,10 @@ all Stripe settings absent it answers 404 and the invite gate carries on.
    price.
 2. Create a restricted live key (`rk_live_…`) with only what Checkout,
    Portal, subscriptions, invoices, refunds and customer deletion need.
+   Invoices needs **Write**: closure cleanup finalizes and voids a closed
+   account's uncollected renewal (ISSUE-1588). An existing key with Invoices:
+   Read must be given Write before this release; without it the cleanup
+   reports `billing.cleanup.failed` and the account stays owed.
 3. Register the live webhook endpoint `https://<public host>/api/webhooks/stripe`
    for exactly: `checkout.session.completed`,
    `checkout.session.async_payment_succeeded`, `checkout.session.expired`,

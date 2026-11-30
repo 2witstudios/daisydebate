@@ -220,13 +220,21 @@ async function endUncollected(
   for (let step = 0; step < 2; step += 1) {
     const next = uncollectedInvoiceStep(current);
     if (next === null || !input.running()) return current;
+    // Only Stripe refusing the step (an invalid request: a payment applied
+    // or in flight, or no longer a draft or open) leaves the invoice to its
+    // pass. A permission, authentication, rate or server error is thrown, so
+    // the worker reports it (billing.cleanup.failed) rather than reading it
+    // as a refusal.
     const refused = await (
       next === 'finalize'
         ? input.port.finalizeInvoice(invoiceId)
         : input.port.voidInvoice(invoiceId)
     ).then(
       () => false,
-      () => true,
+      (error: unknown) => {
+        if (stripeRefusedStep(error)) return true;
+        throw error;
+      },
     );
     try {
       current = await input.port.invoice(invoiceId);
@@ -237,6 +245,11 @@ async function endUncollected(
   }
   return current;
 }
+/** Stripe declining the step itself, as an invalid request (HTTP 400). */
+const stripeRefusedStep = (error: unknown) =>
+  typeof error === 'object' &&
+  error !== null &&
+  (error as { readonly statusCode?: unknown }).statusCode === 400;
 async function startOwnedInvoice(
   input: Resources,
   request: CleanupDeliveryRequest,

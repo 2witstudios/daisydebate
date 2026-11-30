@@ -53,19 +53,12 @@ export function stripeCleanupPort(
         options,
       ),
     // A closed account's uncollected renewal is ended, never collected: the
-    // draft is finalized with auto_advance off, so nothing is attempted.
+    // draft is finalized with auto_advance off, so nothing is attempted. Both
+    // are idempotent by state (a repeat is refused as no longer a draft or
+    // open, and the re-read decides), so no fixed key replays a refusal.
     finalizeInvoice: (id) =>
-      stripe.invoices.finalizeInvoice(
-        id,
-        { auto_advance: false },
-        { ...options, idempotencyKey: `daisy-cleanup-finalize-${id}` },
-      ),
-    voidInvoice: (id) =>
-      stripe.invoices.voidInvoice(
-        id,
-        {},
-        { ...options, idempotencyKey: `daisy-cleanup-void-${id}` },
-      ),
+      stripe.invoices.finalizeInvoice(id, { auto_advance: false }, options),
+    voidInvoice: (id) => stripe.invoices.voidInvoice(id, {}, options),
     deleteCustomer: (id) => stripe.customers.del(id, {}, options),
   };
 }
