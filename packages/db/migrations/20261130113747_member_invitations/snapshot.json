@@ -1,9 +1,9 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "a9cf573f-cfff-4d6b-89d5-8c3e1ac3306a",
+  "id": "d9c90607-bce7-4344-b18c-137472c7ac1b",
   "prevIds": [
-    "9f3641ea-668b-4493-a45c-bf624df49967"
+    "098a48c5-dcd0-491f-9ea7-b539bd691195"
   ],
   "ddl": [
     {
@@ -3913,6 +3913,19 @@
       "generated": null,
       "identity": null,
       "name": "seat_count",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "billing_subscriptions"
+    },
+    {
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "ended_at",
       "entityType": "columns",
       "schema": "public",
       "table": "billing_subscriptions"
@@ -52788,7 +52801,7 @@
       "table": "billing_subscriptions"
     },
     {
-      "value": "coalesce(\n    \"evidence\"->'settlement'->>'kind'='unpaid' or\n    (\"evidence\"->'settlement'->'period'->>'subscriptionId'=\"id\"\n      and (\"evidence\"->'settlement'->>'kind'<>'renewal_failed' or\n        \"evidence\"->'settlement'->'previous'->'period'->>'subscriptionId'=\"id\")), false)",
+      "value": "coalesce(\n    \"evidence\"->'settlement'->>'kind'='unpaid' or\n    (\"evidence\"->'settlement'->'period'->>'subscriptionId'=\"id\"\n      and (\"evidence\"->'settlement'->>'kind'='paid' or\n        \"evidence\"->'settlement'->'previous'->'period'->>'subscriptionId'=\"id\")), false)",
       "name": "billing_subscriptions_period_identity_check",
       "entityType": "checks",
       "schema": "public",
