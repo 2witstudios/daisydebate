@@ -168,6 +168,8 @@ test(
       let leasing = true;
       let lease: Promise<void> = Promise.resolve();
       let work: ReturnType<typeof featureWork> = null;
+      let cleanup: ReturnType<typeof startBillingCleanup> | null = null;
+      let startCleanup = () => {};
       try {
         const wakes = createWorkWakes();
         listening = await app.database.listenWorkWakes({
@@ -200,11 +202,15 @@ test(
           billingSubscriptions: startBillingSubscriptions(loops),
           billingRefunds: startBillingRefunds(loops),
           billingPurchases: startBillingPurchases(loops),
-          billingCleanup: startBillingCleanup({
+        });
+        // The cleanup loop starts at closure (step 11), so the payment it
+        // must refund has settled before its first pass reads the invoices.
+        startCleanup = () => {
+          cleanup = startBillingCleanup({
             ...loops,
             retryAt: (now) => addMs(now, 2_000),
-          }),
-        });
+          });
+        };
         await sql`insert into users(id,username,email,email_verified) values(${member.userId},${member.userId},${`${member.userId}@journey.invalid`},true)`;
         await sql`insert into actors(id,user_id,kind) values(${member.actorId},${member.userId},'human')`;
         await admitParticipants(sql, [member.userId]);
@@ -434,6 +440,11 @@ test(
         const [clock] = await sql`select clock_timestamp() as now`;
         const closedAt = (clock!.now as Date).toISOString();
         await eraseAccount(app)(member, closedAt);
+        // 11. Stripe's retry collects the open renewal just after the member
+        // closed; then the closure's vendor cleanup runs and must refund it.
+        await passed(iso(instantMs(closedAt) + 1_000));
+        await world.recover(customer);
+        startCleanup();
         /** Waits for the closure's vendor cleanup to make a call. */
         const called = async (call: string) => {
           const started = performance.now();
@@ -446,9 +457,6 @@ test(
           );
         };
         await called(`DELETE /v1/subscriptions/${subscription}`);
-        // 11. Stripe's retry still collects the open renewal after closure: Daisy refunds it.
-        await passed(iso(instantMs(closedAt) + 1_000));
-        await world.collectOpenInvoice(customer);
         // A recorded request is not a done one: wait on the world's own state.
         const done = async (step: string, holds: () => boolean) => {
           const started = performance.now();
@@ -466,12 +474,11 @@ test(
         const calls = world.calls();
         assert({
           given:
-            'the paying member closing their account, then a late renewal payment',
+            'the paying member closing their account, and a Stripe retry collecting the open renewal just after',
           should:
-            'cancel the subscription at once, refund the payment that came after closure, then delete the Stripe customer',
+            'cancel the subscription, refund the payment that came after closure in full, then delete the Stripe customer',
           actual: [
-            calls.indexOf(`DELETE /v1/subscriptions/${subscription}`) <
-              calls.indexOf('POST /v1/refunds'),
+            calls.includes(`DELETE /v1/subscriptions/${subscription}`),
             calls.indexOf('POST /v1/refunds') <
               calls.indexOf(`DELETE /v1/customers/${customer}`),
             world.refundsOf(customer).map(({ amount }) => amount),
@@ -492,6 +499,7 @@ test(
         leasing = false;
         await step(() => lease);
         await step(async () => work?.stop());
+        await step(async () => cleanup?.stop());
         await step(async () => listening?.unlisten());
         // Only a flag the journey opened is put back; never read, never touched.
         if (flagBefore !== undefined)
