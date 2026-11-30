@@ -30,6 +30,7 @@ async function settlementOf(
         segmentDueAt: '2026-10-23T10:01:00.000Z',
         now: '2026-10-23T10:00:00.000Z',
       }),
+      verifyRoundBotPoint: async () => undefined,
     },
     voice: () => createOpenRouter({ apiKey: 'key', fetch, waits: inertWaits }),
     withProvider: (_signal, work) => work(),

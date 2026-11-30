@@ -3,6 +3,7 @@ import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { isFinalBotSpeechRefusal } from '../src/bot-publication';
 import { MAX_POINT_LINES } from '../src/bot-point-lines';
 import { withGeneration } from './bot-generation.test-support';
+import { createBotSeat } from './bot-publication.test-support';
 setupRitewayBun();
 requireTestServices(process.env);
 
@@ -65,4 +66,109 @@ test('a point’s line is bought only for a seat with a part in a speech’s poi
       },
     });
   });
+});
+
+test('an opponent with no floor buys its point question and its voice and settles both, each usage recorded once (BOTI-4)', async () => {
+  let opponent: Awaited<ReturnType<typeof createBotSeat>>;
+  await withGeneration(
+    async ({ fixture, target, operations }) => {
+      await fixture.sql`update rounds set bot_interjections=true, rules_snapshot=jsonb_set(rules_snapshot,'{interaction,interjections}',(${JSON.stringify([pointPolicy])}::text)::jsonb) where id=${target.roundId}`;
+      // The other side's bot, in the speech the first seat holds the floor of.
+      const claim = await operations.claimWorker({
+        ...target,
+        roundParticipantId: opponent.id,
+      });
+      const floor = await operations
+        .verifyBotPublication(claim.scope, claim.token)
+        .then(
+          () => 'held',
+          () => 'not held',
+        );
+      await operations.verifyBotPoint(claim.scope, claim.token);
+      const question = await operations.beginGeneration(
+        claim.scope,
+        claim.token,
+        { kind: 'language', line: 'point' },
+      );
+      const asked = { inputTokens: 30, outputTokens: 12, characters: 0 };
+      await operations.finishGeneration(
+        claim.scope,
+        question.execution,
+        'received',
+        asked,
+      );
+      // A settlement asked again (its answer lost) lands once.
+      await operations.finishGeneration(
+        claim.scope,
+        question.execution,
+        'received',
+        asked,
+      );
+      await operations.verifyBotPoint(claim.scope, claim.token);
+      const voice = await operations.beginGeneration(claim.scope, claim.token, {
+        kind: 'tts',
+        characters: 2,
+        line: 'point',
+      });
+      await operations.finishGeneration(
+        claim.scope,
+        voice.execution,
+        'received',
+        {
+          inputTokens: 0,
+          outputTokens: 0,
+          characters: 2,
+        },
+      );
+      await operations.verifyBotPoint(claim.scope, claim.token);
+      const runs = await fixture.sql<
+        {
+          kind: string;
+          line: string | null;
+          outcome: string;
+          output_tokens: number;
+          characters: number;
+          ended: boolean;
+        }[]
+      >`select kind, configuration_snapshot->>'line' as line,
+          configuration_snapshot->>'providerOutcome' as outcome,
+          output_tokens, characters, ended_at is not null as ended
+        from agent_runs
+        where round_participant_id=${opponent.id} and configuration_snapshot ? 'parentAgentRunId'
+        order by started_at`;
+      assert({
+        given:
+          'an opponent bot with no floor buying its point question, settling it twice, then voicing it',
+        should:
+          'never hold the floor, yet buy and settle both under the point’s window, recording each usage once',
+        actual: { floor, runs },
+        expected: {
+          floor: 'not held',
+          runs: [
+            {
+              kind: 'speech',
+              line: 'point',
+              outcome: 'received',
+              output_tokens: 12,
+              characters: 0,
+              ended: true,
+            },
+            {
+              kind: 'tts',
+              line: null,
+              outcome: 'received',
+              output_tokens: 0,
+              characters: 2,
+              ended: true,
+            },
+          ],
+        },
+      });
+    },
+    {
+      beforeStart: async (fixture, roundId) => {
+        opponent = await createBotSeat(fixture, roundId, 'negative');
+      },
+    },
+  );
 });

@@ -26,6 +26,7 @@ import {
   botSegmentDueAt,
   verifyLockedBotWorker,
   requireBotRoom,
+  requireBotPointWindow,
   requireBotSpeakingWindow,
   requireBotControlSegment,
   requireClaimScope,
@@ -252,6 +253,16 @@ export function createBotPublicationOperations(input: {
         } finally {
           state = { kind: 'closed' };
         }
+      }),
+    /**
+     * A point of information's line may still be bought and settled
+     * (BOTI-3, BOTI-4): the claim, and the point's own window, never the
+     * floor, which an opponent preparing its question does not hold.
+     */
+    verifyBotPoint: (scope: BotPublicationScope, token: string) =>
+      input.run(async (tx) => {
+        await verifyLockedBotWorker(tx, scope, token);
+        await requireBotPointWindow(tx, scope);
       }),
     /** The claim's live floor now, and when its segment is due. */
     verifyBotPublication: (scope: BotPublicationScope, token: string) =>

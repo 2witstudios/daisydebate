@@ -23,6 +23,8 @@ type Store = {
   readonly beginRoundBotGeneration: Producer['beginGeneration'];
   readonly finishRoundBotGeneration: Producer['finishGeneration'];
   readonly verifyRoundBotPublication: Producer['verifyBotPublication'];
+  /** A point's line re-checks the point's window, never the floor (BOTI-3, BOTI-4). */
+  readonly verifyRoundBotPoint: Producer['verifyBotPoint'];
 };
 function requireActive(signal: AbortSignal) {
   if (signal.aborted) throw createAppError('CONFLICT', 'Generation cancelled');
@@ -66,6 +68,19 @@ export function createBotGeneration(input: {
    * did not serve it (`failed`) or may have (`unknown`), and `finish` records
    * whichever usage is then known.
    */
+  /**
+   * The authority an answer settles under: a point's line under the
+   * point's own window, anything else under the claim's live floor.
+   */
+  const verifyFor = async (
+    scope: BotPublicationScope,
+    token: string,
+    request: Parameters<Producer['beginGeneration']>[2],
+  ) => {
+    if (request.line === 'point')
+      await input.store.verifyRoundBotPoint(scope, token);
+    else await input.store.verifyRoundBotPublication(scope, token);
+  };
   const send = <P, R>(
     scope: BotPublicationScope,
     token: string,
@@ -157,7 +172,7 @@ export function createBotGeneration(input: {
             finished = true;
           }
           requireActive(signal);
-          await input.store.verifyRoundBotPublication(scope, token);
+          await verifyFor(scope, token, request);
         },
       };
     });
@@ -295,7 +310,7 @@ export function createBotGeneration(input: {
         }
         if (verified) return;
         requireActive(signal);
-        await input.store.verifyRoundBotPublication(scope, token);
+        await verifyFor(scope, token, request);
         verified = true;
       },
       close,

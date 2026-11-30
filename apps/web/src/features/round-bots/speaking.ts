@@ -15,12 +15,8 @@ import { createBotSeat } from './seat';
 import { createBotSpeaker } from './speaker';
 import { createSeatPoints } from './seat-points';
 import { pointRulesOf } from './point-rules';
-import {
-  oneSentence,
-  pointLineWords,
-  THANKS,
-  type PointLine,
-} from './model/point-line';
+import { THANKS } from './model/point-line';
+import { createPointLineVoice } from './point-line-voice';
 import type {
   RoundCommandEnvelope,
   RoundCommandPrincipal,
@@ -44,6 +40,7 @@ export function createSpeakingBotControl(input: {
     | 'watchRoundBotFloor'
     | 'readRoundBotPeerLine'
     | 'readRoundBotFloor'
+    | 'verifyRoundBotPoint'
   > &
     Pick<RoundStore, 'databaseNow'>;
   readonly voice: () => Pick<OpenRouter, 'completeStreamed' | 'speakPcm'>;
@@ -114,45 +111,20 @@ export function createSpeakingBotControl(input: {
    */
   const bounded = (signal: AbortSignal) =>
     deadlineSignal(input.waits, input.callTimeoutMs, signal).signal;
-  /** Says one point line: generated, trimmed to one sentence and voiced, both settled. */
-  const pointLine = async (
-    claim: Claim,
-    line: PointLine,
-    signal: AbortSignal,
-  ) => {
-    const answer = await generation.generate(
-      claim.scope,
-      claim.token,
-      signal,
-      line,
-    );
-    let text: string | null;
-    try {
-      text =
-        answer.value.phrases.ready(0) ?? (await answer.value.phrases.at(0));
-    } finally {
-      // One sentence is all a point says: the rest is never written.
-      answer.abandon();
-    }
-    await answer.settle();
-    await answer.close();
-    const said =
-      text === null ? null : oneSentence(text, pointLineWords[line.kind]);
-    return said === null ? null : voiced(claim, said, signal);
-  };
-  /** A point's line voiced, under the point's own window, not the floor's. */
-  const voiced = async (claim: Claim, text: string, signal: AbortSignal) => {
-    const voice = await generation.synthesize(
-      claim.scope,
-      claim.token,
-      input.nextId(),
-      text,
-      bounded(signal),
-      'point',
-    );
-    await voice.settle();
-    return voice.value;
-  };
+  /** Point lines, bought and voiced under the point's own window (BOTI-3, BOTI-4). */
+  const pointLines = createPointLineVoice({
+    generate: generation.generate,
+    synthesize: (scope, token, phraseId, text, signal, line) =>
+      generation.synthesize(
+        scope,
+        token,
+        phraseId,
+        text,
+        bounded(signal),
+        line,
+      ),
+    nextId: input.nextId,
+  });
   /**
    * The seat's points of information, only where its Round's frozen fact
    * says bots take points and it owns or may offer in this speech.
@@ -200,9 +172,9 @@ export function createSpeakingBotControl(input: {
           if (spokeUntilMs !== null)
             await heard(line.holder, spokeUntilMs, signal);
         }
-        return pointLine(claim, line, signal);
+        return pointLines.line(claim, line, signal);
       },
-      thanks: (signal) => voiced(claim, THANKS, signal),
+      thanks: (signal) => pointLines.voiced(claim, THANKS, signal),
       ask: (job, signal, stopAtMs) =>
         publication.publish(job, signal, stopAtMs),
       audible: publication.audible,

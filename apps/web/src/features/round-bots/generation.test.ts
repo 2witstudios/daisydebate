@@ -8,6 +8,7 @@ setupRitewayBun();
 /** Synthesizes one phrase through a generation over the given store and a fixed voice. */
 const synthesizeOne = (
   store: Parameters<typeof createBotGeneration>[0]['store'],
+  line?: 'point',
 ) =>
   createBotGeneration({
     store,
@@ -32,6 +33,7 @@ const synthesizeOne = (
     'p'.repeat(24),
     'One.',
     new AbortController().signal,
+    line,
   );
 
 test('a refused settlement retried records the received usage once', async () => {
@@ -54,6 +56,7 @@ test('a refused settlement retried records the received usage once', async () =>
         now: new Date(0).toISOString(),
       };
     },
+    verifyRoundBotPoint: async () => undefined,
   });
   const first = await answer.settle().then(
     () => 'settled',
@@ -162,6 +165,7 @@ function streamedGeneration(
         finished.push(`${outcome}:${usage.outputTokens}`);
       },
       verifyRoundBotPublication: (async () => undefined) as never,
+      verifyRoundBotPoint: async () => undefined,
     },
     voice: () =>
       ({
@@ -413,5 +417,38 @@ test('a stream that stalls before its first phrase is a provider failure, not a 
       'fail the call as INFRASTRUCTURE, so the speaker spends an attempt, and settle it unknown',
     actual: [await opening, finished],
     expected: ['INFRASTRUCTURE', ['unknown:0']],
+  });
+});
+
+test('a point’s voice settles under the point’s window, never the floor (BOTI-3, BOTI-4)', async () => {
+  const verified: string[] = [];
+  const answer = await synthesizeOne(
+    {
+      beginRoundBotGeneration: (async () => ({
+        execution: 'execution',
+        model: 'model',
+        profile: { voice: 'voice' },
+        round: { segments: [] },
+      })) as never,
+      finishRoundBotGeneration: async () => undefined,
+      verifyRoundBotPublication: async () => {
+        verified.push('floor');
+        throw refuseCapacity();
+      },
+      verifyRoundBotPoint: async () => {
+        verified.push('point');
+      },
+    },
+    'point',
+  );
+  const settled = await answer.settle().then(
+    () => 'settled',
+    () => 'refused',
+  );
+  assert({
+    given: 'an opponent’s question voiced while another seat holds the floor',
+    should: 'settle under the point’s own window, never asking for the floor',
+    actual: { settled, verified },
+    expected: { settled: 'settled', verified: ['point'] },
   });
 });
