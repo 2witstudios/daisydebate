@@ -141,12 +141,14 @@ export function LiveRoundRoom({
         : roundCommandIds(() => systemId.next()),
     [view.version, seed.version, seedIds],
   );
-  const [outcome, setOutcome] = useState<string | null>(null);
+  // Each accepted command is a new child of one persistent region, so a
+  // second "Done." is said too, and the region never mounts holding text.
+  const [acknowledged, setAcknowledged] = useState(0);
   const onAnswer = useCallback(
     (answer: RoundFormState) => {
       switch (answer.kind) {
         case 'acknowledged':
-          setOutcome('Done.');
+          setAcknowledged((count) => count + 1);
           driver?.accepted(answer.view);
           return;
         case 'refused':
@@ -208,11 +210,9 @@ export function LiveRoundRoom({
         <AttendanceSignedOutNotice roundId={view.id} />
       ) : null}
       <RoundIncidentBanner checkpoint={view.checkpoint} nowMs={now} />
-      {outcome ? (
-        <Announcement as="p" kind="progress" className="sr-only">
-          {outcome}
-        </Announcement>
-      ) : null}
+      <Announcement as="p" kind="progress" className="sr-only">
+        {acknowledged > 0 ? <span key={acknowledged}>Done.</span> : null}
+      </Announcement>
       {attendanceSlot}
       {view.opening?.draw ? (
         <OpeningChosen view={view} draw={view.opening.draw} actorId={actorId} />

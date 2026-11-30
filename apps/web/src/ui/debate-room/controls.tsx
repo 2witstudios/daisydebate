@@ -8,7 +8,7 @@ import { formatCountdown } from '../../lib/clock-display';
 import { cn } from '../cn';
 import { Icon } from '../components/icon/icon';
 import type { RoundSnapshot } from './round';
-import { RoundClock } from './round-clock';
+import { ClockMilestones, RoundClock } from './round-clock';
 import { toneInk } from './side-tone';
 
 type Props = {
@@ -131,24 +131,30 @@ function MainClock({ round }: { readonly round: RoundSnapshot }) {
   const { clock } = round;
   const center =
     'flex flex-col items-center leading-tight max-compact:items-end';
-  if (!clock)
-    return (
-      <div className={center}>
-        <span className="text-xs font-strong tracking-wider text-ink-muted uppercase">
-          {idleLabel(round)}
-        </span>
-      </div>
-    );
+  // The marks' region stays mounted while the clock comes and goes, so the
+  // first mark of the next clock is said (LAUNCH-12.4).
   return (
     <>
-      <RoundClock
-        label={clock.label}
-        remainingMs={clock.remainingMs}
-        className={center}
-      />
-      {clock.note ? (
-        <p className="text-xs text-ink-muted">{clock.note}</p>
-      ) : null}
+      {clock ? (
+        <>
+          <RoundClock
+            label={clock.label}
+            remainingMs={clock.remainingMs}
+            className={center}
+            milestones={false}
+          />
+          {clock.note ? (
+            <p className="text-xs text-ink-muted">{clock.note}</p>
+          ) : null}
+        </>
+      ) : (
+        <div className={center}>
+          <span className="text-xs font-strong tracking-wider text-ink-muted uppercase">
+            {idleLabel(round)}
+          </span>
+        </div>
+      )}
+      <ClockMilestones clock={clock} />
     </>
   );
 }

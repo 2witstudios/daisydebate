@@ -1,0 +1,242 @@
+import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
+import { sampleRound } from '../mock/debate-room.test-support';
+import type { RoundSnapshot } from './round';
+import { spokenChange, spokenFloor, spokenFloorKey } from './spoken-floor';
+
+setupRitewayBun();
+
+const negative = (phase: Parameters<typeof sampleRound>[0]) =>
+  sampleRound(phase, 'casual');
+
+const said = (before: RoundSnapshot, after: RoundSnapshot) =>
+  spokenChange(spokenFloor(before), spokenFloor(after));
+
+type Interjection = NonNullable<RoundSnapshot['interjection']>;
+
+const withInterjection = (
+  round: RoundSnapshot,
+  interjection: Partial<Interjection>,
+): RoundSnapshot => ({
+  ...round,
+  interjection: {
+    role: 'audience',
+    kind: 'poi',
+    window: null,
+    opensInMs: 0,
+    requests: [],
+    ownRequestLapsesInMs: null,
+    holder: null,
+    ...interjection,
+  },
+});
+
+const maya = {
+  participantId: 'p-maya',
+  name: 'Maya Okafor',
+  kind: 'poi',
+} as const;
+
+describe('spokenFloor: the stage', () => {
+  test('a new stage names the speech and who has the floor', () => {
+    const before = negative('prep');
+    assert({
+      given: 'prep giving way to the opponent’s speech, then the seat’s own',
+      should:
+        'name the speech and its speaker, then the seat’s own speech with its live microphone',
+      actual: [
+        said(before, negative('opponent-speaking')),
+        said(negative('opponent-speaking'), negative('own-speech')),
+      ],
+      expected: [
+        'First affirmative rebuttal: Maya Okafor, Affirmative, has the floor.',
+        'Your speech: Negative rebuttal. Your microphone is live.',
+      ],
+    });
+  });
+
+  test('cross-examination says who asks', () => {
+    assert({
+      given: 'a cross-examination this seat leads',
+      should: 'say the seat asks, and that its microphone is live',
+      actual: said(negative('opponent-speaking'), negative('cross-ex')),
+      expected:
+        'Cross-examination of the affirmative: you ask the questions. Your microphone is live.',
+    });
+  });
+
+  test('prep and the judging window', () => {
+    assert({
+      given: 'the seat’s own prep, then the end of the speeches after its own',
+      should:
+        'name the prep clock, then say who is deciding and that its microphone closed',
+      actual: [
+        said(negative('opponent-speaking'), negative('prep')),
+        said(negative('own-speech'), {
+          ...negative('judging'),
+          micLive: false,
+        }),
+      ],
+      expected: [
+        'Your prep is running.',
+        'The speeches are over. The judge is writing the ballot. Your microphone is closed.',
+      ],
+    });
+  });
+
+  test('time passing alone says nothing', () => {
+    const speech = negative('own-speech');
+    const later: RoundSnapshot = {
+      ...speech,
+      clock: { label: 'NR', remainingMs: 12_000 },
+    };
+    const unread: RoundSnapshot = { ...speech, clock: null };
+    assert({
+      given: 'the same speech a few minutes on, and with its clock unread',
+      should: 'say nothing: the clock’s own marks speak time',
+      actual: [said(speech, later), said(speech, unread)],
+      expected: [null, null],
+    });
+  });
+
+  test('the key changes exactly when something would be said', () => {
+    const speech = negative('own-speech');
+    assert({
+      given: 'the same speech later, and the next stage',
+      should: 'keep the key, then change it',
+      actual: [
+        spokenFloorKey(spokenFloor(speech)) ===
+          spokenFloorKey(
+            spokenFloor({ ...speech, clock: { label: 'NR', remainingMs: 1 } }),
+          ),
+        spokenFloorKey(spokenFloor(speech)) ===
+          spokenFloorKey(spokenFloor(negative('judging'))),
+      ],
+      expected: [true, false],
+    });
+  });
+});
+
+describe('spokenFloor: the microphone', () => {
+  test('a microphone that opens or closes mid-stage is named', () => {
+    const speech = negative('own-speech');
+    const closed: RoundSnapshot = { ...speech, micLive: false };
+    assert({
+      given: 'the seat’s grant closing, then opening, within its speech',
+      should: 'say the microphone closed, then that it is live',
+      actual: [said(speech, closed), said(closed, speech)],
+      expected: ['Your microphone is closed.', 'Your microphone is live.'],
+    });
+  });
+});
+
+describe('spokenFloor: interjections (LAUNCH-12.3)', () => {
+  const speech = negative('opponent-speaking');
+
+  test('the speaker hears a point offered, and the floor going and returning', () => {
+    const owner = { ...negative('own-speech') };
+    const offered = withInterjection(owner, {
+      role: 'owner',
+      requests: [{ ...maya, lapsesInMs: 10_000 }],
+    });
+    const taken = withInterjection(owner, {
+      role: 'owner',
+      holder: { ...maya, remainingMs: 15_000, clockStopped: false },
+    });
+    const back = withInterjection(owner, { role: 'owner' });
+    assert({
+      given: 'a point offered to the speaker, accepted, then over',
+      should: 'say each once, in the point’s words',
+      actual: [
+        said(withInterjection(owner, { role: 'owner' }), offered),
+        said(offered, taken),
+        said(taken, back),
+      ],
+      expected: [
+        'Maya Okafor offers a point of information.',
+        'Maya Okafor has the point of information.',
+        'The point of information is over.',
+      ],
+    });
+  });
+
+  test('the one who offered hears it waiting, taken, or not', () => {
+    const open = withInterjection(speech, { role: 'audience', window: 'open' });
+    const waiting = withInterjection(speech, {
+      role: 'requesting',
+      requests: [{ ...maya, participantId: 'p-sam', lapsesInMs: 9_000 }],
+      ownRequestLapsesInMs: 9_000,
+    });
+    const holding = withInterjection(speech, {
+      role: 'holder',
+      holder: {
+        ...maya,
+        participantId: 'p-sam',
+        name: 'Sam Reyes',
+        remainingMs: 15_000,
+        clockStopped: false,
+      },
+    });
+    assert({
+      given:
+        'points opening, an offer standing, then taken; and one that lapsed',
+      should:
+        'say the window opened, the offer waits, the floor is theirs, or it was not taken',
+      actual: [
+        said(withInterjection(speech, { window: 'protected-start' }), open),
+        said(open, waiting),
+        said(waiting, holding),
+        said(waiting, open),
+      ],
+      expected: [
+        'Points of information are open.',
+        'Your point of information is waiting.',
+        'You have the floor for your point of information.',
+        'Points of information are open.',
+      ],
+    });
+  });
+
+  test('an offer that lapses with the window closing says it was not taken', () => {
+    const waiting = withInterjection(speech, { role: 'requesting' });
+    assert({
+      given: 'a standing offer that sits down as the speech ends its window',
+      should: 'say the window closed',
+      actual: said(
+        waiting,
+        withInterjection(speech, { window: 'protected-end' }),
+      ),
+      expected: 'Points of information are closed for the rest of this speech.',
+    });
+  });
+
+  test('an offer that sits down with nothing after it', () => {
+    assert({
+      given: 'a standing offer and then no interjection at all',
+      should: 'say the offer was not taken',
+      actual: said(withInterjection(speech, { role: 'requesting' }), speech),
+      expected: 'Your point of information was not taken.',
+    });
+  });
+});
+
+describe('spokenFloor: called prep', () => {
+  test('a side calling prep is said once', () => {
+    const speech = negative('opponent-speaking');
+    const called: RoundSnapshot = {
+      ...speech,
+      prepCalled: {
+        side: 'Affirmative',
+        own: false,
+        before: 'first affirmative rebuttal',
+        after: 'negative constructive',
+      },
+    };
+    assert({
+      given: 'the other side calling prep during a speech',
+      should: 'say who called it and when it starts',
+      actual: said(speech, called),
+      expected:
+        'Affirmative called prep. It starts the moment the negative constructive ends.',
+    });
+  });
+});

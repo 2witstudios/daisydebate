@@ -16,6 +16,7 @@ import {
 } from '../documents/command-palette';
 import { actionsPlacement, PhoneActions, RoundControls } from './controls';
 import { RoundFloorNotice } from './round-floor-notice';
+import { RoundAnnouncer } from './round-announcer';
 import type { DocumentSync } from '../documents/document-sync';
 import { openId, openTitle } from '../../features/documents/open-documents';
 import { driveApi } from '../documents/drive-api';
@@ -167,6 +168,7 @@ export function DebateRoom({ round, sync, ...props }: RoomProps) {
   return (
     <div ref={root} className="flex room-frame flex-col bg-background text-ink">
       <RoundBar round={round} leave={props.leave ?? noLeave} />
+      <RoundAnnouncer round={round} />
       {props.notices}
       <RoundFloorNotice round={round} />
       <section
