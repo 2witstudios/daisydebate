@@ -82,6 +82,7 @@ test('scheduled SDK recovery discovers the original closed attempt without creat
     },
   };
   const service = startBillingPurchases({
+    wake: { subscribe: () => () => {} },
     app: {
       ...app,
       config: {

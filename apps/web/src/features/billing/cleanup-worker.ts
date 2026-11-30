@@ -1,5 +1,5 @@
 import type { Waits } from '@daisy/clock';
-import { passOf, pollWork, type LoopPass } from '@daisy/worker';
+import { passOf, pollWork, type WorkWake, type LoopPass } from '@daisy/worker';
 import { HOUSEKEEPING_IDLE_MAX_MS } from '../../lib/worker-idle';
 import type { App } from '../../server/app';
 import { createBillingStripe, type BillingFetch } from './stripe-client';
@@ -19,6 +19,10 @@ export function startBillingCleanup(input: {
   readonly instanceId: string;
   readonly waits: Waits;
   readonly fetch: BillingFetch;
+  /** A recorded Stripe receipt or a mapped purchase (ADR 0154). */
+  readonly wake: WorkWake;
+  /** When a delivery that must try again is next due; the privacy jobs' back-off by default. */
+  readonly retryAt?: (now: string, attempts: number) => string;
 }) {
   const { app } = input,
     store = app.database.billingCleanup(input.instanceId);
@@ -50,7 +54,7 @@ export function startBillingCleanup(input: {
     store,
     vendor,
     nextId: () => app.ids.next(),
-    retryAt: privacyJobRetryAt,
+    retryAt: input.retryAt ?? privacyJobRetryAt,
   });
   const rechecks = createCleanupRechecks({
     store,
@@ -105,6 +109,7 @@ export function startBillingCleanup(input: {
     pass: run,
     backoff: { busyMs: 1000, idleMaxMs: HOUSEKEEPING_IDLE_MAX_MS },
     waits: input.waits,
+    wake: input.wake,
     failed: (error) => {
       if (!isStopped()) failed(error, 'due');
     },

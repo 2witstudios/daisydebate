@@ -125,7 +125,8 @@ classification and retention implementation.
 This foundation owns FLAGS-1, FLAGS-2, FLAGS-3, FLAGS-4, FLAGS-5, FLAGS-6,
 FLAGS-7, FLAGS-9 and FLAGS-11 plus FLAGS-8's contract and adapter tests.
 `premium-checkout` belongs to Billing, references FLAGS-15, defaults false and
-expires on 2026-12-04. No production override or live purchase is enabled.
+expires on 2027-03-31, after the launch that opens it. No production override
+or live purchase is enabled.
 Billing proves the actual route, purchase mutation and public UI for FLAGS-8
 and FLAGS-15 after this core merges to main and Billing rebases/regenerates
 migrations. Core fixtures do not close those leaves. Portal/cancellation,

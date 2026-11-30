@@ -47,12 +47,13 @@ loop retried every tick and filled Sentry with deadline-expired errors
    `pg_notify('daisy_work', kind)` in its own transaction. PostgreSQL
    delivers it only on commit.
 
-   | Kind       | Sent when                                    |
-   | ---------- | -------------------------------------------- |
-   | `judging`  | a judging job is inserted                    |
-   | `round`    | a Round is created, and on every Round write |
-   | `analysis` | an analysis is requested                     |
-   | `rating`   | a Round completes                            |
+   | Kind       | Sent when                                                     |
+   | ---------- | ------------------------------------------------------------- |
+   | `judging`  | a judging job is inserted                                     |
+   | `round`    | a Round is created, and on every Round write                  |
+   | `analysis` | an analysis is requested                                      |
+   | `rating`   | a Round completes                                             |
+   | `billing`  | a Stripe receipt is recorded, or a purchase maps its customer |
 
    The web process LISTENs on one more dedicated connection
    (`WORKLOAD_PROFILES.web.dedicated` goes from 1 to 2). A wake resets the

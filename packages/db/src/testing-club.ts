@@ -130,7 +130,12 @@ export async function fundTestClub(
         },
       },
     },
-    { renewalOff: false, amountMinor: 1000, seatCount: input.seats },
+    {
+      renewalOff: false,
+      amountMinor: 1000,
+      seatCount: input.seats,
+      endedAt: null,
+    },
   );
   return organizationId;
 }

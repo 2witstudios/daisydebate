@@ -178,10 +178,11 @@ export const deepImportIssue = (
 
 /**
  * Suites, a workspace's integration and e2e folders, test support, and a
- * workspace's Playwright config, which only configures test runs.
+ * workspace's Playwright configs (`playwright.config.ts` and a run's own,
+ * such as `playwright.billing.config.ts`), which only configure test runs.
  */
 export const TEST_CODE =
-  /^(?:apps|packages)\/[^/]+\/(?:(?:integration|e2e)\/|playwright\.config\.ts$)|(?:^|\/)test-support\/|\.(?:test|integration|e2e)\.tsx?$|\.test-support\.tsx?$/;
+  /^(?:apps|packages)\/[^/]+\/(?:(?:integration|e2e)\/|playwright(?:\.[a-z]+)?\.config\.ts$)|(?:^|\/)test-support\/|\.(?:test|integration|e2e)\.tsx?$|\.test-support\.tsx?$/;
 
 /**
  * A workspace's `./testing` subpath, any `*.test-support` module, or any

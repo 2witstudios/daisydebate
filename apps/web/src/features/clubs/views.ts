@@ -2,6 +2,7 @@ import type { ClubSeatingRead } from '@daisy/db/stores/billing';
 import { instantMs } from '@daisy/clock';
 import { z } from 'zod';
 import { subscriptionAccess } from '@daisy/auth/authorization';
+import { paidThrough } from '@daisy/protocol/billing';
 import {
   fundedSeats,
   liveInvitations,
@@ -128,12 +129,13 @@ function planView(read: ClubSeatingRead) {
   const access = evidence
     ? subscriptionAccess(evidence, read.now)
     : ({ kind: 'none' } as const);
-  const period =
-    evidence && evidence.settlement.kind !== 'unpaid'
-      ? evidence.settlement.kind === 'renewal_failed'
-        ? evidence.settlement.previous.period
-        : evidence.settlement.period
-      : null;
+  // The current period: during a due renewal, the one Stripe is collecting
+  // (a seat change prorates against it), otherwise the last paid one.
+  const period = evidence
+    ? evidence.settlement.kind === 'renewal_due'
+      ? evidence.settlement.period
+      : (paidThrough(evidence.settlement)?.period ?? null)
+    : null;
   // Checkout completed but the first invoice is not yet verified paid: the
   // plan is still starting, not ended.
   const starting =
@@ -143,7 +145,8 @@ function planView(read: ClubSeatingRead) {
   const state =
     evidence === null || starting
       ? 'none'
-      : access.kind === 'paid'
+      : access.kind === 'paid' ||
+          (access.kind === 'grace' && access.renewal === 'due')
         ? read.plan.renewalOff
           ? 'cancelled'
           : 'active'
@@ -156,12 +159,18 @@ function planView(read: ClubSeatingRead) {
     seatCount,
     seatsUsed: seatsUsed(seating, read.now),
     lowestSeatCount: lowestSeatCount(seating, read.now),
+    // A due renewal renews at the end of the period Stripe is collecting;
+    // with renewal off it is not collected, and the plan ends with its grace.
     renewsAt:
       access.kind === 'none'
         ? null
-        : access.kind === 'grace'
-          ? access.expiresAt
-          : access.period.endsAt,
+        : access.kind === 'paid'
+          ? access.period.endsAt
+          : access.renewal === 'failed' || read.plan.renewalOff
+            ? access.expiresAt
+            : evidence?.settlement.kind === 'renewal_due'
+              ? evidence.settlement.period.endsAt
+              : access.period.endsAt,
     periodStartsAt: period?.startsAt ?? null,
     periodEndsAt: period?.endsAt ?? null,
     seatPriceMinor: unit,
