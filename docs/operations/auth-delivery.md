@@ -264,6 +264,7 @@ existing event stream — no new call sites):
 | `cleanup_missed`                 | no retention run has succeeded and drained on every target in 3+ hours, or ever                 | `alert-retention-last-success`                         |
 | `observation_purges_missed`      | the observation purge worker has had no healthy run in 15+ minutes, or ever                     | `alert-worker-last-success-observation_purges`         |
 | `billing_cleanup_missed`         | Stripe cleanup has had no healthy run in 2+ hours, or ever                                      | `alert-worker-last-success-billing_cleanup`            |
+| `billing_cleanup_overdue`        | a closed account's Stripe cleanup is still owed 2+ hours after its obligation began             | `alert-billing-cleanup-overdue`                        |
 | `privacy_jobs_missed`            | the vendor deletion worker has had no healthy run in 2+ hours, or ever                          | `alert-worker-last-success-privacy_jobs`               |
 | `file_maintenance_missed`        | file maintenance, when configured, has had no healthy run in 2+ hours or 3 intervals            | `alert-worker-last-success-messaging_file_maintenance` |
 | `profile_photo_deletions_missed` | the profile photo deletion sweep has had no healthy run in 2+ hours, or ever                    | `alert-worker-last-success-profile_photo_deletions`    |
@@ -565,6 +566,44 @@ operational default, not a financial retention or refund deadline.
    its key is removed, with no failures logged, because nothing can deliver it:
    group the pending rows by `vendor`, and restore that vendor's configuration
    so the worker pays them.
+
+### Stripe cleanup overdue
+
+**Symptom:** `billing_cleanup_overdue` fires: "Stripe cleanup for account
+`<id>` stuck at `<step>` for `<n>` min (`<k>` overdue)". A closed account's
+Stripe cleanup (subscription cancelled, any payment after closure refunded,
+customer deleted) is still owed `cleanupBounds.overdueMs` (2 hours) after its
+current obligation began. A cleanup that makes progress finishes in seconds to
+minutes; the bound sits above the privacy jobs' one-hour retry ceiling, so one
+failed Stripe call never fires it. The billing cleanup's minute pass logs
+`billing.cleanup.overdue` for the oldest one while any is overdue
+(`operation` is `billing.cleanup.<step>`, `userId`, `oldestAgeMs`, `pending`),
+and the alert stops within five minutes of the last
+(`apps/web/src/features/billing/cleanup-overdue.ts`,
+`apps/web/src/features/ops/alert-state.test.ts`).
+
+The account is the Daisy account id (`privacy_jobs.subject_ref`); no Stripe
+identifier is named. The step says what the cleanup is waiting on:
+
+- `purchases`, `subscriptions`, `invoices`, `refunds`, `observations`: that
+  lane's scan keeps failing or restarting. Filter the event stream for
+  `billing.cleanup.failed` over the time the cleanup has been owed, and the
+  database log for `daisy_guard_stripe_cleanup` refusals: Stripe failures mean
+  Stripe is refusing or down; a guard refusal repeating every 30 seconds is a
+  cleanup defect to file at once (ISSUE-1584 was one: a head restart the
+  guard refused on every claim).
+- `refunds` with no failures: Stripe holds the refund as pending, or it
+  failed. Check the refund in the Stripe dashboard. The customer is never
+  deleted while a refund is owed, by design.
+- `invoice-identity`: an invoice Stripe named could not be routed to its
+  customer; it stays owed until it is.
+- `customer-delete`: every scan is done and nothing is owed, but the delete
+  is not confirmed. Check Stripe for the customer; a vendor error repeats in
+  `billing.cleanup.failed`.
+
+Never delete the customer or mark the job done by hand: the cleanup's own
+guard is what keeps a refund from being skipped. Fix the cause, and the next
+pass finishes the job.
 
 ### Auth mail shed past the bound
 

@@ -75,6 +75,7 @@ export const eventRegistry = {
   'billing.refund.failed': 'error',
   'billing.purchase.failed': 'error',
   'billing.cleanup.failed': 'error',
+  'billing.cleanup.overdue': 'error',
   'round.attendance.held': 'warn',
   'room.maintenance.failed': 'error',
   'round.media.recovery_failed': 'error',

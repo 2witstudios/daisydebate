@@ -69,6 +69,8 @@ const rowCounts = async (sql: Sql): Promise<ReadonlyMap<string, number>> =>
 
 export type BillingJourney = {
   readonly sql: Sql;
+  /** The journey's member, signed in on every route. */
+  readonly member: { readonly userId: string; readonly actorId: string };
   readonly world: World;
   readonly routes: Routes;
   /** A form POST from the billing page, as the member's browser sends it. */
@@ -241,6 +243,7 @@ export function withBillingJourney(
         on conflict (key) do update set state = 'enabled', revision = release_flags.revision + 1`;
       await work({
         sql,
+        member,
         world,
         routes,
         form,

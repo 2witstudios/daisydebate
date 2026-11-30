@@ -1,7 +1,11 @@
 import { nowMs, instantMs } from '@daisy/clock';
 import type { Clock } from '@daisy/clock';
 import type { LogFields, Logger } from '@daisy/logger';
-import { workerSuccessKey } from './alert-state';
+import {
+  BILLING_CLEANUP_OVERDUE_KEY,
+  overdueCleanupMarkSchema,
+  workerSuccessKey,
+} from './alert-state';
 import { isScheduledWorker } from './scheduled-worker';
 
 const MINUTE_MS = 60_000;
@@ -11,6 +15,8 @@ const UNAVAILABLE_MARK_TTL_SECONDS = 180;
 const DELIVERY_FAILURE_WINDOW_SECONDS = 60 * 60;
 /** How long a retention run's or worker's success marker lasts. Long-lived on purpose: refreshed only by an actual success, so a multi-hour outage stays visible (ADR 0042, ADR 0101). */
 const SUCCESS_MARKER_TTL_SECONDS = 30 * 24 * 60 * 60;
+/** The billing cleanup reports an overdue cleanup every minute; a few silent minutes mean none is overdue. */
+const OVERDUE_MARK_TTL_SECONDS = 5 * 60;
 /** Outlives the 10-minute read windows `alert-state.ts` sums over. */
 const HTTP_BUCKET_TTL_SECONDS = 11 * 60;
 
@@ -69,6 +75,36 @@ const recordHttpOutcome = (
     );
 };
 
+/**
+ * LAUNCH-15.3: the oldest overdue closure cleanup, by account and step, as
+ * `billing.cleanup.overdue` names it (`operation` is `billing.cleanup.<step>`).
+ * Fields that do not make a mark are dropped, never half-written.
+ */
+const recordCleanupOverdue = (
+  redis: AlertRecorderRedis,
+  fields: Readonly<Record<string, unknown>>,
+): void => {
+  const { operation, userId, oldestAgeMs, pending } = fields;
+  const prefix = 'billing.cleanup.';
+  const mark = overdueCleanupMarkSchema.safeParse({
+    userId,
+    step:
+      typeof operation === 'string' && operation.startsWith(prefix)
+        ? operation.slice(prefix.length)
+        : undefined,
+    oldestAgeMs,
+    pending,
+  });
+  if (!mark.success) return;
+  swallow(
+    redis.setEphemeral(
+      BILLING_CLEANUP_OVERDUE_KEY,
+      JSON.stringify(mark.data),
+      OVERDUE_MARK_TTL_SECONDS,
+    ),
+  );
+};
+
 /** An outage's first and latest occurrence, both UTC ISO timestamps. */
 type OutageMark = { readonly sinceIso: string; readonly lastIso: string };
 
@@ -88,9 +124,8 @@ const nextOutageMark = (mark: OutageMark | null, nowIso: string): OutageMark =>
 
 /**
  * Derives AUTH-7.7's durable, bounded-cardinality Redis alert state from the
- * structured event stream that already exists — no new call sites, no new
- * event names. `withAlertRecording` below feeds it every event the composed
- * `Logger` emits.
+ * structured event stream — no call site of its own. `withAlertRecording`
+ * below feeds it every event the composed `Logger` emits.
  */
 export function createAlertRecorder({
   redis,
@@ -182,6 +217,9 @@ export function createAlertRecorder({
                 SUCCESS_MARKER_TTL_SECONDS,
               ),
             );
+          return;
+        case 'billing.cleanup.overdue':
+          recordCleanupOverdue(redis, fields);
           return;
         case 'http.request.completed':
         case 'http.request.failed':

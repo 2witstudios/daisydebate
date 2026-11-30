@@ -29,7 +29,17 @@ test(
   'a member buys Premium at $10, renews, fails and recovers a renewal, cancels, ends, and closes their account, each step showing its billing state',
   async () =>
     withBillingJourney(
-      async ({ world, routes, form, settled, passed, close, startCleanup }) => {
+      async ({
+        sql,
+        member,
+        world,
+        routes,
+        form,
+        settled,
+        passed,
+        close,
+        startCleanup,
+      }) => {
         // 1. The offer: a free member, nothing paid, checkout open.
         const offer = await settled('offer', (view) => view.plan === 'free');
         assert({
