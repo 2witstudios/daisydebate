@@ -9,8 +9,7 @@ const iso = (seconds: number) => new Date(at(seconds)).toISOString();
 const read = (over: Partial<Parameters<typeof roundControlOf>[0]> = {}) => ({
   nowMs: at(100),
   governedUntilMs: at(104.5),
-  lapsedFromMs: null,
-  lapsedToMs: null,
+  lapses: [],
   ...over,
 });
 
@@ -20,7 +19,7 @@ test('what web’s governance means for one Round (LAUNCH-8.1)', () => {
     should: 'report no web ever governed, and no hold to begin',
     actual: roundControlOf(null, LAUNCH),
     expected: {
-      control: { governedUntil: null, lastLapse: null },
+      control: { governedUntil: null, lapses: [] },
       mayHold: false,
     },
   });
@@ -29,7 +28,7 @@ test('what web’s governance means for one Round (LAUNCH-8.1)', () => {
     should: 'report the instant, with no hold in sight',
     actual: roundControlOf(read(), LAUNCH),
     expected: {
-      control: { governedUntil: iso(104.5), lastLapse: null },
+      control: { governedUntil: iso(104.5), lapses: [] },
       mayHold: false,
     },
   });
@@ -50,16 +49,24 @@ test('what web’s governance means for one Round (LAUNCH-8.1)', () => {
     expected: true,
   });
   assert({
-    given: 'a lapse web came back from, after the launch',
-    should: 'report it, and read the confirmed audio',
+    given: 'two lapses web came back from after the launch, read out of order',
+    should: 'report both, oldest first, and read the confirmed audio',
     actual: roundControlOf(
-      read({ lapsedFromMs: at(40), lapsedToMs: at(70) }),
+      read({
+        lapses: [
+          { fromMs: at(80), toMs: at(90) },
+          { fromMs: at(40), toMs: at(70) },
+        ],
+      }),
       LAUNCH,
     ),
     expected: {
       control: {
         governedUntil: iso(104.5),
-        lastLapse: { from: iso(40), to: iso(70) },
+        lapses: [
+          { from: iso(40), to: iso(70) },
+          { from: iso(80), to: iso(90) },
+        ],
       },
       mayHold: true,
     },
@@ -68,9 +75,9 @@ test('what web’s governance means for one Round (LAUNCH-8.1)', () => {
     given: 'a lapse that began before the launch',
     should: 'not report it as this Round’s',
     actual: roundControlOf(
-      read({ lapsedFromMs: at(-40), lapsedToMs: at(-10) }),
+      read({ lapses: [{ fromMs: at(-40), toMs: at(-10) }] }),
       LAUNCH,
-    ).control.lastLapse,
-    expected: null,
+    ).control.lapses,
+    expected: [],
   });
 });

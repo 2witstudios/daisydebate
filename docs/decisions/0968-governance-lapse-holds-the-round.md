@@ -39,17 +39,19 @@ incident as ADR 0110's, with the same notice, hold, countdown, returned time,
 bound and refund. It is not a new pause.
 
 - **Facts.** A renewal that finds governance already run out records the
-  lapse it ends: `media_floor_governance.lapsed_from` (the instant governance
-  ran out) and `lapsed_to` (the renewal). Hydration reads governance under
+  lapse it ends as a row of `media_floor_lapses`: `lapsed_from` (the instant
+  governance ran out) and `lapsed_to` (the renewal). It keeps every one. A
+  Round need not be stepped between two close lapses (web back for a few
+  seconds while its tick backs off), and it must be held through both. Hydration reads governance under
   the Round lock as `HydratedRound.control`: the instant governance runs out,
-  and the last lapse. It reads both only as far as they concern this Round,
+  and every lapse since the launch, oldest first. It reads both only as far as they concern this Round,
   so it ignores governance that ran out before the Round launched (a
   deployment without media) and a lapse that began before it. It also reads
   the holder's last confirmed audio when a hold may begin.
 - **Rule.** `controlHold` (`packages/debate-engine/src/round-control-hold.ts`)
   is pure, and the runtime applies it before every event, read-only positions
-  included. The lapse a step at instant `t` honours is either governance run
-  out by `t` (a lapse in progress) or the last recorded one. A running Round
+  included. A step at instant `t` honours every recorded lapse in order, then
+  governance run out by `t` (a lapse in progress). A running Round
   not already held through it catches its clock up to the lapse instant and
   pauses there. Its resume point is the holder's last confirmed audio, as for
   every incident.
@@ -95,7 +97,8 @@ socket is down and re-read on reconnect. Attendance reads the span as
 - A single-machine web deploy that leaves web ungoverned for over 5 s now
   holds every live Round rather than running its clock on. A deploy that
   takes 90 s or more ends them as the platform's.
-- One more read per Round-locked step (the governance row). The confirmed
+- Two more reads per Round-locked step (the governance row and the lapses
+  since the launch, an indexed range). The confirmed
   audio is read only for a Round that may be held.
 - `round_incidents.cause` admits `control_unreachable`, so the incident rate
   (`bun incident:rate`) counts Daisy's own outages beside LiveKit's.

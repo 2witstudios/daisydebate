@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "86af3f38-1c43-4c86-943e-fccbeb05cee8",
+  "id": "b69353bb-6940-4f91-84a2-0a6645ce1fc2",
   "prevIds": [
     "d9c90607-bce7-4344-b18c-137472c7ac1b"
   ],
@@ -511,6 +511,12 @@
     {
       "isRlsEnabled": false,
       "name": "media_floor_governance",
+      "entityType": "tables",
+      "schema": "public"
+    },
+    {
+      "isRlsEnabled": false,
+      "name": "media_floor_lapses",
       "entityType": "tables",
       "schema": "public"
     },
@@ -10895,7 +10901,7 @@
     {
       "type": "timestamp with time zone",
       "typeSchema": null,
-      "notNull": false,
+      "notNull": true,
       "dimensions": 0,
       "default": null,
       "generated": null,
@@ -10903,12 +10909,12 @@
       "name": "lapsed_from",
       "entityType": "columns",
       "schema": "public",
-      "table": "media_floor_governance"
+      "table": "media_floor_lapses"
     },
     {
       "type": "timestamp with time zone",
       "typeSchema": null,
-      "notNull": false,
+      "notNull": true,
       "dimensions": 0,
       "default": null,
       "generated": null,
@@ -10916,7 +10922,7 @@
       "name": "lapsed_to",
       "entityType": "columns",
       "schema": "public",
-      "table": "media_floor_governance"
+      "table": "media_floor_lapses"
     },
     {
       "type": "text",
@@ -50382,6 +50388,16 @@
     },
     {
       "columns": [
+        "lapsed_from"
+      ],
+      "nameExplicit": false,
+      "name": "media_floor_lapses_pkey",
+      "schema": "public",
+      "table": "media_floor_lapses",
+      "entityType": "pks"
+    },
+    {
+      "columns": [
         "id"
       ],
       "nameExplicit": false,
@@ -54290,11 +54306,11 @@
       "table": "media_floor_governance"
     },
     {
-      "value": "(\"lapsed_from\" is null) = (\"lapsed_to\" is null) and (\"lapsed_from\" is null or \"lapsed_from\" < \"lapsed_to\")",
-      "name": "media_floor_governance_lapse",
+      "value": "\"lapsed_from\" < \"lapsed_to\"",
+      "name": "media_floor_lapses_span",
       "entityType": "checks",
       "schema": "public",
-      "table": "media_floor_governance"
+      "table": "media_floor_lapses"
     },
     {
       "value": "isfinite(\"asked_at\")",

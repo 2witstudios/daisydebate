@@ -125,7 +125,7 @@ export const roundLifecycleOfRow = (
 /** A Round that has ended holds nothing more. */
 const over: RoundControl = {
   governedUntil: null,
-  lastLapse: null,
+  lapses: [],
   confirmedUntil: null,
 };
 

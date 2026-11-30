@@ -15,16 +15,21 @@ import {
 type Lapse = { readonly fromMs: number; readonly toMs: number | null };
 
 /**
- * The lapse a step at `atMs` must honour: governance run out by then (a lapse
- * still in progress), or else the last one web came back from.
+ * The lapses a step at `atMs` must honour, oldest first: every one web came
+ * back from, then governance run out by then (a lapse still in progress).
  */
-export const lapseAt = (control: RoundControl, atMs: number): Lapse | null => {
-  const { governedUntil, lastLapse } = control;
-  if (governedUntil !== null && instantMs(governedUntil) <= atMs)
-    return { fromMs: instantMs(governedUntil), toMs: null };
-  return lastLapse === null
-    ? null
-    : { fromMs: instantMs(lastLapse.from), toMs: instantMs(lastLapse.to) };
+export const lapsesAt = (
+  control: RoundControl,
+  atMs: number,
+): readonly Lapse[] => {
+  const { governedUntil, lapses } = control;
+  const ended = lapses.map((lapse) => ({
+    fromMs: instantMs(lapse.from),
+    toMs: instantMs(lapse.to),
+  }));
+  return governedUntil !== null && instantMs(governedUntil) <= atMs
+    ? [...ended, { fromMs: instantMs(governedUntil), toMs: null }]
+    : ended;
 };
 
 const pauseAt = (
@@ -65,15 +70,26 @@ export const controlHold = (
   rules: RoundRules,
   control: RoundControl,
   atMs: number,
+): RoundStep =>
+  lapsesAt(control, atMs).reduce(
+    (held, lapse) => holdThrough(held, rules, control, lapse),
+    step,
+  );
+
+/** One lapse's hold, taken on the Round as the lapses before it left it. */
+const holdThrough = (
+  step: RoundStep,
+  rules: RoundRules,
+  control: RoundControl,
+  lapse: Lapse,
 ): RoundStep => {
-  const lapse = lapseAt(control, atMs);
   const clock = clockOf(step);
-  if (lapse === null || !isRoundRunning(clock.lifecycle.status)) return step;
+  if (!isRoundRunning(clock.lifecycle.status)) return step;
   const { fromMs } = lapse;
   const { incident } = clock.checkpoint;
   const holdAgain = (held: RoundStep) =>
     clockOf(held).checkpoint.incident.phase === 'paused'
-      ? controlHold(held, rules, control, atMs)
+      ? holdThrough(held, rules, control, lapse)
       : held;
   switch (incident.phase) {
     case 'none':

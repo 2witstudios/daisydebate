@@ -40,12 +40,12 @@ const lapse = (to: number | null, from = LAPSE): RoundControl =>
   to === null
     ? {
         governedUntil: roundAt(from),
-        lastLapse: null,
+        lapses: [],
         confirmedUntil: roundAt(CONFIRMED),
       }
     : {
         governedUntil: roundAt(GOVERNING),
-        lastLapse: { from: roundAt(from), to: roundAt(to) },
+        lapses: [{ from: roundAt(from), to: roundAt(to) }],
         confirmedUntil: roundAt(CONFIRMED),
       };
 
@@ -213,7 +213,7 @@ test('a lapse during a countdown holds the same incident again', () => {
 test('a Round web governed throughout is untouched', () => {
   const runtime = runtimeOf({
     governedUntil: roundAt(GOVERNING),
-    lastLapse: null,
+    lapses: [],
     confirmedUntil: null,
   });
   const projection = runtime.tick(roundAt(DUE + 1 * second));
@@ -222,5 +222,57 @@ test('a Round web governed throughout is untouched', () => {
     should: 'close the speech at its end as ever',
     actual: projection.segmentCloses.map((close) => close.endedAt),
     expected: [roundAt(DUE)],
+  });
+});
+
+test('two lapses the Round was not stepped between are each held (review: codex P2)', () => {
+  // Out 100–140 s, back for 10 s with no step of this Round, out again 150–160 s.
+  const runtime = runtimeOf({
+    governedUntil: roundAt(GOVERNING),
+    lapses: [
+      { from: roundAt(LAPSE), to: roundAt(140 * second) },
+      { from: roundAt(150 * second), to: roundAt(160 * second) },
+    ],
+    confirmedUntil: roundAt(CONFIRMED),
+  });
+  const projection = runtime.tick(roundAt(200 * second));
+  const { incident, clock_stops } = runtime.checkpoint();
+  assert({
+    given:
+      'two lapses, the second beginning 5 s after the first one’s countdown ended',
+    should:
+      'hold the speech through the first, resume it, then hold it again through the second, returning the time of both',
+    actual: {
+      incident,
+      clock_stops,
+      changes: projection.incidentChanges?.map((change) => change.kind),
+    },
+    expected: {
+      incident: { phase: 'none' },
+      clock_stops: [
+        { from: roundAt(LAPSE), to: roundAt(145 * second) },
+        { from: roundAt(150 * second), to: roundAt(165 * second) },
+      ],
+      changes: ['opened', 'resumed', 'opened', 'resumed'],
+    },
+  });
+});
+
+test('a second lapse inside the first one’s countdown holds the same incident on', () => {
+  const runtime = runtimeOf({
+    governedUntil: roundAt(GOVERNING),
+    lapses: [
+      { from: roundAt(LAPSE), to: roundAt(140 * second) },
+      { from: roundAt(143 * second), to: roundAt(160 * second) },
+    ],
+    confirmedUntil: roundAt(CONFIRMED),
+  });
+  runtime.tick(roundAt(200 * second));
+  assert({
+    given: 'web lapsing again 3 s into the first countdown',
+    should:
+      'keep one hold from the first lapse and count down from the second return',
+    actual: runtime.checkpoint().clock_stops,
+    expected: [{ from: roundAt(LAPSE), to: roundAt(165 * second) }],
   });
 });

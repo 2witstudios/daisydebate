@@ -83,8 +83,10 @@ async function speaking(f: Fixture) {
 }
 
 /** Governance as no web has held it, so no other suite's Rounds are held by this one's. */
-const ungoverned = (f: Fixture) =>
-  f.sql`update media_floor_governance set governed_until=to_timestamp(0), lapsed_from=null, lapsed_to=null`;
+async function ungoverned(f: Fixture) {
+  await f.sql`update media_floor_governance set governed_until=to_timestamp(0)`;
+  await f.sql`delete from media_floor_lapses`;
+}
 
 type SpeechRow = {
   sequence: number;

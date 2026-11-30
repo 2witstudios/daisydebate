@@ -12,7 +12,8 @@ const MAX_LAPSE_MS = 60_000;
  * instant to `lapseMs` past the database clock. Any live web process renews it
  * and none moves it back, so it lapses only once every web process has
  * stopped renewing. A renewal that finds it run out records the lapse it ends
- * (LAUNCH-8.1). The media worker reads it and never writes it.
+ * in `media_floor_lapses` (LAUNCH-8.1); the row as migrated, at the epoch, was
+ * never governance, so it records nothing. The media worker reads it and never writes it.
  */
 export const floorGovernanceOperations = ({
   database,
@@ -26,20 +27,20 @@ export const floorGovernanceOperations = ({
       database,
       z.object({ governed_until: postgresInstantMs }),
       sql`
-        with clock as (select clock_timestamp() as now)
+        with clock as (select clock_timestamp() as now),
+        prior as (
+          select governed_until from media_floor_governance
+          where singleton for update),
+        lapse as (
+          insert into media_floor_lapses (lapsed_from, lapsed_to)
+          select prior.governed_until, clock.now from prior, clock
+          where prior.governed_until < clock.now
+            and prior.governed_until > to_timestamp(0)
+          on conflict do nothing)
         insert into media_floor_governance (singleton, governed_until)
         select true, now + ${lapseMs} * interval '1 millisecond' from clock
-        on conflict (singleton) do update set
-          governed_until = greatest(
-            media_floor_governance.governed_until, excluded.governed_until),
-          lapsed_from = case
-            when media_floor_governance.governed_until < (select now from clock)
-            then media_floor_governance.governed_until
-            else media_floor_governance.lapsed_from end,
-          lapsed_to = case
-            when media_floor_governance.governed_until < (select now from clock)
-            then (select now from clock)
-            else media_floor_governance.lapsed_to end
+        on conflict (singleton) do update set governed_until = greatest(
+          media_floor_governance.governed_until, excluded.governed_until)
         returning governed_until`,
     );
     if (!row) throw createAppError('INVARIANT');

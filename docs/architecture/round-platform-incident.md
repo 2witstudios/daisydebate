@@ -55,12 +55,14 @@ hold, with the clock stopped. A resume already due settles before a new failure 
 Nothing moves a Round while no web process governs it: web is gone, or it
 cannot reach PostgreSQL (ADR 0943's governance lapsed). So the Round is held
 from the lapse instant. A renewal that finds governance run out records the
-lapse it ends (`media_floor_governance.lapsed_from`, `lapsed_to`). Hydration
+lapse it ends in `media_floor_lapses`, every one, since a Round need not be
+stepped between two close lapses. Hydration
 reads governance under the Round lock (`HydratedRound.control`), and
 `controlHold` (`packages/debate-engine/src/round-control-hold.ts`) applies it
 before every event. Every step sees it first: a step during the lapse finds
 governance run out by its own instant, and a step after the return finds the
-recorded span. The hold is the clock's own. It counts down from the instant
+recorded span, and the hold takes the recorded lapses in order. The hold is
+the clock's own. It counts down from the instant
 web governed again, or ends the Round as the platform's at that instant if
 that was at least `recoveryBoundMs` after the lapse. The recovery pass's
 decision leaves it alone, and no countdown of any cause begins while web does

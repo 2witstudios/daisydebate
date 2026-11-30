@@ -31,7 +31,7 @@ export const lockedRound: LockedRoundCommandContext = {
   round: {
     ...launched,
     opening: null,
-    control: { governedUntil: null, lastLapse: null, confirmedUntil: null },
+    control: { governedUntil: null, lapses: [], confirmedUntil: null },
     competitionType: 'casual',
     formatId: 'one-on-one',
     formatVersion: 1,

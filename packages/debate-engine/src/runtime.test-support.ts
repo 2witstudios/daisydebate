@@ -125,7 +125,7 @@ export const lifecycleIn = (status: RoundStatus): RoundLifecycle => {
 /** Web governed the Round throughout: no outage holds it (LAUNCH-8.1). */
 export const governedThroughout: HydratedRound['control'] = {
   governedUntil: null,
-  lastLapse: null,
+  lapses: [],
   confirmedUntil: null,
 };
 

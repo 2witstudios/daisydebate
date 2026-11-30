@@ -13,12 +13,14 @@ import type { Tx } from './tx';
  */
 const NEAR_LAPSE_MS = 2_000;
 
-/** The governance row as the database clock read it. */
+/** Governance as the database clock read it, and every lapse it recorded. */
 export type GovernanceRead = {
   readonly nowMs: number;
   readonly governedUntilMs: number;
-  readonly lapsedFromMs: number | null;
-  readonly lapsedToMs: number | null;
+  readonly lapses: readonly {
+    readonly fromMs: number;
+    readonly toMs: number;
+  }[];
 };
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -37,24 +39,20 @@ export const roundControlOf = (
   readonly mayHold: boolean;
 } => {
   if (read === null)
-    return {
-      control: { governedUntil: null, lastLapse: null },
-      mayHold: false,
-    };
+    return { control: { governedUntil: null, lapses: [] }, mayHold: false };
   const governed = read.governedUntilMs > launchedAtMs;
-  const lastLapse =
-    read.lapsedFromMs !== null &&
-    read.lapsedToMs !== null &&
-    read.lapsedFromMs > launchedAtMs
-      ? { from: iso(read.lapsedFromMs), to: iso(read.lapsedToMs) }
-      : null;
+  const lapses = read.lapses
+    .filter((lapse) => lapse.fromMs > launchedAtMs)
+    .slice()
+    .sort((a, b) => a.fromMs - b.fromMs)
+    .map((lapse) => ({ from: iso(lapse.fromMs), to: iso(lapse.toMs) }));
   return {
     control: {
       governedUntil: governed ? iso(read.governedUntilMs) : null,
-      lastLapse,
+      lapses,
     },
     mayHold:
-      lastLapse !== null ||
+      lapses.length > 0 ||
       (governed && read.governedUntilMs - read.nowMs < NEAR_LAPSE_MS),
   };
 };
@@ -64,25 +62,30 @@ export async function readRoundControl(
   tx: Tx,
   round: { readonly id: string; readonly launchedAtMs: number },
 ): Promise<RoundControl> {
-  const [row] = await query(
+  const [governance] = await query(
     tx,
-    z.object({
-      now: postgresInstantMs,
-      governed_until: postgresInstantMs,
-      lapsed_from: postgresInstantMs.nullable(),
-      lapsed_to: postgresInstantMs.nullable(),
-    }),
+    z.object({ now: postgresInstantMs, governed_until: postgresInstantMs }),
     sql`
-      select clock_timestamp() as now, governed_until, lapsed_from, lapsed_to
+      select clock_timestamp() as now, governed_until
       from media_floor_governance`,
   );
+  const lapses = await query(
+    tx,
+    z.object({ lapsed_from: postgresInstantMs, lapsed_to: postgresInstantMs }),
+    sql`
+      select lapsed_from, lapsed_to from media_floor_lapses
+      where lapsed_from > (select created_at from rounds where id = ${round.id})
+      order by lapsed_from`,
+  );
   const { control, mayHold } = roundControlOf(
-    row
+    governance
       ? {
-          nowMs: row.now,
-          governedUntilMs: row.governed_until,
-          lapsedFromMs: row.lapsed_from,
-          lapsedToMs: row.lapsed_to,
+          nowMs: governance.now,
+          governedUntilMs: governance.governed_until,
+          lapses: lapses.map((row) => ({
+            fromMs: row.lapsed_from,
+            toMs: row.lapsed_to,
+          })),
         }
       : null,
     round.launchedAtMs,

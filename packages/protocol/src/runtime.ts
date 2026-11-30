@@ -32,8 +32,12 @@ export type RoundControl = {
    * ever governed the Round (a deployment without media).
    */
   readonly governedUntil: string | null;
-  /** The latest span since the Round launched in which no web governed, once web governs again. */
-  readonly lastLapse: { readonly from: string; readonly to: string } | null;
+  /**
+   * Every span since the Round launched in which no web governed and that web
+   * came back from, oldest first. All of them, because a Round need not have
+   * been stepped between two.
+   */
+  readonly lapses: readonly { readonly from: string; readonly to: string }[];
   /** The current speakers' last confirmed audio, read when a hold may begin. */
   readonly confirmedUntil: string | null;
 };
