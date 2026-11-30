@@ -3,6 +3,11 @@ import { createCaptureHeardOperations } from './capture-heard';
 import { createViewerCountOperations } from './viewer-counts';
 import { createMessagingTypingOperations } from './messaging-typing';
 import { RedisClient } from 'bun';
+import type { Waits } from '@daisy/clock';
+import {
+  REDIS_COMMAND_DEADLINE_MS,
+  withCommandDeadline,
+} from './command-deadline';
 import { createRoomReadinessOperations } from './room-readiness';
 import { createPresenceOperations } from './presence';
 import { createTicketOperations } from './ticket';
@@ -12,6 +17,10 @@ import { redisKey } from './redis-key';
 import { defineScript } from './script-registry';
 import type { RedisTransport } from './transport';
 export { redisKey } from './redis-key';
+export {
+  REDIS_COMMAND_DEADLINE_MS,
+  RedisCommandTimedOut,
+} from './command-deadline';
 export { type ObservationHint } from './observation-cache';
 export {
   createObservationSubscriber,
@@ -89,13 +98,27 @@ export function createRedis({
   namespace,
   eventSink,
   client: injectedClient,
+  waits,
 }: RedisConfig & {
   readonly eventSink?: RedisEventSink;
   /** Overrides dialing `url`; tests inject a scripted client at this seam. */
   readonly client?: RedisTransport;
+  /**
+   * The time every command's deadline runs on (LAUNCH-8.8a). Each deployed
+   * process passes its own; without it, a command waits as long as Redis does.
+   */
+  readonly waits?: Waits;
 }) {
   redisKey(namespace);
-  const client = injectedClient ?? new RedisClient(url, redisClientOptions);
+  const dial = (): RedisTransport =>
+    injectedClient ?? new RedisClient(url, redisClientOptions);
+  const client = waits
+    ? withCommandDeadline({
+        dial,
+        waits,
+        deadlineMs: REDIS_COMMAND_DEADLINE_MS,
+      })
+    : dial();
   const reportFailure = (operation: string) =>
     eventSink?.('redis.command.failed', { operation }, 'Redis command failed');
   return {

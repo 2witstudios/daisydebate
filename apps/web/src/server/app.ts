@@ -153,6 +153,7 @@ export function createApp({
     url: config.REDIS_URL,
     namespace: config.REDIS_NAMESPACE,
     eventSink: baseLogger.log,
+    waits,
     ...(redisClient ? { client: redisClient } : {}),
   });
   const alertRecorder = createAlertRecorder({ redis, clock });

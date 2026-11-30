@@ -53,6 +53,7 @@ export function createRealtimeApp({
     url: config.REDIS_URL,
     namespace: config.REDIS_NAMESPACE,
     eventSink: logger.log,
+    waits,
   });
   return {
     config,
