@@ -11,15 +11,22 @@ const CONFIRM_WITHIN_MS = 90_000;
 
 export const confirmingText =
   'Your purchase is being checked. Your access updates after payment is confirmed.';
-const confirmingLateText =
-  'Payment is taking longer than usual to confirm. If you paid, Premium appears here once Stripe confirms it: refresh this page in a few minutes.';
+/** What a late confirmation says, naming what appears once Stripe confirms the payment. */
+export const confirmingLateText = (appears: string) =>
+  `Payment is taking longer than usual to confirm. If you paid, ${appears} once Stripe confirms it: refresh this page in a few minutes.`;
 
 /**
  * Back from Checkout before the purchase settled: re-reads the page, whose
- * plan comes from current server evidence, until it shows Premium, then says
- * plainly that confirmation is late. The return URL itself grants nothing.
+ * plan comes from current server evidence, until it shows the plan (Premium,
+ * or a club's seats), then says plainly that confirmation is late. The return
+ * URL itself grants nothing.
  */
-export function PurchaseConfirming() {
+export function PurchaseConfirming({
+  appears = 'Premium appears here',
+}: {
+  /** What appears on this page once the payment is confirmed. */
+  readonly appears?: string;
+}) {
   const router = useRouter();
   const [late, setLate] = useState(false);
   useTick(() => router.refresh(), late ? null : CONFIRM_EVERY_MS);
@@ -30,7 +37,7 @@ export function PurchaseConfirming() {
       kind="progress"
       className="rounded-lg bg-surface-sunken px-4 py-3"
     >
-      {late ? confirmingLateText : confirmingText}
+      {late ? confirmingLateText(appears) : confirmingText}
     </Announcement>
   );
 }

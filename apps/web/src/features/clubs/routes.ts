@@ -15,6 +15,7 @@ import type { ClubInvoiceRow, SeatChangeAnswer } from '../billing/club-billing';
 import {
   clubBillingView,
   clubSeatsView,
+  clubsIndexViewSchema,
   clubInvitationViewSchema,
   type ClubInvitationView,
 } from './views';
@@ -115,6 +116,19 @@ export type ClubRouteDependencies = {
     ) => Promise<ClubSeatAnswer>;
   };
   readonly reads: {
+    /** The open clubs the subject owns. */
+    readonly managedClubs: (subject: MemberCaller) => Promise<
+      readonly {
+        readonly id: string;
+        readonly name: string;
+        readonly kind: 'school' | 'family';
+      }[]
+    >;
+    /** The club whose current seat gives the subject Premium; null without one. */
+    readonly seatOf: (subject: MemberCaller) => Promise<{
+      readonly name: string;
+      readonly manager: string;
+    } | null>;
     readonly seating: (
       subject: MemberCaller,
       organizationId: string,
@@ -216,6 +230,36 @@ export function composeClubRoutes(input: ClubRouteDependencies) {
         );
 
   return {
+    /** /clubs: the clubs the subject manages and the seat they hold (LAUNCH-19.6). */
+    list: (request: Request) =>
+      runMemberRoute(
+        boundary,
+        request,
+        {
+          name: 'clubs.list',
+          readOnly: true,
+          bucket: 'clubs:read',
+          rule: { max: 120, windowSeconds: 60 },
+        },
+        async (subject) => {
+          await gate(subject);
+          const [clubs, seat] = await Promise.all([
+            input.reads.managedClubs(subject),
+            input.reads.seatOf(subject),
+          ]);
+          return Response.json(
+            clubsIndexViewSchema.parse({
+              clubs,
+              seat:
+                seat === null
+                  ? null
+                  : { club: seat.name, manager: seat.manager },
+              startable: input.configured,
+            }),
+            { headers },
+          );
+        },
+      ),
     seats: {
       GET: (request: Request, club: string) =>
         runMemberRoute(
@@ -451,6 +495,10 @@ export function composeClubRoutes(input: ClubRouteDependencies) {
           };
           await gate(subject);
           if (!parsed.success) throw createAppError('VALIDATION');
+          // Club seats that cannot be sold here start no club: nothing is
+          // created that the manager could not pay for (LAUNCH-19.3).
+          if (!input.configured)
+            return { kind: 'refused', refusal: 'not-sold' } as const;
           const { seats, ...club } = parsed.data;
           const created = await input.createClub(subject, club);
           if ('refusal' in created)

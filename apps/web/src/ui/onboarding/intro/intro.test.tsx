@@ -28,8 +28,8 @@ const props: IntroStepProps = {
 
 const daisy = (tabReleased: boolean) =>
   renderAccessible(h(DaisyStep, { ...props, tabReleased }));
-const host = (tabReleased: boolean) =>
-  renderAccessible(h(HostStep, { ...props, tabReleased }));
+const host = (tabReleased: boolean, clubsReleased = false) =>
+  renderAccessible(h(HostStep, { ...props, tabReleased, clubsReleased }));
 const styles = () => renderAccessible(h(StylesStep, props));
 const debate = () => renderAccessible(h(DebateStep, props));
 const practice = () => renderAccessible(h(PracticeStep, props));
@@ -225,6 +225,19 @@ describe('PracticeStep', () => {
 });
 
 describe('HostStep', () => {
+  test('clubs released', () => {
+    assert({
+      given: 'a viewer clubs are released to, then one they are not',
+      should:
+        'lead a coach to Start a club only where it is open (LAUNCH-19.6)',
+      actual: [
+        hrefs(host(true, true)).includes('/clubs/new'),
+        hrefs(host(true, false)).includes('/clubs/new'),
+      ],
+      expected: [true, false],
+    });
+  });
+
   test('released', () => {
     const view = host(true);
     const page = text(view);

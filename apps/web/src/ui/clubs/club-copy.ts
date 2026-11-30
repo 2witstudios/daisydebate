@@ -11,7 +11,8 @@ export type ClubRefusal =
   | 'released-plan-unchanged'
   | 'unavailable'
   | 'handle-taken'
-  | 'not-allowed';
+  | 'not-allowed'
+  | 'not-sold';
 
 export const refusalCopy: Readonly<Record<ClubRefusal, string>> = {
   'no-free-seat':
@@ -35,15 +36,22 @@ export const refusalCopy: Readonly<Record<ClubRefusal, string>> = {
   'released-plan-unchanged':
     'The seats you chose were given up, but your seat count did not change yet. Try lowering it again.',
   'no-active-plan':
-    'Your club plan is not active, so no seats can be given or changed. Renew it in Billing.',
+    'Your club plan is not paid, so no seats can be given or changed. Pay for seats in Billing.',
   'resend-too-soon':
     'That invitation was sent within the last hour. Try again later.',
   'invitation-mail-limit':
     'That invitation, or your club today, has sent as many invitations as allowed. Try again tomorrow.',
   unavailable: 'Club billing is unavailable. Try again.',
   'handle-taken': 'A club with that name already exists. Try another name.',
-  'not-allowed': 'Your account cannot start a club.',
+  'not-sold':
+    'Club seats cannot be bought right now, so no club was started. Try again later.',
+  'not-allowed':
+    'Only an adult can start a club. Ask a parent or coach to start one and give you a seat.',
 };
+
+/** Where Club seats cannot be bought (Club billing is not configured here). */
+export const clubNotSoldText =
+  'Club seats cannot be bought right now. Try again later.';
 
 /** The copy for a refusal word from the server; an unknown word reads as unavailable. */
 export const refusalText = (reason: unknown): string =>
@@ -51,8 +59,9 @@ export const refusalText = (reason: unknown): string =>
     ? refusalCopy[reason as ClubRefusal]
     : refusalCopy.unavailable;
 
+/** A school team and a debate club outside a school are one kind (ADR 0148 §2). */
 export const clubKindLabel = (kind: Club['kind']) =>
-  kind === 'family' ? 'Homeschool family' : 'School club';
+  kind === 'family' ? 'Homeschool family' : 'School or club';
 
 /** "$140" for whole dollars, "$9.33" otherwise. */
 export function dollars(minor: number) {
@@ -96,6 +105,8 @@ export function planLine(plan: Plan): string {
   switch (plan.state) {
     case 'none':
       return 'Not paid yet';
+    case 'starting':
+      return 'Confirming your payment';
     case 'active':
       return plan.renewsAt ? `Next invoice ${day(plan.renewsAt)}` : 'Active';
     case 'cancelled':

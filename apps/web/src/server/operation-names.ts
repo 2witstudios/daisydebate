@@ -12,6 +12,7 @@ const OPERATION_NAMES = [
   'billing.portal',
   'billing.settings',
   'clubs.create',
+  'clubs.list',
   'clubs.seats.read',
   'clubs.seats.command',
   'clubs.billing.read',

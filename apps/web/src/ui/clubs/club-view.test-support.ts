@@ -8,6 +8,7 @@ const id = (letter: string) => letter.repeat(24);
 export const plan: ClubSeatsView['plan'] = {
   state: 'active',
   seatCount: 14,
+  chosenSeatCount: 14,
   seatsUsed: 10,
   lowestSeatCount: 10,
   renewsAt: '2026-12-01T00:00:00.000Z',

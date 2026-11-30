@@ -1,6 +1,6 @@
 import { Announcement } from '../components/announcement/announcement';
 import Link from 'next/link';
-import type { ClubSeatsView } from '../../features/clubs/views';
+import { clubPlanSeats, type ClubSeatsView } from '../../features/clubs/views';
 import type { FormAction } from '../form-action/form-action';
 import { Avatar } from '../components/avatar/avatar';
 import { buttonClass } from '../components/button/button-class';
@@ -178,6 +178,10 @@ export function ClubSeatsPage({
 }) {
   const tally = seatTally(view);
   const base = `/clubs/${view.club.id}`;
+  // Seats are given only on a paid plan; before then the page asks for
+  // payment, never offers an invitation it would refuse (LAUNCH-19.5).
+  const seatsOpen = clubPlanSeats(view.plan.state);
+  const everPaid = seatsOpen || view.plan.state === 'ended';
   const youth = view.seats.filter((seat) => seat.ladder === 'youth');
   const open = view.seats.filter((seat) => seat.ladder === 'open');
   const pending = view.invitations;
@@ -208,18 +212,24 @@ export function ClubSeatsPage({
         title="Seats"
         lede="Each seat gives one member Premium, paid by the club. Move a seat to another student any time."
         actions={
-          <>
-            <Link
-              href={`${base}/billing#change-seats`}
-              className={buttonClass('secondary')}
-            >
-              <Icon name="plus" size={18} />
-              Add seats
+          seatsOpen ? (
+            <>
+              <Link
+                href={`${base}/billing#change-seats`}
+                className={buttonClass('secondary')}
+              >
+                <Icon name="plus" size={18} />
+                Add seats
+              </Link>
+              <a href="#invite" className={buttonClass('primary')}>
+                Invite a student
+              </a>
+            </>
+          ) : view.plan.state === 'none' ? (
+            <Link href={`${base}/billing`} className={buttonClass('primary')}>
+              Pay for seats
             </Link>
-            <a href="#invite" className={buttonClass('primary')}>
-              Invite a student
-            </a>
-          </>
+          ) : null
         }
       />
       {view.plan.state === 'none' ? (
@@ -228,33 +238,40 @@ export function ClubSeatsPage({
           kind="progress"
           className="rounded-xl bg-surface-sunken p-4"
         >
-          Seats start once the club plan is paid.{' '}
-          <Link href={`${base}/billing`} className="font-strong underline">
-            Go to Billing
-          </Link>
+          Pay for seats in Billing, then invite your students here.
+        </Announcement>
+      ) : view.plan.state === 'starting' ? (
+        <Announcement
+          as="p"
+          kind="progress"
+          className="rounded-xl bg-surface-sunken p-4"
+        >
+          Your payment is being confirmed. You can invite students once it is.
         </Announcement>
       ) : null}
-      <div className="grid grid-cols-club-stats gap-3">
-        <Stat
-          label="Seats filled"
-          value={`${tally.filled} of ${view.plan.seatCount}`}
-          detail={`${tally.invited} invited · ${tally.empty} empty`}
-        />
-        <Stat
-          label="Youth students"
-          value={String(youth.length)}
-          detail="Under 18"
-        />
-        <Stat
-          label="Monthly"
-          value={dollars(view.plan.monthlyTotalMinor)}
-          detail={
-            view.plan.renewsAt
-              ? `Next invoice ${shortDay(view.plan.renewsAt)}`
-              : 'Not paid yet'
-          }
-        />
-      </div>
+      {everPaid ? (
+        <div className="grid grid-cols-club-stats gap-3">
+          <Stat
+            label="Seats filled"
+            value={`${tally.filled} of ${view.plan.seatCount}`}
+            detail={`${tally.invited} invited · ${tally.empty} empty`}
+          />
+          <Stat
+            label="Youth students"
+            value={String(youth.length)}
+            detail="Under 18"
+          />
+          <Stat
+            label="Monthly"
+            value={dollars(view.plan.monthlyTotalMinor)}
+            detail={
+              view.plan.renewsAt
+                ? `Next invoice ${shortDay(view.plan.renewsAt)}`
+                : 'Not paid yet'
+            }
+          />
+        </div>
+      ) : null}
       <section aria-label="Club members and seats" className="flex flex-col">
         <TabLinks
           label="Filter members"
@@ -307,7 +324,7 @@ export function ClubSeatsPage({
           ))}
         </ul>
       </section>
-      {tally.empty > 0 ? (
+      {seatsOpen && tally.empty > 0 ? (
         <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-surface-sunken p-5">
           <div className="flex flex-col">
             <strong>
@@ -331,16 +348,18 @@ export function ClubSeatsPage({
           </div>
         </section>
       ) : null}
-      <section
-        id="invite"
-        aria-labelledby="invite-heading"
-        className="flex max-w-reading flex-col gap-3 rounded-xl bg-surface p-6 shadow-1"
-      >
-        <h2 id="invite-heading" className="font-display text-xl font-bold">
-          Invite a student
-        </h2>
-        <InviteForm action={action} />
-      </section>
+      {seatsOpen ? (
+        <section
+          id="invite"
+          aria-labelledby="invite-heading"
+          className="flex max-w-reading flex-col gap-3 rounded-xl bg-surface p-6 shadow-1"
+        >
+          <h2 id="invite-heading" className="font-display text-xl font-bold">
+            Invite a student
+          </h2>
+          <InviteForm action={action} />
+        </section>
+      ) : null}
     </ClubFrame>
   );
 }
