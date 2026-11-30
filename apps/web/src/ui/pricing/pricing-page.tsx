@@ -58,7 +58,7 @@ const questionsFor = (
   {
     question: 'Can I cancel any time?',
     answer:
-      'Yes. Cancel in Settings. Premium stays on until the end of the month you paid for, and your Recordings and analysis stay yours.',
+      'Yes. Cancel from Settings › Billing › Manage billing. Premium stays on until the end of the month you paid for, and your Recordings and analysis stay yours.',
   },
   {
     question: 'How does Host pricing work?',

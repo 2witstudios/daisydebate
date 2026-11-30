@@ -1,7 +1,9 @@
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import {
   billingSettingsView,
+  canBuyPremium,
   holdsPremium,
+  type BillingSettings,
   type BillingSettingsSource,
 } from './settings-view';
 setupRitewayBun();
@@ -27,9 +29,6 @@ test('dark purchase release preserves billing management and shows no counter', 
     actual: view,
     expected: {
       plan: 'free',
-      accessEndsAt: null,
-      priceMinor: null,
-      club: null,
       checkoutAvailable: false,
       manageAvailable: true,
     },
@@ -46,9 +45,6 @@ test('unconfigured billing offers no vendor action', () => {
     }),
     expected: {
       plan: 'free',
-      accessEndsAt: null,
-      priceMinor: null,
-      club: null,
       checkoutAvailable: false,
       manageAvailable: false,
     },
@@ -84,17 +80,25 @@ test('paid access remains through its verified period and expires at the end eve
     purchaseVisible: false,
   });
   assert({
-    given: 'retained verified payment after cancel-at-period-end is requested',
+    given:
+      'verified payment before and at the end of its period, vendor still active',
     should:
-      'preserve paid-through display and management without extending the interval from vendor active',
-    actual: [
-      before.plan,
-      before.accessEndsAt,
-      after.plan,
-      after.accessEndsAt,
-      after.manageAvailable,
+      'show it renewing on its paid end, then ended at that instant, without extending the interval from vendor active',
+    actual: [before, after],
+    expected: [
+      {
+        plan: 'premium',
+        renewsAt: endsAt,
+        priceMinor: null,
+        manageAvailable: true,
+      },
+      {
+        plan: 'ended',
+        endedAt: endsAt,
+        checkoutAvailable: false,
+        manageAvailable: true,
+      },
     ],
-    expected: ['premium', endsAt, 'free', null, true],
   });
 });
 
@@ -129,15 +133,27 @@ test('paying yourself, cancelled and grandfathered show their own price and stat
       'a $20 subscriber renewing, the same with renewal off, and a grandfathered $10 subscriber',
     should:
       'show premium, cancelled through the paid end, and each subscriber their own price',
-    actual: [
-      [view({}).plan, view({}).priceMinor, view({}).accessEndsAt],
-      [
-        view({ renewalOff: true }).plan,
-        view({ renewalOff: true }).accessEndsAt,
-      ],
-      view({ amountMinor: 1000 }).priceMinor,
+    actual: [view({}), view({ renewalOff: true }), view({ amountMinor: 1000 })],
+    expected: [
+      {
+        plan: 'premium',
+        renewsAt: endsAt,
+        priceMinor: 2000,
+        manageAvailable: true,
+      },
+      {
+        plan: 'cancelled',
+        endsAt,
+        priceMinor: 2000,
+        manageAvailable: true,
+      },
+      {
+        plan: 'premium',
+        renewsAt: endsAt,
+        priceMinor: 1000,
+        manageAvailable: true,
+      },
     ],
-    expected: [['premium', 2000, endsAt], ['cancelled', endsAt], 1000],
   });
 });
 
@@ -150,8 +166,8 @@ test('a beta-granted account reads as Premium with nothing to buy', () => {
   assert({
     given: 'a current beta grant of Premium and no subscription',
     should: 'show the granted plan and offer no checkout',
-    actual: [view.plan, view.checkoutAvailable],
-    expected: ['granted', false],
+    actual: view,
+    expected: { plan: 'granted', manageAvailable: true },
   });
 });
 
@@ -165,8 +181,8 @@ test('a current Club seat shows Premium through the club; paying for Premium you
   assert({
     given: 'a seat holder with no subscription of their own',
     should: 'show the club seat, name the club, and offer no checkout',
-    actual: [seated.plan, seated.club, seated.checkoutAvailable],
-    expected: ['club-seat', seat, false],
+    actual: seated,
+    expected: { plan: 'club-seat', club: seat },
   });
   const own = billingSettingsView({
     source: {
@@ -192,36 +208,167 @@ test('a current Club seat shows Premium through the club; paying for Premium you
   assert({
     given: 'a seat holder who also pays for Premium',
     should: 'show their own Premium, which stays until they cancel it',
-    actual: [own.plan, own.club],
-    expected: ['premium', null],
+    actual: own.plan,
+    expected: 'premium',
   });
 });
 
-test('a viewer holds Premium on every plan but free, and never when the plan is unread', () => {
-  const plans = [
-    'free',
-    'granted',
-    'premium',
-    'cancelled',
-    'payment-due',
-    'club-seat',
-  ] as const;
+test('a viewer holds Premium on every plan but free and ended, and never when the plan is unread', () => {
+  const at = '2026-12-01T00:00:00.000Z';
+  const plans: readonly BillingSettings[] = [
+    { plan: 'free', checkoutAvailable: true, manageAvailable: false },
+    {
+      plan: 'ended',
+      endedAt: at,
+      checkoutAvailable: true,
+      manageAvailable: true,
+    },
+    { plan: 'granted', manageAvailable: false },
+    { plan: 'premium', renewsAt: at, priceMinor: 1000, manageAvailable: true },
+    { plan: 'cancelled', endsAt: at, priceMinor: 1000, manageAvailable: true },
+    {
+      plan: 'payment-due',
+      graceEndsAt: at,
+      priceMinor: 1000,
+      manageAvailable: true,
+    },
+    { plan: 'club-seat', club: { name: 'Club', manager: 'Coach' } },
+  ];
   assert({
     given: 'each plan the billing page can show, then no settings at all',
-    should: 'hold Premium on all but free, and not when nothing was read',
+    should:
+      'hold Premium on all but free and ended, and not when nothing was read',
+    actual: [...plans.map(holdsPremium), holdsPremium(null)],
+    expected: [false, false, true, true, true, true, true, false],
+  });
+  assert({
+    given: 'the same plans',
+    should: 'offer a new Checkout only to free or ended with checkout open',
+    actual: plans.map(canBuyPremium),
+    expected: [true, true, false, false, false, false, false],
+  });
+});
+
+const failedRenewal: BillingSettingsSource = {
+  ...source,
+  now: '2026-12-03T00:00:00.000Z',
+  purchaseAllowed: false,
+  amountMinor: 1000,
+  evidence: {
+    lifecycle: 'past_due',
+    settlement: {
+      kind: 'renewal_failed',
+      previous: {
+        invoiceId: 'in_paid',
+        period: {
+          subscriptionId: 'sub_owned',
+          startsAt: '2026-11-01T00:00:00.000Z',
+          endsAt: '2026-12-01T00:00:00.000Z',
+        },
+      },
+      invoiceId: 'in_failed',
+      period: {
+        subscriptionId: 'sub_owned',
+        startsAt: '2026-12-01T00:00:00.000Z',
+        endsAt: '2027-01-01T00:00:00.000Z',
+      },
+    },
+  },
+};
+
+test('a failed renewal is payment due until grace ends, then Premium ended at grace end', () => {
+  const view = (now: string) =>
+    billingSettingsView({
+      source: { ...failedRenewal, now, purchaseAllowed: true },
+      configured: true,
+      purchaseVisible: true,
+    });
+  assert({
+    given: 'a failed renewal two days in, then at the end of its seven days',
+    should: 'show payment due until grace ends, then ended at that instant',
     actual: [
-      ...plans.map((plan) =>
-        holdsPremium({
-          plan,
-          accessEndsAt: null,
-          priceMinor: null,
-          club: null,
-          checkoutAvailable: false,
-          manageAvailable: false,
-        }),
-      ),
-      holdsPremium(null),
+      view('2026-12-03T00:00:00.000Z'),
+      view('2026-12-08T00:00:00.000Z'),
     ],
-    expected: [false, true, true, true, true, true, false],
+    expected: [
+      {
+        plan: 'payment-due',
+        graceEndsAt: '2026-12-08T00:00:00.000Z',
+        priceMinor: 1000,
+        manageAvailable: true,
+      },
+      {
+        plan: 'ended',
+        endedAt: '2026-12-08T00:00:00.000Z',
+        checkoutAvailable: true,
+        manageAvailable: true,
+      },
+    ],
+  });
+});
+
+test('a subscription Stripe ended is dated only when it ended at its cancelled period end', () => {
+  const closed = (renewalOff: boolean, now: string) =>
+    billingSettingsView({
+      source: {
+        ...source,
+        now,
+        renewalOff,
+        evidence: {
+          lifecycle: 'canceled',
+          settlement: {
+            kind: 'paid',
+            invoiceId: 'in_paid',
+            period: {
+              subscriptionId: 'sub_owned',
+              startsAt: '2026-11-01T00:00:00.000Z',
+              endsAt: '2026-12-01T00:00:00.000Z',
+            },
+          },
+        },
+      },
+      configured: true,
+      purchaseVisible: false,
+    });
+  assert({
+    given:
+      'a cancelled-at-period-end subscription after its end, and one cancelled at once mid-period',
+    should:
+      'date the first at its period end and leave the second undated, both ended',
+    actual: [
+      closed(true, '2026-12-02T00:00:00.000Z'),
+      closed(false, '2026-11-15T00:00:00.000Z'),
+    ],
+    expected: [
+      {
+        plan: 'ended',
+        endedAt: '2026-12-01T00:00:00.000Z',
+        checkoutAvailable: false,
+        manageAvailable: true,
+      },
+      {
+        plan: 'ended',
+        endedAt: null,
+        checkoutAvailable: false,
+        manageAvailable: true,
+      },
+    ],
+  });
+});
+
+test('a beta grant or club seat outranks an ended subscription of your own', () => {
+  const ended = { ...failedRenewal, now: '2026-12-09T00:00:00.000Z' };
+  const seat = { name: 'Northside Debate Club', manager: 'Ms. R. Okafor' };
+  const view = (over: Partial<BillingSettingsSource>) =>
+    billingSettingsView({
+      source: { ...ended, ...over },
+      configured: true,
+      purchaseVisible: true,
+    }).plan;
+  assert({
+    given: 'an ended subscription with a beta grant, then with a club seat',
+    should: 'show the Premium the member still holds',
+    actual: [view({ granted: true }), view({ seat })],
+    expected: ['granted', 'club-seat'],
   });
 });

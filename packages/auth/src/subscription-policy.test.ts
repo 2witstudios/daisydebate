@@ -1,5 +1,9 @@
 import { assert, setupRitewayBun, test } from 'riteway/bun';
-import { subscriptionAccess, subscriptionGrants } from './subscription-policy';
+import {
+  premiumEnding,
+  subscriptionAccess,
+  subscriptionGrants,
+} from './subscription-policy';
 import type { SubscriptionEvidence } from '@daisy/protocol/billing';
 import { currentEntitlementGrants } from './entitlement-validity';
 
@@ -233,5 +237,62 @@ test('a verified failed renewal projects the whole paid-to-grace interval before
       ],
       [],
     ],
+  });
+});
+
+test('a paid period that ran out, or grace after a failed renewal, ends Premium at its exact instant', () => {
+  const graceEnds = '2026-12-08T00:00:00.000Z';
+  assert({
+    given:
+      'paid evidence during and after its period, and failed-renewal evidence during and after grace',
+    should: 'say nothing while access lasts, then name the instant it ran out',
+    actual: [
+      premiumEnding(paid, '2026-11-15T00:00:00.000Z'),
+      premiumEnding(paid, period.endsAt),
+      premiumEnding(failed, '2026-12-03T00:00:00.000Z'),
+      premiumEnding(failed, graceEnds),
+    ],
+    expected: [
+      null,
+      { kind: 'ran-out', at: period.endsAt },
+      null,
+      { kind: 'ran-out', at: graceEnds },
+    ],
+  });
+});
+
+test('a subscription Stripe ended after a verified payment is closed with its paid-through instant', () => {
+  assert({
+    given:
+      'canceled or unpaid evidence before and after its paid period ends, and a failed renewal Stripe marked unpaid',
+    should:
+      'say it closed and carry the paid-through instant, which is not when Stripe ended it',
+    actual: [
+      premiumEnding({ ...paid, lifecycle: 'canceled' }, period.startsAt),
+      premiumEnding({ ...paid, lifecycle: 'canceled' }, period.endsAt),
+      premiumEnding({ ...failed, lifecycle: 'unpaid' }, period.endsAt),
+    ],
+    expected: [
+      { kind: 'closed', paidThrough: period.endsAt },
+      { kind: 'closed', paidThrough: period.endsAt },
+      { kind: 'closed', paidThrough: period.endsAt },
+    ],
+  });
+});
+
+test('Premium that never started has not ended', () => {
+  assert({
+    given:
+      'an unsettled first payment, a paid period not yet begun, and an unreadable instant',
+    should: 'never report an ending',
+    actual: [
+      premiumEnding(
+        { lifecycle: 'incomplete_expired', settlement: { kind: 'unpaid' } },
+        period.endsAt,
+      ),
+      premiumEnding(paid, '2026-10-31T23:59:59.999Z'),
+      premiumEnding(paid, 'not-an-instant'),
+    ],
+    expected: [null, null, null],
   });
 });

@@ -95,6 +95,50 @@ export function subscriptionAccess(
     : none;
 }
 
+/**
+ * How a subscription's Premium ended, for its member's own account of it.
+ * `null` while it still gives access, before it starts, or when it never
+ * gave any (an initial payment that never settled). `ran-out` is an active
+ * or past-due subscription whose paid period, or DEC-364's grace after a
+ * failed renewal, has passed: `at` is that exact instant. `closed` is a
+ * subscription Stripe ended (cancelled, unpaid or expired) after a verified
+ * payment; the evidence holds its paid-through instant but not when Stripe
+ * ended it, which is earlier when it was cancelled at once.
+ */
+export type PremiumEnding =
+  | { readonly kind: 'ran-out'; readonly at: string }
+  | { readonly kind: 'closed'; readonly paidThrough: string };
+
+export function premiumEnding(
+  evidence: SubscriptionEvidence,
+  instant: string,
+): PremiumEnding | null {
+  const now = tryInstantMs(instant);
+  if (
+    now === undefined ||
+    subscriptionAccess(evidence, instant).kind !== 'none'
+  )
+    return null;
+  const settlement = evidence.settlement;
+  const paid =
+    settlement.kind === 'paid'
+      ? settlement.period
+      : settlement.kind === 'renewal_failed'
+        ? settlement.previous.period
+        : null;
+  if (!paid || !validPeriod(paid) || now < instantMs(paid.startsAt))
+    return null;
+  if (!['active', 'past_due'].includes(evidence.lifecycle))
+    return { kind: 'closed', paidThrough: paid.endsAt };
+  const verified = verifiedAccessPeriod(evidence);
+  if (!verified) return null;
+  const at =
+    verified.kind === 'renewal_failed'
+      ? verified.graceEndsAt
+      : verified.period.endsAt;
+  return instantMs(at) <= now ? { kind: 'ran-out', at } : null;
+}
+
 /** A new capability cannot silently become part of this price. */
 const premiumCapabilities = {
   round_analysis: 'paid-and-grace',

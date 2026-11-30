@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { subscriptionAccess } from '@daisy/auth/authorization';
+import {
+  premiumEnding,
+  subscriptionAccess,
+  type PremiumEnding,
+} from '@daisy/auth/authorization';
+import { instantMs } from '@daisy/clock/instant';
 import type { SubscriptionEvidence } from '@daisy/protocol/billing';
 
 export type BillingSettingsSource = {
@@ -16,34 +21,83 @@ export type BillingSettingsSource = {
   readonly seat: { readonly name: string; readonly manager: string } | null;
 };
 
+const instant = z.iso.datetime();
+const price = z.number().int().positive().nullable();
+const checkout = { checkoutAvailable: z.boolean() };
+const manage = { manageAvailable: z.boolean() };
+
 /**
- * What the billing page shows. There are no usage counters (PYL-10): only
- * the plan, its price, and when it renews or ends. `granted` is Premium from
- * beta access with nothing to pay. `club-seat` is Premium a club pays for
- * (ADR 0148); a member who also pays for Premium themselves sees their own
- * plan, which stays until they cancel it. Nothing here grants anything.
+ * What the billing page shows: one state, carrying only its own facts. There
+ * are no usage counters (PYL-10): only the plan, its price, and when it
+ * renews or ends.
+ * - `free`: no Premium, nothing ever paid.
+ * - `granted`: Premium from beta access with nothing to pay.
+ * - `club-seat`: Premium a club pays for (ADR 0148); a member who also pays
+ *   for Premium themselves sees their own plan, which stays until they
+ *   cancel it.
+ * - `premium`, `cancelled` (renewal off, kept until `endsAt`) and
+ *   `payment-due` (a failed renewal, in DEC-364's grace until
+ *   `graceEndsAt`): the member's own subscription.
+ * - `ended`: their own Premium has ended. `endedAt` is the exact instant when
+ *   the evidence holds one, and null when Stripe ended it at an instant the
+ *   evidence does not record (cancelled at once).
+ * Nothing here grants anything.
  */
-export const billingSettingsSchema = z.strictObject({
-  plan: z.enum([
-    'free',
-    'granted',
-    'premium',
-    'cancelled',
-    'payment-due',
-    'club-seat',
-  ]),
-  accessEndsAt: z.iso.datetime().nullable(),
-  priceMinor: z.number().int().positive().nullable(),
-  club: z
-    .strictObject({
+export const billingSettingsSchema = z.discriminatedUnion('plan', [
+  z.strictObject({ plan: z.literal('free'), ...checkout, ...manage }),
+  z.strictObject({
+    plan: z.literal('ended'),
+    endedAt: instant.nullable(),
+    ...checkout,
+    ...manage,
+  }),
+  z.strictObject({ plan: z.literal('granted'), ...manage }),
+  z.strictObject({
+    plan: z.literal('club-seat'),
+    club: z.strictObject({
       name: z.string().min(1).max(120),
       manager: z.string().min(1).max(120),
-    })
-    .nullable(),
-  checkoutAvailable: z.boolean(),
-  manageAvailable: z.boolean(),
-});
+    }),
+  }),
+  z.strictObject({
+    plan: z.literal('premium'),
+    renewsAt: instant,
+    priceMinor: price,
+    ...manage,
+  }),
+  z.strictObject({
+    plan: z.literal('cancelled'),
+    endsAt: instant,
+    priceMinor: price,
+    ...manage,
+  }),
+  z.strictObject({
+    plan: z.literal('payment-due'),
+    graceEndsAt: instant,
+    priceMinor: price,
+    ...manage,
+  }),
+]);
 export type BillingSettings = z.infer<typeof billingSettingsSchema>;
+export type BillingPlan = BillingSettings['plan'];
+
+/** When the member's own Premium ended, if the evidence holds the instant. */
+function endedAt(
+  ending: PremiumEnding,
+  source: BillingSettingsSource,
+): string | null {
+  switch (ending.kind) {
+    case 'ran-out':
+      return ending.at;
+    case 'closed':
+      // Cancelled at period end, and that end has passed: Stripe ended it
+      // there. Otherwise it ended earlier, at an instant not recorded.
+      return source.renewalOff &&
+        instantMs(ending.paidThrough) <= instantMs(source.now)
+        ? ending.paidThrough
+        : null;
+  }
+}
 
 /** Display only: return-page claims and cached release flags never enter subscription authority. */
 export function billingSettingsView(input: {
@@ -52,38 +106,56 @@ export function billingSettingsView(input: {
   readonly purchaseVisible: boolean;
 }): BillingSettings {
   const { source } = input;
+  const manageAvailable = input.configured && source.hasCustomer;
+  const checkoutAvailable =
+    input.configured && input.purchaseVisible && source.purchaseAllowed;
   const access = source.evidence
     ? subscriptionAccess(source.evidence, source.now)
     : ({ kind: 'none' } as const);
-  return billingSettingsSchema.parse({
-    plan:
-      access.kind === 'paid'
-        ? source.renewalOff
-          ? 'cancelled'
-          : 'premium'
-        : access.kind === 'grace'
-          ? 'payment-due'
-          : source.seat
-            ? 'club-seat'
-            : source.granted
-              ? 'granted'
-              : 'free',
-    accessEndsAt:
-      access.kind === 'none'
-        ? null
-        : access.kind === 'grace'
-          ? access.expiresAt
-          : access.period.endsAt,
-    priceMinor: access.kind === 'none' ? null : source.amountMinor,
-    club: access.kind === 'none' ? source.seat : null,
-    checkoutAvailable:
-      input.configured &&
-      input.purchaseVisible &&
-      source.purchaseAllowed &&
-      !(access.kind === 'none' && (source.granted || source.seat !== null)),
-    manageAvailable: input.configured && source.hasCustomer,
-  });
+  switch (access.kind) {
+    case 'paid':
+      return source.renewalOff
+        ? {
+            plan: 'cancelled',
+            endsAt: access.period.endsAt,
+            priceMinor: source.amountMinor,
+            manageAvailable,
+          }
+        : {
+            plan: 'premium',
+            renewsAt: access.period.endsAt,
+            priceMinor: source.amountMinor,
+            manageAvailable,
+          };
+    case 'grace':
+      return {
+        plan: 'payment-due',
+        graceEndsAt: access.expiresAt,
+        priceMinor: source.amountMinor,
+        manageAvailable,
+      };
+    case 'none': {
+      if (source.seat) return { plan: 'club-seat', club: source.seat };
+      if (source.granted) return { plan: 'granted', manageAvailable };
+      const ending = source.evidence
+        ? premiumEnding(source.evidence, source.now)
+        : null;
+      return ending
+        ? {
+            plan: 'ended',
+            endedAt: endedAt(ending, source),
+            checkoutAvailable,
+            manageAvailable,
+          }
+        : { plan: 'free', checkoutAvailable, manageAvailable };
+    }
+  }
 }
+
+/** Whether this state can start a new Checkout: only a member with no Premium. */
+export const canBuyPremium = (settings: BillingSettings): boolean =>
+  (settings.plan === 'free' || settings.plan === 'ended') &&
+  settings.checkoutAvailable;
 
 /**
  * Whether the viewer already has Premium, however it is paid for: their own
@@ -91,4 +163,4 @@ export function billingSettingsView(input: {
  * access or a club seat. Display only: it words an offer and grants nothing.
  */
 export const holdsPremium = (settings: BillingSettings | null): boolean =>
-  settings !== null && settings.plan !== 'free';
+  settings !== null && settings.plan !== 'free' && settings.plan !== 'ended';
