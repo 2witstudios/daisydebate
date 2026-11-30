@@ -18,7 +18,8 @@ function composeRoundRoutes(app: App) {
     operations: createRoundRuntimeOperations({
       store: app.database,
       nextSegmentId: () => app.ids.next(),
-      floorMoved: followFloorOf(app),
+      // EXPERIMENT (FAST-11, never merged): no per-command floor request.
+      floorMoved: undefined && followFloorOf(app),
     }),
     clock: app.clock,
     websocketEndpoint: app.websocketEndpoint,
