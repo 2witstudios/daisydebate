@@ -11,7 +11,11 @@ const never = (name: string) => async (): Promise<never> => {
   throw new Error(`${name} must not be called`);
 };
 
-const routes = (configured: boolean, created: string[]) =>
+const routes = (
+  configured: boolean,
+  created: string[],
+  refusal?: 'adults-only' | 'not-allowed',
+) =>
   composeClubRoutes({
     boundary: {
       logger: silentLogger,
@@ -40,13 +44,18 @@ const routes = (configured: boolean, created: string[]) =>
     },
     admitManager: never('admitManager'),
     createClub: async (_subject, club) => {
+      if (refusal) return { refusal };
       created.push(club.name);
       return { organizationId: 'c'.repeat(24) };
     },
   } satisfies ClubRouteDependencies);
 
-const start = (configured: boolean, created: string[]) =>
-  routes(configured, created).create(
+const start = (
+  configured: boolean,
+  created: string[],
+  refusal?: 'adults-only' | 'not-allowed',
+) =>
+  routes(configured, created, refusal).create(
     new Request(`${origin}/api/clubs`, {
       method: 'POST',
       headers: { origin, 'content-type': 'application/json' },
@@ -83,6 +92,21 @@ test('Start a club creates nothing where Club cannot be sold (LAUNCH-19.3)', asy
       200,
       'created',
       ['Lakeside Debate'],
+    ],
+  });
+});
+
+test('Start a club passes the age refusal through by name, and any other refusal stays neutral', async () => {
+  const answer = async (refusal: 'adults-only' | 'not-allowed') =>
+    (await start(true, [], refusal)).json();
+  assert({
+    given: 'the organisation command refusing for age, then for anything else',
+    should:
+      'answer adults-only so the form can say why, and not-allowed otherwise',
+    actual: [await answer('adults-only'), await answer('not-allowed')],
+    expected: [
+      { kind: 'refused', refusal: 'adults-only' },
+      { kind: 'refused', refusal: 'not-allowed' },
     ],
   });
 });

@@ -25,8 +25,10 @@ in at all.
    under no suspension or ban whose beta state is `approved` or `pending`. A
    paused (`revoked`) account is not waiting, so it never organizes its way
    back in.
-2. **What it opens.** Organizer access opens exactly one capability beyond
-   the withdrawals: `organization.create`. Organisation creation still allows
+2. **What it opens.** One capability beyond the withdrawals:
+   `organization.create`. It is admitted to any account that is approved or
+   waiting, unrestricted and at the age floor; organisation creation itself
+   requires an adult (`age-band`), so a waiting teen is told why. Organisation creation still allows
    only a school or a family (a club) to a waiting account; a league also
    needs an admitted account and the hosting plan. `canPurchaseClub` is
    `canManageBilling` and organizer access. Premium stays participant-only.
