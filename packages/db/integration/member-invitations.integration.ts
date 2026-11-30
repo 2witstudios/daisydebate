@@ -551,6 +551,56 @@ describe('member invitations (LAUNCH-13)', () => {
     });
   });
 
+  test('the /beta offer reads past ten skipped invitations to an admitted inviter’s (ISSUE-1593)', async () => {
+    await withStore(async (f, store) => {
+      const newcomer = await pendingAccount(f);
+      const address = `${newcomer.userId}@operator.invalid`;
+      // Eleven older invitations from three inviters later withdrawn from the beta.
+      const revoked = [
+        await approvedMember(f),
+        await approvedMember(f),
+        await approvedMember(f),
+      ];
+      for (const [index, inviter] of revoked.entries())
+        for (let sent = 0; sent < (index === 2 ? 1 : 5); sent += 1) {
+          const made = await store.createMemberInvitation({
+            inviterUserId: inviter.userId,
+            command: email(address),
+            linkDigest: null,
+            at: at(),
+            nextId: createId,
+            admitted,
+          });
+          if (made.kind !== 'created') throw new Error('not created');
+        }
+      const admittedInviter = await approvedMember(f);
+      const byAdmitted = await store.createMemberInvitation({
+        inviterUserId: admittedInviter.userId,
+        command: email(address),
+        linkDigest: null,
+        at: at(),
+        nextId: createId,
+        admitted,
+      });
+      if (byAdmitted.kind !== 'created') throw new Error('not created');
+      for (const inviter of revoked)
+        await f.sql`update account_beta_access set state='revoked', revision=3, decided_at=now() where user_id=${inviter.userId}`;
+      const offer = await store.readInvitationOffer({
+        userId: newcomer.userId,
+        linkDigest: null,
+        at: at(),
+        admitted,
+      });
+      assert({
+        given:
+          'eleven older invitations from inviters no longer admitted, then one from an admitted member',
+        should: 'offer the admitted member’s',
+        actual: offer?.invitationId,
+        expected: byAdmitted.invitationId,
+      });
+    });
+  });
+
   test('the sweep ends mail still owed before it deletes, and an unverified address reads nothing', async () => {
     await withStore(async (f, store) => {
       const inviter = await approvedMember(f);

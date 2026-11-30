@@ -209,7 +209,7 @@ const requireId = (id: string) => {
   if (!idSchema.safeParse(id).success) throw createAppError('VALIDATION');
 };
 const digestSchema = z.string().regex(/^[0-9a-f]{64}$/);
-/** How many open invitations the /beta offer weighs; one person rarely has more. */
+/** How many open invitations the /beta offer weighs at a time; one person rarely has more. */
 const OFFER_CANDIDATES = 10;
 
 /**
@@ -445,40 +445,62 @@ export const memberInvitationOperations = ({
         digestSchema.safeParse(input.linkDigest).success
           ? input.linkDigest
           : null;
-      const candidates = await query(
-        database,
-        z.object({
-          id: z.string(),
-          inviter_user_id: z.string(),
-          inviter: z.string(),
-          channel: z.enum(memberInvitationChannels),
-        }),
-        sql`select mi.id, mi.inviter_user_id, iu.username as inviter, mi.channel
-          from member_invitations mi
-          join users iu on iu.id=mi.inviter_user_id and iu.deleted_at is null and iu.username is not null
-          join users me on me.id=${input.userId} and me.deleted_at is null
-          where mi.state=${word('pending')} and mi.expires_at > ${input.at}::timestamptz
-            and mi.inviter_user_id <> me.id
-            and ((mi.channel=${channelWord('link')} and mi.link_digest=${digest})
-              or (mi.channel=${channelWord('email')} and me.email_verified
-                and mi.email=${normalizedEmailSql(sql`me.email`)}))
-          order by (mi.channel=${channelWord('link')}) desc, mi.created_at, mi.id
-          limit ${OFFER_CANDIDATES}`,
-      );
-      // One that can no longer be accepted never hides one that can.
-      for (const candidate of candidates) {
-        const inviter = await loadAuthorizationAccount(
+      // Read a page at a time until an invitation that can be accepted, or
+      // none: skipped ones never hide one further on (ISSUE-1593).
+      let after: {
+        readonly rank: number;
+        readonly createdAt: string;
+        readonly id: string;
+      } | null = null;
+      for (;;) {
+        const candidates = await query(
           database,
-          candidate.inviter_user_id,
+          z.object({
+            id: z.string(),
+            inviter_user_id: z.string(),
+            inviter: z.string(),
+            channel: z.enum(memberInvitationChannels),
+            rank: z.number(),
+            created_at: z.string(),
+          }),
+          sql`select mi.id, mi.inviter_user_id, iu.username as inviter, mi.channel,
+              (case when mi.channel=${channelWord('link')} then 0 else 1 end)::int as rank,
+              to_char(mi.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as created_at
+            from member_invitations mi
+            join users iu on iu.id=mi.inviter_user_id and iu.deleted_at is null and iu.username is not null
+            join users me on me.id=${input.userId} and me.deleted_at is null
+            where mi.state=${word('pending')} and mi.expires_at > ${input.at}::timestamptz
+              and mi.inviter_user_id <> me.id
+              and ((mi.channel=${channelWord('link')} and mi.link_digest=${digest})
+                or (mi.channel=${channelWord('email')} and me.email_verified
+                  and mi.email=${normalizedEmailSql(sql`me.email`)}))
+              ${
+                after === null
+                  ? sql``
+                  : sql`and (case when mi.channel=${channelWord('link')} then 0 else 1 end, mi.created_at, mi.id)
+                      > (${after.rank}, ${after.createdAt}::timestamptz, ${after.id})`
+              }
+            order by rank, mi.created_at, mi.id
+            limit ${OFFER_CANDIDATES}`,
         );
-        if (inviter && input.admitted(inviter))
-          return {
-            invitationId: candidate.id,
-            inviter: candidate.inviter,
-            channel: candidate.channel,
-          };
+        // One that can no longer be accepted never hides one that can.
+        for (const candidate of candidates) {
+          const inviter = await loadAuthorizationAccount(
+            database,
+            candidate.inviter_user_id,
+          );
+          if (inviter && input.admitted(inviter))
+            return {
+              invitationId: candidate.id,
+              inviter: candidate.inviter,
+              channel: candidate.channel,
+            };
+        }
+        const last = candidates.at(-1);
+        if (candidates.length < OFFER_CANDIDATES || last === undefined)
+          return null;
+        after = { rank: last.rank, createdAt: last.created_at, id: last.id };
       }
-      return null;
     });
   },
 
