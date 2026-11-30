@@ -38,7 +38,13 @@ const PERIOD_MS = 12_000;
 /** A settled state must appear within this, with the loops woken by receipts. */
 const SETTLES_WITHIN_MS = 25_000;
 const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
-const JOURNEY_TIMEOUT_MS = 300_000;
+const JOURNEY_TIMEOUT_MS = 480_000;
+/**
+ * Closure's vendor cleanup is a privacy job: a stage that meets a payment
+ * still settling waits out its own retry back-off (60 s, doubling) before
+ * the customer is deleted.
+ */
+const CLEANS_UP_WITHIN_MS = 240_000;
 const iso = (ms: number) => new Date(ms).toISOString();
 
 type Sql = Parameters<Parameters<typeof withSql>[0]>[0];
@@ -396,7 +402,7 @@ test(
         /** Waits for the closure's vendor cleanup to make a call. */
         const called = async (call: string) => {
           const started = performance.now();
-          while (performance.now() - started < SETTLES_WITHIN_MS * 4) {
+          while (performance.now() - started < CLEANS_UP_WITHIN_MS) {
             if (world.calls().includes(call)) return true;
             await Bun.sleep(250);
           }
