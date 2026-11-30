@@ -1,9 +1,10 @@
 import { listedWord } from '../lifecycle-sql';
 import {
+  invitedSeatKinds,
   memberInvitationChannels,
   memberInvitationStates,
+  type InvitedSeatKind,
 } from '@daisy/protocol/member-invitation';
-import { seatKinds, type SeatKind } from '@daisy/protocol/seats';
 import { sql } from 'drizzle-orm';
 import { check, index, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
 import { createdAtColumn, oneOf, timestampColumn } from './columns';
@@ -44,7 +45,7 @@ export const memberInvitations = pgTable(
     roomId: text('room_id').references(() => rooms.id, {
       onDelete: 'cascade',
     }),
-    seat: text('seat').$type<SeatKind>(),
+    seat: text('seat').$type<InvitedSeatKind>(),
     state: text('state')
       .$type<(typeof memberInvitationStates)[number]>()
       .notNull(),
@@ -86,10 +87,7 @@ export const memberInvitations = pgTable(
     ),
     check(
       'member_invitations_seat_check',
-      sql`${table.seat} is null or ${oneOf(
-        table.seat,
-        seatKinds.filter((kind) => kind !== 'moderator'),
-      )}`,
+      sql`${table.seat} is null or ${oneOf(table.seat, invitedSeatKinds)}`,
     ),
     check(
       'member_invitations_room_seat_check',

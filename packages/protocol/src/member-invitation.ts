@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { canBeAdmittedByClaim } from './beta-access';
 import { normalizeEmail } from './email';
 import { idSchema } from './primitives';
-import { seatKindSchema, type SeatKind } from './seats';
+import { type SeatKind } from './seats';
 
 /**
  * A member invitation (LAUNCH-13): one member's offer to bring one person
@@ -113,7 +113,13 @@ export const memberInvitationEmailSchema = z
   .pipe(z.email());
 
 /** The seat kinds an invitation from a Room can name: a debater's seat, or the judge's. */
-const invitedSeatSchema = seatKindSchema.exclude(['moderator']);
+export const invitedSeatKinds = [
+  'side',
+  'speaker',
+  'judge',
+] as const satisfies readonly SeatKind[];
+export type InvitedSeatKind = (typeof invitedSeatKinds)[number];
+const invitedSeatSchema = z.enum(invitedSeatKinds);
 
 /** An invitation from a Room the inviter hosts names the Room and a seat kind. */
 export const invitationRoomSchema = z.strictObject({
@@ -122,7 +128,7 @@ export const invitationRoomSchema = z.strictObject({
 });
 export type InvitationRoom = {
   readonly roomId: string;
-  readonly seat: Exclude<SeatKind, 'moderator'>;
+  readonly seat: InvitedSeatKind;
 };
 
 export const memberInvitationCommandSchema = z.discriminatedUnion('channel', [
