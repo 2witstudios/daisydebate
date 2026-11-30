@@ -350,11 +350,9 @@ const answersAsSpeaker = (
   facts: RoundCommandFacts,
   owner: RoundParticipantSeat | null,
 ): owner is RoundParticipantSeat =>
-  presentPerson(facts, owner) ||
-  (facts.botInterjections &&
-    presentSeat(facts, owner) &&
-    owner.kind === 'bot' &&
-    isDebater(owner));
+  presentSeat(facts, owner) &&
+  (owner.kind === 'human' ||
+    (facts.botInterjections && owner.kind === 'bot' && isDebater(owner)));
 
 /**
  * Whether a bot may ask for this kind of interjection: only a bot debater,
