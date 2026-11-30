@@ -405,6 +405,9 @@ const humanCoaching = [
   'apps/web/src/features/marketing/',
   'apps/web/src/ui/marketing/',
   'apps/web/src/ui/about/about-page/about-page.tsx',
+  // The business overview counts the onboarding choices by their own words
+  // (docs/operations/business-overview.md): members who want to coach, and who have coached.
+  'apps/admin/src/features/business/labels.ts',
   // The generated route list carries the page's own path.
   'packages/logger/src/app-routes.generated.ts',
 ];

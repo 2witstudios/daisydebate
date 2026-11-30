@@ -70,7 +70,20 @@ test('requiresSecondApproval', () => {
     actual: operatorActions.map((action) =>
       requiresSecondApproval(twoPerson, action),
     ),
-    expected: [true, false, true, false, true, false, false, false, true, true],
+    expected: [
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      // The business overview is a read.
+      false,
+    ],
   });
 });
 

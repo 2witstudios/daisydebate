@@ -187,7 +187,7 @@ export const termsDocument: LegalDocument = {
 };
 
 const lawfulBasis =
-  'To keep the competitive record true after an account closes, to keep members safe, to protect accounts from misuse and to find and fix faults, we rely on our legitimate interests.';
+  'To keep the competitive record true after an account closes, to keep members safe, to protect accounts from misuse, to find and fix faults, and to count, in aggregate, how Daisy is used so we know what to improve, we rely on our legitimate interests. Those counts name nobody.';
 const transfers =
   'These providers are based in the United States, so your data is processed there.';
 const keptRecord =

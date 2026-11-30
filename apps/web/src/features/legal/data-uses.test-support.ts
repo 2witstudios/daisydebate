@@ -568,6 +568,9 @@ export const productFacts: Readonly<Record<string, readonly Disclosure[]>> = {
       `switched off within ${Math.ceil(FLOOR_OUTAGE_BOUND_MS / 1000)} seconds`,
     ),
   ],
+  "The owner's aggregate counts (ADR 0969)": [
+    said('why', 'count, in aggregate, how Daisy is used', 'name nobody'),
+  ],
   'AI judging and analysis are automated': [
     said('ai', 'automated and can be wrong'),
     termsSay('ai-judging', 'automated and can be wrong'),

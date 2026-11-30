@@ -58,6 +58,26 @@ const reachedFirstRoundSql = (user: SQL): SQL =>
   sql`exists(select 1 from actors fra join round_participants frp on frp.actor_id=fra.id
     where fra.user_id=${user})`;
 
+/**
+ * The owner's invitation counts (ADR 0962 §10): of the invitations whose
+ * sending `sentIn` admits, how many there are, how many were accepted and how
+ * many of those people reached a first Round, as one JSON object. The one
+ * definition the Accounts summary and the business overview both read.
+ */
+export const memberInvitationCountsSql = (sentIn: (sentAt: SQL) => SQL): SQL =>
+  sql`(select json_build_object(
+    'sent', count(*)::int,
+    'accepted', count(*) filter (where counted.state=${word('accepted')})::int,
+    'reachedFirstRound', count(*) filter (where counted.state=${word('accepted')}
+      and ${reachedFirstRoundSql(sql`counted.accepted_user_id`)})::int)
+    from member_invitations counted where ${sentIn(sql`counted.created_at`)})`;
+
+export const memberInvitationCountsSchema = z.object({
+  sent: z.number().int().nonnegative(),
+  accepted: z.number().int().nonnegative(),
+  reachedFirstRound: z.number().int().nonnegative(),
+});
+
 const iso = (column: string) =>
   sql.raw(
     `to_char(${column} at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`,
@@ -616,32 +636,23 @@ export const memberInvitationOperations = ({
       const [row] = await query(
         database,
         z.object({
-          sent: z.coerce.number().int(),
-          accepted: z.coerce.number().int(),
-          reached: z.coerce.number().int(),
-          all_accepted: z.coerce.number().int(),
-          all_reached: z.coerce.number().int(),
+          recent: memberInvitationCountsSchema,
+          kept: memberInvitationCountsSchema,
         }),
-        sql`with recent as (select * from member_invitations
-            where created_at > ${input.at}::timestamptz - interval '30 days')
-          select (select count(*) from recent) as sent,
-            (select count(*) from recent where state=${word('accepted')}) as accepted,
-            (select count(*) from recent where state=${word('accepted')}
-              and ${reachedFirstRoundSql(sql`recent.accepted_user_id`)}) as reached,
-            (select count(*) from member_invitations where state=${word('accepted')}) as all_accepted,
-            (select count(*) from member_invitations mi where mi.state=${word('accepted')}
-              and ${reachedFirstRoundSql(sql`mi.accepted_user_id`)}) as all_reached`,
+        sql`select ${memberInvitationCountsSql(
+          (sentAt) =>
+            sql`${sentAt} > ${input.at}::timestamptz - interval '30 days'`,
+        )} as recent, ${memberInvitationCountsSql(() => sql`true`)} as kept`,
       );
+      const none = { sent: 0, accepted: 0, reachedFirstRound: 0 };
+      const recent = row?.recent ?? none;
+      const kept = row?.kept ?? none;
       return {
         windowDays: 30,
-        recent: {
-          sent: row?.sent ?? 0,
-          accepted: row?.accepted ?? 0,
-          reachedFirstRound: row?.reached ?? 0,
-        },
+        recent,
         allTime: {
-          accepted: row?.all_accepted ?? 0,
-          reachedFirstRound: row?.all_reached ?? 0,
+          accepted: kept.accepted,
+          reachedFirstRound: kept.reachedFirstRound,
         },
       };
     }),

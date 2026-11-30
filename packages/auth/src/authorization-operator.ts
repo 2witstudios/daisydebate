@@ -11,7 +11,11 @@ type OperatorResource = Extract<
   Resource,
   {
     kind:
-      'account' | 'account_collection' | 'content_moderation' | 'flag_control';
+      | 'account'
+      | 'account_collection'
+      | 'content_moderation'
+      | 'business_overview'
+      | 'flag_control';
   }
 >;
 
@@ -49,6 +53,7 @@ const operatorCapabilities: readonly AuthorizationCapability[] = [
   'report.resolve',
   'moderation.collection.read',
   'moderation.lift',
+  'business.overview.read',
 ];
 
 /** The resources only operator capabilities address. */
@@ -58,7 +63,8 @@ export const operatorResource = (
   resource.kind === 'account' ||
   resource.kind === 'flag_control' ||
   resource.kind === 'account_collection' ||
-  resource.kind === 'content_moderation';
+  resource.kind === 'content_moderation' ||
+  resource.kind === 'business_overview';
 
 /**
  * The operator service holds exactly its configured capabilities and
@@ -93,6 +99,7 @@ export function operatorDecision(
     case 'report.resolve':
     case 'moderation.collection.read':
     case 'moderation.lift':
+    case 'business.overview.read':
       return allowFixed;
     default:
       return deny('missing-capability');

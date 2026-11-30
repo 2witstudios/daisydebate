@@ -46,6 +46,9 @@ export async function startOperatorApi(app: App, reporter: ErrorReporter) {
       nowMs: () => nowMs(app.clock),
       admitNonce: (input) => app.redis.admitOperatorNonce(input),
       store: app.database,
+      // Without Stripe no billing row exists, so the mode reads nothing.
+      billingMode:
+        config.billing.kind === 'stripe' ? config.billing.mode : 'live',
       nextId: () => app.ids.next(),
       logger: app.logger,
       reporter,
