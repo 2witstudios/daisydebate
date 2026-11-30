@@ -54,6 +54,13 @@ loop retried every tick and filled Sentry with deadline-expired errors
    | `analysis` | an analysis is requested                                      |
    | `rating`   | a Round completes                                             |
    | `billing`  | a Stripe receipt is recorded, or a purchase maps its customer |
+   | `media`    | a Round's media session is created (ISSUE-1590)               |
+
+   The capture worker LISTENs for `media` on a dedicated connection of its
+   own and runs capture discovery at once (200 ms busy, backing off to the
+   1 s scan it replaced), so the first speaker's capture does not wait out
+   a scan; a media session is created once per Round, so the notify adds
+   one notifying transaction per Round (ISSUE-1590).
 
    The web process LISTENs on one more dedicated connection
    (`WORKLOAD_PROFILES.web.dedicated` goes from 1 to 2). A wake resets the

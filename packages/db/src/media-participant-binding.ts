@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { mediaId } from './media-session-authority';
 import { mediaParticipants, mediaSessions } from './schema/media-sessions';
 import type { Tx } from './tx';
+import { notifyWork } from './work-wake';
 
 export const mediaBindingFields = {
   sessionId: mediaSessions.id,
@@ -21,14 +22,18 @@ export async function bindMediaParticipant(
     readonly nextId: () => string;
   },
 ) {
-  await tx
+  const created = await tx
     .insert(mediaSessions)
     .values({
       id: mediaId(input.nextId()),
       roundId: input.roundId,
       roomName: mediaId(input.nextId()),
     })
-    .onConflictDoNothing({ target: mediaSessions.roundId });
+    .onConflictDoNothing({ target: mediaSessions.roundId })
+    .returning({ id: mediaSessions.id });
+  // The first speaker's capture waits on this session: wake the capture
+  // worker on commit instead of leaving it to the next scan (ISSUE-1590).
+  if (created.length > 0) await notifyWork(tx, 'media');
   const [session] = await tx
     .select()
     .from(mediaSessions)

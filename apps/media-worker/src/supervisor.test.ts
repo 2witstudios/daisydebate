@@ -245,3 +245,17 @@ test('a capture that held for a while starts the pace again when it fails', asyn
     expected: [3, 4],
   });
 });
+
+test('a discovery pass says whether it launched, so its loop keeps pace only while it does (ISSUE-1590)', async () => {
+  const h = harness(2);
+  const empty = await h.supervisor.tick();
+  h.offer('a');
+  const found = await h.supervisor.tick();
+  const again = await h.supervisor.tick();
+  assert({
+    given: 'nothing to capture, then a new session, then the same one running',
+    should: 'report idle, worked, then idle',
+    actual: [empty, found, again],
+    expected: ['idle', 'worked', 'idle'],
+  });
+});

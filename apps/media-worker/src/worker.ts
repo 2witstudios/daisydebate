@@ -1,4 +1,4 @@
-import { repeatEvery } from '@daisy/worker';
+import { pollWork, repeatEvery } from '@daisy/worker';
 import { hostWaits } from '@daisy/worker/host';
 import { readCaptureSummary } from './capture-summary';
 import { systemId } from '@daisy/clock';
@@ -18,6 +18,13 @@ import {
   FLOOR_GUARD_CALL_MS,
   FLOOR_GUARD_EVERY_MS,
 } from '@daisy/protocol/floor-guard';
+
+/**
+ * Capture discovery's pace: 200 ms between passes while they launch capture
+ * processes or a media wake arrives, backing off to 1 s when idle, the
+ * fixed scan it replaces (ISSUE-1590).
+ */
+const CAPTURE_DISCOVERY_BACKOFF = { busyMs: 200, idleMaxMs: 1000 };
 
 /** The worker's logger, stamped with the release from validated config (ISSUE-554). */
 export const createWorkerLogger = (
@@ -121,18 +128,40 @@ export async function startMediaWorker(input: {
       };
     },
   });
-  const scanning = repeatEvery({
+  const discoveryFailed = (error: unknown) =>
+    logger.log(
+      'media.discovery.failed',
+      { errorCode: errorCodeOf(error, 'INFRASTRUCTURE') },
+      'Capture session discovery failed',
+    );
+  // A Round's first speaker is heard only once a capture process joins, so a
+  // new media session wakes discovery at once instead of waiting out the scan
+  // (ISSUE-1590, ADR 0154). The scan still runs, backing off to once a second
+  // when idle, which bounds how late a lost wake leaves a session.
+  const mediaWakes = new Set<() => void>();
+  const scanning = pollWork({
     waits: hostWaits,
-    everyMs: 1000,
-    runOnStart: true,
-    run: () => supervisor.tick(),
-    failed: (error) =>
-      logger.log(
-        'media.discovery.failed',
-        { errorCode: errorCodeOf(error, 'INFRASTRUCTURE') },
-        'Capture session discovery failed',
-      ),
+    backoff: CAPTURE_DISCOVERY_BACKOFF,
+    pass: () => supervisor.tick(),
+    failed: discoveryFailed,
+    wake: {
+      subscribe: (listener) => {
+        mediaWakes.add(listener);
+        return () => mediaWakes.delete(listener);
+      },
+    },
   });
+  const listening = database
+    .listenMediaWakes({
+      onWake: () => {
+        for (const wake of mediaWakes) wake();
+      },
+    })
+    .catch((error: unknown) => {
+      // Discovery still runs at its idle pace without wakes.
+      discoveryFailed(error);
+      return null;
+    });
   // The floor guard (LAUNCH-7.3, ADR 0943): when web's floor governance
   // lapses, it closes every open microphone. It needs nothing from web then.
   const guardClient = createFloorGuardClient({
@@ -165,6 +194,7 @@ export async function startMediaWorker(input: {
   let stopping: Promise<void> | undefined;
   const stop = () => {
     stopping ??= (async () => {
+      await (await listening)?.unlisten();
       await scanning.stop();
       await guarding.stop();
       await floorGuard.settled();
