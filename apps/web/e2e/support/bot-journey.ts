@@ -12,6 +12,7 @@ import {
 } from '@daisy/protocol/seats';
 import { judgingStages } from '@daisy/protocol/round-judging-attempt';
 import { winningSideOf } from '@daisy/protocol/round-outcome';
+import { CAPTURE_COVERAGE_TOLERANCE } from '@daisy/protocol/capture-timing';
 import { expect, openPage } from './fixtures';
 import { origin } from './accounts';
 import { createRoomLaunchAccounts } from './room-launch-accounts';
@@ -46,12 +47,13 @@ if (
 /** How long the human holds the floor, once capture hears them. */
 const HUMAN_SPEECH_MS = 3_000;
 /**
- * The latest the human's capture may start in their speech. The join
- * tolerance is 4 s (`CAPTURE_COVERAGE_TOLERANCE.joinMs`); a start past it
+ * The latest the human's capture may start in their speech: the join
+ * tolerance (`CAPTURE_COVERAGE_TOLERANCE.joinMs`, 4 s). A start past it
  * leaves the opening unheard and the panel rules the transcript incomplete,
- * so a slower start fails here, by name, first (ISSUE-1566).
+ * so a slower start fails here, by name, first (ISSUE-1566). DEC-549 holds
+ * the bound at the tolerance; FAST-11's fix tightens it to 3 s.
  */
-const HUMAN_CAPTURE_START_MS = 3_000;
+const HUMAN_CAPTURE_START_MS = CAPTURE_COVERAGE_TOLERANCE.joinMs;
 
 /**
  * Waits until the capture worker reports it hears the human's microphone: its
@@ -160,8 +162,8 @@ export async function proveHumanBotJourney(browser: Browser) {
     // The yield ends the speech's clips, so its first observation is stored.
     expect(
       await humanCaptureStart(view.id, first.open.rulesSegmentKey),
-      'the human’s capture started within 3 s of their speech',
-    ).toBeLessThan(HUMAN_CAPTURE_START_MS);
+      'the human’s capture started within the 4 s join tolerance of their speech',
+    ).toBeLessThanOrEqual(HUMAN_CAPTURE_START_MS);
     const bot = await openSpeech(host.context.request, view, 1);
     expect(bot.open.durationMs).toBe(BOT_SPEECH_MS);
     await expectLiveTranscript(stage, view.id);

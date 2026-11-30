@@ -49,8 +49,8 @@ const fakeGeneration = (text: string) => {
         phraseId,
         text: said,
         pcm: new Int16Array(240),
-        sampleRate: 24000,
-        channels: 1,
+        sampleRate: 24000 as const,
+        channels: 1 as const,
       },
       settle: async () => {
         calls.push('settle voice');
