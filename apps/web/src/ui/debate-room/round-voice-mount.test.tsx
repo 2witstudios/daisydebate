@@ -38,7 +38,9 @@ test('the announcer says a new stage once, after the first render, and never mov
     const voice = () =>
       client.container.querySelector('#round-announcer')?.textContent ?? null;
     const arrived = voice();
-    const notes = client.browser.document.getElementById('notes')!;
+    const notes = client.browser.document.getElementById('notes');
+    if (!(notes instanceof client.browser.HTMLTextAreaElement))
+      throw new Error('The notes field did not render');
     notes.focus();
     await act(async () =>
       root.render(page(sampleRound('own-speech', 'casual'), true)),
