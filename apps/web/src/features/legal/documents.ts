@@ -7,6 +7,7 @@ import {
 import { PRIVACY_CONTACT } from './contact';
 import { counsel, owner, type LegalDocument } from './legal-document';
 import { PRIVACY_VERSION, TERMS_VERSION } from './versions';
+import { awayMailNotice } from '../notifications/email/notice';
 
 /** "11 seconds": the outage bound ADR 0943 holds web and the floor guard to. */
 const outageBound = `${Math.ceil(FLOOR_OUTAGE_BOUND_MS / 1000)} seconds`;
@@ -384,6 +385,7 @@ export const privacyDocument: LegalDocument = {
       paragraphs: [
         `From Settings you can export your data records and close your account. An export holds your data records, not video: downloading a recording is a paid feature, for those who can watch it. To correct something, object to how we use your data, or make any other request, write to ${PRIVACY_CONTACT}.`,
         'You can decline or withdraw optional analytics at /analytics or in Settings, and you can unsubscribe from the newsletter from any issue.',
+        awayMailNotice,
       ],
       review: [
         counsel(

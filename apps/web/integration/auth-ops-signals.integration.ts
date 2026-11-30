@@ -267,7 +267,7 @@ describe('ISSUE-190 storage unavailable and retention signals', () => {
             'retention.social_declines',
             'retention.social_requests',
             'retention.notifications',
-            'retention.notification_digests',
+            'retention.notification_emails',
             'retention.messaging_unread_emails',
             'retention.room_invitations',
             'retention.watch_history',

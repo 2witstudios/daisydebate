@@ -6,6 +6,9 @@ Extends [ADR 0124](0124-room-invitations-and-notification-email.md) and
 supersedes its per-notification email jobs and per-kind unsubscribe link.
 Builds on [ADR 0032](0032-transactional-outbox-delivery.md) (the outbox and the owner-only
 `user:inbox` delta) and [ADR 0033](0033-presence-and-adjudication.md) (presence leases).
+Amended by [ADR 0958](0958-one-email-per-moment.md): one email per emailed
+notification after its kind's wait replaces the batched digest (§5); the
+catalogue names each emailed kind's wait (§1); the emailed kinds grow (§8).
 
 ## Context
 
