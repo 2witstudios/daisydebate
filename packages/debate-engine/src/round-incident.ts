@@ -50,16 +50,24 @@ const withIncident = (
   checkpoint: { ...state.checkpoint, incident, start_gate: null },
 });
 
-/** A speech resumes from confirmed audio, never before it started or after the pause. */
+/**
+ * A speech resumes from confirmed audio, never before it started, never before it
+ * last resumed from a hold (that time was handed back already), and never after
+ * the pause.
+ */
 const resumePointOf = (
   state: ClockState,
   event: Extract<IncidentEvent, { kind: 'pause' }>,
 ): number | null => {
   const open = openRow(state);
   if (open === undefined) return null;
+  const runningSince = state.checkpoint.clock_stops.reduce((since, stop) => {
+    const resumedMs = instantMs(stop.to);
+    return resumedMs <= event.atMs ? Math.max(since, resumedMs) : since;
+  }, open.startedAtMs);
   return Math.min(
     event.atMs,
-    Math.max(event.confirmedUntilMs ?? open.startedAtMs, open.startedAtMs),
+    Math.max(event.confirmedUntilMs ?? runningSince, runningSince),
   );
 };
 

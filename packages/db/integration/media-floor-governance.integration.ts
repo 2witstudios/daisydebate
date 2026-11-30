@@ -59,13 +59,14 @@ test('a renewal that finds governance run out records the lapse it ends, and kee
       fixture.sql`update media_floor_governance set governed_until=clock_timestamp()-${seconds}*interval '1 second'`;
     const recorded = async () =>
       (
-        (await fixture.sql`select lapsed_from, lapsed_to from media_floor_lapses where lapsed_from > clock_timestamp()-interval '1 minute' order by lapsed_from`) as {
+        (await fixture.sql`select lapsed_from, lapsed_to from media_floor_lapses order by lapsed_from`) as {
           lapsed_from: Date;
           lapsed_to: Date;
         }[]
       ).map((row) => [row.lapsed_from.getTime(), row.lapsed_to.getTime()]);
     try {
       await fixture.sql`delete from media_floor_lapses`;
+      await fixture.sql`insert into media_floor_lapses (lapsed_from, lapsed_to) values (clock_timestamp()-interval '2 days', clock_timestamp()-interval '2 days'+interval '10 seconds')`;
       await runOut(30);
       const first = await governedUntil();
       await governance.renewFloorGovernance(5_000);
@@ -77,9 +78,9 @@ test('a renewal that finds governance run out records the lapse it ends, and kee
       const secondBack = (await governedUntil()) - 5_000;
       assert({
         given:
-          'governance run out 30 s ago, two renewals, then run out 10 s ago and renewed',
+          'a lapse two days old, governance run out 30 s ago, two renewals, then run out 10 s ago and renewed',
         should:
-          'record each lapse from the instant it ran out to the renewal that ended it, once each, and keep both',
+          'record each lapse from the instant it ran out to the renewal that ended it, once each, keep both, and drop the one older than a day',
         actual: await recorded(),
         expected: [
           [first, firstBack],

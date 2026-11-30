@@ -12,8 +12,9 @@ const MAX_LAPSE_MS = 60_000;
  * instant to `lapseMs` past the database clock. Any live web process renews it
  * and none moves it back, so it lapses only once every web process has
  * stopped renewing. A renewal that finds it run out records the lapse it ends
- * in `media_floor_lapses` (LAUNCH-8.1); the row as migrated, at the epoch, was
- * never governance, so it records nothing. The media worker reads it and never writes it.
+ * in `media_floor_lapses` (LAUNCH-8.1), and drops those older than a day,
+ * longer than any Round runs. The row as migrated, at the epoch, was never
+ * governance, so it records nothing. The media worker reads it and never writes it.
  */
 export const floorGovernanceOperations = ({
   database,
@@ -36,7 +37,11 @@ export const floorGovernanceOperations = ({
           select prior.governed_until, clock.now from prior, clock
           where prior.governed_until < clock.now
             and prior.governed_until > to_timestamp(0)
-          on conflict do nothing)
+          on conflict do nothing),
+        pruned as (
+          delete from media_floor_lapses using prior, clock
+          where prior.governed_until < clock.now
+            and media_floor_lapses.lapsed_to < clock.now - interval '1 day')
         insert into media_floor_governance (singleton, governed_until)
         select true, now + ${lapseMs} * interval '1 millisecond' from clock
         on conflict (singleton) do update set governed_until = greatest(

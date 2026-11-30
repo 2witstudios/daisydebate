@@ -47,7 +47,10 @@ bound and refund. It is not a new pause.
   and every lapse since the launch, oldest first. It reads both only as far as they concern this Round,
   so it ignores governance that ran out before the Round launched (a
   deployment without media) and a lapse that began before it. It also reads
-  the holder's last confirmed audio when a hold may begin.
+  the holder's last confirmed audio when a hold may begin: governance within
+  2 s of running out, or any lapse since the launch (so a Round that ran
+  through one reads it on every step for the rest of its life). The renewal
+  that records a lapse drops those older than a day, longer than any Round.
 - **Rule.** `controlHold` (`packages/debate-engine/src/round-control-hold.ts`)
   is pure, and the runtime applies it before every event, read-only positions
   included. A step at instant `t` honours every recorded lapse in order, then
@@ -98,8 +101,8 @@ socket is down and re-read on reconnect. Attendance reads the span as
   holds every live Round rather than running its clock on. A deploy that
   takes 90 s or more ends them as the platform's.
 - Two more reads per Round-locked step (the governance row and the lapses
-  since the launch, an indexed range). The confirmed
-  audio is read only for a Round that may be held.
+  since the launch, an indexed range). The confirmed audio is read only for a
+  Round near or after a lapse.
 - `round_incidents.cause` admits `control_unreachable`, so the incident rate
   (`bun incident:rate`) counts Daisy's own outages beside LiveKit's.
 - CI proves the database case with real PostgreSQL behind a fault proxy

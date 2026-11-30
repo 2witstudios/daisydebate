@@ -225,7 +225,7 @@ test('a Round web governed throughout is untouched', () => {
   });
 });
 
-test('two lapses the Round was not stepped between are each held (review: codex P2)', () => {
+test('two lapses the Round was not stepped between are each held, and only the time lost comes back (review: codex P2, /review major)', () => {
   // Out 100–140 s, back for 10 s with no step of this Round, out again 150–160 s.
   const runtime = runtimeOf({
     governedUntil: roundAt(GOVERNING),
@@ -237,6 +237,16 @@ test('two lapses the Round was not stepped between are each held (review: codex 
   });
   const projection = runtime.tick(roundAt(200 * second));
   const { incident, clock_stops } = runtime.checkpoint();
+  // Heard to 97 s. Nothing was confirmed in 145–150 s, so the second hold resumes from
+  // the first resume and hands those 5 s back too: only 165–200 s has run since 97 s.
+  assert({
+    given:
+      'a speech last heard at 97 s, held twice, and read at 200 s after both',
+    should:
+      'have run only while it was not held: the second hold resumes from the first resume, never from the stale audio before it',
+    actual: runtime.position(roundAt(200 * second)).openSegment?.remainingMs,
+    expected: first.durationMs - (CONFIRMED - START) - 35 * second,
+  });
   assert({
     given:
       'two lapses, the second beginning 5 s after the first one’s countdown ended',

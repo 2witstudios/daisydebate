@@ -25,6 +25,12 @@ type Target = {
   readonly ready: string;
   /** Fly's proxy starts the machine again on the next request (`auto_start_machines`). */
   readonly startsOnRequest: boolean;
+  /**
+   * About how long after its start web governs again: Postgres boots and web
+   * reconnects (about 20 s), or web boots and renews (readiness p95 9.28 s,
+   * deploy-staging "Always-on behavior"). Zero for realtime, which governs nothing.
+   */
+  readonly backAfterStartMs: number;
 };
 
 const webReady = 'https://daisy-debate-staging.fly.dev/api/health/ready';
@@ -35,12 +41,19 @@ export const drillTargets: Readonly<Record<DrillComponent, Target>> = {
     app: 'daisy-debate-staging-db',
     ready: webReady,
     startsOnRequest: false,
+    backAfterStartMs: 20_000,
   },
-  web: { app: 'daisy-debate-staging', ready: webReady, startsOnRequest: true },
+  web: {
+    app: 'daisy-debate-staging',
+    ready: webReady,
+    startsOnRequest: true,
+    backAfterStartMs: 10_000,
+  },
   realtime: {
     app: 'daisy-debate-staging-realtime',
     ready: 'https://daisy-debate-staging-realtime.fly.dev/health/ready',
     startsOnRequest: true,
+    backAfterStartMs: 0,
   },
 };
 
@@ -155,6 +168,25 @@ export function machineStarted(listed: unknown, id: string): boolean {
   );
 }
 
+/** How far either side of the bound a boot's spread leaves the outcome open. */
+const OUTCOME_MARGIN_MS = 10_000;
+
+/**
+ * What a database or web drill should do to the live Round. The lapse begins
+ * about 5 s after the stop, and governance returns once the component is back
+ * after its start, so the hold lasts about hold + boot − lapse. Within the
+ * margin of the bound either outcome is right, and the owner records which.
+ */
+export function drillOutcome(drill: Drill): 'resumes' | 'ends' | 'either' {
+  const heldMs =
+    drill.holdMs +
+    drillTargets[drill.component].backAfterStartMs -
+    FLOOR_GOVERNANCE_LAPSE_MS;
+  const bound = roundIncidentPolicy.recoveryBoundMs;
+  if (heldMs >= bound + OUTCOME_MARGIN_MS) return 'ends';
+  return heldMs <= bound - OUTCOME_MARGIN_MS ? 'resumes' : 'either';
+}
+
 const s = (ms: number) => `${Math.round(ms / 1_000)} s`;
 
 /** What the owner watches during the drill, and the times the product promises. */
@@ -163,13 +195,15 @@ export function drillChecklist(drill: Drill): readonly string[] {
   const lapse = s(FLOOR_GOVERNANCE_LAPSE_MS);
   const bound = roundIncidentPolicy.recoveryBoundMs;
   const countdown = s(roundIncidentPolicy.resumeCountdownMs);
-  const ends = holdMs + FLOOR_GOVERNANCE_LAPSE_MS >= bound;
+  const outcome = {
+    ends: `This hold leaves web ungoverned past the ${s(bound)} recovery bound: once web governs again the Round ENDS as the platform's (abandoned, refunded, no rating). Expect it.`,
+    resumes: `Once web governs again: a ${countdown} countdown, then the same speech resumes with the lost time returned (its clock jumps back up).`,
+    either: `This hold puts web's return near the ${s(bound)} recovery bound: the Round either resumes after a ${countdown} countdown or ENDS as the platform's, by whether web governed again within ${s(bound)} of the lapse. Both are right; record which, with the lapse and return instants from the logs.`,
+  }[drillOutcome(drill)];
   const held = [
     `Within ${s(FLOOR_OUTAGE_BOUND_MS)}: the speaker's microphone (and every camera) is closed by the floor guard.`,
     `The Round's clock stops at the lapse, ${lapse} after web last renewed: the speech must not run on.`,
-    ends
-      ? `This hold is at or past the ${s(bound)} recovery bound: once web governs again the Round ENDS as the platform's (abandoned, refunded, no rating). Expect it.`
-      : `Once web governs again: a ${countdown} countdown, then the same speech resumes with the lost time returned (its clock jumps back up).`,
+    outcome,
     'No seat is ruled absent and nobody forfeits.',
     'Logs: round.incident.opened (and an operator alert in Sentry); then round.media.floor_resumed.',
   ];

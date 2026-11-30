@@ -3,6 +3,7 @@ import {
   DEFAULT_HOLD_MS,
   drillChecklist,
   drillComponents,
+  drillOutcome,
   drillTargets,
   flyCommand,
   machineStarted,
@@ -140,15 +141,45 @@ test('the checklist states the promise and the bound for each drill', () => {
   const line = (component: 'database' | 'web' | 'realtime', holdMs: number) =>
     drillChecklist({ component, holdMs }).join('\n');
   assert({
-    given: 'a database or web hold inside the bound, one past it, and realtime',
+    given:
+      'a database or web hold well inside the bound, one well past it, and realtime',
     should:
       'promise a countdown and the time returned, warn that the Round ends, and promise realtime leaves the Round untouched',
     actual: [
       line('database', 30_000).includes('the same speech resumes'),
-      line('web', 90_000).includes('the Round ENDS'),
+      line('web', 120_000).includes('the Round ENDS'),
       line('realtime', 30_000).includes('The Round is untouched'),
       drillTargets.database.ready === drillTargets.web.ready,
     ],
     expected: [true, true, true, true],
+  });
+  // Held ≈ hold + boot (database 20 s, web 10 s) − 5 s lapse, against 90 s ± 10 s.
+  const outcome = (component: 'database' | 'web', holdS: number) =>
+    drillOutcome({ component, holdMs: holdS * 1_000 });
+  assert({
+    given:
+      'database holds of 65, 66, 84, 85 s and web holds of 75, 76, 94, 95 s (review: a hold of 80 s mispredicted)',
+    should:
+      'predict a resume up to 80 s held, either outcome inside 10 s of the bound, and the end from 100 s held',
+    actual: [
+      outcome('database', 65),
+      outcome('database', 66),
+      outcome('database', 84),
+      outcome('database', 85),
+      outcome('web', 75),
+      outcome('web', 76),
+      outcome('web', 94),
+      outcome('web', 95),
+    ],
+    expected: [
+      'resumes',
+      'either',
+      'either',
+      'ends',
+      'resumes',
+      'either',
+      'either',
+      'ends',
+    ],
   });
 });
