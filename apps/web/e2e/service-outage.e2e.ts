@@ -257,6 +257,13 @@ test('the capture worker killed mid-speech leaves the Round untouched, and the w
   const { accounts, round, speech } = await liveSpeech(browser);
   let down = false;
   try {
+    // A worker holds the session before the kill, so what follows is a takeover.
+    await expect
+      .poll(async () => (await drillEvidence(round.id)).captureEpoch, {
+        timeout: 30_000,
+        intervals: [500],
+      })
+      .toBeGreaterThan(0);
     const before = await drillEvidence(round.id);
     // The database's own instant just before the kill: a lapse ending later is this one.
     const killedAt = instantMs(before.observedAt);
@@ -267,12 +274,19 @@ test('the capture worker killed mid-speech leaves the Round untouched, and the w
     const during = await drillEvidence(round.id);
     await controlLaunch('start-capture');
     down = false;
+    // The started worker takes the dead one's lease over at a higher epoch, and
+    // that claim records the span no worker held it.
     await expect
       .poll(
-        async () =>
-          (await drillEvidence(round.id)).captureLapses.some(
-            (lapse) => instantMs(lapse.to) > killedAt,
-          ),
+        async () => {
+          const evidence = await drillEvidence(round.id);
+          return (
+            evidence.captureEpoch > before.captureEpoch &&
+            evidence.captureLapses.some(
+              (lapse) => instantMs(lapse.to) > killedAt,
+            )
+          );
+        },
         { timeout: 60_000, intervals: [1_000] },
       )
       .toBe(true);

@@ -333,3 +333,22 @@ test('a split states no sliver of its own (ADR 0973)', () => {
     ],
   });
 });
+
+test('a sliver joins its neighbour as that neighbour now stands (ADR 0973)', () => {
+  assert({
+    given:
+      'a 10 ms head before a 10 ms lapse, and a 5 ms lapse between 10 ms and 15 ms parts',
+    should: 'leave no part under 20 ms: join each to its longer neighbour',
+    actual: [
+      splitAtLapses({ start: 0, end: 120 }, [{ start: 10, end: 20 }]),
+      splitAtLapses({ start: 0, end: 30 }, [{ start: 10, end: 15 }]),
+    ],
+    expected: [
+      [
+        { gap: { start: 0, end: 20 }, lapsed: true },
+        { gap: { start: 20, end: 120 }, lapsed: false },
+      ],
+      [{ gap: { start: 0, end: 30 }, lapsed: false }],
+    ],
+  });
+});

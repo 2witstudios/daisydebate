@@ -269,14 +269,14 @@ export function drillChecklist(drill: Drill): readonly string[] {
       return [
         live,
         'Both pages show "Reconnecting to the round" within about 5 s; LiveKit audio stays connected.',
-        ...heldLines(drill),
+        ...heldLines({ component: drill.component, holdMs: drill.holdMs }),
         `Web's readiness fails while Postgres is stopped and returns within about 20 s of the start, ${s(drill.holdMs)} after the stop.`,
       ];
     case 'web':
       return [
         live,
         'Both pages show "Reconnecting to the round"; LiveKit audio stays connected until the guard closes it.',
-        ...heldLines(drill),
+        ...heldLines({ component: drill.component, holdMs: drill.holdMs }),
         `Fly's proxy may start web again on the next request before ${s(drill.holdMs)}; readiness then passes within about 10 s of the start.`,
       ];
     case 'realtime':
