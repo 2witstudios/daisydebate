@@ -130,6 +130,40 @@ test('a notification brought back while its email waits keeps one email, pushed 
   });
 });
 
+test('a notification that keeps coming back is still emailed within the hour, and never sooner than a wait it already has', async () => {
+  await withMember(async (env) => {
+    const friendship = await env.request(0);
+    const resurface = (n: number) =>
+      env.database.transaction((tx) =>
+        resurfaceNotifications(tx, {
+          kind: 'friend_request_received',
+          subject: {
+            friendship_low_actor_id: friendship.low,
+            friendship_high_actor_id: friendship.high,
+          },
+          userIds: [env.member.userId],
+          at: minute(n),
+          nextId: createId,
+        }),
+      );
+    await resurface(70);
+    const capped = (await env.emails()).map(({ due }) => due);
+    // A postpone already holds it past the cap: a resurface keeps that.
+    await env.f
+      .sql`update notification_emails set next_attempt_at=${minute(120)}::timestamptz
+      where user_id=${env.member.userId} and state='queued'`;
+    await resurface(80);
+    assert({
+      given:
+        'a request owed at minute 0 (due 15) brought back at minute 70, then held to minute 120 and brought back again',
+      should:
+        'push it back only to minute 75, its first due time plus an hour, and never pull a later wait earlier',
+      actual: { capped, kept: (await env.emails()).map(({ due }) => due) },
+      expected: { capped: [minute(75)], kept: [minute(120)] },
+    });
+  });
+});
+
 test('an email is about its one notification while it is unread and stands', async () => {
   await withMember(async (env) => {
     await env.request(0);
@@ -284,6 +318,15 @@ test('the ceiling count keeps a sent email whose notification is gone, and count
       )
     ).kind;
     const sentAfter = await count(since);
+    // A send that may have reached the provider counts as sent.
+    const unknownId = createId();
+    await env.f
+      .sql`insert into notification_emails(id,user_id,notification_id,state,attempts,
+        next_attempt_at,last_error_code,completed_at)
+      values(${unknownId},${env.member.userId},null,'failed',8,clock_timestamp(),
+        'delivery-unknown',clock_timestamp())`;
+    const withUnknown = await count(since);
+    await env.f.sql`delete from notification_emails where id=${unknownId}`;
     const later = await count(afterWindow);
     // Another worker holds the queued one now.
     await env.f
@@ -299,10 +342,11 @@ test('the ceiling count keeps a sent email whose notification is gone, and count
       given:
         'one email sent now and one queued, then the sent one’s notification deleted with its friendship',
       should:
-        'count the sent one before and after the delete, none after the window, keep the job without its notification, and count a held job as held for anyone but its own batch',
+        'count the sent one before and after the delete and a possibly delivered one too, none after the window, keep the job without its notification, and count a held job as held for anyone but its own batch',
       actual: {
         sentBefore,
         sentAfter,
+        withUnknown,
         later,
         gone: gone.map(
           (row: { notification_id: string | null }) => row.notification_id,
@@ -314,6 +358,7 @@ test('the ceiling count keeps a sent email whose notification is gone, and count
       expected: {
         sentBefore: { sent: 1, held: 0 },
         sentAfter: { sent: 1, held: 0 },
+        withUnknown: { sent: 2, held: 0 },
         later: { sent: 0, held: 0 },
         gone: [null],
         queued: 'send',

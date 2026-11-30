@@ -100,8 +100,9 @@ const emailedRow = (row: InboxRow): row is EmailedRow =>
  * Owes one email about each just-written or brought-back notification of an
  * emailed kind, in the producer's transaction (LAUNCH-11): due after its
  * kind's wait from `at`. A row with an email still queued pushes that one
- * back instead, so it stays one email, never more than an hour past its
- * first due time. A member who turned this kind's email
+ * back instead, so it stays one email: never earlier than it already waits
+ * (a postpone or a backoff stands), and by a resurface never more than an
+ * hour past its first due time. A member who turned this kind's email
  * off, or all email, is owed none; both are asked again at send.
  */
 export async function oweNotificationEmails(
@@ -130,9 +131,9 @@ export async function oweNotificationEmails(
       from jsonb_to_recordset(${jobs}::text::jsonb) as j(id text,notification_id text,user_id text)
       where ${wants(owed.kind, 'email', sql`j.user_id`)} and ${emailsMember(sql`j.user_id`)}
       on conflict (notification_id) where state='queued' do update
-        set next_attempt_at=least(
-          greatest(notification_emails.next_attempt_at,excluded.next_attempt_at),
-          notification_emails.created_at+${wait + LONGEST_PUSH_BACK_MS}*interval '1 millisecond')`,
+        set next_attempt_at=greatest(notification_emails.next_attempt_at,least(
+          excluded.next_attempt_at,
+          notification_emails.created_at+${wait + LONGEST_PUSH_BACK_MS}*interval '1 millisecond'))`,
   );
 }
 
