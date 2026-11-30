@@ -2,6 +2,7 @@ import type { ClubSeatingRead } from '@daisy/db/stores/billing';
 import { instantMs } from '@daisy/clock';
 import { z } from 'zod';
 import { subscriptionAccess } from '@daisy/auth/authorization';
+import { paidThrough } from '@daisy/protocol/billing';
 import {
   fundedSeats,
   liveInvitations,
@@ -128,12 +129,9 @@ function planView(read: ClubSeatingRead) {
   const access = evidence
     ? subscriptionAccess(evidence, read.now)
     : ({ kind: 'none' } as const);
-  const period =
-    evidence && evidence.settlement.kind !== 'unpaid'
-      ? evidence.settlement.kind === 'renewal_failed'
-        ? evidence.settlement.previous.period
-        : evidence.settlement.period
-      : null;
+  const period = evidence
+    ? (paidThrough(evidence.settlement)?.period ?? null)
+    : null;
   // Checkout completed but the first invoice is not yet verified paid: the
   // plan is still starting, not ended.
   const starting =
@@ -143,7 +141,8 @@ function planView(read: ClubSeatingRead) {
   const state =
     evidence === null || starting
       ? 'none'
-      : access.kind === 'paid'
+      : access.kind === 'paid' ||
+          (access.kind === 'grace' && access.renewal === 'due')
         ? read.plan.renewalOff
           ? 'cancelled'
           : 'active'
@@ -159,7 +158,7 @@ function planView(read: ClubSeatingRead) {
     renewsAt:
       access.kind === 'none'
         ? null
-        : access.kind === 'grace'
+        : access.kind === 'grace' && access.renewal === 'failed'
           ? access.expiresAt
           : access.period.endsAt,
     periodStartsAt: period?.startsAt ?? null,

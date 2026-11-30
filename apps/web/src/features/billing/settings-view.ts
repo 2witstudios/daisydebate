@@ -35,7 +35,8 @@ const manage = { manageAvailable: z.boolean() };
  * - `club-seat`: Premium a club pays for (ADR 0148); a member who also pays
  *   for Premium themselves sees their own plan, which stays until they
  *   cancel it.
- * - `premium`, `cancelled` (renewal off, kept until `endsAt`) and
+ * - `premium` (renewing, including the hour Stripe holds a renewal before
+ *   collecting it), `cancelled` (renewal off, kept until `endsAt`) and
  *   `payment-due` (a failed renewal, in DEC-364's grace until
  *   `graceEndsAt`): the member's own subscription.
  * - `ended`: their own Premium has ended. `endedAt` is the exact instant when
@@ -127,12 +128,21 @@ export function billingSettingsView(input: {
             manageAvailable,
           };
     case 'grace':
-      return {
-        plan: 'payment-due',
-        graceEndsAt: access.expiresAt,
-        priceMinor: source.amountMinor,
-        manageAvailable,
-      };
+      // A renewal Stripe has not collected yet is Premium renewing on its
+      // paid-through instant; a failed one is payment due (LAUNCH-4.11).
+      return access.renewal === 'due'
+        ? {
+            plan: 'premium',
+            renewsAt: access.period.endsAt,
+            priceMinor: source.amountMinor,
+            manageAvailable,
+          }
+        : {
+            plan: 'payment-due',
+            graceEndsAt: access.expiresAt,
+            priceMinor: source.amountMinor,
+            manageAvailable,
+          };
     case 'none': {
       if (source.seat) return { plan: 'club-seat', club: source.seat };
       if (source.granted) return { plan: 'granted', manageAvailable };

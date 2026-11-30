@@ -372,3 +372,33 @@ test('a beta grant or club seat outranks an ended subscription of your own', () 
     expected: ['granted', 'club-seat'],
   });
 });
+
+test('a renewal Stripe has not collected yet reads as Premium renewing, not ended', () => {
+  const settlement = failedRenewal.evidence!.settlement;
+  const view = billingSettingsView({
+    source: {
+      ...failedRenewal,
+      now: '2026-12-01T00:30:00.000Z',
+      evidence: {
+        lifecycle: 'active',
+        settlement:
+          settlement.kind === 'renewal_failed'
+            ? { ...settlement, kind: 'renewal_due' }
+            : settlement,
+      },
+    },
+    configured: true,
+    purchaseVisible: true,
+  });
+  assert({
+    given: 'half an hour into the draft hour of a renewal Stripe has not collected',
+    should: 'show Premium renewing on the paid-through date, with the Portal',
+    actual: view,
+    expected: {
+      plan: 'premium',
+      renewsAt: '2026-12-01T00:00:00.000Z',
+      priceMinor: 1000,
+      manageAvailable: true,
+    },
+  });
+});

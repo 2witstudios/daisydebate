@@ -127,6 +127,7 @@ test('renewal grace requires a failed attempted current invoice and an adjacent 
     expected: [
       {
         kind: 'grace',
+        renewal: 'failed',
         period: {
           subscriptionId: identity.subscriptionId,
           startsAt: iso(start - 30 * 86400),
@@ -136,6 +137,45 @@ test('renewal grace requires a failed attempted current invoice and an adjacent 
       },
       ...Array.from({ length: 4 }, () => ({ kind: 'none' })),
     ],
+  });
+});
+
+test('a renewal Stripe still holds as a draft keeps Premium through the draft hour (LAUNCH-4.11)', () => {
+  const draft = {
+    ...invoice,
+    status: 'draft',
+    attempted: false,
+    attempt_count: 0,
+    amount_remaining: 1000,
+    status_transitions: { paid_at: null },
+  };
+  const results = [
+    observe(subscription, draft, prior),
+    observe(subscription, { ...draft, status: 'open' }, prior),
+    observe(subscription, { ...draft, billing_reason: 'manual' }, prior),
+    observe(subscription, draft),
+  ];
+  const grace = {
+    kind: 'grace',
+    renewal: 'due',
+    period: {
+      subscriptionId: identity.subscriptionId,
+      startsAt: iso(start - 30 * 86400),
+      endsAt: iso(start),
+    },
+    expiresAt: iso(start + 7 * 86400),
+  };
+  assert({
+    given:
+      'an active subscription whose adjacent renewal is a draft, an open invoice not yet attempted, a manual invoice, and a draft with no prior payment',
+    should:
+      'keep Premium as a due renewal only for the uncollected adjacent renewal of a paid period',
+    actual: results.map((result) =>
+      result.kind === 'observed'
+        ? subscriptionAccess(result.evidence, iso(start))
+        : result,
+    ),
+    expected: [grace, grace, { kind: 'none' }, { kind: 'none' }],
   });
 });
 

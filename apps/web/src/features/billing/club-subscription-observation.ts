@@ -11,6 +11,7 @@ import {
   type ClubSubscription,
 } from './club-subscription-facts';
 import type { BillingSubscriptionIdentity } from './subscription-vendor-facts';
+import { renewalSettlement } from './subscription-renewal';
 
 type PaidPeriod = Extract<SubscriptionEvidence['settlement'], { kind: 'paid' }>;
 export type ClubSubscriptionObservation =
@@ -135,32 +136,27 @@ function settlement(
   sub: ClubSubscription,
   latest: ClubInvoice | null,
   paid: PaidPeriod | null,
+  subscriptionId: string,
 ): SubscriptionEvidence['settlement'] {
-  if (!paid) return { kind: 'unpaid' };
   const item = sub.items.data[0]!;
-  const failed =
-    latest !== null &&
-    sub.status === 'past_due' &&
-    latest.status === 'open' &&
-    latest.billing_reason === 'subscription_cycle' &&
-    latest.attempted &&
-    latest.attempt_count > 0 &&
-    latest.amount_remaining > 0 &&
-    settlingLine(latest, item.price.unit_amount) !== null;
-  if (!failed) return paid;
-  const renewal = period(latest, paid.period.subscriptionId);
-  if (
-    renewal.startsAt !== paid.period.endsAt ||
-    renewal.startsAt !== iso(item.current_period_start) ||
-    renewal.endsAt !== iso(item.current_period_end)
-  )
-    return paid;
-  return {
-    kind: 'renewal_failed',
-    invoiceId: latest.id,
-    period: renewal,
-    previous: { invoiceId: paid.invoiceId, period: paid.period },
-  };
+  return renewalSettlement({
+    status: sub.status,
+    itemPeriod: {
+      startsAt: iso(item.current_period_start),
+      endsAt: iso(item.current_period_end),
+    },
+    latest: latest && {
+      id: latest.id,
+      status: latest.status,
+      billingReason: latest.billing_reason,
+      attempted: latest.attempted,
+      attemptCount: latest.attempt_count,
+      amountRemaining: latest.amount_remaining,
+      settlesPlan: settlingLine(latest, item.price.unit_amount) !== null,
+      period: period(latest, subscriptionId),
+    },
+    paid,
+  });
 }
 
 /**
@@ -203,7 +199,7 @@ export function normalizeClubSubscriptionObservation(input: {
   const paid = newer(payment(latest, subscriptionId, unit), settledEarlier);
   const evidence = subscriptionEvidenceSchema.safeParse({
     lifecycle: sub.status,
-    settlement: settlement(sub, latest, paid),
+    settlement: settlement(sub, latest, paid, subscriptionId),
   });
   return evidence.success
     ? {

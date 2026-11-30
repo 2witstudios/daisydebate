@@ -3,10 +3,11 @@ import type {
   EntitlementGrant,
   PremiumEntitlementKind,
 } from '@daisy/protocol/entitlements';
-import type {
-  BillingAccess,
-  SubscriptionEvidence,
-  SubscriptionPeriod,
+import {
+  paidThrough,
+  type BillingAccess,
+  type SubscriptionEvidence,
+  type SubscriptionPeriod,
 } from '@daisy/protocol/billing';
 
 const graceMs = 7 * 24 * 60 * 60 * 1000;
@@ -28,7 +29,8 @@ function paidAccess(period: SubscriptionPeriod, now: number): BillingAccess {
 type VerifiedAccessPeriod =
   | { readonly kind: 'paid'; readonly period: SubscriptionPeriod }
   | {
-      readonly kind: 'renewal_failed';
+      readonly kind: 'renewal';
+      readonly renewal: 'due' | 'failed';
       readonly period: SubscriptionPeriod;
       readonly graceEndsAt: string;
     };
@@ -36,7 +38,7 @@ type VerifiedAccessPeriod =
 function renewalPeriod(
   settlement: Extract<
     SubscriptionEvidence['settlement'],
-    { kind: 'renewal_failed' }
+    { kind: 'renewal_due' | 'renewal_failed' }
   >,
 ): VerifiedAccessPeriod | null {
   const previous = settlement.previous.period;
@@ -51,8 +53,23 @@ function renewalPeriod(
   const graceEndsAt = tryAddMs(previous.endsAt, graceMs);
   return graceEndsAt === undefined
     ? null
-    : { kind: 'renewal_failed', period: previous, graceEndsAt };
+    : {
+        kind: 'renewal',
+        renewal: settlement.kind === 'renewal_due' ? 'due' : 'failed',
+        period: previous,
+        graceEndsAt,
+      };
 }
+/** The paid period alone, when a renewal's lifecycle gives it no grace. */
+const previousPaid = (
+  settlement: Extract<
+    SubscriptionEvidence['settlement'],
+    { kind: 'renewal_due' | 'renewal_failed' }
+  >,
+): VerifiedAccessPeriod | null =>
+  validPeriod(settlement.previous.period)
+    ? { kind: 'paid', period: settlement.previous.period }
+    : null;
 function verifiedAccessPeriod(
   evidence: SubscriptionEvidence,
 ): VerifiedAccessPeriod | null {
@@ -65,16 +82,25 @@ function verifiedAccessPeriod(
       return validPeriod(settlement.period)
         ? { kind: 'paid', period: settlement.period }
         : null;
+    // Stripe holds a renewal as a draft for about an hour (up to 72) before
+    // collecting it; the subscription stays active. A due renewal keeps the
+    // same grace a failed one does, bounded by the same seven days (LAUNCH-4.11).
+    case 'renewal_due':
+      return evidence.lifecycle === 'active'
+        ? renewalPeriod(settlement)
+        : previousPaid(settlement);
     case 'renewal_failed':
       return evidence.lifecycle === 'past_due'
         ? renewalPeriod(settlement)
-        : validPeriod(settlement.previous.period)
-          ? { kind: 'paid', period: settlement.previous.period }
-          : null;
+        : previousPaid(settlement);
   }
 }
 
-/** DEC-364: fixed renewal grace, no initial-payment or unsupported trial access. */
+/**
+ * DEC-364: fixed renewal grace, no initial-payment or unsupported trial
+ * access. The grace covers a renewal Stripe has not collected yet as well as
+ * one whose collection failed (LAUNCH-4.11).
+ */
 export function subscriptionAccess(
   evidence: SubscriptionEvidence,
   instant: string,
@@ -84,11 +110,12 @@ export function subscriptionAccess(
   if (now === undefined || !verified) return none;
   const paid = paidAccess(verified.period, now);
   if (paid.kind === 'paid') return paid;
-  return verified.kind === 'renewal_failed' &&
+  return verified.kind === 'renewal' &&
     instantMs(verified.period.endsAt) <= now &&
     now < instantMs(verified.graceEndsAt)
     ? {
         kind: 'grace',
+        renewal: verified.renewal,
         period: verified.period,
         expiresAt: verified.graceEndsAt,
       }
@@ -120,12 +147,7 @@ export function premiumEnding(
   )
     return null;
   const settlement = evidence.settlement;
-  const paid =
-    settlement.kind === 'paid'
-      ? settlement.period
-      : settlement.kind === 'renewal_failed'
-        ? settlement.previous.period
-        : null;
+  const paid = paidThrough(settlement)?.period ?? null;
   if (!paid || !validPeriod(paid) || now < instantMs(paid.startsAt))
     return null;
   if (!['active', 'past_due'].includes(evidence.lifecycle))
@@ -133,9 +155,7 @@ export function premiumEnding(
   const verified = verifiedAccessPeriod(evidence);
   if (!verified) return null;
   const at =
-    verified.kind === 'renewal_failed'
-      ? verified.graceEndsAt
-      : verified.period.endsAt;
+    verified.kind === 'renewal' ? verified.graceEndsAt : verified.period.endsAt;
   return instantMs(at) <= now ? { kind: 'ran-out', at } : null;
 }
 
@@ -175,7 +195,7 @@ export function premiumGrantWindows(
     entitlement,
     startsAt: verified.period.startsAt,
     expiresAt:
-      verified.kind === 'renewal_failed' &&
+      verified.kind === 'renewal' &&
       premiumCapabilities[entitlement] === 'paid-and-grace'
         ? verified.graceEndsAt
         : verified.period.endsAt,

@@ -58,6 +58,7 @@ test('verified paid intervals are half-open and vendor active alone is insuffici
 test('failed renewal grace is anchored to previously verified paid-through, never observation time', () => {
   const grace = {
     kind: 'grace',
+    renewal: 'failed',
     period,
     expiresAt: '2026-12-08T00:00:00.000Z',
   };
@@ -294,5 +295,55 @@ test('Premium that never started has not ended', () => {
       premiumEnding(paid, 'not-an-instant'),
     ],
     expected: [null, null, null],
+  });
+});
+
+const due: SubscriptionEvidence = {
+  lifecycle: 'active',
+  settlement:
+    failed.settlement.kind === 'renewal_failed'
+      ? { ...failed.settlement, kind: 'renewal_due' }
+      : failed.settlement,
+};
+
+test('a renewal Stripe has not collected yet keeps Premium as grace does, bounded by the same seven days', () => {
+  const grace = {
+    kind: 'grace',
+    renewal: 'due',
+    period,
+    expiresAt: '2026-12-08T00:00:00.000Z',
+  };
+  assert({
+    given:
+      'an active subscription whose adjacent renewal invoice is still a draft, at the period end, an hour on, and after seven days',
+    should:
+      'keep Premium from the paid-through instant, then end it at seven days if the renewal never settles',
+    actual: [
+      period.endsAt,
+      '2026-12-01T01:00:00.000Z',
+      '2026-12-08T00:00:00.000Z',
+    ].map((now) => subscriptionAccess(due, now)),
+    expected: [grace, grace, { kind: 'none' }],
+  });
+});
+
+test('a due renewal outside an active subscription keeps only the paid period', () => {
+  assert({
+    given: 'a due renewal read with past-due and canceled lifecycles',
+    should: 'grant no grace from a due renewal unless the subscription is active',
+    actual: (['past_due', 'canceled'] as const).map((lifecycle) =>
+      subscriptionAccess({ ...due, lifecycle }, period.endsAt),
+    ),
+    expected: [{ kind: 'none' }, { kind: 'none' }],
+  });
+});
+
+test('a due renewal projects the same grant windows a failed one does', () => {
+  assert({
+    given: 'due and failed renewal evidence on the same periods',
+    should:
+      'fund every paid-and-grace capability to grace end and bot Rounds only to the paid end',
+    actual: subscriptionGrants(due),
+    expected: subscriptionGrants(failed),
   });
 });

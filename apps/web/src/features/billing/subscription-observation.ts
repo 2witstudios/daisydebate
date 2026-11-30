@@ -16,6 +16,7 @@ import {
 } from './subscription-vendor-facts';
 export type { BillingSubscriptionIdentity } from './subscription-vendor-facts';
 import type { ClubSubscriptionObservation } from './club-subscription-observation';
+import { renewalSettlement } from './subscription-renewal';
 
 type Invoice = z.infer<typeof invoiceSchema>;
 type PaidPeriod = Extract<SubscriptionEvidence['settlement'], { kind: 'paid' }>;
@@ -172,42 +173,31 @@ function verifiedInvoices(input: ObservationInput, sub: Subscription) {
   if (previous && previous.status !== 'paid') return null;
   return { latest, previous };
 }
-function failedCollection(invoice: Invoice, amount: number) {
-  return (
-    invoice.status === 'open' &&
-    invoice.billing_reason === 'subscription_cycle' &&
-    invoice.attempted &&
-    invoice.attempt_count > 0 &&
-    invoice.amount_remaining > 0 &&
-    invoice.lines.data[0]!.amount === amount
-  );
-}
 function observedSettlement(
   sub: Subscription,
   latest: Invoice | null,
   paid: PaidPeriod | null,
+  subscriptionId: string,
 ): SubscriptionEvidence['settlement'] {
-  if (!paid) return { kind: 'unpaid' };
   const item = sub.items.data[0]!;
-  if (
-    !latest ||
-    sub.status !== 'past_due' ||
-    !failedCollection(latest, item.price.unit_amount)
-  )
-    return paid;
-  const failed = invoicePeriod(latest, paid.period.subscriptionId);
-  if (
-    failed.startsAt !== paid.period.endsAt ||
-    failed.startsAt !== iso(item.current_period_start) ||
-    failed.endsAt !== iso(item.current_period_end)
-  )
-    return paid;
-  return {
-    kind: 'renewal_failed',
-    invoiceId: latest.id,
-    period: failed,
-    previous: { invoiceId: paid.invoiceId, period: paid.period },
-  };
+  return renewalSettlement({
+    status: sub.status,
+    itemPeriod: {
+      startsAt: iso(item.current_period_start),
+      endsAt: iso(item.current_period_end),
+    },
+    latest: latest && {
+      id: latest.id,
+      status: latest.status,
+      billingReason: latest.billing_reason,
+      attempted: latest.attempted,
+      attemptCount: latest.attempt_count,
+      amountRemaining: latest.amount_remaining,
+      settlesPlan: latest.lines.data[0]!.amount === item.price.unit_amount,
+      period: invoicePeriod(latest, subscriptionId),
+    },
+    paid,
+  });
 }
 
 /**
@@ -240,7 +230,12 @@ export function normalizeSubscriptionObservation(
   );
   const evidence = subscriptionEvidenceSchema.safeParse({
     lifecycle: sub.status,
-    settlement: observedSettlement(sub, invoices.latest, paid),
+    settlement: observedSettlement(
+      sub,
+      invoices.latest,
+      paid,
+      input.identity.subscriptionId,
+    ),
   });
   return evidence.success
     ? {
