@@ -221,3 +221,30 @@ test('a lapse after a graceful release starts at the release (ADR 0973)', async 
     });
   });
 });
+
+test('a release reaching an expired lease keeps its last renewal (ADR 0973)', async () => {
+  await withClaimedCapture(async (f, capture) => {
+    // Renewed 20 s ago, run out 5 s ago: the worker's renewals went unanswered.
+    await f.sql`update media_worker_leases set renewed_at=clock_timestamp()-interval '20 seconds', expires_at=clock_timestamp()-interval '5 seconds' where session_id=${capture.lease.sessionId}`;
+    await capture.store.releaseMediaWorkerLease({
+      ...capture.lease,
+      epoch: 1,
+    });
+    await capture.store.claimMediaWorkerLease({
+      ...capture.lease,
+      workerId: createId(),
+      leaseMs: 15000,
+    });
+    const [latest] = (await f.sql`
+      select (lapsed_to - lapsed_from) >= interval '19 seconds' as "fromRenewal"
+      from media_capture_lapses where session_id=${capture.lease.sessionId}
+      order by lapsed_from desc limit 1`) as { fromRenewal: boolean }[];
+    assert({
+      given:
+        'a release that arrives after its own lease ran out, then a takeover',
+      should: 'start the lapse at the last renewal, never at the run-out',
+      actual: latest!.fromRenewal,
+      expected: true,
+    });
+  });
+});

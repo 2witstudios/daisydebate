@@ -95,7 +95,8 @@ Instead the platform owns the transcript it lost.
 
 - **Capture lapses.** Web's signed lease claim records each span in which no
   worker held a media session, in `media_capture_lapses`: from the previous
-  worker's last claim or renewal (`media_worker_leases.renewed_at`, the last
+  worker's last claim, renewal or graceful release while its lease was live
+  (`media_worker_leases.renewed_at`, the last
   instant it is known to have held the session, not its lease's run-out 10 to
   15 s later), or the session's start when none was ever held, to the claim
   that ended it. Only a claim that changes the epoch (a first claim or a

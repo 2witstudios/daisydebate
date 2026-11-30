@@ -6,7 +6,8 @@ import type { Tx } from './tx';
 /**
  * Records the capture lapse a lease claim ends (LAUNCH-8.9a, ADR 0973): from
  * the last instant the previous worker is known to have held the session (its
- * last claim or renewal, not its lease's run-out 10 to 15 s later), or from
+ * last claim, renewal or graceful release while its lease was live, not its
+ * lease's run-out 10 to 15 s later), or from
  * the session's start when no worker ever held it, to `now`, the claim. A live
  * lease ends no lapse, so callers pass only an expired or missing one.
  */
@@ -14,7 +15,7 @@ export async function recordCaptureLapse(
   tx: Tx,
   input: {
     readonly sessionId: string;
-    /** The replaced lease's last claim or renewal; null when none was ever held. */
+    /** The replaced lease's last claim, renewal or live release; null when none was ever held. */
     readonly lastHeldAt: Date | null;
     readonly now: Date;
   },
