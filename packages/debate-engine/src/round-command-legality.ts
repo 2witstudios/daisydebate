@@ -27,11 +27,10 @@ import {
   type ClockSegment,
   type ClockState,
 } from './round-clock-state';
+import { policiesIn, policyIn } from '@daisy/protocol/interjection-coverage';
 import {
   cooldownUntilMs,
   isRequesting,
-  policiesIn,
-  policyIn,
   requestWindowOf,
 } from './round-interjection';
 

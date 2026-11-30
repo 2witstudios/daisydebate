@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { createAppError } from '@daisy/errors';
-import { policyIn } from '@daisy/debate-engine';
+import { policyIn } from '@daisy/protocol/interjection-coverage';
 import { leadSeatOf } from '@daisy/protocol/format-seating';
 import {
   benchOfSide,

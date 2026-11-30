@@ -540,7 +540,7 @@ function opponentStep(
     case 'offered': {
       // Granted: the question plays at once, with no generation wait. A
       // restarted holder whose question is already stored ends the point.
-      if (holds && view.interjection.phase === 'speaking') {
+      if (holds) {
         const { grantedAtMs } = view.interjection;
         return rules.ownLinesEndedAtMs.some((endMs) => endMs > grantedAtMs)
           ? endOwnPoint(at)

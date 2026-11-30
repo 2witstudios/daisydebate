@@ -1,3 +1,4 @@
+import { instantMs } from '@daisy/clock';
 import { requireTestServices } from '@daisy/config';
 import { isAppError } from '@daisy/errors';
 import {
@@ -132,7 +133,7 @@ const standing = async (f: Fixture, hands: Hands) => {
     slot: hands.judges.findIndex(
       ({ seatId }) => seatId === request.participant_id,
     ),
-    atMs: Date.parse(request.requested_at),
+    atMs: instantMs(request.requested_at),
   }));
 };
 
@@ -160,7 +161,7 @@ test('hands raised at once stand in the database time each committed at, whateve
       await released;
     });
     await held;
-    const before = Date.parse(await databaseNow(f.sql));
+    const before = instantMs(await databaseNow(f.sql));
     // The app receives them in reverse seat order, each queued before the next.
     const presses: Promise<unknown>[] = [];
     try {
@@ -173,7 +174,7 @@ test('hands raised at once stand in the database time each committed at, whateve
       await blocker;
     }
     const results = await Promise.allSettled(presses);
-    const after = Date.parse(await databaseNow(f.sql));
+    const after = instantMs(await databaseNow(f.sql));
     const requests = await standing(f, hands);
     const committed = await committedSlots(f, hands);
     const atOf = (slot: number) =>
@@ -230,7 +231,7 @@ test('hands raised at one database instant stand in seat order, not the order th
           committed: await committedSlots(f, hands),
           standing: requests.map((request) => request.slot),
           oneInstant: requests.every(
-            (request) => request.atMs === Date.parse(instant),
+            (request) => request.atMs === instantMs(instant),
           ),
         },
         expected: {

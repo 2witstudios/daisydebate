@@ -122,6 +122,7 @@
     "./format-seating": "./src/format-seating.ts",
     "./format-settings": "./src/format-settings.ts",
     "./interjection": "./src/interjection.ts",
+    "./interjection-coverage": "./src/interjection-coverage.ts",
     "./format-standing": "./src/format-standing.ts",
     "./format": "./src/format.ts",
     "./frame-clock-evidence": "./src/frame-clock-evidence.ts",
