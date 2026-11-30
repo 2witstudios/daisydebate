@@ -132,6 +132,16 @@ export function createBotSpeaker(input: {
     | 'discard'
     | 'publish'
   >;
+  /**
+   * The seat's points of information, when its Round takes bot points and
+   * it owns this speech (BOTI-3): asked at each sentence boundary, it holds
+   * the speech while a point holds the floor and hands back the reply to
+   * say before the speech resumes from its cursor. The plan, the voices in
+   * hand and the cursor are kept through the hold.
+   */
+  readonly points?: {
+    readonly boundary: (signal: AbortSignal) => Promise<BotSpeechJob | null>;
+  };
   readonly nextId: () => string;
   readonly maxAttempts: number;
   /**
@@ -342,6 +352,17 @@ export function createBotSpeaker(input: {
       record({ type: 'publishing', active: false });
     }
   };
+  /** Says a point's reply between two phrases of the speech, under its hard stop. */
+  const sayReply = async (job: BotSpeechJob, signal: AbortSignal) => {
+    const stopAtMs = stopAt(state);
+    if (stopAtMs === null) throw createAppError('CONFLICT', STOPPED);
+    record({ type: 'publishing', active: true });
+    try {
+      return await input.publication.publish(job, signal, stopAtMs);
+    } finally {
+      record({ type: 'publishing', active: false });
+    }
+  };
   const stepBackIfTailCut = () => {
     if (tailWasCut(state, input.publication.tailCut))
       record({ type: 'tail-cut', generation: state.generation });
@@ -418,6 +439,17 @@ export function createBotSpeaker(input: {
           await holdOpening(signal);
           await floorClear(signal);
           work('publish');
+          if (input.points) {
+            const reply = await unlessStopped(
+              input.points.boundary(signal),
+              signal,
+            );
+            if (
+              reply !== null &&
+              phraseVerdict(await sayReply(reply, signal)) === 'segment-ended'
+            )
+              return dropAhead();
+          }
           const speaking = speak(signal);
           prepareAhead(state.turn.cursor + 1);
           const outcome = await speaking.catch((error: unknown) => {

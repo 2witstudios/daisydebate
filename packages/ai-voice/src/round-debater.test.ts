@@ -141,3 +141,44 @@ test('an asking seat whose question met silence is told to press it', () => {
     expected: [true, false, false],
   });
 });
+
+test('a point of information asks or answers in one bounded sentence (BOTI-3, BOTI-4)', () => {
+  const prompt = (
+    side: 'affirmative' | 'negative',
+    point: Parameters<typeof roundDebaterMessages>[0]['point'],
+  ) =>
+    roundDebaterMessages({
+      resolution: 'Resolved: libraries matter',
+      side,
+      slot: 0,
+      persona: 'Speak clearly.',
+      segment: {
+        name: 'AC',
+        label: 'Affirmative constructive',
+        type: 'speech',
+        side: 'affirmative',
+        durationMs: 300000,
+      },
+      ...(point === undefined ? {} : { point }),
+      transcript: [],
+    })[1]!.content;
+  const question = prompt('negative', { line: 'question', maxWords: 15 });
+  const reply = prompt('affirmative', {
+    line: 'reply',
+    maxWords: 20,
+    holder: { side: 'negative', slot: 1 },
+  });
+  assert({
+    given: 'an opponent offering a point, and the speaker replying to one',
+    should:
+      'ask one question of at most 15 words, or answer the holder in one sentence of at most 20, instead of the speech',
+    actual: [
+      question.includes('one pointed question'),
+      question.includes('at most 15 words'),
+      reply.includes('from negative seat 1'),
+      reply.includes('at most 20 words'),
+      reply.includes('Deliver the'),
+    ],
+    expected: [true, true, true, true, false],
+  });
+});

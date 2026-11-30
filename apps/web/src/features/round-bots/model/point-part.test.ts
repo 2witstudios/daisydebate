@@ -109,7 +109,12 @@ describe('a bot speaker’s points (BOTI-1, BOTI-2, BOTI-3)', () => {
         run(owner, [standing, { type: 'boundary', nowMs: 121_000 }]),
       ),
       expected: {
-        part: { role: 'owner', phase: 'answering', version: 5 },
+        part: {
+          role: 'owner',
+          phase: 'answering',
+          version: 5,
+          answer: 'pending',
+        },
         effects: [
           { kind: 'wake-at', atMs: 128_000 },
           {

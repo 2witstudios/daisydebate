@@ -31,6 +31,18 @@ export function roundDebaterMessages(input: {
    * silence, so it presses the question instead of following up on an answer.
    */
   readonly unanswered?: boolean;
+  /**
+   * A point of information's one sentence (BOTI-3, BOTI-4) instead of the
+   * segment's own turn: an opponent's question to the speaker, or the
+   * speaker's reply to the point it took from `holder`.
+   */
+  readonly point?:
+    | { readonly line: 'question'; readonly maxWords: number }
+    | {
+        readonly line: 'reply';
+        readonly maxWords: number;
+        readonly holder: { readonly side: SideKey; readonly slot: number };
+      };
   readonly transcript: readonly {
     readonly side: SideKey;
     readonly slot: number;
@@ -46,8 +58,12 @@ export function roundDebaterMessages(input: {
         `[${line.segment}; ${line.side} seat ${line.slot}; ${line.interrupted ? 'cut off' : line.complete ? 'complete' : 'incomplete capture'}] ${line.text}`,
     )
     .join('\n');
-  const task =
-    input.segment.type === 'cross_ex'
+  const { point } = input;
+  const task = point
+    ? point.line === 'question'
+      ? `The ${input.segment.label} (${input.segment.name}) belongs to the other side, and you offer a point of information. Ask the speaker one pointed question about what they just argued, in one sentence of at most ${point.maxWords} words. Ask only the question.`
+      : `You accepted a point of information from ${point.holder.side} seat ${point.holder.slot} during your own ${input.segment.label} (${input.segment.name}). Answer the point they just made in one sentence of at most ${point.maxWords} words, then your speech resumes. Never invent what they said.`
+    : input.segment.type === 'cross_ex'
       ? `This is cross-examination and ${input.segment.side === input.side ? (input.unanswered ? 'your side asks, and your last question went unanswered: rephrase it or press the point in one concise question' : 'your side asks: ask one concise question or follow up on the last answer') : 'the other side asks: answer the last question directly, and ask nothing of your own'}, at most 50 words. Both sides' microphones are open. Respond to the actual captured exchange. Distinguish your own seat from teammates. Never invent an unheard reply.`
       : `Deliver the ${input.segment.label} (${input.segment.name}). Fit the remaining ${input.segment.durationMs} milliseconds, at most ${wordBudget(input.segment.durationMs)} spoken words. Build your side and directly address the actual opposing arguments. ${SPEECH_GOALS[input.segment.name] ?? ''} Follow the speech position: constructive presents the case; rebuttals rebuild and crystallize; final speeches introduce no new arguments.`;
   return [

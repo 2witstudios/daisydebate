@@ -27,13 +27,14 @@ test('a restarted bot claim carries its segment as stored: its sequence, the fro
         given:
           'a claim before any line, and a claim restarted after the bot’s authored question and the peer’s captured answer',
         should:
-          'carry the segment’s sequence, the Round’s frozen bot-interjections fact (off by default) and each line’s end in transcript order',
+          'carry the segment’s sequence, the Round’s frozen bot-interjections fact (off by default, so no part in points) and each line’s end in transcript order',
         actual: { first: first.record, restarted: restarted.record },
         expected: {
           first: {
             sequence: segment.sequence,
             interjections: false,
             lines: [],
+            point: null,
           },
           restarted: {
             sequence: segment.sequence,
@@ -45,6 +46,7 @@ test('a restarted bot claim carries its segment as stored: its sequence, the fro
               },
               { participantId: peer.id, endedAtMs: startedMs + 5500 },
             ],
+            point: null,
           },
         },
       });

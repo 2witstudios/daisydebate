@@ -13,6 +13,7 @@ import { createAppError } from '@daisy/errors';
 import { idSchema } from '@daisy/protocol/primitives';
 import type { ProviderCall } from '../../server/provider-budget';
 import type { Owed } from './duty';
+import type { PointLine } from './model/point-line';
 import { debaterPrompt } from './debater-prompt';
 import { createPhraseSource } from './phrase-source';
 
@@ -170,7 +171,7 @@ export function createBotGeneration(input: {
     scope: BotPublicationScope,
     token: string,
     signal: AbortSignal,
-    to: Owed,
+    to: Owed | PointLine,
   ) => {
     const producer = createPhraseSource();
     const stream = createPhraseStream();
@@ -201,7 +202,12 @@ export function createBotGeneration(input: {
       });
       await recorded;
     };
-    const ended = send(scope, token, { kind: 'language' }, signal, {
+    // A point's one line is bought beside the speech's answer (BOTI-3, BOTI-4).
+    const request =
+      to.kind === 'point-question' || to.kind === 'point-reply'
+        ? ({ kind: 'language', point: true } as const)
+        : ({ kind: 'language' } as const);
+    const ended = send(scope, token, request, signal, {
       buildProviderInput: (context) => ({
         model: context.model,
         messages: debaterPrompt(context, scope, input.nowMs(), to),

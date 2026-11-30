@@ -41,6 +41,8 @@ export type BotSegmentRecord = {
    */
   readonly point: {
     readonly role: 'owner' | 'opponent';
+    /** The speech's owner: the seat that answers points. */
+    readonly owner: string;
     readonly policy: {
       readonly maxDurationMs: number;
       readonly protectedStartMs: number;
@@ -91,9 +93,11 @@ function pointPartOf(
         group !== groupOf(owner.seat)
       ? 'opponent'
       : null;
-  if (role === null || !isDebatingSeat(seat.seat)) return null;
+  if (role === null || owner === undefined || !isDebatingSeat(seat.seat))
+    return null;
   return {
     role,
+    owner: owner.id,
     policy: {
       maxDurationMs: policy.maxDurationMs,
       protectedStartMs: policy.protectedStartMs,
