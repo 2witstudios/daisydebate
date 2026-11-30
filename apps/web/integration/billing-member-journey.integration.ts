@@ -3,7 +3,7 @@ import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { requireTestServices } from '@daisy/config';
 import { admitParticipants } from '@daisy/db/testing';
 import { createId } from '@paralleldrive/cuid2';
-import { instantMs, systemClock } from '@daisy/clock';
+import { addMs, instantMs, systemClock } from '@daisy/clock';
 import { noopErrorReporter } from '@daisy/observability';
 import { createTestApp, removeAccount, withSql } from './fixtures';
 import { composer } from '../src/server/composition.test-support';
@@ -12,7 +12,11 @@ import { silentLogger } from '../src/server/test-loggers.test-support';
 import { composeBillingRoutes } from '../src/features/billing/native-composition';
 import { createBillingNativeResolver } from '../src/features/billing/native-resolver';
 import { billingWebhookComposition } from '../src/features/billing/composition';
-import { billingInProcess } from '../src/features/billing/work';
+import { featureWork } from '../src/server/feature-work';
+import { startBillingCleanup } from '../src/features/billing/cleanup-worker';
+import { startBillingPurchases } from '../src/features/billing/purchases-worker';
+import { startBillingRefunds } from '../src/features/billing/refunds-worker';
+import { startBillingSubscriptions } from '../src/features/billing/subscriptions-worker';
 import type { BillingSettings } from '../src/features/billing/settings-view';
 import { eraseAccount } from '../src/features/account/data-rights/composition';
 import {
@@ -163,8 +167,7 @@ test(
       let listening: { readonly unlisten: () => Promise<void> } | null = null;
       let leasing = true;
       let lease: Promise<void> = Promise.resolve();
-      let work: Awaited<ReturnType<NonNullable<typeof billingInProcess.work>>> =
-        null;
+      let work: ReturnType<typeof featureWork> = null;
       try {
         const wakes = createWorkWakes();
         listening = await app.database.listenWorkWakes({
@@ -181,15 +184,27 @@ test(
             await Bun.sleep(500);
           }
         })();
-        work =
-          (await billingInProcess.work?.({
-            app,
-            waits: hostWaits,
-            wakes,
-            instanceId,
-            vendorFetch: world.fetch,
-            media: null,
-          })) ?? null;
+        // The billing loops as work.ts composes them, except that a cleanup
+        // delivery that must try again (a payment still settling) is due
+        // again in 2 s, not after the privacy jobs' 60 s doubling back-off,
+        // which cleanup-worker.test.ts covers.
+        const wake = wakes.of('billing');
+        const loops = {
+          app,
+          instanceId,
+          waits: hostWaits,
+          fetch: world.fetch,
+          wake,
+        };
+        work = featureWork({
+          billingSubscriptions: startBillingSubscriptions(loops),
+          billingRefunds: startBillingRefunds(loops),
+          billingPurchases: startBillingPurchases(loops),
+          billingCleanup: startBillingCleanup({
+            ...loops,
+            retryAt: (now) => addMs(now, 2_000),
+          }),
+        });
         await sql`insert into users(id,username,email,email_verified) values(${member.userId},${member.userId},${`${member.userId}@journey.invalid`},true)`;
         await sql`insert into actors(id,user_id,kind) values(${member.actorId},${member.userId},'human')`;
         await admitParticipants(sql, [member.userId]);
@@ -439,13 +454,7 @@ test(
           const started = performance.now();
           while (performance.now() - started < CLEANS_UP_WITHIN_MS) {
             if (holds()) return;
-            // The cleanup job's retry back-off (60 s, doubling) is unit-tested;
-            // here it stands in for that time passing: the member's owed Stripe
-            // job is made due and the billing loops are woken, as a receipt would.
-            await sql`update privacy_jobs set retry_at = clock_timestamp()
-              where subject_ref = ${member.userId} and vendor = 'stripe' and retry_at > clock_timestamp()`;
-            await sql`select pg_notify('daisy_work', 'billing')`;
-            await Bun.sleep(1_000);
+            await Bun.sleep(250);
           }
           throw Error(
             `closure: ${step} not done; Stripe calls: ${world.calls().join(', ')}`,

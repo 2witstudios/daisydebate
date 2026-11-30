@@ -21,6 +21,8 @@ export function startBillingCleanup(input: {
   readonly fetch: BillingFetch;
   /** A recorded Stripe receipt or a mapped purchase (ADR 0154). */
   readonly wake: WorkWake;
+  /** When a delivery that must try again is next due; the privacy jobs' back-off by default. */
+  readonly retryAt?: (now: string, attempts: number) => string;
 }) {
   const { app } = input,
     store = app.database.billingCleanup(input.instanceId);
@@ -52,7 +54,7 @@ export function startBillingCleanup(input: {
     store,
     vendor,
     nextId: () => app.ids.next(),
-    retryAt: privacyJobRetryAt,
+    retryAt: input.retryAt ?? privacyJobRetryAt,
   });
   const rechecks = createCleanupRechecks({
     store,
