@@ -962,6 +962,12 @@
     "config": {}
   },
   {
+    "path": "/api/rounds/[roundId]/ai-judge-trial",
+    "methods": ["GET"],
+    "runtime": "nodejs",
+    "config": {}
+  },
+  {
     "path": "/api/rounds/[roundId]/audience",
     "methods": ["GET"],
     "runtime": "nodejs",

@@ -1,5 +1,4 @@
 import type { BillingStore } from '@daisy/db/stores/billing';
-import { canReleaseFreeJudgeBinding } from '@daisy/auth/authorization';
 
 /** One bounded page per tick; a failed identity cannot starve later abandoned Rounds. */
 export function createUsageRecovery(input: {
@@ -26,10 +25,10 @@ export function createUsageRecovery(input: {
         for (const candidate of page.candidates) {
           if (stopped()) return;
           try {
-            await input.store.releaseAbandonedUsage(
-              { ...candidate, instanceId: input.instanceId },
-              canReleaseFreeJudgeBinding,
-            );
+            await input.store.releaseAbandonedUsage({
+              ...candidate,
+              instanceId: input.instanceId,
+            });
           } catch (error) {
             input.failed(error, 'release');
           }

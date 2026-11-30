@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./ai-judge-trial": "./src/ai-judge-trial.ts",
     "./bot-admission": "./src/bot-admission.ts",
     "./authorization": "./src/authorization.ts",
     "./capability-metadata": "./src/capability-metadata.ts",

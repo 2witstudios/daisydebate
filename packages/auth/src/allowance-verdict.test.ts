@@ -54,9 +54,15 @@ test('the ceilings sit well above human use', () => {
       allowanceCeilings.premiumPerDay.ai_round >= 12,
       allowanceCeilings.premiumPerDay.casual_ai_judge >= 24,
       allowanceCeilings.premiumPerDay.round_analysis >= 24,
-      allowanceCeilings.freeLifetime,
+      allowanceCeilings.freeTrial,
     ],
-    expected: [true, true, true, 1],
+    expected: [
+      true,
+      true,
+      true,
+      // DEC-515: one AI-judged casual Round, one analysis, one held-back bot Round.
+      { ai_round: 1, casual_ai_judge: 1, round_analysis: 1 },
+    ],
   });
 });
 
@@ -67,7 +73,7 @@ test('a test may pass tighter ceilings without touching the trusted config', () 
     actual: allowanceVerdict(
       { tier: 'premium', kind: 'ai_round', usedToday: 2, usedThisPeriod: 2 },
       {
-        freeLifetime: 1,
+        freeTrial: allowanceCeilings.freeTrial,
         premiumPerDay: { ...allowanceCeilings.premiumPerDay, ai_round: 2 },
       },
     ),

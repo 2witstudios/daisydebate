@@ -22,6 +22,11 @@ import { roundViewReader } from '../src/features/round-runtime/reads';
 import { createRoomRuntimeOperations } from '../src/features/room-runtime/operations';
 import { foundationSelection } from './foundation-selection.test-support';
 import { aiAdmissionOptions } from '../src/features/round-runtime/worker-policy';
+import {
+  admitAllowance,
+  allowanceCeilings,
+  canUseAiAllowance,
+} from '@daisy/auth/authorization';
 
 import { drawEntropy } from '../src/features/room-runtime/entropy';
 import { createRequestFlagReader } from '../src/features/flags/reader';
@@ -29,6 +34,31 @@ import { releaseAdmission } from '../src/features/flags/admission';
 import { grantReleaseOverride } from '../src/features/operator-api/flag-override.test-support';
 import { deleteOrphanNotificationSignals } from './notification-signals.test-support';
 const services = requireTestServices(process.env);
+/**
+ * A free account whose trial is spent (DEC-515): the production allowance with
+ * no free use left, so a host without Premium meets the refusal.
+ */
+export const trialSpent = {
+  aiAllowance: {
+    accountEligible: canUseAiAllowance,
+    decide: (
+      ...[account, facts, request, now]: Parameters<
+        NonNullable<
+          NonNullable<Parameters<typeof withRoomRuntime>[1]>['aiAllowance']
+        >['decide']
+      >
+    ) =>
+      admitAllowance(account, facts, request, {
+        now,
+        betaGrantsPremium: true,
+        ceilings: {
+          ...allowanceCeilings,
+          freeTrial: { ai_round: 0, casual_ai_judge: 0, round_analysis: 0 },
+        },
+      }),
+  },
+};
+
 export async function withRoomRuntime(
   run: (context: Awaited<ReturnType<typeof fixture>>) => Promise<void>,
   options: Pick<

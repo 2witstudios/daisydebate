@@ -151,6 +151,7 @@ export const appRoutes: readonly string[] = [
   '/api/rooms/catalog',
   '/api/rooms/hosted',
   '/api/rounds/[roundId]',
+  '/api/rounds/[roundId]/ai-judge-trial',
   '/api/rounds/[roundId]/audience',
   '/api/rounds/[roundId]/ballots',
   '/api/rounds/[roundId]/chat',

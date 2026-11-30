@@ -103,7 +103,7 @@ for (const { name, width, height, columns } of widths) {
       }
     }
 
-    await expect(card(page, 'Premium')).toContainText('$20');
+    await expect(card(page, 'Premium')).toContainText('$10');
     await expect(card(page, 'Club')).toContainText('per seat, a month');
     await expect(card(page, 'Host')).toContainText('$199');
 
