@@ -3,7 +3,7 @@ import { decideClubManagerAdmission } from './club-manager-admission';
 
 setupRitewayBun();
 const manager = 'm'.repeat(24);
-const waiting = {
+const waiting: Parameters<typeof decideClubManagerAdmission>[0]['account'] = {
   verified: true,
   erased: false,
   restricted: false,
