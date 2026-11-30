@@ -1,4 +1,4 @@
-import type { PortraitLook } from '../../components/bot-portrait/look';
+import type { PortraitLook } from './look';
 
 /**
  * The shipped named portrait looks, reused where a real roster profile maps

@@ -1,0 +1,33 @@
+0 peer speech-start peer
+47 peer barge-in peer
+47 peer end-of-turn peer
+47 heard peer@1000
+47 generate peer-turn peer@1000
+47 peer end-of-turn peer
+47 peer speech-start peer
+47 peer barge-in peer
+47 peer end-of-turn peer
+47 generate -> stopped
+47 heard peer@3000 -> unheard
+47 generate peer-turn peer@3000
+47 settle answer 2
+47 tts "One."
+47 settle tts "One."
+47 peer speech-start peer
+47 peer barge-in peer
+47 peer end-of-turn peer
+47 abandon answer 2
+47 heard peer@4000
+47 generate peer-turn peer@4000
+47 settle answer 3
+47 close answer 3
+47 abandon answer 3
+47 verify
+47 verify
+47 token
+47 join TR_0
+47 begin id1 1250ms in=0 at=2027-01-15T08:00:00.047Z room
+47 clear TR_0 queued=310
+47 verify
+47 frames TR_0 x31
+6047 close TR_0

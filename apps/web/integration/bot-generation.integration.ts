@@ -35,7 +35,7 @@ test('actual generation caller refuses opponent speech without dispatch or trans
       // Time that never moves: generation refuses before any wait.
       waits: virtualClock(),
       stallMs: 1000,
-      maxTokens: 1000,
+      maxTokens: { speech: 1000, cross_ex: 1000 },
       reasoning: 'none',
     });
     await assertRejects({
@@ -47,6 +47,7 @@ test('actual generation caller refuses opponent speech without dispatch or trans
           claim.token,
           AbortSignal.timeout(5000),
           { kind: 'opening' },
+          { segmentType: 'speech', heard: true },
         ),
       code: 'CONFLICT',
     });
@@ -90,7 +91,7 @@ test('an opponent prepares its point question and its voice before it holds any 
       nowMs: () => Date.now(),
       waits: virtualClock(),
       stallMs: 1000,
-      maxTokens: 1000,
+      maxTokens: { speech: 1000, cross_ex: 1000 },
       reasoning: 'none',
     });
     const signal = () => AbortSignal.timeout(5000);
@@ -101,9 +102,13 @@ test('an opponent prepares its point question and its voice before it holds any 
       return calls > before;
     };
     const question = () =>
-      generation.generate(claim.scope, claim.token, signal(), {
-        kind: 'point-question',
-      });
+      generation.generate(
+        claim.scope,
+        claim.token,
+        signal(),
+        { kind: 'point-question' },
+        { segmentType: 'speech', heard: true },
+      );
     const voice = () =>
       generation.synthesize(
         claim.scope,
@@ -114,9 +119,13 @@ test('an opponent prepares its point question and its voice before it holds any 
         'point',
       );
     const turn = () =>
-      generation.generate(claim.scope, claim.token, signal(), {
-        kind: 'opening',
-      });
+      generation.generate(
+        claim.scope,
+        claim.token,
+        signal(),
+        { kind: 'opening' },
+        { segmentType: 'speech', heard: true },
+      );
     const off = [await reached(question), await reached(voice)];
     await f.sql`update rounds set bot_interjections=true where id=${roundId}`;
     const on = [

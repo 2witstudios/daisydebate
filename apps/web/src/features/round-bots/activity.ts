@@ -29,18 +29,20 @@ type PeerState = {
  * that peer speaking.
  */
 const ECHO_TAIL_MS = 400;
-/** One frame of peer audio: 160 samples at 16 kHz. */
-const FRAME_MS = 10;
 /** What the hearing reports about one peer; instants are server milliseconds. */
 export type BotAudioActivityEvent = {
   readonly roundParticipantId: string;
 } & (
-  | { readonly kind: 'speech-start' | 'barge-in' | 'unknown' }
-  /** `spokeUntilMs` is when that peer last spoke; `spokeForMs`, for how long in all. */
+  | { readonly kind: 'speech-start' | 'barge-in' | 'sustained' | 'unknown' }
+  /**
+   * `spokeUntilMs` is when that peer last spoke; `spokeForMs`, for how long
+   * in all; `silentForMs`, how long ago that was when their turn ended.
+   */
   | {
       readonly kind: 'end-of-turn';
       readonly spokeUntilMs: number;
       readonly spokeForMs: number;
+      readonly silentForMs: number;
     }
 );
 function freshFrameWindow(frame: BotAudioActivityFrame, staleAfterMs: number) {
@@ -135,8 +137,8 @@ export function createBotAudioActivity(input: {
             kind: event.kind,
             roundParticipantId: participantId,
             spokeUntilMs: event.spokeUntil,
-            // Both instants are frame ends: the first frame's own length counts.
-            spokeForMs: event.spokeUntil - event.spokeFrom + FRAME_MS,
+            spokeForMs: event.spokeForMs,
+            silentForMs: event.silentForMs,
           }
         : { kind: event.kind, roundParticipantId: participantId },
     );

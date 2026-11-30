@@ -11,65 +11,64 @@
 0 verify
 300 tts "Three."
 300 abandon answer 1
-1873 heard peer@2000
-1873 generate peer-turn peer@2000
-1873 settle answer 2
-1913 settle answer 2 -> CONFLICT/platform-incident
-2113 settle answer 2
-2113 settle answer 2 -> CONFLICT/bot-room-changed
-2113 abandon answer 2
-2513 heard peer@2000
-2513 generate peer-turn peer@2000
-2513 settle answer 3
-2513 tts "One."
-2513 tts "Two."
-2513 tts "Three."
-2513 settle tts "One."
-2513 settle tts "Three."
-2513 verify
-2663 settle tts "Two."
-2663 verify
-2663 token
-2663 join TR_0
-2663 begin id9 120ms in=0 at=2027-01-15T08:00:02.663Z room
-2663 begin id11 260ms in=120 at=2027-01-15T08:00:02.783Z room
-2663 reveal id9 room at=2027-01-15T08:00:02.663Z
-2663 begin id13 80ms in=380 at=2027-01-15T08:00:03.043Z room
-2663 frames TR_0 x31
-2673..2733 frames TR_0 x7 every 10ms
-2783 end id9 whole
-2783 reveal id11 room at=2027-01-15T08:00:02.783Z
-2783 frames TR_0 x5
-2793..2813 frames TR_0 x3 every 10ms
-3043 failed generate Error
-3043 close answer 3
-3043 abandon answer 3
-3043 end id11 whole
-3043 reveal id13 room at=2027-01-15T08:00:03.043Z
-3123 end id13 whole
-11043 generate unanswered
-11043 settle answer 4
-11043 tts "One."
-11043 tts "Two."
-11043 tts "Three."
-11043 settle tts "One."
-11043 settle tts "Two."
-11043 settle tts "Three."
-11043 verify
-11043 begin id16 120ms in=0 at=2027-01-15T08:00:11.043Z room
-11043 begin id18 260ms in=120 at=2027-01-15T08:00:11.163Z room
-11043 reveal id16 room at=2027-01-15T08:00:11.043Z
-11043 begin id20 80ms in=380 at=2027-01-15T08:00:11.423Z room
-11043 frames TR_0 x31
-11053..11113 frames TR_0 x7 every 10ms
-11163 end id16 whole
-11163 reveal id18 room at=2027-01-15T08:00:11.163Z
-11163 frames TR_0 x5
-11173..11193 frames TR_0 x3 every 10ms
-11423 failed generate Error
-11423 close answer 4
-11423 abandon answer 4
-11423 end id18 whole
-11423 reveal id20 room at=2027-01-15T08:00:11.423Z
-11503 end id20 whole
+300 heard peer@2000
+300 generate peer-turn peer@2000
+300 settle answer 2
+340 settle answer 2 -> CONFLICT/platform-incident
+540 settle answer 2
+540 settle answer 2 -> CONFLICT/bot-room-changed
+540 abandon answer 2
+940 heard peer@2000
+940 generate peer-turn peer@2000
+940 settle answer 3
+940 tts "One."
+940 tts "Two."
+940 tts "Three."
+940 settle tts "One."
+940 settle tts "Three."
+940 verify
+940 verify
+940 token
+940 join TR_0
+940 begin id9 120ms in=0 at=2027-01-15T08:00:00.940Z room
+940 reveal id9 room at=2027-01-15T08:00:00.940Z
+940 frames TR_0 x12
+1060 end id9 whole
+1090 settle tts "Two."
+1090 begin id11 260ms in=0 at=2027-01-15T08:00:01.090Z room
+1090 begin id13 80ms in=260 at=2027-01-15T08:00:01.350Z room
+1090 reveal id11 room at=2027-01-15T08:00:01.090Z
+1090 frames TR_0 x31
+1100..1120 frames TR_0 x3 every 10ms
+1350 failed generate Error
+1350 close answer 3
+1350 abandon answer 3
+1350 end id11 whole
+1350 reveal id13 room at=2027-01-15T08:00:01.350Z
+1430 end id13 whole
+9350 generate unanswered
+9350 settle answer 4
+9350 tts "One."
+9350 tts "Two."
+9350 tts "Three."
+9350 settle tts "One."
+9350 settle tts "Two."
+9350 settle tts "Three."
+9350 verify
+9350 begin id16 120ms in=0 at=2027-01-15T08:00:09.350Z room
+9350 begin id18 260ms in=120 at=2027-01-15T08:00:09.470Z room
+9350 reveal id16 room at=2027-01-15T08:00:09.350Z
+9350 begin id20 80ms in=380 at=2027-01-15T08:00:09.730Z room
+9350 frames TR_0 x31
+9360..9420 frames TR_0 x7 every 10ms
+9470 end id16 whole
+9470 reveal id18 room at=2027-01-15T08:00:09.470Z
+9470 frames TR_0 x5
+9480..9500 frames TR_0 x3 every 10ms
+9730 failed generate Error
+9730 close answer 4
+9730 abandon answer 4
+9730 end id18 whole
+9730 reveal id20 room at=2027-01-15T08:00:09.730Z
+9810 end id20 whole
 11873 close TR_0

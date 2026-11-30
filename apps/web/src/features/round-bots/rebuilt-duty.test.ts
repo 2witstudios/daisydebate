@@ -23,7 +23,7 @@ describe('rebuiltSpeakerState (INTX-20)', () => {
         'an asker restarted mid cross-examination after its question, with no answer yet',
       should: 'wait for the answer and never ask again',
       actual: rebuilt(asker, line(self, 5_000)).duty,
-      expected: { status: 'waiting', unanswered: false, yielded: null },
+      expected: { status: 'waiting', onSilence: null, yielded: null },
     });
     assert({
       given: 'an asker restarted after an answer it then followed up',
@@ -35,7 +35,7 @@ describe('rebuiltSpeakerState (INTX-20)', () => {
         line(self, 12_000),
       ),
       expected: {
-        duty: { status: 'waiting', unanswered: false, yielded: null },
+        duty: { status: 'waiting', onSilence: null, yielded: null },
         answeredThroughMs: 9_000,
         midTurn: [],
       },
@@ -49,7 +49,12 @@ describe('rebuiltSpeakerState (INTX-20)', () => {
       actual: rebuilt(asker, line(self, 5_000), line('peer', 9_000)).duty,
       expected: {
         status: 'owed',
-        to: { kind: 'peer-turn', peer: 'peer', spokeUntilMs: 9_000 },
+        to: {
+          kind: 'peer-turn',
+          peer: 'peer',
+          spokeUntilMs: 9_000,
+          brief: false,
+        },
         attempts: 0,
         setbacks: 0,
         paused: false,
@@ -61,7 +66,12 @@ describe('rebuiltSpeakerState (INTX-20)', () => {
       actual: rebuilt(respondent, line('peer', 4_000)).duty,
       expected: {
         status: 'owed',
-        to: { kind: 'peer-turn', peer: 'peer', spokeUntilMs: 4_000 },
+        to: {
+          kind: 'peer-turn',
+          peer: 'peer',
+          spokeUntilMs: 4_000,
+          brief: false,
+        },
         attempts: 0,
         setbacks: 0,
         paused: false,
@@ -72,7 +82,7 @@ describe('rebuiltSpeakerState (INTX-20)', () => {
       should: 'wait, with the question it answered counted as answered',
       actual: rebuilt(respondent, line('peer', 4_000), line(self, 7_000)),
       expected: {
-        duty: { status: 'waiting', unanswered: false, yielded: null },
+        duty: { status: 'waiting', onSilence: null, yielded: null },
         answeredThroughMs: 4_000,
         midTurn: [],
       },
@@ -84,7 +94,7 @@ describe('rebuiltSpeakerState (INTX-20)', () => {
       given: 'a partner’s line after the asker’s question',
       should: 'not count as an answer to owe',
       actual: rebuilt(asker, line(self, 5_000), line('partner', 8_000)).duty,
-      expected: { status: 'waiting', unanswered: false, yielded: null },
+      expected: { status: 'waiting', onSilence: null, yielded: null },
     });
   });
 

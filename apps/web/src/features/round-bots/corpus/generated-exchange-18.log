@@ -1,0 +1,19 @@
+0 peer speech-start peer
+0 peer sustained peer
+0 peer end-of-turn peer
+0 heard peer@1000
+0 generate peer-turn peer@1000
+0 settle answer 1
+0 close answer 1
+0 abandon answer 1
+0 peer speech-start peer
+0 peer sustained peer
+0 peer speech-start peer
+0 peer end-of-turn peer
+0 heard peer@2000
+0 generate peer-turn peer@2000
+0 settle answer 2
+0 close answer 2
+0 abandon answer 2
+0 verify
+0 verify

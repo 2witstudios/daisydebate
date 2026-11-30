@@ -23,7 +23,11 @@ import type {
 } from '@daisy/protocol/round-command';
 type Claim = Awaited<ReturnType<RoundWorkerStore['claimRoundBotWorker']>>;
 const ACTIVITY_POLL_MS = 50;
-const MAX_TOKENS = 2000;
+/**
+ * A speech may fill its minutes; a cross-examination turn is asked for a
+ * sentence or two, and is stopped short of a monologue if the model writes on.
+ */
+const MAX_TOKENS = { speech: 2000, cross_ex: 200 } as const;
 const MAX_ATTEMPTS = 2;
 /** How often a seat in a Round that takes bot points reads its speech's points. */
 const POINTS_POLL_MS = 250;
@@ -85,6 +89,14 @@ export function createSpeakingBotControl(input: {
   readonly hearingObserved: Parameters<
     typeof createBotListening
   >[0]['observed'];
+  /**
+   * The speaker's trace of each turn's timing: an operation name, its
+   * milliseconds and the Round it was in, never text or a person's identity.
+   */
+  readonly speakingObserved: (
+    operation: string,
+    fields: { readonly durationMs: number; readonly roundId: string },
+  ) => void;
 }) {
   const generation = createBotGeneration({
     store: input.store,
@@ -118,7 +130,12 @@ export function createSpeakingBotControl(input: {
    */
   const pointLinesOf = () =>
     createPointLineVoice({
-      generate: generation.generate,
+      // A point falls in a speech, and its line waits on no peer's turn.
+      generate: (scope, token, signal, to) =>
+        generation.generate(scope, token, signal, to, {
+          segmentType: 'speech',
+          heard: true,
+        }),
       synthesize: (scope, token, phraseId, text, signal, line) =>
         generation.synthesize(
           scope,
@@ -177,7 +194,11 @@ export function createSpeakingBotControl(input: {
           // The reply answers the holder's words: heard to their end, then in the transcript.
           const spokeUntilMs = await hearHolder(line.holder, signal);
           if (spokeUntilMs !== null)
-            await heard(line.holder, spokeUntilMs, signal);
+            await heard(
+              // A point is a question, never only a sound: the full wait.
+              { peer: line.holder, spokeUntilMs, brief: false },
+              signal,
+            );
         }
         return pointLines.line(claim, line, signal);
       },
@@ -267,10 +288,13 @@ export function createSpeakingBotControl(input: {
         peers: claim.peerParticipantIds,
         lines: claim.record.lines,
       },
-      generate: (scope, token, signal, to) =>
+      generate: (scope, token, signal, to, heard) =>
         // A streamed answer is bounded by its own stall watch, not by one
         // deadline for its whole length.
-        generation.generate(scope, token, signal, to),
+        generation.generate(scope, token, signal, to, {
+          segmentType: claim.segmentType,
+          heard,
+        }),
       // Only a cross-examination answer has a peer's words to wait for.
       heard: crossEx
         ? createPeerLineWait({
@@ -280,7 +304,7 @@ export function createSpeakingBotControl(input: {
             monotonicNowMs: input.waits.nowMs,
             observed: input.hearingObserved,
           })
-        : async () => undefined,
+        : async () => 'heard',
       waits: input.waits,
       synthesize: (scope, token, phraseId, text, signal) =>
         generation.synthesize(scope, token, phraseId, text, bounded(signal)),
@@ -289,6 +313,11 @@ export function createSpeakingBotControl(input: {
       maxAttempts: MAX_ATTEMPTS,
       busy: input.providerBusy,
       failed: input.failed,
+      observed: (operation, durationMs) =>
+        input.speakingObserved(operation, {
+          durationMs,
+          roundId: claim.scope.roundId,
+        }),
     });
     const feed = crossEx
       ? createBotListening({
@@ -307,6 +336,7 @@ export function createSpeakingBotControl(input: {
                     peer: event.roundParticipantId,
                     spokeUntilMs: event.spokeUntilMs,
                     spokeForMs: event.spokeForMs,
+                    silentForMs: event.silentForMs,
                   }
                 : { kind: event.kind, peer: event.roundParticipantId },
             ),

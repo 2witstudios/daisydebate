@@ -63,6 +63,7 @@ test('a stubbed point of information is one sentence, its question or its reply 
             side: 'negative',
             slot: 0,
             persona: 'A debater.',
+            difficulty: null,
             segment: {
               name: 'AC',
               label: 'Affirmative constructive',
