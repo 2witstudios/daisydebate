@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { expect, test } from './support/fixtures';
-import { freshEmail, signUpMember } from './support/accounts';
+import { freshEmail, signUpWaitlisted } from './support/accounts';
 import { hydrated } from './support/hydration';
 import {
   followToHostedPage,
@@ -13,10 +13,12 @@ import {
 /**
  * LAUNCH-19.8: a new organizer's whole Club purchase in a real browser, in
  * the billing run's launch configuration (playwright.billing.config.ts):
- * Start a club, Checkout for its seats in the Stripe test world, the billing
- * page confirming the paid plan by itself, then a seat invitation. Nothing in
- * the organizer's half is written by SQL: the club, its purchase and its paid
- * plan come from the organizer's own steps and Stripe's signed events.
+ * an organizer still waiting at the invite gate starts a club, pays for its
+ * seats in the Stripe test world, sees the billing page confirm the paid plan
+ * by itself, lets themselves in with Enter Daisy (ADR 0974), then sends a seat
+ * invitation. Nothing in the organizer's half is written by SQL or done by an
+ * operator: the club, its purchase, its paid plan and the admission come from
+ * the organizer's own steps and Stripe's signed events.
  *
  * Start a club posts through a server action. A hydrated page gets the
  * hosted Checkout URL back as action state and loads it as a document; a page
@@ -45,11 +47,12 @@ test.afterAll(async () => {
   await setFlag('club-seats', 'default');
 });
 
-test('a new organizer starts a club, pays for three seats in hosted Checkout, sees the plan confirmed, and sends an invitation', async ({
+test('a new organizer waiting at the invite gate starts a club, pays for three seats in hosted Checkout, sees the plan confirmed, lets themselves in and sends an invitation (ADR 0974)', async ({
   page,
 }) => {
   test.setTimeout(120_000);
-  await signUpMember(page.request);
+  // No operator step: the organizer is still on the beta list (LAUNCH-19.7).
+  await signUpWaitlisted(page.request);
 
   // Start a club: its name, kind and seats, priced before anything is paid.
   const start = await page.goto('/clubs/new');
@@ -110,11 +113,20 @@ test('a new organizer starts a club, pays for three seats in hosted Checkout, se
     },
   });
 
-  // The paid seats: invite a student by email.
-  await page.getByRole('link', { name: 'Seats · 0 of 3', exact: true }).click();
+  // Still waiting: the paid club offers its manager a way in, and nothing
+  // only a member can change yet.
+  await expect(page.getByText('Change seats')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Enter Daisy', exact: true }).click();
+  // Admitted under club:<id>, the manager lands on the paid seats.
+  await expect(page).toHaveURL(new RegExp(`/clubs/${club}/seats$`));
   await expect(
     page.getByRole('heading', { name: 'Seats', exact: true }),
   ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Enter Daisy' })).toHaveCount(
+    0,
+  );
+
+  // The paid seats: invite a student by email.
   const student = freshEmail();
   await page.getByLabel('Email').fill(student);
   await page.getByRole('button', { name: 'Send invitation' }).click();

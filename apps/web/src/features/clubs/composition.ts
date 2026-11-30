@@ -156,7 +156,12 @@ function composeClubs(
           ? { refusal: 'handle-taken' }
           : { refusal: 'not-allowed' };
       } catch (error) {
-        if (error instanceof CommandDenied) return { refusal: 'not-allowed' };
+        // Only the evaluator's age refusal says why; anything else is neutral.
+        if (error instanceof CommandDenied)
+          return {
+            refusal:
+              error.reason === 'age-band' ? 'adults-only' : 'not-allowed',
+          };
         throw error;
       }
     },

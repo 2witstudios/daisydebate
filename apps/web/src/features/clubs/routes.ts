@@ -192,7 +192,7 @@ export type ClubRouteDependencies = {
     club: Omit<StartClub, 'seats'>,
   ) => Promise<
     | { readonly organizationId: string }
-    | { readonly refusal: 'handle-taken' | 'not-allowed' }
+    | { readonly refusal: 'handle-taken' | 'not-allowed' | 'adults-only' }
   >;
 };
 

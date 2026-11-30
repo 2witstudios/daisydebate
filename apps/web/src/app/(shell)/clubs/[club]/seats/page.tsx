@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { awaitsApproval } from '@daisy/auth';
 import { notFound } from 'next/navigation';
 import { requireAccess } from '../../../../../features/access/page-access';
 import type { SearchParams } from '../../../../../features/access/decision';
@@ -47,7 +48,7 @@ export default async function ClubSeats({
       view={view}
       filter={filter}
       action={clubSeatAction.bind(null, club)}
-      waiting={identity.state === 'waitlisted'}
+      waiting={awaitsApproval(identity)}
     />
   );
 }

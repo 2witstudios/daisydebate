@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import type { Identity } from '@daisy/auth';
+import { awaitsApproval, type Identity } from '@daisy/auth';
 import { isReleaseEnabled } from '../../../features/flags/server';
 
 /**
@@ -9,7 +9,7 @@ import { isReleaseEnabled } from '../../../features/flags/server';
 export async function requireClubRelease(identity: Identity): Promise<void> {
   const released = await isReleaseEnabled(
     'club-seats',
-    identity.state === 'member' || identity.state === 'waitlisted'
+    identity.state === 'member' || awaitsApproval(identity)
       ? identity.principal.userId
       : null,
   ).catch(() => false);

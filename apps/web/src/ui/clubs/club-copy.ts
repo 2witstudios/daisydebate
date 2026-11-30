@@ -12,6 +12,7 @@ export type ClubRefusal =
   | 'unavailable'
   | 'handle-taken'
   | 'not-allowed'
+  | 'adults-only'
   | 'not-sold';
 
 export const refusalCopy: Readonly<Record<ClubRefusal, string>> = {
@@ -45,7 +46,8 @@ export const refusalCopy: Readonly<Record<ClubRefusal, string>> = {
   'handle-taken': 'A club with that name already exists. Try another name.',
   'not-sold':
     'Club seats cannot be bought right now, so no club was started. Try again later.',
-  'not-allowed':
+  'not-allowed': 'Your account cannot start a club right now.',
+  'adults-only':
     'Only an adult can start a club. Ask a parent or teacher to start one and give you a seat.',
 };
 

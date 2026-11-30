@@ -140,16 +140,26 @@ test('runMemberRoute()', async () => {
   assert({
     given: 'an organizer route that admits waiting accounts (ADR 0974)',
     should:
-      'pass a member and a waiting account, never a restricted or provisional one',
+      'pass a member and an account awaiting approval, never a restricted, provisional, paused or age-unknown one',
     actual: [
       await status(member, { admitsWaiting: true }),
       await status(waitlisted, { admitsWaiting: true }),
       await status(restricted, { admitsWaiting: true }),
       await status(provisional, { admitsWaiting: true }),
+      await status(
+        { ...waitlisted, reason: 'revoked' },
+        { admitsWaiting: true },
+      ),
+      await status(
+        { ...waitlisted, reason: 'age-required' },
+        { admitsWaiting: true },
+      ),
     ],
     expected: [
       [204, true, true],
       [204, true, true],
+      [403, false, false],
+      [403, false, false],
       [403, false, false],
       [403, false, false],
     ],

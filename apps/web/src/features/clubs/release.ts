@@ -1,3 +1,4 @@
+import { awaitsApproval } from '@daisy/auth';
 import { requestIdentity } from '../../lib/page-reads';
 import { isReleaseEnabled } from '../flags/server';
 
@@ -9,7 +10,7 @@ export async function clubsReleased(): Promise<boolean> {
   const identity = await requestIdentity();
   return isReleaseEnabled(
     'club-seats',
-    identity.state === 'member' || identity.state === 'waitlisted'
+    identity.state === 'member' || awaitsApproval(identity)
       ? identity.principal.userId
       : null,
   ).catch(() => false);

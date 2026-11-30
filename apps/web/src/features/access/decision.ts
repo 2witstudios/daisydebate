@@ -1,11 +1,12 @@
-import type { Identity } from '@daisy/auth';
+import { awaitsApproval, type Identity } from '@daisy/auth';
 import { returnableDestination } from '../auth/redirect';
 
 /**
  * `participant`: an approved account with a public username (ADR 0075).
- * `organizer`: a participant, or an account with a username still waiting
- * for beta access, who may start a club and pay for it (ADR 0974); its routes
- * and the evaluator decide the rest, and a restricted account never passes.
+ * `organizer`: a participant, or an account with a username waiting for beta
+ * approval (not paused, not missing its age), who may start a club and pay
+ * for it (ADR 0974); its routes and the evaluator decide the rest, and a
+ * restricted account never passes.
  * `account`: any verified account, including one still choosing a username
  * or waiting for beta access (security, recovery and privacy rights).
  */
@@ -191,7 +192,7 @@ export function decideAccess({
     case 'provisional':
       return redirectTo(onboardingHref(returnableDestination(path)));
     case 'waitlisted':
-      return requirement === 'organizer'
+      return requirement === 'organizer' && awaitsApproval(identity)
         ? { kind: 'allow' }
         : redirectTo(betaHref(returnableDestination(path)));
     case 'restricted':

@@ -139,8 +139,11 @@ export async function startClubAction(
       };
       if (answer.kind === 'created' && typeof answer.location === 'string')
         created = { incoming, location: answer.location };
-      else if (answer.kind === 'refused' && answer.refusal === 'not-sold')
-        return refused(form, refusalCopy['not-sold']);
+      else if (
+        answer.kind === 'refused' &&
+        (answer.refusal === 'not-sold' || answer.refusal === 'adults-only')
+      )
+        return refused(form, refusalCopy[answer.refusal]);
       else if (answer.kind !== 'refused' || answer.refusal !== 'handle-taken')
         return refused(form, refusalCopy['not-allowed']);
     }
