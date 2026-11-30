@@ -34,7 +34,7 @@ export const createBillingStore = (
   });
 };
 export type BillingStore = ReturnType<typeof createBillingStore>;
-export type { TrialKindStanding, TrialStanding } from '../trial-standing';
+export type { TrialStanding } from '../trial-standing';
 export type {
   ClubSeatAnswer,
   ClubInvitationResendFacts,

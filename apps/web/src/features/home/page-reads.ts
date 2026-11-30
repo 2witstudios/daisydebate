@@ -6,7 +6,7 @@ import { nextStep, type HeldRoom, type NextStep } from './next-step';
 import { homeTrialLine, type HomeTrialLine } from './trial-line';
 
 /** What a member's Home leads with: their next step and the trial line. */
-export type HomeLead = {
+type HomeLead = {
   readonly step: NextStep;
   readonly trial: HomeTrialLine;
 };

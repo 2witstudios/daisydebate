@@ -39,7 +39,7 @@ import { z } from 'zod';
 type Account = ReturnType<typeof authorizationAccountFact>;
 
 /** A Room invitation open to its invitee, as their Home names it. */
-export type OpenRoomInvitation = {
+type OpenRoomInvitation = {
   readonly roomId: string;
   readonly title: string;
   /** The inviting host's username. */

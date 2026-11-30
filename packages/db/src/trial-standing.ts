@@ -10,7 +10,7 @@ import { readAllowanceLocked, type AiAllowanceOptions } from './usage-ledger';
  * beta grant) does, `used` once the trial is spent and nothing else admits
  * it, `unavailable` for any other refusal.
  */
-export type TrialKindStanding = 'trial' | 'included' | 'used' | 'unavailable';
+type TrialKindStanding = 'trial' | 'included' | 'used' | 'unavailable';
 
 /** The two kinds a free account may try (bot Rounds are not offered, ADR 0921). */
 export type TrialStanding = {
@@ -19,7 +19,7 @@ export type TrialStanding = {
 };
 
 /** A preview decision's standing; the lifetime source is the free trial. */
-export const trialKindStanding = (
+const trialKindStanding = (
   decision: AllowanceDecision,
 ): TrialKindStanding =>
   decision.kind === 'admit'
