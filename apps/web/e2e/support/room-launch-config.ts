@@ -33,6 +33,7 @@ export default defineConfig({
     '**/document-file-actions.e2e.ts',
     '**/resolution-strike.e2e.ts',
     '**/attendance.e2e.ts',
+    '**/service-outage.e2e.ts',
     '**/round-media.e2e.ts',
     '**/round-media-recovery.e2e.ts',
     '**/post-round-call.e2e.ts',

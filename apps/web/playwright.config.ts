@@ -184,6 +184,7 @@ export default defineConfig({
         '**/transcript-recovery.e2e.ts',
         '**/round-journeys.e2e.ts',
         '**/attendance.e2e.ts',
+        '**/service-outage.e2e.ts',
         '**/round-media.e2e.ts',
         '**/round-timing-skew.e2e.ts',
         '**/round-media-recovery.e2e.ts',
