@@ -272,6 +272,55 @@ test('authenticated entry makers survive retries and approval without being repl
           [{ name: 'Declined entrant', status: 'declined' }],
         ],
       });
+      // A coach who made an entry for someone else follows it on the same
+      // page, apart from their own entries, without becoming its member.
+      const [student] = await createBots(sql, ['Coached entrant']);
+      if (!student) throw new Error('Student missing');
+      const coached = createId();
+      await sql`insert into entries (id, lobby_id, event_id, name, status, responsible_kind, submitted_by_user_id)
+        values (${coached}, ${lobbyId}, ${eventId}, 'Coached entrant', 'pending', 'self', ${world.bots.Coach!.userId})`;
+      await sql`insert into entry_members (entry_id, actor_id, event_id, lobby_id, entry_status)
+        values (${coached}, ${student.actorId}, ${eventId}, ${lobbyId}, 'pending')`;
+      const coachDecline = await send(as(world.bots.Director!), lobbyId, {
+        version: 1,
+        commandId: createId(),
+        expected: { entries: await version() },
+        command: { type: 'decline-entry', entryId: coached },
+      });
+      const coachPage = await readParticipantTournament(
+        createTabStore(database),
+        as(world.bots.Coach!),
+        lobbyId,
+        null,
+      );
+      const entrantPage = await readParticipantTournament(
+        createTabStore(database),
+        as(declinedEntrant),
+        lobbyId,
+        null,
+      );
+      assert({
+        given:
+          'an entry a coach made for another member, which the host declines (INTAKE-9)',
+        should:
+          'owe the coach the answered-entry notice and list the entry under the coach’s entries made, never as their own, and list none as made by the self entrant',
+        actual: [
+          coachDecline.kind,
+          (
+            await sql`select kind from notifications where user_id=${world.bots.Coach!.userId} and entry_id=${coached}`
+          ).map((row: { kind: string }) => row.kind),
+          coachPage?.entries ?? null,
+          coachPage?.submitted.map(({ name, status }) => ({ name, status })),
+          entrantPage?.submitted,
+        ],
+        expected: [
+          'accepted',
+          ['tournament_entry_answered'],
+          [],
+          [{ name: 'Coached entrant', status: 'declined' }],
+          [],
+        ],
+      });
     },
   });
 });
