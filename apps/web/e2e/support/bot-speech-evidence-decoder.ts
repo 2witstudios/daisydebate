@@ -64,6 +64,11 @@ const evidence = z.strictObject({
       })
       .transform(toSeat),
   ),
+  /**
+   * The seats the capture worker reports it hears now: live during a speech,
+   * before any observation of it is written (ISSUE-1566).
+   */
+  heard: z.array(z.strictObject(seatColumns).transform(toSeat)),
   /** Each bot seat's interjection commands, in the order applied (ADR 0950). */
   presses: z.array(
     z

@@ -43,7 +43,7 @@ if (
   BOT_SPEECH_MS > 600_000
 )
   throw new Error('E2E_BOT_SPEECH_MS must be a legal speech length');
-/** How long the human holds the floor, once their capture is live. */
+/** How long the human holds the floor, once capture hears them. */
 const HUMAN_SPEECH_MS = 3_000;
 /**
  * The latest the human's capture may start in their speech. The join
@@ -54,11 +54,25 @@ const HUMAN_SPEECH_MS = 3_000;
 const HUMAN_CAPTURE_START_MS = 3_000;
 
 /**
- * Where the human's capture began in their speech, once it is live: its first
- * transcript observation from the speech's start (`media.capture.sealed`'s
- * `captureStartMs`).
+ * Waits until the capture worker reports it hears the human's microphone: its
+ * heard report, live during the speech (DEC-226). Observations are written
+ * only as clips are cut, at a pause, the clip bound or the stream's end, and
+ * a fake microphone's beep never pauses, so none exists yet (ISSUE-1566).
  */
-async function liveHumanCaptureStart(roundId: string, segment: string) {
+async function humanCaptureLive(roundId: string) {
+  await expect(async () => {
+    const { heard } = await botSpeechEvidence(roundId);
+    if (!heard.some((row) => sameSeat(row.seat, sideSeat(affirmativeSide))))
+      throw new Error('Capture does not hear the human yet');
+  }).toPass({ timeout: 30_000 });
+}
+
+/**
+ * Where the human's capture began in their speech, from its start: its first
+ * transcript observation, as `media.capture.sealed` reports `captureStartMs`.
+ * Readable once the speech's clips are cut, that is after the yield.
+ */
+async function humanCaptureStart(roundId: string, segment: string) {
   let start = Number.NaN;
   await expect(async () => {
     const { captures } = await botSpeechEvidence(roundId);
@@ -68,7 +82,7 @@ async function liveHumanCaptureStart(roundId: string, segment: string) {
         row.segment === segment,
     );
     if (capture === undefined)
-      throw new Error('The human’s capture is not live in their speech yet');
+      throw new Error('The human’s speech has no observation yet');
     start = capture.captureStartMs;
   }).toPass({ timeout: 30_000 });
   return start;
@@ -140,12 +154,14 @@ export async function proveHumanBotJourney(browser: Browser) {
     await checkIn(host, first.view, first.open.id);
     // The hold starts only once the capture hears the human, so a slow start
     // can never leave the whole speech unheard before the yield.
-    expect(
-      await liveHumanCaptureStart(view.id, first.open.rulesSegmentKey),
-      'the human’s capture started within 3 s of their speech',
-    ).toBeLessThan(HUMAN_CAPTURE_START_MS);
+    await humanCaptureLive(view.id);
     await stage.waitForTimeout(HUMAN_SPEECH_MS);
     view = await yieldSpeech(host, first.view, affirmativeSide);
+    // The yield ends the speech's clips, so its first observation is stored.
+    expect(
+      await humanCaptureStart(view.id, first.open.rulesSegmentKey),
+      'the human’s capture started within 3 s of their speech',
+    ).toBeLessThan(HUMAN_CAPTURE_START_MS);
     const bot = await openSpeech(host.context.request, view, 1);
     expect(bot.open.durationMs).toBe(BOT_SPEECH_MS);
     await expectLiveTranscript(stage, view.id);

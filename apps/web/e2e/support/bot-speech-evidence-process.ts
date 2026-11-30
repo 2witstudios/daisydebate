@@ -1,11 +1,39 @@
+import { RedisClient } from 'bun';
+import { resolve } from 'node:path';
 import { idSchema } from '@daisy/protocol/primitives';
 import { readLaunchDatabase } from './launch-evidence-database';
+import { requireLaunchSlot } from './room-launch-slot';
+
+/**
+ * The seats the capture worker reports it hears now (DEC-226): its own report
+ * that it subscribed to a seat's track and reads it, renewed every 10 s while
+ * it does and gone 30 s after (`createCaptureHeardOperations`). It exists
+ * during a speech, while transcript observations are written only as clips
+ * are cut: at a pause, the clip bound or the stream's end (ISSUE-1566).
+ * Read-only, in this slot's own Redis namespace.
+ */
+async function heardParticipants(roundId: string) {
+  const slot = requireLaunchSlot(
+    resolve(import.meta.dir, '../../../..'),
+    process.env,
+  );
+  const redis = new RedisClient(process.env.E2E_REDIS_URL!);
+  try {
+    const keys = (await redis.send('KEYS', [
+      `${slot.namespace}:v1:captureheard:${roundId}:*`,
+    ])) as string[];
+    const seats = await Promise.all(keys.map((key) => redis.get(key)));
+    return new Set(seats.filter((seat): seat is string => seat !== null));
+  } finally {
+    redis.close();
+  }
+}
 
 /**
  * Provider accounting of every bot seat's runs, each seat's authored lines
- * (ADR 0122), where each seat's capture began in each speech and each bot
- * seat's interjection commands (ADR 0950); counts, lengths, offsets, types
- * and states only, never text.
+ * (ADR 0122), where each seat's capture began in each speech, the seats
+ * capture hears now and each bot seat's interjection commands (ADR 0950);
+ * counts, lengths, offsets, types and states only, never text.
  */
 if (import.meta.main) {
   try {
@@ -58,7 +86,26 @@ if (import.meta.main) {
           and c.type in ('request_floor','grant_floor','decline_requests','end_interjection')
         order by c.applied_at`,
     );
-    process.stdout.write(JSON.stringify({ runs, lines, captures, presses }));
+    const hearing = await heardParticipants(roundId);
+    const seats = await readLaunchDatabase(
+      (
+        tx,
+      ) => tx`select id,seat_kind as "seatKind",side,slot from round_participants
+        where round_id=${roundId} order by seat_kind,side,slot`,
+    );
+    const heard = (
+      seats as {
+        id: string;
+        seatKind: string;
+        side: string | null;
+        slot: number;
+      }[]
+    )
+      .filter((seat) => hearing.has(seat.id))
+      .map(({ seatKind, side, slot }) => ({ seatKind, side, slot }));
+    process.stdout.write(
+      JSON.stringify({ runs, lines, captures, heard, presses }),
+    );
   } catch {
     process.stderr.write(
       `${JSON.stringify({ event: 'bot.speech.evidence', outcome: 'refused' })}\n`,
