@@ -70,7 +70,8 @@ export function createSeatPoints(input: {
   /** The database clock less the monotonic one, from the latest read. */
   let offsetMs = 0;
   let line: BotSpeechJob | null = null;
-  let thanks: BotSpeechJob | null = null;
+  /** This point's "Thank you.", voiced at its grant; cleared once a reply is said. */
+  let thanks: Promise<BotSpeechJob | null> | null = null;
   let lineWork: AbortController | null = null;
   let timer: (() => void) | null = null;
   let changed: (() => void)[] = [];
@@ -133,12 +134,10 @@ export function createSeatPoints(input: {
       case 'prepare-question':
         return prepare({ kind: 'point-question' });
       case 'prepare-reply':
-        void input.thanks(stopped.signal).then(
-          (job) => {
-            thanks = job;
-          },
-          (error: unknown) => input.failed(error, 'prepare'),
-        );
+        thanks = input.thanks(stopped.signal).catch((error: unknown) => {
+          input.failed(error, 'prepare');
+          return null;
+        });
         return prepare({ kind: 'point-reply', holder: effect.holder });
       case 'ask':
         return void ask();
@@ -194,14 +193,32 @@ export function createSeatPoints(input: {
     step({ type: 'read', before: last, view });
   };
   let poller: RepeatWorker | null = null;
-  /** Waits until the part changes, or the turn or the seat stops. */
+  /** Waits until the part changes, or the turn or the seat stops; it leaves no listener behind. */
   const nextChange = (signal: AbortSignal) =>
     new Promise<void>((resolve) => {
-      const done = () => resolve();
+      const done = () => {
+        signal.removeEventListener('abort', done);
+        stopped.signal.removeEventListener('abort', done);
+        changed = changed.filter((release) => release !== done);
+        resolve();
+      };
       changed.push(done);
       signal.addEventListener('abort', done, { once: true });
       stopped.signal.addEventListener('abort', done, { once: true });
     });
+  /** The point's "Thank you.", waited for if it is still being voiced, unless the turn stops. */
+  const standIn = async (signal: AbortSignal) => {
+    const pending = thanks;
+    if (pending === null) return null;
+    const aborted = Promise.withResolvers<null>();
+    const abort = () => aborted.resolve(null);
+    signal.addEventListener('abort', abort, { once: true });
+    try {
+      return await Promise.race([pending, aborted.promise]);
+    } finally {
+      signal.removeEventListener('abort', abort);
+    }
+  };
   return {
     start() {
       poller = repeatEvery({
@@ -222,10 +239,14 @@ export function createSeatPoints(input: {
         await nextChange(signal);
       const say = replyToSay(part);
       if (say === null || signal.aborted) return null;
-      const job = say === 'reply' ? line : thanks;
+      const job = say === 'reply' ? line : await standIn(signal);
+      // Each point's reply and stand-in are its own: neither outlives it.
       line = null;
+      thanks = null;
       step({ type: 'line-said' });
-      return job === null ? null : { ...job, phraseId: input.nextId() };
+      return job === null || signal.aborted
+        ? null
+        : { ...job, phraseId: input.nextId() };
     },
     async stop() {
       stopped.abort();

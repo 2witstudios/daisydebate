@@ -62,6 +62,7 @@ const seatOver = (input: {
   readonly store: { stored: Omit<FloorView, 'nowMs'> };
   readonly pressed: (envelope: RoundCommandEnvelope) => Promise<unknown>;
   readonly prepare?: (line: PointLine) => Promise<BotSpeechJob | null>;
+  readonly thanks?: () => Promise<BotSpeechJob>;
 }) => {
   let ids = 0;
   const presses: RoundCommandEnvelope[] = [];
@@ -77,7 +78,7 @@ const seatOver = (input: {
     },
     prepare: async (line) =>
       input.prepare ? input.prepare(line) : job(line.kind),
-    thanks: async () => job('Thank you.'),
+    thanks: async () => (input.thanks ? input.thanks() : job('Thank you.')),
     ask: async () => undefined,
     audible: () => false,
     maxDurationMs: policy.maxDurationMs,
@@ -238,6 +239,97 @@ describe('a bot speaker’s hold and reply (BOTI-3)', () => {
       should: 'say "Thank you." 1.5 s after it ended, then resume',
       actual: { text: reply?.text, waitedMs: clock.nowMs() - endedAt },
       expected: { text: 'Thank you.', waitedMs: 1_500 },
+    });
+  });
+});
+
+describe('a bot speaker’s stand-in and its waits (BOTI-3)', () => {
+  const granted = (grantedAtMs: number): Omit<FloorView, 'nowMs'> => ({
+    ...base,
+    version: 6,
+    interjection: { phase: 'speaking', holderParticipantId: 'a', grantedAtMs },
+  });
+  const ended = (version: number): Omit<FloorView, 'nowMs'> => ({
+    ...base,
+    version,
+  });
+
+  test('"Thank you." still being voiced when it is due', async () => {
+    const clock = virtualClock(130_000);
+    const store = { stored: granted(130_000) };
+    let voicings = 0;
+    const { seat } = seatOver({
+      rules: owner,
+      clock,
+      store,
+      pressed: () => Promise.resolve(),
+      prepare: () => new Promise(() => undefined),
+      thanks: async () => {
+        voicings += 1;
+        await clock.sleep(3_000);
+        return job(`Thank you. #${voicings}`);
+      },
+    });
+    await clock.advance(250);
+    store.stored = ended(7);
+    await clock.advance(250);
+    const first = await clock.run(seat.boundary(new AbortController().signal));
+    // A second point, granted and ended before its stand-in is voiced.
+    store.stored = granted(140_000);
+    await clock.advance(250);
+    store.stored = ended(9);
+    await clock.advance(250);
+    const second = await clock.run(seat.boundary(new AbortController().signal));
+    await seat.stop();
+    assert({
+      given:
+        'a reply never ready and its "Thank you." voiced 3 s after the grant, then a second point',
+      should:
+        'wait for that point’s own stand-in and say it, never nothing and never the last point’s',
+      actual: [first?.text, second?.text],
+      expected: ['Thank you. #1', 'Thank you. #2'],
+    });
+  });
+
+  test('a held speech leaves no listener behind', async () => {
+    const clock = virtualClock(130_000);
+    const store = { stored: granted(130_000) };
+    const { seat } = seatOver({
+      rules: owner,
+      clock,
+      store,
+      pressed: () => Promise.resolve(),
+      prepare: async () => job('It is.'),
+    });
+    const turn = new AbortController();
+    let listening = 0;
+    const add = turn.signal.addEventListener.bind(turn.signal);
+    const remove = turn.signal.removeEventListener.bind(turn.signal);
+    turn.signal.addEventListener = ((...args: Parameters<typeof add>) => {
+      listening += 1;
+      add(...args);
+    }) as typeof add;
+    turn.signal.removeEventListener = ((...args: Parameters<typeof remove>) => {
+      listening -= 1;
+      remove(...args);
+    }) as typeof remove;
+    await clock.advance(250);
+    const held = seat.boundary(turn.signal);
+    // Many reads change the part while the speech is held.
+    for (let read = 0; read < 20; read += 1) {
+      store.stored = { ...granted(130_000), version: 6 + read };
+      await clock.advance(250);
+    }
+    store.stored = ended(40);
+    await clock.advance(250);
+    await clock.run(held);
+    await seat.stop();
+    assert({
+      given:
+        'a speech held at its boundary through twenty reads, then released',
+      should: 'leave no listener on the turn’s signal',
+      actual: listening,
+      expected: 0,
     });
   });
 });
