@@ -19,7 +19,8 @@ const before = '2026-11-30T12:00:00.000Z';
 describe('member invitation status and allowance (DEC-559)', () => {
   test('a pending invitation past its time reads as expired', () => {
     assert({
-      given: 'a pending invitation, before and after its expiry, and a withdrawn one',
+      given:
+        'a pending invitation, before and after its expiry, and a withdrawn one',
       should: 'read pending, then expired, and keep a stored end as stored',
       actual: [
         memberInvitationStatus({ state: 'pending', expiresAt: later }, at),
@@ -127,7 +128,11 @@ describe('decideMemberInvitation', () => {
           inviterEmail: 'FRIEND@example.test',
           command: email,
         }),
-        decideMemberInvitation({ ...facts, hostsRoom: false, command: fromRoom }),
+        decideMemberInvitation({
+          ...facts,
+          hostsRoom: false,
+          command: fromRoom,
+        }),
       ],
       expected: [
         { kind: 'refused', reason: 'not-admitted' },
@@ -153,8 +158,16 @@ describe('decideMemberInvitation', () => {
       given: 'an inviter without an adult age record',
       should: 'refuse an email invitation and create a link',
       actual: [
-        decideMemberInvitation({ ...facts, inviterAdult: false, command: email }),
-        decideMemberInvitation({ ...facts, inviterAdult: false, command: link }),
+        decideMemberInvitation({
+          ...facts,
+          inviterAdult: false,
+          command: email,
+        }),
+        decideMemberInvitation({
+          ...facts,
+          inviterAdult: false,
+          command: link,
+        }),
       ],
       expected: [
         { kind: 'refused', reason: 'email-needs-adult' },
@@ -207,7 +220,9 @@ describe('decideInvitationAcceptance', () => {
           invitation: linkInvitation,
           presented: { kind: 'link', digestMatches: true },
         }),
-        accept({ invitee: { ...invitee, verifiedEmail: 'other@example.test' } }),
+        accept({
+          invitee: { ...invitee, verifiedEmail: 'other@example.test' },
+        }),
         accept({
           invitation: linkInvitation,
           presented: { kind: 'link', digestMatches: false },
@@ -259,8 +274,16 @@ describe('arrivalOf', () => {
       should: 'land in the Room only when its seat was offered',
       actual: [
         arrivalOf({ room, roomInvitationIssued: true, inviterUsername: 'ana' }),
-        arrivalOf({ room, roomInvitationIssued: false, inviterUsername: 'ana' }),
-        arrivalOf({ room: null, roomInvitationIssued: false, inviterUsername: 'ana' }),
+        arrivalOf({
+          room,
+          roomInvitationIssued: false,
+          inviterUsername: 'ana',
+        }),
+        arrivalOf({
+          room: null,
+          roomInvitationIssued: false,
+          inviterUsername: 'ana',
+        }),
       ],
       expected: [
         { kind: 'room', roomId: room.roomId },

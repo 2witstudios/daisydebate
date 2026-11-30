@@ -1,3 +1,4 @@
+import { isInstantBefore } from '@daisy/clock/instant';
 import { z } from 'zod';
 import { canBeAdmittedByClaim } from './beta-access';
 import { normalizeEmail } from './email';
@@ -30,9 +31,7 @@ export type MemberInvitationState = (typeof memberInvitationStates)[number];
 
 /** What a reader is shown: the stored state, with a lapsed pending one expired. */
 export type MemberInvitationStatus =
-  | Exclude<MemberInvitationState, 'pending'>
-  | 'pending'
-  | 'expired';
+  Exclude<MemberInvitationState, 'pending'> | 'pending' | 'expired';
 
 /**
  * How many invitations a member may hold at once (DEC-559): pending ones,
@@ -53,15 +52,20 @@ export const MEMBER_INVITATION_ADDRESS_WINDOW_MS = 86_400_000;
 
 /** Whether an invitation can still be accepted at `at` (UTC ISO). */
 export const isMemberInvitationOpen = (
-  invitation: { readonly state: MemberInvitationState; readonly expiresAt: string },
+  invitation: {
+    readonly state: MemberInvitationState;
+    readonly expiresAt: string;
+  },
   at: string,
 ): boolean =>
-  invitation.state === 'pending' &&
-  Date.parse(at) < Date.parse(invitation.expiresAt);
+  invitation.state === 'pending' && isInstantBefore(at, invitation.expiresAt);
 
 /** The one rule for what an invitation reads as now. */
 export const memberInvitationStatus = (
-  invitation: { readonly state: MemberInvitationState; readonly expiresAt: string },
+  invitation: {
+    readonly state: MemberInvitationState;
+    readonly expiresAt: string;
+  },
   at: string,
 ): MemberInvitationStatus =>
   invitation.state === 'pending' && !isMemberInvitationOpen(invitation, at)
@@ -151,7 +155,8 @@ export const decideMemberInvitation = (input: {
 }):
   | { readonly kind: 'refused'; readonly reason: InvitationRefusal }
   | { readonly kind: 'create' } => {
-  if (!input.inviterAdmitted) return { kind: 'refused', reason: 'not-admitted' };
+  if (!input.inviterAdmitted)
+    return { kind: 'refused', reason: 'not-admitted' };
   if (input.placesHeld >= memberInvitationAllowance)
     return { kind: 'refused', reason: 'allowance-spent' };
   if (input.command.channel === 'email' && !input.inviterAdult)
