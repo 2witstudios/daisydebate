@@ -159,6 +159,8 @@ export async function startClubAction(
 /** The invitee accepts or declines their seat. */
 export async function clubInvitationAction(
   invitation: string,
+  /** The invitee debates on the Youth ladder; it only picks where they go next. */
+  youth: boolean,
   _previous: ClubFormState,
   form: FormData,
 ): Promise<ClubFormState> {
@@ -188,7 +190,16 @@ export async function clubInvitationAction(
     return clubFormUnavailable(form);
   }
   revalidatePath('/settings/billing');
-  return moveOn(incoming, answer === 'accept' ? '/settings/billing' : '/');
+  // A Youth debater goes on to the media release (LAUNCH-19.11); the bound
+  // flag only chooses between two pages that check their own access.
+  return moveOn(
+    incoming,
+    answer !== 'accept'
+      ? '/'
+      : youth === true
+        ? '/settings#media-release'
+        : '/settings/billing',
+  );
 }
 
 /** A seat holder leaves the club: their seat and their membership (LAUNCH-19.12). */

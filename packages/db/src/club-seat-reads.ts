@@ -271,6 +271,7 @@ export function createClubSeatReads(input: {
                 email: '',
                 expiresAt: held.assigned_at.toISOString(),
                 expired: false,
+                youth: (await person(tx, subject.userId)).ageBand === 'minor',
                 seatedHere: true,
                 seatedElsewhere: false,
               }
@@ -288,6 +289,8 @@ export function createClubSeatReads(input: {
           email: invitation.email,
           expiresAt: invitation.expiresAt,
           expired: instantMs(invitation.expiresAt) <= instantMs(now),
+          // The invitee's ladder, never an age (ADR 0151 §8, LAUNCH-19.11).
+          youth: (await person(tx, subject.userId)).ageBand === 'minor',
           seatedHere: own.some(
             (row) => String(row.organization_id) === organizationId,
           ),

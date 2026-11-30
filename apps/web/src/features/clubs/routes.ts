@@ -519,6 +519,7 @@ export function composeClubRoutes(input: ClubRouteDependencies) {
                       email: read.email,
                       expiresAt: read.expiresAt,
                       ownPremium: await input.billing.ownPremium(subject),
+                      youth: read.youth,
                     };
             return Response.json(clubInvitationViewSchema.parse(view), {
               headers,

@@ -140,6 +140,8 @@ export const clubInvitationViewSchema = z.discriminatedUnion('kind', [
     expiresAt: z.iso.datetime(),
     /** The invitee pays for Premium themselves; that subscription stays until they cancel it. */
     ownPremium: z.boolean(),
+    /** The invitee debates on the Youth ladder: the media-release step follows (LAUNCH-19.11). */
+    youth: z.boolean(),
   }),
   z.strictObject({
     kind: z.enum(['expired', 'seated-here', 'seated-elsewhere']),
