@@ -170,6 +170,8 @@ export const hydrate = (
       ...rows.lifecycle,
       currentStage: rows.currentStage,
       botInterjections: false,
+      // Web governs throughout: no outage holds the Round (ADR 0968).
+      control: { lapses: [] },
     },
     rules,
     participants,

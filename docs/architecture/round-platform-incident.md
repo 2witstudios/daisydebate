@@ -1,9 +1,11 @@
 # Round platform incident
 
-A platform incident is the server seeing Daisy's media platform fail during a
-Round. The Round's clock holds, everyone is told why, and the Round resumes or
+A platform incident is the server seeing Daisy's platform fail during a Round:
+its media platform, or its own servers no longer governing the Round. The Round's clock holds, everyone is told why, and the Round resumes or
 ends by itself. No player can cause, hold or end one. It is not a pause request.
-The decision is [ADR 0110](../decisions/0110-disposable-vendor-room.md).
+The decision is [ADR 0110](../decisions/0110-disposable-vendor-room.md), and
+[ADR 0968](../decisions/0968-governance-lapse-holds-the-round.md) for Daisy's
+own servers.
 
 ## State
 
@@ -47,6 +49,30 @@ A held speaker's microphone stays open through the hold, so capture can confirm 
 new room before the countdown; no microphone opens for a resume countdown beyond the holder's, and only
 speech inside a reopened interval is credited. The opponent can hear the holder during the
 hold, with the clock stopped. A resume already due settles before a new failure is decided.
+
+### Daisy's own servers (`control_unreachable`)
+
+Nothing moves a Round while no web process governs it: web is gone, or it
+cannot reach PostgreSQL (ADR 0943's governance lapsed). So the Round is held
+from the lapse instant. A renewal that finds governance run out records the
+lapse it ends in `media_floor_lapses`. It keeps every one, since a Round need
+not be stepped between two close lapses. Hydration reads the lapses under the
+Round lock (`HydratedRound.control`), the last open while governance is run
+out by the database's own clock. Each lapse carries the speakers' last audio
+confirmed before it began. `controlHold`
+(`packages/debate-engine/src/round-control-hold.ts`) takes them in order
+before every event, and skips any that a finished hold spans or that are
+older than the hold in force. The hold is the clock's own. It counts down
+from the instant web governed again, or ends the Round as the platform's at
+that instant if that was at least `recoveryBoundMs` after the lapse. The
+recovery pass's decision leaves it alone, and no countdown of any cause
+begins while web does not govern.
+
+A second failure during any countdown holds the same incident under the cause
+that failed now in the checkpoint, so that failure's rule owns the resume and
+the notice; `round_incidents.cause` keeps the cause it opened with. A held speech never
+resumes from before its last resume. The proofs and the owner's drills are in
+[failure drills](../operations/failure-drills.md).
 
 A healthy pass takes no Round lock. A planned drain produces none of this. One
 person's network loss cannot either, because capture and the other seat remain.
@@ -95,6 +121,8 @@ personal data.
 
 Every value in `roundIncidentPolicy` is provisional. Local kill drills with nodes
 staying dead held under them; no drill has run on staging or reached the recovery bound.
+A control hold reaches the recovery bound in CI (a database severed past it); the owner's
+staging drills are LAUNCH-8.h1 to LAUNCH-8.h3.
 
 ## Known limits
 

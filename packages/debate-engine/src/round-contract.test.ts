@@ -23,6 +23,7 @@ import {
   oneOnOneRules,
   oneOnOneSeats,
   roundAt,
+  governedThroughout,
 } from './runtime.test-support';
 import { teamActors, teamRules, teamSeats } from './team-round.test-support';
 
@@ -143,7 +144,12 @@ const walk = (
     segments: readonly HydratedSegment[],
   ): RoundRuntime =>
     createRoundRuntime({
-      round: { ...round, id: 'round-1', botInterjections: false },
+      round: {
+        ...round,
+        id: 'round-1',
+        botInterjections: false,
+        control: governedThroughout,
+      },
       rules,
       participants: seats,
       checkpoint: round.checkpoint,

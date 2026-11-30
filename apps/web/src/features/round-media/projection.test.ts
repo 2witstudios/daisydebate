@@ -43,6 +43,7 @@ const snapshot = (prepMs: number | null, now: string) =>
       status: 'opening',
       currentStage: null,
       botInterjections: false,
+      control: { lapses: [] },
       startedAt: null,
       completedAt: null,
       outcome: null,

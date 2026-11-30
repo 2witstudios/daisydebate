@@ -708,6 +708,14 @@ cascades into browser reds.
   `scripts/browser-gates.test.ts` pins: weights one short move every shard
   boundary by a test, so a journey that ran warm becomes a shard's first and
   pays the server's and the browser's cold start (FAST-11).
+- **Outages of Daisy's own services.** `service-outage.e2e.ts` runs on the
+  Launch harness on every PR: web and realtime are SIGKILLed mid-Round
+  (`kill-web`, `kill-realtime` on the control socket) and started again, and
+  the Round must be held and resumed (web) or untouched (realtime). The
+  database case is an integration suite,
+  `apps/web/integration/round-control-outage.integration.ts`, through
+  `fault-proxy.ts`. The owner's staging drills are
+  [failure drills](../operations/failure-drills.md).
 - **Drills.** The nightly run adds three cohorts on the Launch harness: node
   kill (`bun drill:node-kill`, disposable local nodes), first word
   (`bun drill:first-word`, on the local OpenRouter stub) and bot Freestyle
