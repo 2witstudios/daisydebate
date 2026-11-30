@@ -25,7 +25,8 @@ export const invitationLinkDigest = (token: string): string => sha3Hex(token);
 /** The address an inviter shares. */
 export const invitationLinkPath = (token: string): string => `/invite/${token}`;
 
-const COOKIE = 'daisy_member_invitation';
+/** The cookie that holds a link's token; page reads find it by this name. */
+export const INVITATION_COOKIE = 'daisy_member_invitation';
 const COOKIE_SECONDS = MEMBER_INVITATION_DAYS * 86_400;
 
 /** Script never reads it; it lasts as long as an invitation can. */
@@ -33,21 +34,13 @@ export const invitationCookie = (
   token: string,
   { secure }: { readonly secure: boolean },
 ): string =>
-  `${COOKIE}=${token}; Path=/; Max-Age=${COOKIE_SECONDS}; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
-
-/** Spent once the invitation is accepted. */
-export const clearedInvitationCookie = ({
-  secure,
-}: {
-  readonly secure: boolean;
-}): string =>
-  `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
+  `${INVITATION_COOKIE}=${token}; Path=/; Max-Age=${COOKIE_SECONDS}; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
 
 /** The digest of the link this request holds, or null. */
 export const presentedInvitationDigest = (
   cookieHeader: string | null,
 ): string | null => {
-  const prefix = `${COOKIE}=`;
+  const prefix = `${INVITATION_COOKIE}=`;
   const value = cookieHeader
     ?.split(';')
     .map((part) => part.trim())

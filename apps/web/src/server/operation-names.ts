@@ -40,6 +40,7 @@ const OPERATION_NAMES = [
   'invitations.create',
   'invitations.withdraw',
   'invitations.accept',
+  'invitations.hold',
   'audience-link.issue',
   'league-request.create',
   'support.create',

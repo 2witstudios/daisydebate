@@ -5,7 +5,7 @@ import {
 } from '@daisy/protocol/member-invitation';
 import { createAppError } from '@daisy/errors';
 import { z } from 'zod';
-import { parseValidated, readJson } from '../../server/http';
+import { handleOperation, parseValidated, readJson } from '../../server/http';
 import {
   runEvaluatedRoute,
   runMemberRoute,
@@ -14,7 +14,11 @@ import {
 } from '../auth/member-boundary';
 import { consumeOrThrow } from '../../server/rate-limit';
 import { memberInvitationLimit } from './operations';
-import { presentedInvitationDigest } from './link-token';
+import {
+  invitationCookie,
+  isInvitationToken,
+  presentedInvitationDigest,
+} from './link-token';
 
 const MAX_BODY_BYTES = 1024;
 const invitationIdBody = z.strictObject({ invitationId: idSchema });
@@ -58,6 +62,34 @@ export function createMemberInvitationHandlers(deps: {
   ) => Promise<{ readonly kind: string } & object>;
 }) {
   return {
+    /**
+     * GET /invite/{token}: the shared link. It moves the token into its
+     * cookie and goes on to the clean invitation page, so this is the one
+     * request that ever carries it in a URL. Nothing is decided or stored.
+     */
+    hold: (request: Request, token: string) =>
+      handleOperation(
+        deps.boundary.logger,
+        request,
+        'invitations.hold',
+        async () => {
+          const headers = new Headers({
+            location: '/invite',
+            'Referrer-Policy': 'no-referrer',
+            'X-Robots-Tag': 'noindex',
+            'Cache-Control': 'no-store',
+          });
+          if (isInvitationToken(token))
+            headers.set(
+              'set-cookie',
+              invitationCookie(token, {
+                secure: deps.boundary.origin().startsWith('https:'),
+              }),
+            );
+          return new Response(null, { status: 303, headers });
+        },
+        deps.boundary.reporter,
+      ),
     /** POST /api/invitations */
     create: (request: Request) =>
       runMemberRoute(

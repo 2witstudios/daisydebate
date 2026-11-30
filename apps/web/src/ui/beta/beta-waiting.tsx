@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { destinationHref } from '../../features/destinations/destinations';
 import { cn } from '../cn';
+import { Button } from '../components/button/button';
 import { OnboardingFrame } from '../onboarding/frame/frame';
 import {
   AccountExit,
@@ -18,7 +19,54 @@ export type BetaWaitingProps = {
   readonly ageHref: string;
   /** Back from a sign-out that did not happen (ISSUE-691). */
   readonly signOutFailed?: boolean;
+  /** A member's invitation this waiting account can accept (LAUNCH-13.3). */
+  readonly invitation?: {
+    readonly invitationId: string;
+    readonly inviter: string;
+  } | null;
+  /** Back from an Accept that did not admit (the invitation ended meanwhile). */
+  readonly invitationRefused?: boolean;
+  readonly acceptAction?: (form: FormData) => Promise<void>;
 };
+
+/**
+ * A member's invitation, offered to the waiting account it is for. Accepting
+ * is the invitee's own act: it admits them and tells the inviter who joined,
+ * so the card says so before they press it.
+ */
+function InvitationOffer({
+  invitation,
+  action,
+}: {
+  readonly invitation: {
+    readonly invitationId: string;
+    readonly inviter: string;
+  };
+  readonly action: (form: FormData) => Promise<void>;
+}) {
+  return (
+    <form
+      action={action}
+      className="flex flex-col gap-3 rounded-lg border border-border-strong bg-surface-sunken px-5 py-4"
+    >
+      <input
+        type="hidden"
+        name="invitationId"
+        value={invitation.invitationId}
+      />
+      <h2 className="text-md font-strong text-ink">
+        @{invitation.inviter} invited you to Daisy
+      </h2>
+      <p className="text-sm leading-normal text-ink-muted">
+        Accept to join now and debate them. @{invitation.inviter} will see that
+        you joined.
+      </p>
+      <Button type="submit" className="self-start">
+        Accept and join
+      </Button>
+    </form>
+  );
+}
 
 const marker =
   'flex size-8 shrink-0 items-center justify-center rounded-round text-sm font-strong';
@@ -100,6 +148,9 @@ export function BetaWaiting({
   reason,
   ageHref,
   signOutFailed = false,
+  invitation = null,
+  invitationRefused = false,
+  acceptAction,
 }: BetaWaitingProps) {
   const paused = reason === 'revoked';
   if (reason === 'age-required')
@@ -141,6 +192,15 @@ export function BetaWaiting({
             : 'Daisy is in a private beta. Your account is set up, and we will email you as soon as you are in.'}
         </p>
       </div>
+      {invitationRefused ? (
+        <p role="status" className="text-sm text-ink-muted">
+          That invitation could not be accepted: it ended, or it is for a
+          different email address.
+        </p>
+      ) : null}
+      {invitation && acceptAction ? (
+        <InvitationOffer invitation={invitation} action={acceptAction} />
+      ) : null}
       {paused ? (
         <Link className={`${link} self-start`} href="/leaderboard">
           See the leaderboard
