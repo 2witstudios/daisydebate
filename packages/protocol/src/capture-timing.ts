@@ -19,6 +19,12 @@ export const CAPTURE_STT_LAG_MS =
   CAPTURE_HISTORY_READ_MS +
   CAPTURE_STT_TIMEOUT_MS +
   2 * CAPTURE_CALL_DEADLINE_MS;
+/**
+ * How long a capture worker's lease on a session lasts unrenewed: a worker
+ * that dies holds its sessions this long before another takes them over, and
+ * the speech in between is the platform's loss (ADR 0973).
+ */
+export const CAPTURE_LEASE_MS = 15_000;
 /** Captured text is admitted until this long after the final played end; it covers the lag. */
 export const TRANSCRIPT_ADMISSION_WINDOW_MS = 120_000;
 /**

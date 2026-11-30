@@ -4,11 +4,11 @@ import { isTransientControlFailure } from '@daisy/media/worker';
 import { holdLease } from '@daisy/worker';
 import type { CaptureClient } from './capture-history';
 import { CAPTURE_OUTAGE_BUDGET_MS } from './capture-memory';
+import { CAPTURE_LEASE_MS } from '@daisy/protocol/capture-timing';
 
 const RENEW_EVERY_MS = 5000;
 /** How soon a renewal the control plane could not answer is tried again. */
 const RENEW_RETRY_MS = 1000;
-const LEASE_MS = 15000;
 
 /**
  * Independent of history, native work and graceful draining; epoch authority
@@ -38,7 +38,7 @@ export async function maintainCaptureLease(input: {
     // most one cadence after the last that held.
     horizonMs: CAPTURE_OUTAGE_BUDGET_MS + RENEW_EVERY_MS,
     renew: async (signal) => {
-      const renewed = await input.lease(LEASE_MS, signal, input.epoch);
+      const renewed = await input.lease(CAPTURE_LEASE_MS, signal, input.epoch);
       if (renewed.epoch !== input.epoch)
         throw createAppError('CONFLICT', 'Capture epoch changed');
       return { kind: 'held', facts: undefined };
