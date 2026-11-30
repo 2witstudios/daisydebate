@@ -149,6 +149,13 @@ test('floor_moved latency is applied minus due, by mover, against the budgets', 
         p99Ms: null,
         maxMs: null,
       },
+      guard: {
+        samples: 0,
+        p50Ms: null,
+        p95Ms: null,
+        p99Ms: null,
+        maxMs: null,
+      },
     },
   });
   assert({

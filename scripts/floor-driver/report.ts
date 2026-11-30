@@ -63,7 +63,15 @@ const FLOOR_BUDGETS = {
   /** A clock instant: when the floor was due to LiveKit's permission. */
   due: { mover: 'instant', p95BudgetMs: 250, p99BudgetMs: 600 },
 } as const;
-const MOVERS = ['command', 'instant', 'tick', 'browser', 'capture'] as const;
+/** Every mover the server's floor telemetry names (`FloorMover`). */
+const MOVERS = [
+  'command',
+  'instant',
+  'tick',
+  'browser',
+  'capture',
+  'guard',
+] as const;
 
 const latencyOf = (samplesMs: readonly number[]) => ({
   samples: samplesMs.length,
