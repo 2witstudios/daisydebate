@@ -25,6 +25,12 @@ function composeMemberInvitationRoutes(app: App) {
           // The arrival's seat is ADR 0124's own Room invitation, as the inviter.
           issueRoomInvitation: (inviter, invitation) =>
             inviteToRoom({ store: app.database, nextId }, inviter, invitation),
+          handoffFailed: (error) =>
+            app.reporter.capture(error, {
+              requestId: nextId(),
+              route: 'invitations.accept',
+              errorCode: 'INTERNAL',
+            }),
         },
         caller,
         input,

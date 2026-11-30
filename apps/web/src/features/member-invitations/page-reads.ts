@@ -1,4 +1,5 @@
 import { cookies } from 'next/headers';
+import { participantAccess } from '@daisy/auth/authorization';
 import { placesLeft } from '@daisy/protocol/member-invitation';
 import { requestApp, requestIdentity, requestNow } from '../../lib/page-reads';
 import {
@@ -34,6 +35,7 @@ export const requestInvitationOffer = async () => {
     userId: principal.userId,
     linkDigest: await heldLinkDigest(),
     at: requestNow(),
+    admitted: participantAccess,
   });
 };
 

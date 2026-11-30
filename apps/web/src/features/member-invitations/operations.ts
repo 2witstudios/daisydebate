@@ -110,6 +110,8 @@ export async function acceptMemberInvitation(
     readonly nextId: () => string;
     readonly clock: Clock;
     readonly issueRoomInvitation: IssueRoomInvitation;
+    /** A hand-off that failed for any reason other than a Room refusal, for the scrubbed reporter. */
+    readonly handoffFailed?: (error: unknown) => void;
   },
   caller: { readonly userId: string },
   input: { readonly invitationId: string; readonly linkDigest: string | null },
@@ -139,8 +141,9 @@ export async function acceptMemberInvitation(
       );
       issued = true;
     } catch (error) {
-      // A Room refusal is an answer, not a failure: the profile is the arrival.
-      if (!isAppError(error)) throw error;
+      // The admission has committed, so the newcomer always arrives: a Room
+      // refusal is an answer, and anything else is reported, never rethrown.
+      if (!isAppError(error)) deps.handoffFailed?.(error);
     }
   }
   return {

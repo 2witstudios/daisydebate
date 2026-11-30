@@ -108,6 +108,8 @@ export type MailIntentRead =
       }[];
       /** Another member invitation email reached this address within a day. */
       readonly addressMailedRecently: boolean;
+      /** Another invitation email to this address was claimed first and is being decided now. */
+      readonly addressBusy: boolean;
     }
   | {
       readonly kind: 'owner-digest';
@@ -166,6 +168,15 @@ export function mailIntentOperations({
             claimRow,
           )
         ).map(({ row, token }) => ({ ...row, token })),
+      ),
+    /** Puts a held intent back until `until`, spending no attempt: its holder chose to wait. */
+    postponeMailIntent: (input: {
+      readonly id: string;
+      readonly token: string;
+      readonly until: string;
+    }): Promise<boolean> =>
+      instrumented(eventSink, 'postponeMailIntent', () =>
+        inTransaction(database, (tx) => mailIntentQueue.postpone(tx, input)),
       ),
     readMailIntentDelivery: (id: string): Promise<MailIntentRead> =>
       instrumented(eventSink, 'readMailIntentDelivery', async () => {
@@ -385,23 +396,26 @@ async function memberInvitationDelivery(
       inviter: z.string().nullable(),
       inviter_adult: z.boolean(),
       mailed_recently: z.boolean(),
+      address_busy: z.boolean(),
     }),
     sql`select mi.email,
         (mi.state=${listedWord(memberInvitationStates, 'pending')} and mi.expires_at > now()) as open,
         mi.inviter_user_id, iu.username as inviter, ${accountIsAdult(sql`mi.inviter_user_id`)} as inviter_adult,
         exists(select 1 from mail_intents other join member_invitations oi on oi.id=other.member_invitation_id
           where other.id <> ${intent.id} and oi.email=mi.email
-            and (
-              -- Sent, or perhaps sent (a provider reply lost), in the window.
-              ((other.state=${listedWord(mailJobStates, 'sent')}
-                or (other.state=${listedWord(mailJobStates, 'failed')}
-                  and other.last_error_code=${listedWord(mailIntentErrorCodes, 'delivery-unknown')}))
-                and other.completed_at > now() - (${MEMBER_INVITATION_ADDRESS_WINDOW_MS} * interval '1 millisecond'))
-              -- Claimed before this one and still held: the earlier claim sends,
-              -- whatever order the reads run in, so two workers never both send.
-              or (other.state=${listedWord(mailJobStates, 'leased')}
-                and (other.lease_expires_at, other.id) < (mine.lease_expires_at, mine.id))
-            )) as mailed_recently
+            -- Sent, or perhaps sent (a provider reply lost, however it ended), in the window.
+            and (other.state=${listedWord(mailJobStates, 'sent')}
+              or other.last_error_code=${listedWord(mailIntentErrorCodes, 'delivery-unknown')})
+            and other.completed_at > now() - (${MEMBER_INVITATION_ADDRESS_WINDOW_MS} * interval '1 millisecond')
+        ) as mailed_recently,
+        -- Claimed before this one and still held, live: the earlier claim
+        -- decides first, whatever order the reads run in.
+        exists(select 1 from mail_intents other join member_invitations oi on oi.id=other.member_invitation_id
+          where other.id <> ${intent.id} and oi.email=mi.email
+            and other.state=${listedWord(mailJobStates, 'leased')}
+            and other.lease_expires_at > clock_timestamp()
+            and (other.lease_expires_at, other.id) < (mine.lease_expires_at, mine.id)
+        ) as address_busy
       from member_invitations mi
       join mail_intents mine on mine.id=${intent.id}
       left join users iu on iu.id=mi.inviter_user_id and iu.deleted_at is null
@@ -436,6 +450,7 @@ async function memberInvitationDelivery(
     inviterAdult: row.inviter_adult,
     addressAccounts,
     addressMailedRecently: row.mailed_recently,
+    addressBusy: row.address_busy,
   };
 }
 

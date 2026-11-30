@@ -59,9 +59,10 @@ newcomer waiting on `/beta`.
 6. **The arrival is the inviter's Room.** Once the admission commits, an
    invitation from a Room hands over to ADR 0124's own `inviteToRoom`, as the
    inviter, with every Room, lobby age and youth rule it keeps, and the
-   newcomer lands in the Room. If that is refused, or the invitation named no
-   Room, they land on the inviter's profile, where Challenge starts a first
-   Round. Never an empty home.
+   newcomer lands in the Room. If that is refused or fails, or the invitation
+   named no Room, they land on the inviter's profile, where Challenge starts a
+   first Round; a failure other than a refusal goes to the scrubbed reporter.
+   The `/beta` offer skips an invitation whose inviter is no longer admitted. Never an empty home.
 7. **The inviter sees who joined.** The notification kind
    `member_invitation_accepted` (subject `member_invitation`) stands while
    its person is a live, named member. It is emailed after ADR 0958's quiet
@@ -71,13 +72,15 @@ newcomer waiting on `/beta`.
    one `member-invitation` mail intent. At send it is withheld (`not-owed`)
    unless the invitation is open and its inviter is an admitted adult with a
    username. It is also withheld when another invitation email reached the
-   address in the last 24 hours (a lost provider reply counts as reached),
-   when another worker is sending one to it now (the lower id sends, so two
-   workers never both reach it), or when an account at the address is
+   address in the last 24 hours (a lost provider reply counts as reached,
+   however that send ended). One claimed first and still held makes this one
+   wait, unspent, for a minute, so the earlier claim's outcome decides and two
+   workers never both send. It is also withheld when an account at the address is
    already approved, paused or restricted. The inviter's answer is the same
    either way, so nothing reveals whether an address has an account. The
    email names the inviter by username and links to `/beta`, never a secret.
-   It stops 23 hours after it was owed, as an operator invitation does.
+   It stops 23 hours after it was owed: one never tried ends not owed,
+   one tried before ends perhaps sent, as an operator invitation does.
 9. **A shared link moves into a cookie.** `/invite/link?token=…` is the one
    request that carries the token in a URL, as a query value, which the
    telemetry scrubbers remove from every reported URL; never a path segment. It sets an HttpOnly cookie for

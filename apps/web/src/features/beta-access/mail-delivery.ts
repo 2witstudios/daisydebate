@@ -1,5 +1,5 @@
 import type { MailStore } from '@daisy/db/stores/mail';
-import { nowMs, instantMs } from '@daisy/clock';
+import { addMs, nowMs, instantMs } from '@daisy/clock';
 import { knownDeliveryRejection } from '../mail/resend-sender';
 import { operatorConsoleOrigin } from '@daisy/protocol/beta-access';
 import type { EmailMessage } from '../mail/types';
@@ -19,10 +19,19 @@ import { renderMemberInvitation } from '../member-invitations/invitation-email';
 
 type Store = Pick<
   MailStore,
-  'claimMailIntents' | 'readMailIntentDelivery' | 'settleMailIntent'
+  | 'claimMailIntents'
+  | 'readMailIntentDelivery'
+  | 'settleMailIntent'
+  | 'postponeMailIntent'
 >;
 type Claim = Awaited<ReturnType<Store['claimMailIntents']>>[number];
-type Outcome = Parameters<Store['settleMailIntent']>[0]['outcome'];
+/** A settled outcome, or a wait: the job goes back unspent until `until`. */
+type Outcome =
+  | Parameters<Store['settleMailIntent']>[0]['outcome']
+  | { readonly kind: 'postponed'; readonly until: string };
+
+/** How long an invitation email waits behind one to the same address claimed first. */
+const ADDRESS_WAIT_MS = 60_000;
 
 /**
  * Sends the durable mail intents that are due (ADR 0075). Each claim reads
@@ -60,6 +69,19 @@ export function createMailIntentDelivery(input: {
       return { kind: 'cancelled', errorCode: 'not-owed' };
     if (delivery.kind === 'recipient-gone' || delivery.kind === 'not-owed')
       return { kind: 'cancelled', errorCode: delivery.kind };
+    if (delivery.kind === 'wait')
+      return {
+        kind: 'postponed',
+        until: addMs(input.now(), ADDRESS_WAIT_MS),
+      };
+    // A member invitation never tried before is plainly unsent at its
+    // deadline, so it must not count as perhaps sent to that address.
+    if (
+      delivery.kind === 'member-invitation' &&
+      claim.attempts <= 1 &&
+      nowMs(input) >= instantMs(delivery.sendBefore)
+    )
+      return { kind: 'cancelled', errorCode: 'not-owed' };
     if (
       (delivery.kind === 'invitation' ||
         delivery.kind === 'member-invitation') &&
@@ -167,7 +189,14 @@ export function createMailIntentDelivery(input: {
           input.failed(error);
           return retryOrFail(claim);
         },
-        settle: input.store.settleMailIntent,
+        settle: ({ id, token, outcome }) =>
+          outcome.kind === 'postponed'
+            ? input.store.postponeMailIntent({
+                id,
+                token,
+                until: outcome.until,
+              })
+            : input.store.settleMailIntent({ id, token, outcome }),
       }),
   };
 }

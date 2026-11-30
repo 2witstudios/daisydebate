@@ -74,7 +74,7 @@ async function placesHeld(tx: Tx, inviterUserId: string, at: string) {
         ${reachedFirstRoundSql(sql`accepted_user_id`)} as reached
       from member_invitations
       where inviter_user_id=${inviterUserId}
-        and state in ${listedWords(memberInvitationStates, ['pending', 'accepted'])}`,
+        and state in ${listedWords(memberInvitationStates, ['pending', 'superseded', 'accepted'])}`,
   );
   return rows.filter((row) =>
     holdsAllowancePlace(
@@ -175,6 +175,8 @@ const requireId = (id: string) => {
   if (!idSchema.safeParse(id).success) throw createAppError('VALIDATION');
 };
 const digestSchema = z.string().regex(/^[0-9a-f]{64}$/);
+/** How many open invitations the /beta offer weighs; one person rarely has more. */
+const OFFER_CANDIDATES = 10;
 
 /**
  * Member invitations (LAUNCH-13). Every writer takes the account fence of
@@ -385,6 +387,8 @@ export const memberInvitationOperations = ({
     readonly userId: string;
     readonly linkDigest: string | null;
     readonly at: string;
+    /** The participant rule: an invitation whose inviter fails it is skipped. */
+    readonly admitted: Admitted;
   }): Promise<InvitationOffer | null> => {
     requireId(input.userId);
     return instrumented(eventSink, 'readInvitationOffer', async () => {
@@ -393,14 +397,15 @@ export const memberInvitationOperations = ({
         digestSchema.safeParse(input.linkDigest).success
           ? input.linkDigest
           : null;
-      const [row] = await query(
+      const candidates = await query(
         database,
         z.object({
           id: z.string(),
+          inviter_user_id: z.string(),
           inviter: z.string(),
           channel: z.enum(memberInvitationChannels),
         }),
-        sql`select mi.id, iu.username as inviter, mi.channel
+        sql`select mi.id, mi.inviter_user_id, iu.username as inviter, mi.channel
           from member_invitations mi
           join users iu on iu.id=mi.inviter_user_id and iu.deleted_at is null and iu.username is not null
           join users me on me.id=${input.userId} and me.deleted_at is null
@@ -410,11 +415,22 @@ export const memberInvitationOperations = ({
               or (mi.channel=${channelWord('email')} and me.email_verified
                 and mi.email=${normalizedEmailSql(sql`me.email`)}))
           order by (mi.channel=${channelWord('link')}) desc, mi.created_at, mi.id
-          limit 1`,
+          limit ${OFFER_CANDIDATES}`,
       );
-      return row
-        ? { invitationId: row.id, inviter: row.inviter, channel: row.channel }
-        : null;
+      // One that can no longer be accepted never hides one that can.
+      for (const candidate of candidates) {
+        const inviter = await loadAuthorizationAccount(
+          database,
+          candidate.inviter_user_id,
+        );
+        if (inviter && input.admitted(inviter))
+          return {
+            invitationId: candidate.id,
+            inviter: candidate.inviter,
+            channel: candidate.channel,
+          };
+      }
+      return null;
     });
   },
 

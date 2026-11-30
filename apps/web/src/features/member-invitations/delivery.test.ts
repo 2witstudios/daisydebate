@@ -26,6 +26,7 @@ const read: Read = {
   inviterAdult: true,
   addressAccounts: [],
   addressMailedRecently: false,
+  addressBusy: false,
 };
 const admitted = () => true;
 
@@ -103,6 +104,15 @@ describe('decideMemberInvitationDelivery (LAUNCH-13.2)', () => {
         ),
       ],
       expected: Array(8).fill(notOwed),
+    });
+    assert({
+      given: 'an invitation behind another to its address, claimed first',
+      should: 'wait for that one, not cancel',
+      actual: decideMemberInvitationDelivery(
+        { ...read, addressBusy: true },
+        admitted,
+      ),
+      expected: { kind: 'wait' },
     });
   });
 });

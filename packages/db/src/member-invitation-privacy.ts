@@ -4,8 +4,9 @@ import { normalizedEmailSql } from './email-identity';
 import type { PrivacyAdopter } from './privacy/contracts';
 import { exportRows, query, run } from './raw-rows';
 
+/** The subject's address, only once verified: an unverified one is not theirs to read or erase. */
 const subjectEmail = (userId: string) =>
-  sql`(select ${normalizedEmailSql(sql`email`)} from users where id = ${userId})`;
+  sql`(select ${normalizedEmailSql(sql`email`)} from users where id = ${userId} and email_verified)`;
 
 /** The subject's invitations: those they sent, the one they accepted, and those to their address. */
 const subjectInvitations = (userId: string) =>

@@ -138,6 +138,7 @@ describe('member invitations (LAUNCH-13)', () => {
         userId: newcomer.userId,
         linkDigest: digest,
         at: at(),
+        admitted,
       });
       const forwarded = await store.acceptMemberInvitation({
         userId: stranger.userId,
@@ -293,6 +294,7 @@ describe('member invitations (LAUNCH-13)', () => {
         userId: newcomer.userId,
         linkDigest: null,
         at: at(),
+        admitted,
       });
       const accepted = await store.acceptMemberInvitation({
         userId: newcomer.userId,
@@ -382,14 +384,18 @@ describe('member invitations (LAUNCH-13)', () => {
         given:
           'two invitations to one address, the higher id claimed and read first, then the lower',
         should:
-          'owe the earlier claim on every read and the later one nothing, whatever the ids',
+          'let the earlier claim decide on every read and make the later one wait, whatever the ids',
         actual: [highAlone, lowAfter, highAgain].map((read) =>
           read.kind === 'member-invitation'
-            ? read.addressMailedRecently
+            ? [read.addressBusy, read.addressMailedRecently]
             : read.kind,
         ),
-        // Already mailed means not owed: the earlier claim alone sends.
-        expected: [false, true, false],
+        // The later claim waits for the earlier one; nothing was sent yet.
+        expected: [
+          [false, false],
+          [true, false],
+          [false, false],
+        ],
       });
     });
   });

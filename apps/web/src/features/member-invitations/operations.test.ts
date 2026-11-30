@@ -99,6 +99,35 @@ describe('acceptMemberInvitation (LAUNCH-13.4)', () => {
     });
   });
 
+  test('any other hand-off failure is reported, and the newcomer still arrives', async () => {
+    const reported: unknown[] = [];
+    const store = storeWith({});
+    const answer = await acceptMemberInvitation(
+      {
+        store,
+        nextId,
+        clock,
+        issueRoomInvitation: async () => {
+          throw new Error('database unavailable');
+        },
+        handoffFailed: (error) => reported.push(error),
+      },
+      { userId: 'k'.repeat(24) },
+      { invitationId: 'i'.repeat(24), linkDigest: null },
+    );
+    assert({
+      given:
+        'a Room hand-off that fails with an infrastructure error after admission',
+      should:
+        'report it and land the admitted newcomer on the inviter’s profile',
+      actual: { answer, reported: reported.length },
+      expected: {
+        answer: { kind: 'accepted', href: '/profile/ana' },
+        reported: 1,
+      },
+    });
+  });
+
   test('a refusal admits nobody and invites nobody', async () => {
     let issued = false;
     const answer = await accept(
