@@ -64,7 +64,7 @@ export function readOwnership(
  * the takeover, writing its claim back. Only that write, by exactly that tab,
  * gives way to the takeover; any other tab's claim is a takeover of its own.
  */
-export const resumeTakeoverPrefix = 'daisy:resume-takeover:';
+const resumeTakeoverPrefix = 'daisy:resume-takeover:';
 export const resumeTakeoverKey = (actorId: string, roundId: string) =>
   `${resumeTakeoverPrefix}${actorId}:${roundId}`;
 
