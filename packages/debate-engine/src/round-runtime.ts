@@ -18,8 +18,9 @@ import { advanceRoundClock } from './round-clock';
 import { debateHasEnded, normalizeRoundClock } from './round-clock-state';
 import { positionAtState, stageOf } from './round-position-projection';
 import { debateInvariantIds } from './invariant-ids';
-import { stepRound, type RoundEvent } from './round-engine';
-import type { RoundState } from './round-step';
+import { type RoundEvent } from './round-engine';
+import { controlHold, stepGovernedRound } from './round-control-hold';
+import { stepFrom, type RoundState } from './round-step';
 import {
   projectRoundStep,
   storedCheckpointOf,
@@ -68,6 +69,7 @@ export function createRoundRuntime(input: {
   readonly nextSegmentId: () => string;
 }): RoundRuntime {
   const rules = input.rules;
+  const { control } = input.round;
   assertAttendanceRules(rules);
   let state: RoundState = {
     clock: hydratedClock(input),
@@ -80,7 +82,7 @@ export function createRoundRuntime(input: {
 
   /** One event: stepped, projected, and kept only once both succeed. */
   const commit = (event: RoundEvent): RoundProjection => {
-    const step = stepRound(state, rules, event);
+    const step = stepGovernedRound(state, rules, control, event);
     const projected = projectRoundStep({
       step,
       rules,
@@ -92,13 +94,17 @@ export function createRoundRuntime(input: {
     return projected.projection;
   };
 
+  /** The clock as web governed it: a read sees any control hold the next step would take. */
+  const governedClock = () =>
+    validClockOf(controlHold(stepFrom(state), rules, control).state.clock);
+
   return {
     position(now: string): RoundPosition {
-      return positionAtState(validClockOf(state.clock), rules, instantMs(now));
+      return positionAtState(governedClock(), rules, instantMs(now));
     },
     debateOverAt(now): boolean {
       const advanced = advanceRoundClock(
-        validClockOf(state.clock),
+        governedClock(),
         rules,
         instantMs(now),
       );

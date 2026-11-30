@@ -122,6 +122,9 @@ export const lifecycleIn = (status: RoundStatus): RoundLifecycle => {
   }
 };
 
+/** Web governed the Round throughout: no outage holds it (LAUNCH-8.1). */
+export const governedThroughout: HydratedRound['control'] = { lapses: [] };
+
 /** The Round row a clock hydrates from: its lifecycle with the stage its clock derives. */
 export const hydratedRound = (
   lifecycle: RoundLifecycle,
@@ -131,10 +134,12 @@ export const hydratedRound = (
     readonly segments: readonly HydratedSegment[];
   },
   botInterjections = false,
+  control: HydratedRound['control'] = governedThroughout,
 ): HydratedRound => ({
   id: 'round-1',
   ...lifecycle,
   botInterjections,
+  control,
   currentStage: stageOf(
     normalizeRoundClock({ round: lifecycle, ...clock }),
     clock.rules.segments.length,

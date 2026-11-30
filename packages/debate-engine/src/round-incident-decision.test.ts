@@ -40,6 +40,7 @@ const facts = (over: Partial<IncidentFacts>): IncidentFacts => ({
   roomRetired: false,
   unreachableSinceMs: null,
   captureExpected: true,
+  governs: true,
   ...over,
 });
 const { recoveryBoundMs, seatGraceMs, vendorUnreachableMs } =
@@ -215,6 +216,7 @@ test('the Round waits for capture to hear the speaker before it counts down', ()
     roomRetired: false,
     unreachableSinceMs: null,
     captureExpected: true,
+    governs: true,
   };
   const at = (heldMs: number, speakerHeard: boolean | null) =>
     incidentDecision({
@@ -239,5 +241,35 @@ test('the Round waits for capture to hear the speaker before it counts down', ()
       at(roundIncidentPolicy.seatGraceMs, false),
     ],
     expected: [null, 'begin_resume', 'begin_resume', 'begin_resume'],
+  });
+});
+
+test('no countdown begins while web does not govern (LAUNCH-8.2)', () => {
+  const held = (
+    cause: 'room_retired' | 'control_unreachable',
+    governs: boolean,
+  ) =>
+    incidentDecision(
+      facts({
+        incident: {
+          phase: 'paused',
+          since: new Date(SINCE - seatGraceMs).toISOString(),
+          cause,
+          resume_point: null,
+        },
+        governs,
+      }),
+    )?.kind ?? null;
+  assert({
+    given:
+      'a room back and every seat back, with web not governing; then governing; then a control hold',
+    should:
+      'wait, then begin the countdown, and leave a control hold to the clock, which counts down from web’s return',
+    actual: [
+      held('room_retired', false),
+      held('room_retired', true),
+      held('control_unreachable', true),
+    ],
+    expected: [null, 'begin_resume', null],
   });
 });

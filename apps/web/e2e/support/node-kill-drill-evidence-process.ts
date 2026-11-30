@@ -36,16 +36,23 @@ if (import.meta.main) {
         `select to_regclass('public.round_incidents') is not null as present`,
       );
       if (!table.present)
-        return { ...row, incidents: null, resumePoints: [], returnedMs: 0 };
+        return {
+          ...row,
+          incidents: null,
+          causes: [],
+          resumePoints: [],
+          returnedMs: 0,
+        };
       const incidents = await tx.unsafe(
         `select to_char(resume_point at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "resumePoint",
-          returned_ms as "returnedMs"
-        from round_incidents where round_id=$1`,
+          returned_ms as "returnedMs",cause
+        from round_incidents where round_id=$1 order by detected_at`,
         [roundId],
       );
       return {
         ...row,
         incidents: incidents.length,
+        causes: incidents.map((incident: { cause: string }) => incident.cause),
         resumePoints: incidents.flatMap(
           (incident: { resumePoint: string | null }) =>
             incident.resumePoint ? [incident.resumePoint] : [],
