@@ -77,36 +77,34 @@ async function publicProfileSection(username: string | null) {
 }
 
 /**
- * The member's stored notification choices and their watch history; none for
- * this render when a lane refuses their read, rather than failing Settings
- * (ISSUE-1587).
+ * The member's message-request setting, notification choices and watch
+ * history: each section only when its read answered, since a refused read
+ * leaves just its own section out of this render (ISSUE-1587).
  */
 async function audienceSections(userId: string) {
-  const settings = await requestAudienceSettings(userId);
-  if (settings === null) return {};
-  const { preferences, presentation, history, messageRequestSetting } =
-    settings;
+  const { notifications, history, messageRequestSetting } =
+    await requestAudienceSettings(userId);
   return {
-    messageRequests: (
+    messageRequests: messageRequestSetting ? (
       <MessageRequestSettingForm
         action={saveMessageRequestSettingAction}
         setting={messageRequestSetting.setting}
         locked={messageRequestSetting.locked}
       />
-    ),
-    notifications: (
+    ) : null,
+    notifications: notifications ? (
       <>
         <NotificationPresentationForm
           action={saveNotificationPresentationAction}
-          presentation={presentation}
+          presentation={notifications.presentation}
         />
         <NotificationPreferencesForm
           action={saveNotificationPreferencesAction}
-          choices={preferences}
+          choices={notifications.preferences}
         />
       </>
-    ),
-    watchHistory: (
+    ) : null,
+    watchHistory: history ? (
       <WatchHistoryList
         clear={clearWatchHistoryAction}
         entries={history.map((entry) => ({
@@ -114,7 +112,7 @@ async function audienceSections(userId: string) {
           forget: forgetWatchedAction.bind(null, entry.roundId),
         }))}
       />
-    ),
+    ) : null,
   };
 }
 

@@ -6,41 +6,67 @@ import { audienceSettingsOf } from './audience-settings';
 setupRitewayBun();
 
 const clock = { now: () => '2026-11-30T12:00:00.000Z' };
-/** Every read answers a marker, except the watch history, which runs `history`. */
-const app = (history: () => Promise<never[]>) => ({
+const refused = () =>
+  Promise.reject(refuseCapacity({ lane: 'social', reason: 'expired' }));
+type Reads = {
+  readonly preferences?: () => Promise<unknown>;
+  readonly history?: () => Promise<unknown>;
+  readonly messageRequests?: () => Promise<unknown>;
+};
+/** Every read answers a marker unless the case replaces it. */
+const app = (reads: Reads = {}) => ({
   clock,
   database: {
-    readNotificationPreferences: async () => 'preferences',
+    readNotificationPreferences:
+      reads.preferences ?? (async () => 'preferences'),
     readNotificationPresentation: async () => 'presentation',
-    listWatchHistory: history,
-    readMessageRequestPolicy: async () => 'message requests',
+    listWatchHistory: reads.history ?? (async () => []),
+    readMessageRequestPolicy:
+      reads.messageRequests ?? (async () => 'message requests'),
   } as unknown as Parameters<typeof audienceSettingsOf>[0]['database'],
 });
 
-test('Settings keeps its page when one of its audience reads is refused (ISSUE-1587)', async () => {
+test('a refused audience read leaves only its own Settings section out (ISSUE-1587)', async () => {
   assert({
-    given: 'the four reads answering, then the watch history waited out',
-    should: 'return all four, then nothing for this render',
+    given:
+      'every read answering, then the watch history, the notification choices and the message-request setting each refused alone',
+    should: 'return every section, then all but the refused one',
     actual: [
-      await audienceSettingsOf(
-        app(async () => []),
-        'member',
-      ),
-      await audienceSettingsOf(
-        app(() =>
-          Promise.reject(refuseCapacity({ lane: 'social', reason: 'expired' })),
-        ),
-        'member',
-      ),
+      await audienceSettingsOf(app(), 'member'),
+      await audienceSettingsOf(app({ history: refused }), 'member'),
+      await audienceSettingsOf(app({ preferences: refused }), 'member'),
+      await audienceSettingsOf(app({ messageRequests: refused }), 'member'),
     ],
     expected: [
       {
-        preferences: 'preferences',
-        presentation: 'presentation',
+        notifications: {
+          preferences: 'preferences',
+          presentation: 'presentation',
+        },
         history: [],
         messageRequestSetting: 'message requests',
       },
-      null,
+      {
+        notifications: {
+          preferences: 'preferences',
+          presentation: 'presentation',
+        },
+        history: null,
+        messageRequestSetting: 'message requests',
+      },
+      {
+        notifications: null,
+        history: [],
+        messageRequestSetting: 'message requests',
+      },
+      {
+        notifications: {
+          preferences: 'preferences',
+          presentation: 'presentation',
+        },
+        history: [],
+        messageRequestSetting: null,
+      },
     ],
   });
 });
@@ -48,7 +74,7 @@ test('Settings keeps its page when one of its audience reads is refused (ISSUE-1
 test('an audience read failing for any other reason still fails Settings', async () => {
   await expect(
     audienceSettingsOf(
-      app(() => Promise.reject(new Error('down'))),
+      app({ history: () => Promise.reject(new Error('down')) }),
       'member',
     ),
   ).rejects.toThrow('down');

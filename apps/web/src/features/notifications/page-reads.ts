@@ -14,6 +14,6 @@ export const requestNotifications = (
     now: requestApp().clock.now(),
   });
 
-/** What this account keeps of its notification choices and watching; null when refused. */
+/** What this account keeps of its notification choices and watching, each null when refused. */
 export const requestAudienceSettings = (userId: string) =>
   audienceSettingsOf(requestApp(), userId);

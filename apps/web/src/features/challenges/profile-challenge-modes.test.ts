@@ -11,7 +11,7 @@ const reading = (read: () => Promise<readonly string[]>) => ({
 
 test('a profile keeps its page when the challenge-modes read is refused (ISSUE-1587)', async () => {
   assert({
-    given: 'a modes read that answers, then one the social lane waited out',
+    given: 'a modes read that answers, then one the browse lane waited out',
     should: 'offer those modes, then none for this render',
     actual: [
       await profileChallengeModesOf(
@@ -21,7 +21,7 @@ test('a profile keeps its page when the challenge-modes read is refused (ISSUE-1
       ),
       await profileChallengeModesOf(
         reading(() =>
-          Promise.reject(refuseCapacity({ lane: 'social', reason: 'expired' })),
+          Promise.reject(refuseCapacity({ lane: 'browse', reason: 'expired' })),
         ),
         'viewer',
         'debater',

@@ -6,11 +6,11 @@ const WATCH_HISTORY_ROWS = 50;
 
 /**
  * What this account keeps of its notification choices, message requests and
- * watching, as Settings shows them; null for this render when the database
- * lane refused a read, so Settings leaves those sections out rather than
- * failing (ISSUE-1587).
+ * watching, as Settings shows them, one section each. A read the database
+ * lane refused leaves only its own section null for this render, so Settings
+ * shows the rest rather than failing (ISSUE-1587).
  */
-export const audienceSettingsOf = (
+export const audienceSettingsOf = async (
   {
     database,
     clock,
@@ -25,18 +25,28 @@ export const audienceSettingsOf = (
     readonly clock: Pick<App['clock'], 'now'>;
   },
   userId: string,
-) =>
-  readUnlessRefused(async () => {
-    const [preferences, presentation, history, messageRequestSetting] =
-      await Promise.all([
+) => {
+  const [notifications, history, messageRequestSetting] = await Promise.all([
+    readUnlessRefused(async () => {
+      const [preferences, presentation] = await Promise.all([
         database.readNotificationPreferences({ userId }),
         database.readNotificationPresentation({ userId }),
+      ]);
+      return { preferences, presentation };
+    }, null),
+    readUnlessRefused(
+      () =>
         database.listWatchHistory({
           userId,
           clock: spectatorClockAt(clock.now()),
           limit: WATCH_HISTORY_ROWS,
         }),
-        database.readMessageRequestPolicy({ userId }),
-      ]);
-    return { preferences, presentation, history, messageRequestSetting };
-  }, null);
+      null,
+    ),
+    readUnlessRefused(
+      () => database.readMessageRequestPolicy({ userId }),
+      null,
+    ),
+  ]);
+  return { notifications, history, messageRequestSetting };
+};
