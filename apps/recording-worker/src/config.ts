@@ -1,3 +1,4 @@
+import { parseConfiguration } from '@daisy/config';
 import { z } from 'zod';
 
 /** Every field is required: absence refuses start, so nothing runs half configured. */
@@ -19,4 +20,4 @@ const schema = z.object({
 });
 
 export const readWorkerConfig = (env: Record<string, string | undefined>) =>
-  schema.parse(env);
+  parseConfiguration('recording worker', schema, env);

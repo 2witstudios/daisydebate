@@ -1,4 +1,5 @@
 import { isIP } from 'node:net';
+import { refusedKey } from '@daisy/config';
 
 /**
  * `REALTIME_PORT`, not `PORT`: `apps/web` already reads `PORT` for its own
@@ -13,13 +14,18 @@ export function parsePort(value: string | undefined, fallback: number): number {
   if (value === undefined || value.trim() === '') return fallback;
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535)
-    throw new Error(`Invalid REALTIME_PORT: ${value}`);
+    throw refusedKey('realtime listener', 'REALTIME_PORT', {
+      REALTIME_PORT: value,
+    });
   return parsed;
 }
 
 /** `REALTIME_HOST`: the listen address as an IP literal, every interface when unset. */
 export function parseHostname(value: string | undefined): string {
   if (value === undefined || value.trim() === '') return '0.0.0.0';
-  if (!isIP(value)) throw new Error(`Invalid REALTIME_HOST: ${value}`);
+  if (!isIP(value))
+    throw refusedKey('realtime listener', 'REALTIME_HOST', {
+      REALTIME_HOST: value,
+    });
   return value;
 }

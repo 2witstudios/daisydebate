@@ -81,4 +81,12 @@ for (const condition of ['node', 'edge-light'])
       ],
       expected: [true, true, [false, false], 5, true],
     });
+    assert({
+      given:
+        'a sign-in confirmation request: its span, a navigation and a fetch breadcrumb, then an error (LAUNCH-3)',
+      should:
+        'deliver the breadcrumbs and the span by path while the magic-link token reaches no envelope',
+      actual: [result.envelopesContainSecret, result.confirmPageDelivered],
+      expected: [false, [true, true, true]],
+    });
   });
