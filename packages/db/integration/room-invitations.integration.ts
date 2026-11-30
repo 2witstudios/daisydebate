@@ -547,7 +547,14 @@ test('an invitee’s Home reads their newest open invitation, never across a blo
     await env.f
       .sql`insert into contact_pairs (low_actor_id,high_actor_id,low_blocks_high,high_blocks_low)
       values (${low!},${high!},${low === env.coach.actorId},${high === env.coach.actorId})`;
-    const blocked = await read();
+    let blocked;
+    try {
+      blocked = await read();
+    } finally {
+      // The pair restricts actor deletion: the fixture's teardown needs it gone.
+      await env.f
+        .sql`delete from contact_pairs where low_actor_id=${low!} and high_actor_id=${high!}`;
+    }
     assert({
       given:
         'a member before and after a host invites them to judge, the host themself, a read past expiry, and the invitee blocking the host',
