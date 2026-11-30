@@ -55,7 +55,7 @@ const speaking = (to: Answered, more: object = {}) => ({
   to,
   attempts: 0,
   setbacks: 0,
-  hushedBy: null,
+  talkOver: null,
   hushes: 0,
   ...more,
 });
@@ -251,7 +251,10 @@ describe('a cross-examination', () => {
         'silence the phrase in play, stay on the same turn and mark that peer mid-turn',
       actual: after(asker, woke, spoke(true)),
       expected: {
-        duty: speaking({ kind: 'opening' }, { hushedBy: 'p' }),
+        duty: speaking(
+          { kind: 'opening' },
+          { talkOver: { peer: 'p', hushed: true } },
+        ),
         midTurn: ['p'],
         effects: ['start', 'hush'],
       },
@@ -287,7 +290,10 @@ describe('a cross-examination', () => {
         spokeForMs: 350,
       }),
       expected: {
-        duty: speaking({ kind: 'opening' }, { hushedBy: 'p' }),
+        duty: speaking(
+          { kind: 'opening' },
+          { talkOver: { peer: 'p', hushed: true } },
+        ),
         midTurn: ['p'],
         effects: ['start', 'hush'],
       },
@@ -308,8 +314,23 @@ describe('a cross-examination', () => {
         'not hush a third time, yet keep that peer mid-turn so nothing new starts over them',
       actual: after(asker, ...twice, spoke(true)),
       expected: {
-        duty: speaking({ kind: 'opening' }, { hushes: 2 }),
+        duty: speaking(
+          { kind: 'opening' },
+          { hushes: 2, talkOver: { peer: 'p', hushed: false } },
+        ),
         midTurn: ['p'],
+        effects: ['start', 'hush', 'hush'],
+      },
+    });
+    assert({
+      given:
+        'that third sound, said through, proving an interjection of 500 ms',
+      should:
+        'keep the answer it bought and count it, never buying another for it',
+      actual: after(asker, ...twice, spoke(true), turnEnded(3, 500)),
+      expected: {
+        duty: speaking({ kind: 'opening' }, { hushes: 3 }),
+        midTurn: [],
         effects: ['start', 'hush', 'hush'],
       },
     });
@@ -328,7 +349,10 @@ describe('a cross-examination', () => {
         audible: true,
       }),
       expected: {
-        duty: speaking({ kind: 'opening' }, { hushes: 2, hushedBy: 'p' }),
+        duty: speaking(
+          { kind: 'opening' },
+          { hushes: 2, talkOver: { peer: 'p', hushed: true } },
+        ),
         midTurn: ['p'],
         effects: ['start', 'hush', 'hush', 'hush'],
       },

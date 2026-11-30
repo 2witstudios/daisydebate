@@ -61,7 +61,9 @@ Two refinements keep this from sounding mechanical:
   row over one phrase, a further sound does not hush it at once, so an echo
   or a noisy room cannot stop every sentence. The turn machine reports when
   a turn's speech passes 700 ms (`sustained`), and that still hushes the
-  phrase: a person who keeps talking always takes the floor.
+  phrase: a person who keeps talking always takes the floor. A sound said
+  through is still a talk-over: if it ends under 700 ms it was an
+  interjection, and the answer it talked through goes on, bought once.
 
 The hearing times sounds and does not know their words, so a curt "stop"
 under 700 ms is taken for an interjection too. The bot goes on, and a

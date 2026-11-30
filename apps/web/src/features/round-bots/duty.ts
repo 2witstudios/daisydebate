@@ -50,18 +50,23 @@ export type Duty =
    */
   | ({ readonly status: 'owed'; readonly paused: boolean } & Turn)
   /**
-   * The turn is being prepared or said. `hushedBy` is the peer whose
-   * talk-over silenced the phrase in play: the turn keeps what it bought and
-   * waits for that peer's turn to end. `hushes` counts the talk-overs that
-   * proved brief since a phrase was last said.
+   * The turn is being prepared or said. `talkOver` is the peer talking
+   * over its audio, and whether that `hushed` the phrase in play: the turn
+   * keeps what it bought, and a hushed phrase waits for that peer's turn to
+   * end. Past the hush limit a talk-over is said through, unhushed, yet
+   * still ends as an interjection when it proves brief. `hushes` counts the
+   * talk-overs that proved brief since a phrase was last said.
    */
   | ({
       readonly status: 'speaking';
-      readonly hushedBy: string | null;
+      readonly talkOver: TalkOver | null;
       readonly hushes: number;
     } & Turn)
   /** Nothing more is ever said under this claim. */
   | { readonly status: 'over' };
+
+/** A peer talking over the bot's audio, and whether it hushed the phrase in play. */
+type TalkOver = { readonly peer: string; readonly hushed: boolean };
 
 /** One owed turn and what it has cost so far. */
 type Turn = {
@@ -228,21 +233,25 @@ function peerSpoke(
   const { duty } = state;
   switch (duty.status) {
     case 'speaking':
-      if (event.audible)
+      if (event.audible) {
         // Talked over: the phrase in play goes quiet and the turn waits for
         // that peer's turn to end, unless it has already given way twice
-        // for sounds that came to nothing. Then only speech that goes on
-        // hushes it (`peerSpokeOn`).
-        return duty.hushes >= MAX_HUSHES
-          ? { state: { ...state, duty, midTurn }, effects: [] }
-          : {
-              state: {
-                ...state,
-                duty: { ...duty, hushedBy: duty.hushedBy ?? event.peer },
-                midTurn,
-              },
-              effects: ['hush'],
-            };
+        // for sounds that came to nothing. Then it is said through, and only
+        // speech that goes on hushes it (`peerSpokeOn`); the talk-over is
+        // still recorded, so a brief one ends as an interjection.
+        const hushes = duty.hushes < MAX_HUSHES;
+        return {
+          state: {
+            ...state,
+            duty: {
+              ...duty,
+              talkOver: duty.talkOver ?? { peer: event.peer, hushed: hushes },
+            },
+            midTurn,
+          },
+          effects: hushes ? ['hush'] : [],
+        };
+      }
       // The peer has more to say and nothing was bought for what they said
       // so far: the turn stands down, and their turn ending owes the answer.
       // A turn that has bought its answer keeps it and holds its audio.
@@ -285,11 +294,14 @@ function peerSpokeOn(
     !rules.crossEx ||
     duty.status !== 'speaking' ||
     !event.audible ||
-    duty.hushedBy !== null
+    duty.talkOver?.hushed === true
   )
     return { state, effects: [] };
   return {
-    state: { ...state, duty: { ...duty, hushedBy: event.peer } },
+    state: {
+      ...state,
+      duty: { ...duty, talkOver: { peer: event.peer, hushed: true } },
+    },
     effects: ['hush'],
   };
 }
@@ -310,17 +322,18 @@ function peerTurnEnded(
   if (state.duty.status === 'over')
     return { state: { ...state, midTurn }, effects: [] };
   // The turn of the peer who talked over the bot is over, whatever it was.
-  const hushed =
-    state.duty.status === 'speaking' && state.duty.hushedBy === event.peer;
+  const talkedOver =
+    state.duty.status === 'speaking' &&
+    state.duty.talkOver?.peer === event.peer;
   const duty: Duty =
-    state.duty.status === 'speaking' && hushed
-      ? { ...state.duty, hushedBy: null }
+    state.duty.status === 'speaking' && talkedOver
+      ? { ...state.duty, talkOver: null }
       : state.duty;
-  // An interjection: the answer it interrupted goes on from the phrase that
-  // was in play, once the floor is free.
+  // An interjection, hushed or said through: the answer it interrupted goes
+  // on, from the phrase that was in play once the floor is free.
   if (
     duty.status === 'speaking' &&
-    hushed &&
+    talkedOver &&
     event.spokeForMs < INTERJECTION_MS
   )
     return {
@@ -487,7 +500,7 @@ export function nextSpeakerState(
               duty: {
                 status: 'speaking',
                 ...costOf(duty),
-                hushedBy: null,
+                talkOver: null,
                 hushes: 0,
               },
               midTurn,
