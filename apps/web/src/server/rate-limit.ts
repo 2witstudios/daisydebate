@@ -26,12 +26,83 @@ type ConsumingRedis = {
  * The application's one limiter over the existing @daisy/redis client,
  * composed once in `server/app.ts` for every feature that throttles. Untrusted
  * identifiers (IPs, paths, recipients) are hashed into a valid key segment;
- * a Redis outage rejects so callers fail closed. There is deliberately no
- * local fallback.
+ * a Redis outage rejects so callers fail closed. It has no local fallback;
+ * only the Round's own budget counts in-process while Redis is down
+ * (`withProcessFallback`, ADR 0985).
  */
 export function createRateLimiter(redis: ConsumingRedis): RateLimiter {
   return {
     consume: (key, rule) => redis.consumeRateLimit(sha3Hex(key), rule),
+  };
+}
+
+/** How many windows one process counts by itself at most; past it the oldest is dropped. */
+const PROCESS_WINDOWS = 10_000;
+
+/**
+ * A limiter that counts in this process alone, on injected time: the same
+ * fixed-window rule as the shared one, never unlimited. Memory is bounded by
+ * `capacity` windows; past it the window that started first is dropped, which
+ * can only start that key's count again.
+ */
+export function createProcessLimiter(input: {
+  readonly nowMs: () => number;
+  readonly capacity?: number;
+}): RateLimiter {
+  const capacity = input.capacity ?? PROCESS_WINDOWS;
+  // Insertion order is start order: a window restarts by being deleted and set again.
+  const windows = new Map<string, { startedMs: number; count: number }>();
+  return {
+    consume: async (key, rule) => {
+      const windowMs = rule.windowSeconds * 1_000;
+      const now = input.nowMs();
+      const bucket = `${rule.windowSeconds}:${key}`;
+      let window = windows.get(bucket);
+      if (!window || now - window.startedMs >= windowMs) {
+        windows.delete(bucket);
+        if (windows.size >= capacity) {
+          const [oldest] = windows.keys();
+          if (oldest !== undefined) windows.delete(oldest);
+        }
+        window = { startedMs: now, count: 0 };
+        windows.set(bucket, window);
+      }
+      window.count += 1;
+      const allowed = window.count <= rule.max;
+      return {
+        allowed,
+        retryAfterSeconds: allowed
+          ? 0
+          : Math.ceil((window.startedMs + windowMs - now) / 1_000),
+      };
+    },
+  };
+}
+
+/**
+ * The shared limiter, or, while it cannot answer, `local` (LAUNCH-8.8b): a
+ * budget that must keep a live Round's members reading and acting through a
+ * Redis outage. `degraded` hears each answer's source, so the caller can say
+ * once when an outage begins and ends. Only the Round's own routes take it;
+ * every other route keeps the shared limiter and fails closed.
+ */
+export function withProcessFallback(input: {
+  readonly shared: RateLimiter;
+  readonly local: RateLimiter;
+  readonly degraded: (degraded: boolean) => void;
+}): RateLimiter {
+  return {
+    consume: async (key, rule) => {
+      let decision: Awaited<ReturnType<RateLimiter['consume']>>;
+      try {
+        decision = await input.shared.consume(key, rule);
+      } catch {
+        input.degraded(true);
+        return input.local.consume(key, rule);
+      }
+      input.degraded(false);
+      return decision;
+    },
   };
 }
 

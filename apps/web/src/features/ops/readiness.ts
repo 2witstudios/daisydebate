@@ -8,7 +8,11 @@ type Probe = { readonly health: () => Promise<boolean> };
 
 /**
  * `/api/health/ready`: ready only once start-up checks have settled, while not
- * draining, and while PostgreSQL and Redis each answer within two seconds.
+ * draining, and while PostgreSQL answers within two seconds. Redis is asked
+ * too, so its failure is reported (`redis.command.failed`), but never decides:
+ * Fly's proxy routes only to a ready machine, and a live Round, its members
+ * and capture's ingress all need web while Redis, expendable, is gone
+ * (LAUNCH-8.8c, ADR 0985).
  */
 export function createReadinessHandler({
   database,
@@ -20,6 +24,7 @@ export function createReadinessHandler({
   waits,
 }: {
   readonly database: Probe;
+  /** Asked for its report only: its answer never makes web unready. */
   readonly redis: Probe;
   readonly isDraining: () => boolean;
   /** False until start-up checks that must precede traffic have settled. */
@@ -36,16 +41,15 @@ export function createReadinessHandler({
       request,
       'health.readiness',
       async () => {
-        const results = await Promise.allSettled([
+        const [databaseAnswer] = await Promise.allSettled([
           withTimeout(waits, database.health(), 2000),
           withTimeout(waits, redis.health(), 2000),
         ]);
         const ready =
           !isDraining() &&
           startupChecked() &&
-          results.every(
-            (result) => result.status === 'fulfilled' && result.value,
-          );
+          databaseAnswer.status === 'fulfilled' &&
+          databaseAnswer.value;
         return Response.json(
           { status: ready ? 'ready' : 'unavailable' },
           { status: ready ? 200 : 503 },

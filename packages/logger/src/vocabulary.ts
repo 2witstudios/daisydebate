@@ -44,6 +44,8 @@ export const eventRegistry = {
   'round.media.reconcile_deferred': 'warn',
   'round.media.request_deferred': 'info',
   'round.media.fairness_degraded': 'warn',
+  'round.budget.degraded': 'warn',
+  'round.budget.restored': 'info',
   'round.judging.failed': 'error',
   'round.judging.recovery_pending': 'warn',
   'round.analysis.failed': 'error',

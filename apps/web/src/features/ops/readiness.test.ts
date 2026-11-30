@@ -55,13 +55,13 @@ describe('createReadinessHandler (ISSUE-146: cold-start ordering)', () => {
     });
   });
 
-  test('reports unavailable while a dependency is genuinely down — no persistent boot flag, a live check every call', async () => {
+  test('reports unavailable while the database is genuinely down — no persistent boot flag, a live check every call', async () => {
     const { logger } = createRecordingLogger();
-    // Simulates the cold-start window: Redis is not reachable yet.
-    let redisReady = false;
+    // Simulates the cold-start window: PostgreSQL is not reachable yet.
+    let databaseReady = false;
     const handler = createReadinessHandler({
-      database: probe(true),
-      redis: probe(() => Promise.resolve(redisReady)),
+      database: probe(() => Promise.resolve(databaseReady)),
+      redis: probe(true),
       isDraining: () => false,
       logger,
       reporter: noopErrorReporter,
@@ -70,13 +70,13 @@ describe('createReadinessHandler (ISSUE-146: cold-start ordering)', () => {
     const duringColdStart = await handler(
       new Request('http://x/api/health/ready'),
     );
-    redisReady = true;
-    const afterRedisAnswers = await handler(
+    databaseReady = true;
+    const afterDatabaseAnswers = await handler(
       new Request('http://x/api/health/ready'),
     );
     assert({
       given:
-        'redis unhealthy, then healthy, on the same handler with no restart',
+        'the database unhealthy, then healthy, on the same handler with no restart',
       should:
         'answer 503 unavailable during the outage and 200 ready the moment it recovers, proving readiness is a live check rather than a boot-time flag',
       actual: {
@@ -84,15 +84,38 @@ describe('createReadinessHandler (ISSUE-146: cold-start ordering)', () => {
           status: duringColdStart.status,
           body: await duringColdStart.json(),
         },
-        afterRedisAnswers: {
-          status: afterRedisAnswers.status,
-          body: await afterRedisAnswers.json(),
+        afterDatabaseAnswers: {
+          status: afterDatabaseAnswers.status,
+          body: await afterDatabaseAnswers.json(),
         },
       },
       expected: {
         duringColdStart: { status: 503, body: { status: 'unavailable' } },
-        afterRedisAnswers: { status: 200, body: { status: 'ready' } },
+        afterDatabaseAnswers: { status: 200, body: { status: 'ready' } },
       },
+    });
+  });
+
+  test('stays ready while Redis is down, and still asks it (LAUNCH-8.8c)', async () => {
+    let asked = 0;
+    const handler = createReadinessHandler({
+      database: probe(true),
+      redis: probe(async () => {
+        asked += 1;
+        throw new Error('Redis command timed out');
+      }),
+      isDraining: () => false,
+      logger: createRecordingLogger().logger,
+      reporter: noopErrorReporter,
+      waits: virtualClock(),
+    });
+    const response = await handler(new Request('http://x/api/health/ready'));
+    assert({
+      given: 'PostgreSQL answering and Redis refusing',
+      should:
+        'answer 200 ready, so Fly keeps routing members and capture to web, having asked Redis for its report',
+      actual: { status: response.status, asked },
+      expected: { status: 200, asked: 1 },
     });
   });
 

@@ -308,6 +308,8 @@ export const floorGuardComposition = defineComposition(
 export const roundMediaComposition = defineComposition('round-media', (app) =>
   createRoundMediaHandlers({
     ...memberHttpBoundary(app),
+    // The Round's own budget: entering its media survives a Redis outage (LAUNCH-8.8b).
+    limiter: () => app.roundLimiter,
     operations: roundMediaOf(app).operations,
   }),
 );

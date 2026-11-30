@@ -1,6 +1,11 @@
 import { expect } from 'bun:test';
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
-import { createRateLimiter, retryAfterHeaders } from './rate-limit';
+import {
+  createProcessLimiter,
+  createRateLimiter,
+  retryAfterHeaders,
+  withProcessFallback,
+} from './rate-limit';
 
 setupRitewayBun();
 
@@ -118,5 +123,96 @@ test('retryAfterHeaders', () => {
       {},
       {},
     ],
+  });
+});
+
+describe('createProcessLimiter (LAUNCH-8.8b)', () => {
+  const rule = { windowSeconds: 10, max: 2 };
+  test('the same fixed window, counted in this process', async () => {
+    let now = 0;
+    const limiter = createProcessLimiter({ nowMs: () => now });
+    const decisions = [
+      await limiter.consume('round-member:read:u1', rule),
+      await limiter.consume('round-member:read:u1', rule),
+      await limiter.consume('round-member:read:u1', rule),
+      await limiter.consume('round-member:read:u2', rule),
+    ];
+    now = 9_000;
+    const late = await limiter.consume('round-member:read:u1', rule);
+    now = 10_000;
+    const next = await limiter.consume('round-member:read:u1', rule);
+    assert({
+      given: 'three calls by one key and one by another in a window of two',
+      should:
+        'refuse only the third, until its window ends, then count afresh',
+      actual: [...decisions, late, next],
+      expected: [
+        { allowed: true, retryAfterSeconds: 0 },
+        { allowed: true, retryAfterSeconds: 0 },
+        { allowed: false, retryAfterSeconds: 10 },
+        { allowed: true, retryAfterSeconds: 0 },
+        { allowed: false, retryAfterSeconds: 1 },
+        { allowed: true, retryAfterSeconds: 0 },
+      ],
+    });
+  });
+
+  test('bounded memory', async () => {
+    const limiter = createProcessLimiter({ nowMs: () => 0, capacity: 2 });
+    const one = { windowSeconds: 10, max: 1 };
+    await limiter.consume('a', one);
+    await limiter.consume('b', one);
+    await limiter.consume('c', one);
+    assert({
+      given: 'more keys than its capacity',
+      should: 'drop the window that started first, and only that one',
+      actual: [
+        (await limiter.consume('b', one)).allowed,
+        (await limiter.consume('a', one)).allowed,
+      ],
+      expected: [false, true],
+    });
+  });
+});
+
+describe('withProcessFallback (LAUNCH-8.8b)', () => {
+  const rule = { windowSeconds: 60, max: 1 };
+  test('while the shared limiter answers, and while it cannot', async () => {
+    const heard: boolean[] = [];
+    let down = false;
+    const shared = {
+      consume: async () => {
+        if (down) throw new Error('Redis command timed out');
+        return { allowed: false, retryAfterSeconds: 30 };
+      },
+    };
+    const limiter = withProcessFallback({
+      shared,
+      local: createProcessLimiter({ nowMs: () => 0 }),
+      degraded: (degraded) => heard.push(degraded),
+    });
+    const up = await limiter.consume('k', rule);
+    down = true;
+    const during = [
+      await limiter.consume('k', rule),
+      await limiter.consume('k', rule),
+    ];
+    down = false;
+    const back = await limiter.consume('k', rule);
+    assert({
+      given: 'a shared limiter that answers, fails twice, then answers again',
+      should:
+        'take its answer when it has one, else count in this process, never unlimited',
+      actual: { up, during, back, heard },
+      expected: {
+        up: { allowed: false, retryAfterSeconds: 30 },
+        during: [
+          { allowed: true, retryAfterSeconds: 0 },
+          { allowed: false, retryAfterSeconds: 60 },
+        ],
+        back: { allowed: false, retryAfterSeconds: 30 },
+        heard: [false, true, true, false],
+      },
+    });
   });
 });
