@@ -67,6 +67,7 @@ test('changing or failed display Flags cannot substitute for durable admission o
         granted: false,
         renewalOff: false,
         amountMinor: null,
+        endedAt: null,
       }),
     },
     admit: async () => {

@@ -210,6 +210,7 @@ test('verified renewal-off and the subscriber price persist with the evidence fo
         renewalOff: true,
         amountMinor: 2000,
         seatCount: null,
+        endedAt: null,
       });
       assert({
         given:

@@ -17,6 +17,8 @@ export type BillingSettingsSource = {
   /** From the same verified subscription observation; display only. */
   readonly renewalOff: boolean;
   readonly amountMinor: number | null;
+  /** When Stripe ended the member's subscription, from the same observation; null while it runs. */
+  readonly endedAt: string | null;
   /** The club whose current seat gives this person Premium (ADR 0148), if any. */
   readonly seat: { readonly name: string; readonly manager: string } | null;
 };
@@ -39,9 +41,9 @@ const manage = { manageAvailable: z.boolean() };
  *   collecting it), `cancelled` (renewal off, kept until `endsAt`) and
  *   `payment-due` (a failed renewal, in DEC-364's grace until
  *   `graceEndsAt`): the member's own subscription.
- * - `ended`: their own Premium has ended. `endedAt` is the exact instant when
- *   the evidence holds one, and null when Stripe ended it at an instant the
- *   evidence does not record (cancelled at once).
+ * - `ended`: their own Premium has ended. `endedAt` is that instant: when its
+ *   paid period or grace ran out, or when Stripe ended the subscription if
+ *   that came first; null only before an observation records Stripe's end.
  * Nothing here grants anything.
  */
 export const billingSettingsSchema = z.discriminatedUnion('plan', [
@@ -90,12 +92,14 @@ function endedAt(
     case 'ran-out':
       return ending.at;
     case 'closed':
-      // Cancelled at period end, and that end has passed: Stripe ended it
-      // there. Otherwise it ended earlier, at an instant not recorded.
-      return source.renewalOff &&
-        instantMs(ending.paidThrough) <= instantMs(source.now)
-        ? ending.paidThrough
-        : null;
+      // Premium ended when Stripe ended the subscription, or when its paid
+      // period or grace ran out if that came first; undated while the
+      // observation has not recorded Stripe's end.
+      return source.endedAt === null
+        ? null
+        : instantMs(source.endedAt) < instantMs(ending.accessUntil)
+          ? source.endedAt
+          : ending.accessUntil;
   }
 }
 

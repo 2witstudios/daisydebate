@@ -45,8 +45,23 @@ test('a paid invoice grants its actual line period and preserves cancellation sc
       },
       cancelAtPeriodEnd: true,
       cancelAt: null,
+      endedAt: null,
       amountMinor: 1000,
     },
+  });
+});
+
+test("an ended subscription carries Stripe's end instant", () => {
+  const observed = observe({
+    ...subscription,
+    status: 'canceled',
+    ended_at: end,
+  });
+  assert({
+    given: 'a subscription Stripe ended at its period end',
+    should: 'carry that instant beside the evidence, for display only',
+    actual: observed.kind === 'observed' ? observed.endedAt : observed,
+    expected: iso(end),
   });
 });
 

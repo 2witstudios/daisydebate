@@ -1,7 +1,7 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "344a4f42-d067-42b7-975a-a7ca71f53121",
+  "id": "38724a1f-266d-4d79-9ec0-0ee619436593",
   "prevIds": [
     "7e79d731-13da-401c-9f4d-23c22a8ff1fe"
   ],
@@ -3907,6 +3907,19 @@
       "generated": null,
       "identity": null,
       "name": "seat_count",
+      "entityType": "columns",
+      "schema": "public",
+      "table": "billing_subscriptions"
+    },
+    {
+      "type": "timestamp with time zone",
+      "typeSchema": null,
+      "notNull": false,
+      "dimensions": 0,
+      "default": null,
+      "generated": null,
+      "identity": null,
+      "name": "ended_at",
       "entityType": "columns",
       "schema": "public",
       "table": "billing_subscriptions"

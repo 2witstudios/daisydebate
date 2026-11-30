@@ -262,21 +262,21 @@ test('a paid period that ran out, or grace after a failed renewal, ends Premium 
   });
 });
 
-test('a subscription Stripe ended after a verified payment is closed with its paid-through instant', () => {
+test('a subscription Stripe ended after a verified payment is closed, with how long its access could last', () => {
   assert({
     given:
       'canceled or unpaid evidence before and after its paid period ends, and a failed renewal Stripe marked unpaid',
     should:
-      'say it closed and carry the paid-through instant, which is not when Stripe ended it',
+      'say it closed and carry the paid-through instant, or the end of the renewal grace',
     actual: [
       premiumEnding({ ...paid, lifecycle: 'canceled' }, period.startsAt),
       premiumEnding({ ...paid, lifecycle: 'canceled' }, period.endsAt),
       premiumEnding({ ...failed, lifecycle: 'unpaid' }, period.endsAt),
     ],
     expected: [
-      { kind: 'closed', paidThrough: period.endsAt },
-      { kind: 'closed', paidThrough: period.endsAt },
-      { kind: 'closed', paidThrough: period.endsAt },
+      { kind: 'closed', accessUntil: period.endsAt },
+      { kind: 'closed', accessUntil: period.endsAt },
+      { kind: 'closed', accessUntil: '2026-12-08T00:00:00.000Z' },
     ],
   });
 });

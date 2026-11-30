@@ -129,12 +129,13 @@ export function subscriptionAccess(
  * or past-due subscription whose paid period, or DEC-364's grace after a
  * failed renewal, has passed: `at` is that exact instant. `closed` is a
  * subscription Stripe ended (cancelled, unpaid or expired) after a verified
- * payment; the evidence holds its paid-through instant but not when Stripe
- * ended it, which is earlier when it was cancelled at once.
+ * payment: its Premium ended when Stripe ended it, or at `accessUntil` (the
+ * paid-through instant, or the end of a renewal's seven days of grace) if
+ * that came first.
  */
 export type PremiumEnding =
   | { readonly kind: 'ran-out'; readonly at: string }
-  | { readonly kind: 'closed'; readonly paidThrough: string };
+  | { readonly kind: 'closed'; readonly accessUntil: string };
 
 export function premiumEnding(
   evidence: SubscriptionEvidence,
@@ -150,8 +151,11 @@ export function premiumEnding(
   const paid = paidThrough(settlement)?.period ?? null;
   if (!paid || !validPeriod(paid) || now < instantMs(paid.startsAt))
     return null;
-  if (!['active', 'past_due'].includes(evidence.lifecycle))
-    return { kind: 'closed', paidThrough: paid.endsAt };
+  if (!['active', 'past_due'].includes(evidence.lifecycle)) {
+    const graceEnd =
+      settlement.kind === 'paid' ? undefined : tryAddMs(paid.endsAt, graceMs);
+    return { kind: 'closed', accessUntil: graceEnd ?? paid.endsAt };
+  }
   const verified = verifiedAccessPeriod(evidence);
   if (!verified) return null;
   const at =

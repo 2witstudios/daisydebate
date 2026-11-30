@@ -38,7 +38,8 @@ from `requireFlagAdmission` inside its canonical account-fenced transaction.
   (`billingSettingsSchema`): free, granted, club seat, Premium renewing
   (including the hour Stripe holds a renewal as a draft, `renewal_due`),
   cancelled until its end, payment due after a failed renewal (with the date
-  DEC-364's grace ends), or ended (dated when the evidence holds the instant).
+  DEC-364's grace ends), or ended (dated at the earlier of Stripe ending the
+  subscription, its `ended_at`, and its paid period or grace running out).
   `renewalSettlement` is the one rule, for Premium and Club plans alike, that
   reads a renewal as due or failed. The display Flag reader is new
   for each settings call; the durable purchase transaction independently

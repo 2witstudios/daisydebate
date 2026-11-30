@@ -27,6 +27,8 @@ export type SubscriptionObservation =
       readonly evidence: SubscriptionEvidence;
       readonly cancelAtPeriodEnd: boolean;
       readonly cancelAt: string | null;
+      /** When Stripe ended the subscription; null while it runs. */
+      readonly endedAt: string | null;
       /** The verified price the subscriber holds: current or grandfathered. */
       readonly amountMinor: number;
     };
@@ -213,6 +215,7 @@ export const observedTerms = (
   renewalOff: observed.cancelAtPeriodEnd || observed.cancelAt !== null,
   amountMinor: observed.amountMinor,
   seatCount: 'seatCount' in observed ? observed.seatCount : null,
+  endedAt: 'endedAt' in observed ? observed.endedAt : null,
 });
 
 /** Strip vendor payloads to verified billing facts; never store customer/contact/card data. */
@@ -243,6 +246,7 @@ export function normalizeSubscriptionObservation(
         evidence: evidence.data,
         cancelAtPeriodEnd: sub.cancel_at_period_end,
         cancelAt: sub.cancel_at === null ? null : iso(sub.cancel_at),
+        endedAt: sub.ended_at === null ? null : iso(sub.ended_at),
         amountMinor: amount,
       }
     : refuse;

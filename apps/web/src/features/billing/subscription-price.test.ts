@@ -102,9 +102,23 @@ test('renewal is off at the period end or on a set cancel date', () => {
       terms({ cancel_at: subscription.items.data[0]!.current_period_end }),
     ],
     expected: [
-      ['paid', { renewalOff: false, amountMinor: 2000, seatCount: null }],
-      ['paid', { renewalOff: true, amountMinor: 2000, seatCount: null }],
-      ['paid', { renewalOff: true, amountMinor: 2000, seatCount: null }],
+      [
+        'paid',
+        {
+          renewalOff: false,
+          amountMinor: 2000,
+          seatCount: null,
+          endedAt: null,
+        },
+      ],
+      [
+        'paid',
+        { renewalOff: true, amountMinor: 2000, seatCount: null, endedAt: null },
+      ],
+      [
+        'paid',
+        { renewalOff: true, amountMinor: 2000, seatCount: null, endedAt: null },
+      ],
     ],
   });
 });

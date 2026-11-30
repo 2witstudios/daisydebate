@@ -5,7 +5,7 @@ import { admitParticipants } from '@daisy/db/testing';
 import { createId } from '@paralleldrive/cuid2';
 import { instantMs, systemClock } from '@daisy/clock';
 import { noopErrorReporter } from '@daisy/observability';
-import { createTestApp, withSql } from './fixtures';
+import { createTestApp, removeAccount, withSql } from './fixtures';
 import { composer } from '../src/server/composition.test-support';
 import { createWorkWakes } from '../src/server/work-wakes';
 import { silentLogger } from '../src/server/test-loggers.test-support';
@@ -40,6 +40,20 @@ const SETTLES_WITHIN_MS = 25_000;
 const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
 const iso = (ms: number) => new Date(ms).toISOString();
 
+type Sql = Parameters<Parameters<typeof withSql>[0]>[0];
+/** Every public table's row count, in one statement (ISSUE-192: a suite leaves no rows). */
+const rowCounts = async (sql: Sql): Promise<ReadonlyMap<string, number>> =>
+  new Map(
+    (
+      (await sql`select relname as name,
+        (xpath('/row/n/text()', query_to_xml(format('select count(*) as n from public.%I', relname), false, true, '')))[1]::text::int as n
+        from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'`) as {
+        name: string;
+        n: number;
+      }[]
+    ).map(({ name, n }) => [name, n]),
+  );
+
 test('a member buys Premium at $10, renews, fails and recovers a renewal, cancels, ends, and closes their account, each step showing its billing state', async () =>
   withSql(async (sql) => {
     const { app, origin } = createTestApp({
@@ -63,6 +77,8 @@ test('a member buys Premium at $10, renews, fails and recovers a renewal, cancel
 
     const member = { userId: createId(), actorId: createId() };
     const instanceId = createId();
+    const before = await rowCounts(sql);
+    let customer: string | null = null;
     const routes = composeBillingRoutes({
       boundary: {
         logger: silentLogger,
@@ -155,7 +171,7 @@ test('a member buys Premium at $10, renews, fails and recovers a renewal, cancel
       // 1. The offer: a free member, nothing paid, checkout open.
       const offer = await settled('offer', (view) => view.plan === 'free');
       assert({
-        given: 'a free member with checkout open (the trial used up)',
+        given: 'a free member with checkout open',
         should:
           'show the free plan with Premium on offer and nothing to manage',
         actual: offer.view,
@@ -220,14 +236,18 @@ test('a member buys Premium at $10, renews, fails and recovers a renewal, cancel
         ],
         expected: [303, true, '/settings/billing'],
       });
-      const customer = owner!.customerId;
+      customer = owner!.customerId;
 
       // 5. Renewal: at the period's end Stripe charges the card again.
       await passed(renewsAt);
       // Stripe first holds the renewal as a draft for about an hour (LAUNCH-4.11).
       await world.beginRenewal(customer);
-      await Bun.sleep(1_500);
-      const held = await settings();
+      const held = (
+        await settled(
+          'draft',
+          (view) => view.plan === 'premium' && view.renewsAt === renewsAt,
+        )
+      ).view;
       assert({
         given:
           'the period over and Stripe still holding the renewal as a draft',
@@ -378,5 +398,28 @@ test('a member buys Premium at $10, renews, fails and recovers a renewal, cancel
       await listening.unlisten();
       await sql`delete from release_flags where key = 'premium-checkout'`;
       await sql`delete from service_instances where instance_id=${instanceId}`;
+      // Everything the journey wrote, by the member and their Stripe customer.
+      const user = member.userId;
+      const vendor = customer ?? '';
+      await sql`delete from billing_payment_observations where user_id=${user} or vendor_customer_id=${vendor}`;
+      await sql`delete from billing_refund_actions where user_id=${user} or vendor_customer_id=${vendor}`;
+      await sql`delete from billing_webhook_events where vendor_customer_id=${vendor}`;
+      await sql`delete from account_entitlement_grants where user_id=${user}`;
+      await sql`delete from billing_purchases where user_id=${user}`;
+      await sql`delete from billing_subscriptions where user_id=${user}`;
+      await sql`delete from billing_customers where user_id=${user} or vendor_customer_id=${vendor}`;
+      await sql`delete from necessary_evidence_erasure_requests where user_id=${user}`;
+      await sql`delete from account_age where user_id=${user}`;
+      await sql`delete from account_terms where user_id=${user}`;
+      await removeAccount({ userId: user });
     }
+    const after = await rowCounts(sql);
+    assert({
+      given: 'the journey cleaned up after itself',
+      should: 'leave no table with more rows than it began with',
+      actual: [...after]
+        .filter(([table, n]) => n > (before.get(table) ?? 0))
+        .map(([table, n]) => `${table}: ${before.get(table) ?? 0} -> ${n}`),
+      expected: [],
+    });
   }));

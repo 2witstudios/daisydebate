@@ -6,6 +6,7 @@ import {
   type BillingSettings,
   type BillingSettingsSource,
 } from './settings-view';
+import type { SubscriptionEvidence } from '@daisy/protocol/billing';
 setupRitewayBun();
 const source: BillingSettingsSource = {
   now: '2026-11-06T00:00:00.000Z',
@@ -15,6 +16,7 @@ const source: BillingSettingsSource = {
   granted: false,
   renewalOff: false,
   amountMinor: null,
+  endedAt: null,
   seat: null,
 };
 test('dark purchase release preserves billing management and shows no counter', () => {
@@ -307,51 +309,57 @@ test('a failed renewal is payment due until grace ends, then Premium ended at gr
   });
 });
 
-test('a subscription Stripe ended is dated only when it ended at its cancelled period end', () => {
-  const closed = (renewalOff: boolean, now: string) =>
+test('Premium Stripe ended is dated at its end, or when its access ran out if that came first', () => {
+  const paidPeriod = {
+    subscriptionId: 'sub_owned',
+    startsAt: '2026-11-01T00:00:00.000Z',
+    endsAt: '2026-12-01T00:00:00.000Z',
+  };
+  const closed = (
+    settlement: SubscriptionEvidence['settlement'],
+    endedAt: string | null,
+    now: string,
+  ) =>
     billingSettingsView({
       source: {
         ...source,
         now,
-        renewalOff,
-        evidence: {
-          lifecycle: 'canceled',
-          settlement: {
-            kind: 'paid',
-            invoiceId: 'in_paid',
-            period: {
-              subscriptionId: 'sub_owned',
-              startsAt: '2026-11-01T00:00:00.000Z',
-              endsAt: '2026-12-01T00:00:00.000Z',
-            },
-          },
-        },
+        endedAt,
+        evidence: { lifecycle: 'canceled', settlement },
       },
       configured: true,
       purchaseVisible: false,
     });
+  const paid = {
+    kind: 'paid' as const,
+    invoiceId: 'in_paid',
+    period: paidPeriod,
+  };
+  const failed = failedRenewal.evidence!.settlement;
+  const ended = (endedAt: string | null) => ({
+    plan: 'ended',
+    endedAt,
+    checkoutAvailable: false,
+    manageAvailable: true,
+  });
   assert({
     given:
-      'a cancelled-at-period-end subscription after its end, and one cancelled at once mid-period',
+      'cancelled at period end, cancelled at once mid-period, a failed renewal cancelled by Stripe after its grace and one within it, and an end not yet observed',
     should:
-      'date the first at its period end and leave the second undated, both ended',
+      'date each at the earlier of Stripe ending it and its access running out, and leave an unobserved end undated',
     actual: [
-      closed(true, '2026-12-02T00:00:00.000Z'),
-      closed(false, '2026-11-15T00:00:00.000Z'),
+      closed(paid, paidPeriod.endsAt, '2026-12-02T00:00:00.000Z'),
+      closed(paid, '2026-11-15T00:00:00.000Z', '2026-11-16T00:00:00.000Z'),
+      closed(failed, '2026-12-20T00:00:00.000Z', '2026-12-21T00:00:00.000Z'),
+      closed(failed, '2026-12-04T00:00:00.000Z', '2026-12-05T00:00:00.000Z'),
+      closed(paid, null, '2026-12-02T00:00:00.000Z'),
     ],
     expected: [
-      {
-        plan: 'ended',
-        endedAt: '2026-12-01T00:00:00.000Z',
-        checkoutAvailable: false,
-        manageAvailable: true,
-      },
-      {
-        plan: 'ended',
-        endedAt: null,
-        checkoutAvailable: false,
-        manageAvailable: true,
-      },
+      ended(paidPeriod.endsAt),
+      ended('2026-11-15T00:00:00.000Z'),
+      ended('2026-12-08T00:00:00.000Z'),
+      ended('2026-12-04T00:00:00.000Z'),
+      ended(null),
     ],
   });
 });

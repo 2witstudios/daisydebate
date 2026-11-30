@@ -107,6 +107,7 @@ test('actual native composition uses the injected public display reader afresh w
           granted: false,
           renewalOff: false,
           amountMinor: null,
+          endedAt: null,
         }),
         portalCustomer: async () => ({
           id: 'cus_original',
