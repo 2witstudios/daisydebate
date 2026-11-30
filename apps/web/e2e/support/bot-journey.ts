@@ -43,8 +43,38 @@ if (
   BOT_SPEECH_MS > 600_000
 )
   throw new Error('E2E_BOT_SPEECH_MS must be a legal speech length');
-/** How long the human holds the floor before yielding to the bot. */
+/** How long the human holds the floor, once their capture is live. */
 const HUMAN_SPEECH_MS = 3_000;
+/**
+ * The latest the human's capture may start in their speech. The join
+ * tolerance is 4 s (`CAPTURE_COVERAGE_TOLERANCE.joinMs`); a start past it
+ * leaves the opening unheard and the panel rules the transcript incomplete,
+ * so a slower start fails here, by name, first (ISSUE-1566).
+ */
+const HUMAN_CAPTURE_START_MS = 3_000;
+
+/**
+ * Where the human's capture began in their speech, once it is live: its first
+ * transcript observation from the speech's start (`media.capture.sealed`'s
+ * `captureStartMs`).
+ */
+async function liveHumanCaptureStart(roundId: string, segment: string) {
+  let start = Number.NaN;
+  await expect(async () => {
+    const { captures } = await botSpeechEvidence(roundId);
+    const capture = captures.find(
+      (row) =>
+        sameSeat(row.seat, sideSeat(affirmativeSide)) &&
+        row.segment === segment,
+    );
+    expect(
+      capture,
+      'the human’s capture is live in their speech',
+    ).toBeDefined();
+    start = capture!.captureStartMs;
+  }).toPass({ timeout: 30_000 });
+  return start;
+}
 
 /**
  * One human affirmative against a stored bot negative, judged by a stored
@@ -110,6 +140,12 @@ export async function proveHumanBotJourney(browser: Browser) {
     ).toBeVisible();
     const first = await openSpeech(host.context.request, view, 0);
     await checkIn(host, first.view, first.open.id);
+    // The hold starts only once the capture hears the human, so a slow start
+    // can never leave the whole speech unheard before the yield.
+    expect(
+      await liveHumanCaptureStart(view.id, first.open.rulesSegmentKey),
+      'the human’s capture started within 3 s of their speech',
+    ).toBeLessThan(HUMAN_CAPTURE_START_MS);
     await stage.waitForTimeout(HUMAN_SPEECH_MS);
     view = await yieldSpeech(host, first.view, affirmativeSide);
     const bot = await openSpeech(host.context.request, view, 1);

@@ -2,8 +2,9 @@ import { idSchema } from '@daisy/protocol/primitives';
 import { readLaunchDatabase } from './launch-evidence-database';
 
 /**
- * Provider accounting of every bot seat's runs, and each seat's authored lines
- * (ADR 0122); counts, lengths and states only, never text.
+ * Provider accounting of every bot seat's runs, each seat's authored lines
+ * (ADR 0122) and where each seat's capture began in each speech; counts,
+ * lengths, offsets and states only, never text.
  */
 if (import.meta.main) {
   try {
@@ -30,7 +31,19 @@ if (import.meta.main) {
         where u.round_id=${roundId} and u.bot_phrase_id is not null
         order by s.sequence,u.sequence`,
     );
-    process.stdout.write(JSON.stringify({ runs, lines }));
+    // The seal's own derivation: the first observation from the segment start.
+    const captures = await readLaunchDatabase(
+      (
+        tx,
+      ) => tx`select p.seat_kind as "seatKind",p.side,p.slot,s.rules_segment_key as segment,
+        greatest(0,floor(extract(epoch from min(o.observed_from)-s.started_at)*1000))::integer as "captureStartMs"
+        from transcript_observations o join round_participants p on p.id=o.round_participant_id
+        join round_segments s on s.id=o.segment_id
+        where o.round_id=${roundId}
+        group by p.seat_kind,p.side,p.slot,s.sequence,s.rules_segment_key,s.started_at
+        order by s.sequence,p.seat_kind,p.side,p.slot`,
+    );
+    process.stdout.write(JSON.stringify({ runs, lines, captures }));
   } catch {
     process.stderr.write(
       `${JSON.stringify({ event: 'bot.speech.evidence', outcome: 'refused' })}\n`,
