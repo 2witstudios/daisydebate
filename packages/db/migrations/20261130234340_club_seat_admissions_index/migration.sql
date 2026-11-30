@@ -1,1 +1,0 @@
-CREATE INDEX "account_access_events_principal_idx" ON "account_access_events" ("principal");
