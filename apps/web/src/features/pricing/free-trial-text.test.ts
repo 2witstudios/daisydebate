@@ -1,6 +1,7 @@
-import { assert, setupRitewayBun, test } from 'riteway/bun';
+import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import {
   casualAiJudgeCostText,
+  freeTrialKindsText,
   freeTrialLine,
   freeTrialText,
 } from './free-trial-text';
@@ -55,5 +56,24 @@ test('help says who pays for a casual AI judge, from the same trial', () => {
       'on casual rounds, an account’s first is free and the rest are part of Premium',
       'on casual rounds it is part of Premium',
     ],
+  });
+});
+
+describe('freeTrialKindsText', () => {
+  test('names the kinds left, in the trial’s own words, with no count', () => {
+    assert({
+      given: 'both kinds, only the analysis, and the kinds out of order',
+      should: 'join them in one order with their articles',
+      actual: [
+        freeTrialKindsText(['casual_ai_judge', 'round_analysis']),
+        freeTrialKindsText(['round_analysis']),
+        freeTrialKindsText(['round_analysis', 'casual_ai_judge']),
+      ],
+      expected: [
+        'an AI-judged casual Round and a Round analysis',
+        'a Round analysis',
+        'an AI-judged casual Round and a Round analysis',
+      ],
+    });
   });
 });

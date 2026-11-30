@@ -248,9 +248,43 @@ describe('member invitations (LAUNCH-13)', () => {
         summary: await store.memberInvitationSummary({ at: at() }),
       });
       const before = await read();
+      const invitedBy = await store.readOwnInviter(newcomer.userId);
+      // A block either way hides the inviter, as does a closed inviter.
+      const blockedBy = async (inviterBlocks: boolean) => {
+        const [low, high] = [inviter.actorId, newcomer.actorId].sort();
+        const lowBlocks = (low === inviter.actorId) === inviterBlocks;
+        await f.sql`insert into contact_pairs (low_actor_id,high_actor_id,low_blocks_high,high_blocks_low)
+          values (${low!},${high!},${lowBlocks},${!lowBlocks})`;
+        try {
+          return await store.readOwnInviter(newcomer.userId);
+        } finally {
+          // The pair restricts actor deletion: the fixture's teardown needs it gone.
+          await f.sql`delete from contact_pairs where low_actor_id=${low!} and high_actor_id=${high!}`;
+        }
+      };
+      const hidden = [await blockedBy(true), await blockedBy(false)];
+      await f.sql`update users set deleted_at=now(),email=null,name='',image=null where id=${inviter.userId}`;
+      hidden.push(await store.readOwnInviter(newcomer.userId));
+      await f.sql`update users set deleted_at=null where id=${inviter.userId}`;
       const roundId = await f.round({});
       await f.seat(roundId, 'affirmative', 0, newcomer.actorId);
       const after = await read();
+      const invitedByAfter = await store.readOwnInviter(newcomer.userId);
+      const [inviterRow] =
+        await f.sql`select username from users where id=${inviter.userId}`;
+      assert({
+        given:
+          'the newcomer the invitation admitted: before a first Round, blocked by and blocking the inviter, with the inviter closed, and after a first Round',
+        should:
+          'name their inviter on their Home only while unblocked, live and before a first Round (LAUNCH-14.9)',
+        actual: [
+          invitedBy,
+          ...hidden,
+          invitedByAfter,
+          await store.readOwnInviter(inviter.userId),
+        ],
+        expected: [inviterRow?.username, null, null, null, null, null],
+      });
       assert({
         given:
           'an accepted invitation, before and after its person sits in a Round',

@@ -4,6 +4,7 @@ import { renderMarkup } from '../test-support/rendered/markup';
 import { Dashboard } from '../ui/dashboard/dashboard';
 import { HeroBanner } from '../ui/dashboard/hero-banner/hero-banner';
 import { LiveNow } from '../ui/dashboard/live-now/live-now';
+import { liveCard } from '../features/watch/live-card.test-support';
 import { initialLinkForm } from '../ui/auth/request-link';
 import { createInitialState } from '../ui/store/state';
 import { UiStoreProvider } from '../ui/store/store';
@@ -32,7 +33,7 @@ const render = (): string =>
       hero: h(HeroBanner, {
         requestLink: () => Promise.resolve(initialLinkForm),
       }),
-      liveNow: h(LiveNow, { rounds: [] }),
+      liveNow: h(LiveNow, { rounds: [liveCard()] }),
     }),
   );
 
@@ -69,14 +70,15 @@ describe('Dashboard markup', () => {
     });
   });
 
-  test('leaves the lower cards off a phone for everyone', () => {
-    const lowerCards = (html: string) =>
-      /<div class="[^"]*grid-cols-dash-lower[^"]*max-narrow:hidden/.test(html);
+  test('leaves Live now off a phone', () => {
     assert({
-      given: 'a visitor and a member',
-      should: 'hide the tournament and Live now cards from both',
-      actual: [lowerCards(render()), lowerCards(renderWithGlance())],
-      expected: [true, true],
+      given: 'a dashboard with a Round live',
+      should: 'hide the Live now card below the phone width',
+      actual:
+        /<div class="max-narrow:hidden"><section[^>]*aria-label="Live now"/.test(
+          render(),
+        ),
+      expected: true,
     });
   });
 

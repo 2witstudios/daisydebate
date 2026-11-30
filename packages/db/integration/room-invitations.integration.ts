@@ -17,6 +17,7 @@ import {
   settleRoomInvitationsAfter,
 } from '../src/room-invitations/store';
 import { roomFacts } from '../src/room-command-facts';
+import { readOwnOpenRoomInvitation } from '../src/room-invitations/own-open';
 import { releaseMemberFromRooms } from '../src/room-restriction-release';
 import { rooms } from '../src/schema/rooms';
 import { eq } from 'drizzle-orm';
@@ -518,5 +519,60 @@ test('a host who withdraws and invites again owes an email about each invitation
           (select n.id from notifications n join room_invitations i on i.id=n.room_invitation_id
             where i.room_id=${other}))`;
     }
+  });
+});
+
+test('an invitee’s Home reads their newest open invitation, never across a block (LAUNCH-14.3)', async () => {
+  await withRoom(async (env) => {
+    const now = () => new Date().toISOString();
+    const read = () =>
+      readOwnOpenRoomInvitation(env.database, {
+        inviteeActorId: env.coach.actorId,
+        now: now(),
+      });
+    const before = await read();
+    await invite(env, env.coach.userId);
+    const open = await read();
+    const [room] = await env.f
+      .sql`select title from rooms where id=${env.roomId}`;
+    const hostsOwn = await readOwnOpenRoomInvitation(env.database, {
+      inviteeActorId: env.host.actorId,
+      now: now(),
+    });
+    const later = await readOwnOpenRoomInvitation(env.database, {
+      inviteeActorId: env.coach.actorId,
+      now: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
+    });
+    const [low, high] = [env.host.actorId, env.coach.actorId].sort();
+    await env.f
+      .sql`insert into contact_pairs (low_actor_id,high_actor_id,low_blocks_high,high_blocks_low)
+      values (${low!},${high!},${low === env.coach.actorId},${high === env.coach.actorId})`;
+    let blocked;
+    try {
+      blocked = await read();
+    } finally {
+      // The pair restricts actor deletion: the fixture's teardown needs it gone.
+      await env.f
+        .sql`delete from contact_pairs where low_actor_id=${low!} and high_actor_id=${high!}`;
+    }
+    assert({
+      given:
+        'a member before and after a host invites them to judge, the host themself, a read past expiry, and the invitee blocking the host',
+      should:
+        'name the Room, its host and the seat only while it is open and unblocked, and only to the invitee',
+      actual: [before, open, hostsOwn, later, blocked],
+      expected: [
+        null,
+        {
+          roomId: env.roomId,
+          title: room?.title,
+          inviter: env.host.userId,
+          seat: 'judge',
+        },
+        null,
+        null,
+        null,
+      ],
+    });
   });
 });

@@ -127,6 +127,12 @@ for (const screen of shellScreens) {
           await page.waitForLoadState('networkidle');
           await pinDynamicText(page, member.username, 'visual-member');
         }
+        // Live now shows only while another spec has a Round live (LAUNCH-14.5),
+        // so the frame is taken without it, as the baseline was.
+        await page.addStyleTag({
+          content:
+            'div:has(> section[aria-label="Live now"]) { display: none !important; }',
+        });
         // The card's avatar still derives from the random name, and the people
         // list (with the card at its top) shows whoever else is in the
         // database (ADR 0105).

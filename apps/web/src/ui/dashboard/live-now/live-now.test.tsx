@@ -7,22 +7,6 @@ import { LiveNow } from './live-now';
 setupRitewayBun();
 
 describe('LiveNow', () => {
-  test('nothing live', () => {
-    const view = renderAccessible(h(LiveNow, { rounds: [] })).within(
-      'region',
-      'Live now',
-    );
-    assert({
-      given: 'no live Rounds',
-      should: 'say so, and still lead to the listing',
-      actual: [
-        view.textContent().includes('Nothing live right now.'),
-        view.attribute('link', 'See all live debates', 'href'),
-      ],
-      expected: [true, '/watch'],
-    });
-  });
-
   test('a live Round', () => {
     const view = renderAccessible(h(LiveNow, { rounds: [liveCard()] })).within(
       'region',

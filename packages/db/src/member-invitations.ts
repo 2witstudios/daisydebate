@@ -205,6 +205,30 @@ export const memberInvitationOperations = ({
   readonly database: TxSource;
   readonly eventSink: DatabaseEventSink | undefined;
 }) => ({
+  /**
+   * Who invited this member into Daisy, for their Home (LAUNCH-14.9): the
+   * inviter's username on the invitation they accepted, until they reach a
+   * first Round. Null once they have, when no invitation admitted them, when
+   * the inviter's account is closed, or across a block either way.
+   */
+  readOwnInviter: (userId: string): Promise<string | null> =>
+    instrumented(eventSink, 'readOwnInviter', async () => {
+      const [row] = await query(
+        database,
+        z.object({ inviter: z.string().min(1) }),
+        sql`select iu.username as inviter
+          from member_invitations mi
+          join users iu on iu.id=mi.inviter_user_id and iu.deleted_at is null
+          where mi.accepted_user_id=${userId} and mi.state=${word('accepted')}
+            and not ${reachedFirstRoundSql(sql`mi.accepted_user_id`)}
+            and not exists (select 1 from actors ia join actors ma on ma.user_id=mi.accepted_user_id
+              join contact_pairs p on (p.low_actor_id=ia.id and p.high_actor_id=ma.id)
+                or (p.low_actor_id=ma.id and p.high_actor_id=ia.id)
+              where ia.user_id=mi.inviter_user_id and (p.low_blocks_high or p.high_blocks_low))
+          order by mi.ended_at desc nulls last, mi.id desc limit 1`,
+      );
+      return row?.inviter ?? null;
+    }),
   /** A member sends one invitation; an email one owes its mail in the same transaction. */
   createMemberInvitation: (input: {
     readonly inviterUserId: string;

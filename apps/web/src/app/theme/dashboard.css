@@ -53,10 +53,6 @@
   }
 }
 
-@utility grid-cols-dash-lower {
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-}
-
 @utility object-hero-photo {
   object-position: 50% 18%;
 }
