@@ -137,7 +137,8 @@ export const mediaCaptureOperations = (dependencies: CaptureDependencies) => ({
   },
   /**
    * Ends this exact epoch's lease now, so a successor need not wait out its
-   * expiry. Any other epoch or worker is left alone. The row stays: the next
+   * expiry. Its worker held the session until now, so a successor's capture
+   * lapse starts here (ADR 0973). Any other epoch or worker is left alone. The row stays: the next
    * claim still moves the epoch on.
    */
   releaseMediaWorkerLease(raw: unknown) {
@@ -146,7 +147,8 @@ export const mediaCaptureOperations = (dependencies: CaptureDependencies) => ({
       await runStatement(
         tx,
         sql`
-        update media_worker_leases set expires_at=least(expires_at,clock_timestamp())
+        update media_worker_leases set expires_at=least(expires_at,clock_timestamp()),
+          renewed_at=greatest(renewed_at,least(expires_at,clock_timestamp()))
         where session_id=${input.sessionId} and worker_id=${input.workerId}
           and epoch=${input.epoch}
           and session_id in (select id from media_sessions where round_id=${input.roundId})`,

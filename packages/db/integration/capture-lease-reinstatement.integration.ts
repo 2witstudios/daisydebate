@@ -185,3 +185,39 @@ test('only a claim that changes the epoch records a capture lapse (LAUNCH-8.9a, 
     });
   });
 });
+
+test('a lapse after a graceful release starts at the release (ADR 0973)', async () => {
+  await withClaimedCapture(async (f, capture) => {
+    // The worker last renewed 4 s ago, then lets go now.
+    await f.sql`update media_worker_leases set renewed_at=clock_timestamp()-interval '4 seconds' where session_id=${capture.lease.sessionId}`;
+    await capture.store.releaseMediaWorkerLease({
+      ...capture.lease,
+      epoch: 1,
+    });
+    const [lease] = (await f.sql`
+      select renewed_at >= expires_at as "releasedHeld" from media_worker_leases
+      where session_id=${capture.lease.sessionId}`) as {
+      releasedHeld: boolean;
+    }[];
+    await capture.store.claimMediaWorkerLease({
+      ...capture.lease,
+      workerId: createId(),
+      leaseMs: 15000,
+    });
+    const [latest] = (await f.sql`
+      select (lapsed_to - lapsed_from) < interval '3 seconds' as "fromRelease"
+      from media_capture_lapses where session_id=${capture.lease.sessionId}
+      order by lapsed_from desc limit 1`) as { fromRelease: boolean }[];
+    assert({
+      given:
+        'a worker that last renewed 4 s before it released, then a successor claim',
+      should:
+        'record the release as its last hold, so the lapse starts there, not 4 s earlier',
+      actual: {
+        releasedHeld: lease!.releasedHeld,
+        fromRelease: latest!.fromRelease,
+      },
+      expected: { releasedHeld: true, fromRelease: true },
+    });
+  });
+});
