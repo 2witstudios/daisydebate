@@ -53,7 +53,7 @@ test('unconfigured billing offers no vendor action', () => {
   });
 });
 
-test('paid access remains through its verified period and expires at the end even while vendor status stays active', () => {
+test('paid access ends at its verified period end; an active renewing plan reads as renewing until Stripe is observed, for at most seven days', () => {
   const endsAt = '2026-12-01T00:00:00.000Z';
   const paid = {
     ...source,
@@ -76,17 +76,23 @@ test('paid access remains through its verified period and expires at the end eve
     configured: true,
     purchaseVisible: false,
   });
-  const after = billingSettingsView({
-    source: { ...paid, now: endsAt },
-    configured: true,
-    purchaseVisible: false,
-  });
+  const at = (now: string, renewalOff = false) =>
+    billingSettingsView({
+      source: { ...paid, now, renewalOff },
+      configured: true,
+      purchaseVisible: false,
+    });
   assert({
     given:
-      'verified payment before and at the end of its period, vendor still active',
+      'verified payment before its end, at its end before the renewal is observed by Daisy, seven days on, and at its end with renewal off',
     should:
-      'show it renewing on its paid end, then ended at that instant, without extending the interval from vendor active',
-    actual: [before, after],
+      'show it renewing on its paid end, then renewing (Stripe renews it), then ended at the paid end, and ended at once when renewal was off',
+    actual: [
+      before,
+      at(endsAt),
+      at('2026-12-08T00:00:00.000Z'),
+      at(endsAt, true),
+    ],
     expected: [
       {
         plan: 'premium',
@@ -95,8 +101,22 @@ test('paid access remains through its verified period and expires at the end eve
         manageAvailable: true,
       },
       {
+        plan: 'renewing',
+        periodEndedAt: endsAt,
+        priceMinor: null,
+        manageAvailable: true,
+      },
+      {
         plan: 'ended',
         endedAt: endsAt,
+        owed: false,
+        checkoutAvailable: false,
+        manageAvailable: true,
+      },
+      {
+        plan: 'ended',
+        endedAt: endsAt,
+        owed: false,
         checkoutAvailable: false,
         manageAvailable: true,
       },
@@ -222,10 +242,17 @@ test('a viewer holds Premium on every plan but free and ended, and never when th
     {
       plan: 'ended',
       endedAt: at,
+      owed: false,
       checkoutAvailable: true,
       manageAvailable: true,
     },
     { plan: 'granted', manageAvailable: false },
+    {
+      plan: 'renewing',
+      periodEndedAt: at,
+      priceMinor: 1000,
+      manageAvailable: true,
+    },
     { plan: 'premium', renewsAt: at, priceMinor: 1000, manageAvailable: true },
     { plan: 'cancelled', endsAt: at, priceMinor: 1000, manageAvailable: true },
     {
@@ -241,13 +268,13 @@ test('a viewer holds Premium on every plan but free and ended, and never when th
     should:
       'hold Premium on all but free and ended, and not when nothing was read',
     actual: [...plans.map(holdsPremium), holdsPremium(null)],
-    expected: [false, false, true, true, true, true, true, false],
+    expected: [false, false, true, true, true, true, true, true, false],
   });
   assert({
     given: 'the same plans',
     should: 'offer a new Checkout only to free or ended with checkout open',
     actual: plans.map(canBuyPremium),
-    expected: [true, true, false, false, false, false, false],
+    expected: [true, true, false, false, false, false, false, false],
   });
 });
 
@@ -302,6 +329,7 @@ test('a failed renewal is payment due until grace ends, then Premium ended at gr
       {
         plan: 'ended',
         endedAt: '2026-12-08T00:00:00.000Z',
+        owed: true,
         checkoutAvailable: true,
         manageAvailable: true,
       },
@@ -339,6 +367,7 @@ test('Premium Stripe ended is dated at its end, or when its access ran out if th
   const ended = (endedAt: string | null) => ({
     plan: 'ended',
     endedAt,
+    owed: false,
     checkoutAvailable: false,
     manageAvailable: true,
   });
@@ -381,7 +410,7 @@ test('a beta grant or club seat outranks an ended subscription of your own', () 
   });
 });
 
-test('a renewal Stripe has not collected yet reads as Premium renewing, not ended', () => {
+test('a renewal Stripe has not collected yet reads as renewing, not ended', () => {
   const settlement = failedRenewal.evidence!.settlement;
   const view = billingSettingsView({
     source: {
@@ -401,11 +430,12 @@ test('a renewal Stripe has not collected yet reads as Premium renewing, not ende
   assert({
     given:
       'half an hour into the draft hour of a renewal Stripe has not collected',
-    should: 'show Premium renewing on the paid-through date, with the Portal',
+    should:
+      'show the renewal in progress since the paid-through instant, with the Portal',
     actual: view,
     expected: {
-      plan: 'premium',
-      renewsAt: '2026-12-01T00:00:00.000Z',
+      plan: 'renewing',
+      periodEndedAt: '2026-12-01T00:00:00.000Z',
       priceMinor: 1000,
       manageAvailable: true,
     },

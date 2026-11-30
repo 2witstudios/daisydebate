@@ -245,20 +245,38 @@ test('a member buys Premium at $10, renews, fails and recovers a renewal, cancel
       const held = (
         await settled(
           'draft',
-          (view) => view.plan === 'premium' && view.renewsAt === renewsAt,
+          (view) => view.plan === 'renewing' && view.periodEndedAt === renewsAt,
         )
       ).view;
+      // Premium is kept, not just shown: the due renewal's grace is granted.
+      const keptUntil = async () => {
+        const started = performance.now();
+        while (performance.now() - started < SETTLES_WITHIN_MS) {
+          const [row] =
+            await sql`select max(expires_at) as until from account_entitlement_grants
+              where user_id=${member.userId} and source='subscription' and entitlement='round_analysis'`;
+          const until = row?.until as Date | null;
+          if (until && until.getTime() > instantMs(renewsAt)) return until;
+          await Bun.sleep(250);
+        }
+        throw Error(`draft: Premium not kept past ${renewsAt}`);
+      };
+      const kept = await keptUntil();
       assert({
         given:
           'the period over and Stripe still holding the renewal as a draft',
-        should: 'keep showing Premium renewing on its paid-through date',
-        actual: held,
-        expected: {
-          plan: 'premium',
-          renewsAt,
-          priceMinor: 1000,
-          manageAvailable: true,
-        },
+        should:
+          'show the renewal in progress and keep Premium for the seven days a renewal has',
+        actual: [held, kept.toISOString()],
+        expected: [
+          {
+            plan: 'renewing',
+            periodEndedAt: renewsAt,
+            priceMinor: 1000,
+            manageAvailable: true,
+          },
+          iso(instantMs(renewsAt) + sevenDaysMs),
+        ],
       });
       await world.renew(customer);
       const renewed = await settled(
@@ -336,6 +354,7 @@ test('a member buys Premium at $10, renews, fails and recovers a renewal, cancel
         expected: {
           plan: 'ended',
           endedAt: recoveredRenewal,
+          owed: false,
           checkoutAvailable: true,
           manageAvailable: true,
         },

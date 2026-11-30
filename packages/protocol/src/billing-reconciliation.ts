@@ -51,19 +51,25 @@ function settlement(
 ): SubscriptionEvidence['settlement'] {
   const payment = newestPayment(previous && paid(previous), paid(next));
   if (!payment) return { kind: 'unpaid' };
-  const renewals = [next, ...(previous ? [previous] : [])]
+  const renews = (value: SubscriptionEvidence['settlement']) =>
+    (value.kind === 'renewal_due' || value.kind === 'renewal_failed') &&
+    value.previous.invoiceId === payment.invoiceId &&
+    samePeriod(value.previous.period, payment.period) &&
+    value.period.startsAt === payment.period.endsAt;
+  // A failed collection never reads as merely due or settled again: facts
+  // move forward. A due renewal holds only while the newest observation
+  // still names it; once Stripe stops holding it (voided, deleted) it is
+  // owed by nobody and grants nothing.
+  const failure = [next, ...(previous ? [previous] : [])]
     .map((evidence) => evidence.settlement)
-    .filter(
-      (value) =>
-        (value.kind === 'renewal_due' || value.kind === 'renewal_failed') &&
-        value.previous.invoiceId === payment.invoiceId &&
-        samePeriod(value.previous.period, payment.period) &&
-        value.period.startsAt === payment.period.endsAt,
-    );
-  // A failed collection never reads as merely due again: facts move forward.
+    .find((value) => value.kind === 'renewal_failed' && renews(value));
+  const due =
+    next.settlement.kind === 'renewal_due' && renews(next.settlement)
+      ? next.settlement
+      : undefined;
   return (
-    renewals.find((value) => value.kind === 'renewal_failed') ??
-    renewals.find((value) => value.kind === 'renewal_due') ?? {
+    failure ??
+    due ?? {
       kind: 'paid',
       invoiceId: payment.invoiceId,
       period: payment.period,

@@ -156,20 +156,22 @@ test('a renewal Stripe has not collected moves forward to failed or paid, never 
   };
   assert({
     given:
-      'paid then a due renewal, due then failed, failed then a stale due read, and due then the renewal paid',
+      'paid then a due renewal, due then failed, failed then a stale due read, due then the renewal paid, and due then the renewal voided',
     should:
-      'record the due renewal, then the failure, keep the failure over a stale due read, and settle at the new payment',
+      'record the due renewal, then the failure, keep the failure over a stale due read, settle at the new payment, and drop a renewal nobody owes',
     actual: [
       reconcileSubscriptionEvidence(paid, due)?.settlement.kind,
       reconcileSubscriptionEvidence(due, failed)?.settlement.kind,
       reconcileSubscriptionEvidence(failed, due)?.settlement.kind,
       reconcileSubscriptionEvidence(due, renewal)?.settlement,
+      reconcileSubscriptionEvidence(due, paid)?.settlement,
     ],
     expected: [
       'renewal_due',
       'renewal_failed',
       'renewal_failed',
       renewal.settlement,
+      paid.settlement,
     ],
   });
 });

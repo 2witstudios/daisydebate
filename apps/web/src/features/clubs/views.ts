@@ -155,12 +155,17 @@ function planView(read: ClubSeatingRead) {
     seatCount,
     seatsUsed: seatsUsed(seating, read.now),
     lowestSeatCount: lowestSeatCount(seating, read.now),
+    // A due renewal renews at the end of the period Stripe is collecting.
     renewsAt:
       access.kind === 'none'
         ? null
-        : access.kind === 'grace' && access.renewal === 'failed'
-          ? access.expiresAt
-          : access.period.endsAt,
+        : access.kind === 'paid'
+          ? access.period.endsAt
+          : access.renewal === 'failed'
+            ? access.expiresAt
+            : evidence?.settlement.kind === 'renewal_due'
+              ? evidence.settlement.period.endsAt
+              : access.period.endsAt,
     periodStartsAt: period?.startsAt ?? null,
     periodEndsAt: period?.endsAt ?? null,
     seatPriceMinor: unit,

@@ -106,6 +106,26 @@ function PlanPanel({ settings }: { readonly settings: BillingSettings }) {
           </div>
         </Panel>
       );
+    case 'renewing':
+      return (
+        <Panel title="Daisy Premium · renewing">
+          <div className="flex flex-col gap-3">
+            {settings.priceMinor ? (
+              <p className="text-lg">
+                <strong>{monthlyPrice(settings.priceMinor)}</strong>
+              </p>
+            ) : null}
+            <p>
+              Your month ended on <Day at={settings.periodEndedAt} />. Stripe is
+              taking the payment for the next one, which can take up to an hour.
+            </p>
+            {settings.manageAvailable ? (
+              <Portal>Manage billing or cancel</Portal>
+            ) : null}
+            <Terms />
+          </div>
+        </Panel>
+      );
     case 'cancelled':
       return (
         <Panel title="Daisy Premium · cancelled">
@@ -201,9 +221,17 @@ function PlanPanel({ settings }: { readonly settings: BillingSettings }) {
               )}{' '}
               Your analysis and Recordings stay yours.
             </p>
+            {settings.owed ? (
+              <p>
+                Your last payment is still owed. Pay it in Manage billing to get
+                Premium back.
+              </p>
+            ) : null}
             <Checkout settings={settings} />
             {settings.manageAvailable ? (
-              <Portal variant="secondary">Manage billing</Portal>
+              <Portal variant={settings.owed ? 'primary' : 'secondary'}>
+                Manage billing
+              </Portal>
             ) : null}
             <Terms />
           </div>

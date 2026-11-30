@@ -35,11 +35,15 @@ from `requireFlagAdmission` inside its canonical account-fenced transaction.
   purchase settles, the page re-reads itself every three seconds until current
   evidence shows Premium, and after 90 seconds says plainly that confirmation
   is late; the return URL never confirms anything. The plan is one state
-  (`billingSettingsSchema`): free, granted, club seat, Premium renewing
-  (including the hour Stripe holds a renewal as a draft, `renewal_due`),
+  (`billingSettingsSchema`): free, granted, club seat, Premium renewing on a
+  date, renewing now (the hour Stripe holds a renewal as a draft,
+  `renewal_due`, or the moments before that renewal is observed),
   cancelled until its end, payment due after a failed renewal (with the date
   DEC-364's grace ends), or ended (dated at the earlier of Stripe ending the
-  subscription, its `ended_at`, and its paid period or grace running out).
+  subscription, its `ended_at`, and its paid period or grace running out;
+  `owed` while Stripe still holds its unpaid invoice, when paying it in the
+  Portal is the way back). A due renewal holds only while the newest
+  observation still names it.
   `renewalSettlement` is the one rule, for Premium and Club plans alike, that
   reads a renewal as due or failed. The display Flag reader is new
   for each settings call; the durable purchase transaction independently

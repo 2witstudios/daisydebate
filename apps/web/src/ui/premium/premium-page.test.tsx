@@ -122,3 +122,17 @@ test('the terms say where cancelling happens', () => {
     expected: true,
   });
 });
+
+test('a member whose last payment is still owed is sent to billing to pay it', () => {
+  const view = renderAccessible(<PremiumPage offer="owed" />);
+  assert({
+    given: 'Premium ended with its renewal invoice still unpaid at Stripe',
+    should: 'say the payment is owed and link to billing, with no Get Premium',
+    actual: [
+      view.textContent().includes('Your last Premium payment is still owed.'),
+      view.attribute('link', 'Pay it in Billing', 'href'),
+      view.textContent().includes('Get Premium'),
+    ],
+    expected: [true, '/settings/billing', false],
+  });
+});

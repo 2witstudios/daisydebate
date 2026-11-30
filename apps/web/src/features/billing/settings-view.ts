@@ -37,13 +37,16 @@ const manage = { manageAvailable: z.boolean() };
  * - `club-seat`: Premium a club pays for (ADR 0148); a member who also pays
  *   for Premium themselves sees their own plan, which stays until they
  *   cancel it.
- * - `premium` (renewing, including the hour Stripe holds a renewal before
- *   collecting it), `cancelled` (renewal off, kept until `endsAt`) and
+ * - `premium` (renewing on `renewsAt`), `renewing` (the period ended and
+ *   Stripe is collecting the next: the hour it holds a renewal as a draft,
+ *   LAUNCH-4.11, or the moments before that renewal is observed),
+ *   `cancelled` (renewal off, kept until `endsAt`) and
  *   `payment-due` (a failed renewal, in DEC-364's grace until
  *   `graceEndsAt`): the member's own subscription.
  * - `ended`: their own Premium has ended. `endedAt` is that instant: when its
  *   paid period or grace ran out, or when Stripe ended the subscription if
  *   that came first; null only before an observation records Stripe's end.
+ *   `owed` while Stripe still holds the unpaid invoice (past due or unpaid).
  * Nothing here grants anything.
  */
 export const billingSettingsSchema = z.discriminatedUnion('plan', [
@@ -51,6 +54,8 @@ export const billingSettingsSchema = z.discriminatedUnion('plan', [
   z.strictObject({
     plan: z.literal('ended'),
     endedAt: instant.nullable(),
+    /** Stripe still holds an unpaid invoice: paying it in the Portal is the way back. */
+    owed: z.boolean(),
     ...checkout,
     ...manage,
   }),
@@ -65,6 +70,13 @@ export const billingSettingsSchema = z.discriminatedUnion('plan', [
   z.strictObject({
     plan: z.literal('premium'),
     renewsAt: instant,
+    priceMinor: price,
+    ...manage,
+  }),
+  z.strictObject({
+    plan: z.literal('renewing'),
+    /** The paid period that just ended; Stripe is collecting the next. */
+    periodEndedAt: instant,
     priceMinor: price,
     ...manage,
   }),
@@ -103,8 +115,25 @@ function endedAt(
   }
 }
 
-/** Display only: return-page claims and cached release flags never enter subscription authority. */
-export function billingSettingsView(input: {
+/** Stripe renews an active subscription whose renewal Daisy has not observed yet: at most this long. */
+const unobservedRenewalMs = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * An active, renewing subscription whose paid period has just ended before
+ * Daisy observed Stripe's renewal invoice: Stripe renews it, so it reads as
+ * renewing, for at most the grace a renewal has.
+ */
+const awaitingRenewal = (
+  source: BillingSettingsSource,
+  ending: PremiumEnding,
+) =>
+  ending.kind === 'ran-out' &&
+  !source.renewalOff &&
+  source.evidence?.lifecycle === 'active' &&
+  source.evidence.settlement.kind === 'paid' &&
+  instantMs(source.now) < instantMs(ending.at) + unobservedRenewalMs;
+
+function planOf(input: {
   readonly source: BillingSettingsSource;
   readonly configured: boolean;
   readonly purchaseVisible: boolean;
@@ -113,6 +142,7 @@ export function billingSettingsView(input: {
   const manageAvailable = input.configured && source.hasCustomer;
   const checkoutAvailable =
     input.configured && input.purchaseVisible && source.purchaseAllowed;
+  const priceMinor = source.amountMinor;
   const access = source.evidence
     ? subscriptionAccess(source.evidence, source.now)
     : ({ kind: 'none' } as const);
@@ -122,29 +152,29 @@ export function billingSettingsView(input: {
         ? {
             plan: 'cancelled',
             endsAt: access.period.endsAt,
-            priceMinor: source.amountMinor,
+            priceMinor,
             manageAvailable,
           }
         : {
             plan: 'premium',
             renewsAt: access.period.endsAt,
-            priceMinor: source.amountMinor,
+            priceMinor,
             manageAvailable,
           };
     case 'grace':
-      // A renewal Stripe has not collected yet is Premium renewing on its
-      // paid-through instant; a failed one is payment due (LAUNCH-4.11).
+      // A renewal Stripe has not collected yet is renewing; a failed one is
+      // payment due (LAUNCH-4.11).
       return access.renewal === 'due'
         ? {
-            plan: 'premium',
-            renewsAt: access.period.endsAt,
-            priceMinor: source.amountMinor,
+            plan: 'renewing',
+            periodEndedAt: access.period.endsAt,
+            priceMinor,
             manageAvailable,
           }
         : {
             plan: 'payment-due',
             graceEndsAt: access.expiresAt,
-            priceMinor: source.amountMinor,
+            priceMinor,
             manageAvailable,
           };
     case 'none': {
@@ -153,17 +183,37 @@ export function billingSettingsView(input: {
       const ending = source.evidence
         ? premiumEnding(source.evidence, source.now)
         : null;
-      return ending
-        ? {
-            plan: 'ended',
-            endedAt: endedAt(ending, source),
-            checkoutAvailable,
-            manageAvailable,
-          }
-        : { plan: 'free', checkoutAvailable, manageAvailable };
+      if (!ending) return { plan: 'free', checkoutAvailable, manageAvailable };
+      if (awaitingRenewal(source, ending))
+        return {
+          plan: 'renewing',
+          periodEndedAt: ending.kind === 'ran-out' ? ending.at : source.now,
+          priceMinor,
+          manageAvailable,
+        };
+      return {
+        plan: 'ended',
+        endedAt: endedAt(ending, source),
+        owed:
+          source.evidence?.lifecycle === 'past_due' ||
+          source.evidence?.lifecycle === 'unpaid',
+        checkoutAvailable,
+        manageAvailable,
+      };
     }
   }
 }
+
+/**
+ * Display only: return-page claims and cached release flags never enter
+ * subscription authority. The state is parsed before it leaves, so a fact
+ * outside the contract fails the route closed rather than every reader.
+ */
+export const billingSettingsView = (input: {
+  readonly source: BillingSettingsSource;
+  readonly configured: boolean;
+  readonly purchaseVisible: boolean;
+}): BillingSettings => billingSettingsSchema.parse(planOf(input));
 
 /** Whether this state can start a new Checkout: only a member with no Premium. */
 export const canBuyPremium = (settings: BillingSettings): boolean =>
@@ -172,8 +222,13 @@ export const canBuyPremium = (settings: BillingSettings): boolean =>
 
 /**
  * Whether the viewer already has Premium, however it is paid for: their own
- * subscription (renewing, cancelled until its paid end, or payment due), beta
+ * subscription (renewing, renewal in progress, cancelled until its paid end,
+ * or payment due), beta
  * access or a club seat. Display only: it words an offer and grants nothing.
  */
 export const holdsPremium = (settings: BillingSettings | null): boolean =>
   settings !== null && settings.plan !== 'free' && settings.plan !== 'ended';
+
+/** An ended plan whose last invoice Stripe still holds unpaid: the way back is paying it, not a new Checkout. */
+export const owesLastInvoice = (settings: BillingSettings): boolean =>
+  settings.plan === 'ended' && settings.owed;

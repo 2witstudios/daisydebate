@@ -16,9 +16,10 @@ const secondary = `${buttonClass('secondary')} min-h-nav-target self-start white
  * What a viewer can do with Premium here: `buy` (a visitor, an unread plan,
  * or a member whose checkout is open), `holds` (Premium already, however it
  * is paid for) or `closed` (a member with no Premium whose checkout is not
- * open yet).
+ * open yet), or `owed` (Premium ended with its last invoice still unpaid at
+ * Stripe: paying it in billing is the way back).
  */
-export type PremiumOffer = 'buy' | 'holds' | 'closed';
+export type PremiumOffer = 'buy' | 'holds' | 'closed' | 'owed';
 
 function PremiumAction({ offer }: { readonly offer: PremiumOffer }) {
   switch (offer) {
@@ -44,6 +45,17 @@ function PremiumAction({ offer }: { readonly offer: PremiumOffer }) {
         <p>
           <strong>Premium checkout isn’t open for your account yet.</strong>
         </p>
+      );
+    case 'owed':
+      return (
+        <>
+          <p>
+            <strong>Your last Premium payment is still owed.</strong>
+          </p>
+          <Link href="/settings/billing" className={primary}>
+            Pay it in Billing
+          </Link>
+        </>
       );
   }
 }

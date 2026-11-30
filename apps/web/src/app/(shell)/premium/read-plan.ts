@@ -2,6 +2,7 @@ import {
   billingSettingsSchema,
   canBuyPremium,
   holdsPremium,
+  owesLastInvoice,
 } from '../../../features/billing/settings-view';
 import type { PremiumOffer } from '../../../ui/premium/premium-page';
 import { requestIdentity } from '../../../lib/page-reads';
@@ -28,5 +29,6 @@ export async function requestPremiumOffer(): Promise<PremiumOffer> {
   );
   if (settings === null) return 'buy';
   if (holdsPremium(settings)) return 'holds';
+  if (owesLastInvoice(settings)) return 'owed';
   return canBuyPremium(settings) ? 'buy' : 'closed';
 }

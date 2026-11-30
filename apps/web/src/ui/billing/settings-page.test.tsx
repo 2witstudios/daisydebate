@@ -271,6 +271,7 @@ test('ended Premium says it ended and when, and offers it again only where check
         settings={{
           plan: 'ended',
           endedAt,
+          owed: false,
           checkoutAvailable,
           manageAvailable: true,
         }}
@@ -311,5 +312,60 @@ test('a return before the purchase settles keeps reading, never confirming from 
       view.textContent().includes('You have Premium'),
     ],
     expected: [1, true, true, false],
+  });
+});
+
+test('a renewal in progress says the month ended and Stripe is taking the next payment', () => {
+  const view = render(
+    <BillingSettingsPage
+      settings={{
+        plan: 'renewing',
+        periodEndedAt: endsAt,
+        priceMinor: 1000,
+        manageAvailable: true,
+      }}
+    />,
+  );
+  assert({
+    given: 'a period that ended on 17 Dec 2026 with Stripe collecting the next',
+    should: 'say so without a past renewal date, and keep the Portal',
+    actual: [
+      view.has('heading', 'Daisy Premium · renewing'),
+      view
+        .textContent()
+        .includes(
+          'Your month ended on 17 Dec 2026. Stripe is taking the payment for the next one',
+        ),
+      view.textContent().includes('Renews'),
+      view.has('button', 'Manage billing or cancel'),
+    ],
+    expected: [true, true, false, true],
+  });
+});
+
+test('ended Premium with its last invoice still owed points to paying it, not to a new Checkout', () => {
+  const view = render(
+    <BillingSettingsPage
+      settings={{
+        plan: 'ended',
+        endedAt: endsAt,
+        owed: true,
+        checkoutAvailable: false,
+        manageAvailable: true,
+      }}
+    />,
+  );
+  assert({
+    given: 'Premium ended after grace with the renewal invoice still unpaid',
+    should:
+      'say the last payment is owed and offer Manage billing, with no Get Premium',
+    actual: [
+      view
+        .textContent()
+        .includes('Your last payment is still owed. Pay it in Manage billing'),
+      view.has('button', 'Manage billing'),
+      view.textContent().includes('Get Premium'),
+    ],
+    expected: [true, true, false],
   });
 });

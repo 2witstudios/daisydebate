@@ -137,6 +137,13 @@ export type PremiumEnding =
   | { readonly kind: 'ran-out'; readonly at: string }
   | { readonly kind: 'closed'; readonly accessUntil: string };
 
+/** The lifecycles in which Stripe has stopped a subscription for good, or stopped collecting it. */
+const closedLifecycles: readonly string[] = [
+  'canceled',
+  'incomplete_expired',
+  'unpaid',
+];
+
 export function premiumEnding(
   evidence: SubscriptionEvidence,
   instant: string,
@@ -151,7 +158,10 @@ export function premiumEnding(
   const paid = paidThrough(settlement)?.period ?? null;
   if (!paid || !validPeriod(paid) || now < instantMs(paid.startsAt))
     return null;
-  if (!['active', 'past_due'].includes(evidence.lifecycle)) {
+  // Paused, trialing and incomplete subscriptions can still resume: not ended.
+  if (!['active', 'past_due', ...closedLifecycles].includes(evidence.lifecycle))
+    return null;
+  if (closedLifecycles.includes(evidence.lifecycle)) {
     const graceEnd =
       settlement.kind === 'paid' ? undefined : tryAddMs(paid.endsAt, graceMs);
     return { kind: 'closed', accessUntil: graceEnd ?? paid.endsAt };

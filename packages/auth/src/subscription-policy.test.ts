@@ -348,3 +348,15 @@ test('a due renewal projects the same grant windows a failed one does', () => {
     expected: subscriptionGrants(failed),
   });
 });
+
+test('a paused, trialing or incomplete subscription has not ended: Stripe can resume it', () => {
+  assert({
+    given:
+      'paid evidence under paused, trialing and incomplete lifecycles after its period',
+    should: 'report no ending',
+    actual: (['paused', 'trialing', 'incomplete'] as const).map((lifecycle) =>
+      premiumEnding({ ...paid, lifecycle }, period.endsAt),
+    ),
+    expected: [null, null, null],
+  });
+});
