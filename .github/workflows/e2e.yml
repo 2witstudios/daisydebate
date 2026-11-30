@@ -1,25 +1,8 @@
-name: Browser E2E
+name: green-on-first-run capture-start A/B (throwaway, never merged)
 
 on:
-  # A PR check (ADR 0159): staging has real
-  # testers, and the Launch suite now runs as shards inside the PR budget.
-  # A newer push to the same PR replaces the run in progress.
-  pull_request:
   push:
-    branches: [main]
-  # The nightly main run: every Playwright project (engines, mobile layouts
-  # and visual), where main pushes run Chromium alone (ADR 0083).
-  schedule:
-    - cron: '41 6 * * *'
-  # AUTH-6.2-AC7: the release-qualification gate (three consecutive full
-  # suite runs, retries disabled) runs only on manual dispatch, on this
-  # uncontended runner instead of a shared development machine, alongside
-  # the single-run push suite.
-  workflow_dispatch:
-    inputs:
-      review_spec:
-        description: 'Optional browser spec under apps/web/e2e for a review evidence run'
-        type: string
+    branches: ['green-on-first-run-ab/**']
 
 permissions:
   contents: read
@@ -35,6 +18,7 @@ concurrency:
 # never cascades into browser reds (ADR 0083).
 jobs:
   e2e:
+    if: false
     name: ${{ inputs.review_spec && 'Browser review capture' || 'Playwright browser suite' }}
     runs-on: ubuntu-24.04
     # Run 44896579773 completed its first two 612-test passes in 32 and 42
@@ -311,7 +295,7 @@ jobs:
   # (ephemeral local HTTPS) and its own database; Chromium only, through
   # the CDP virtual authenticator.
   admin:
-    if: ${{ !inputs.review_spec }}
+    if: false
     name: Admin E2E
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -421,18 +405,12 @@ jobs:
     # every shard retains its own sanitized evidence.
     # The nightly drills play whole Rounds in series: node kill, the eight
     # first-word Rounds, and one Freestyle bot Round at default lengths.
-    timeout-minutes: ${{ (matrix.cohort == 'node-kill' || matrix.speech) && 100 || 45 }}
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
         cohort:
-          - launch-1
-          - launch-2
-          - launch-3
           - launch-4
-          - launch-5
-          - realtime
-          - messaging
         # Nightly only. The first-word and bot Freestyle drills voice their
         # human speakers with espeak-ng, which `speech` installs.
         include: ${{ fromJSON(github.event_name == 'schedule' && '[{"cohort":"node-kill"},{"cohort":"first-word","speech":"espeak-ng"},{"cohort":"bot-freestyle","speech":"espeak-ng"}]' || '[]') }}
@@ -590,7 +568,27 @@ jobs:
       - name: Run real isolated Launch browser suite
         id: launch
         if: ${{ startsWith(matrix.cohort, 'launch-') }}
-        run: bun test:e2e:room-launch "--shard=${LAUNCH_COHORT#launch-}/5"
+        run: |
+          set -u
+          echo "cpu: $(lscpu | sed -n 's/^Model name:[[:space:]]*//p') ($(nproc) CPU)"
+          journeys() { bun test:e2e:room-launch --grep "human against a bot" --repeat-each=10 --workers=1 --retries=0 || true; }
+          rebuild() {
+            git checkout -q -f --detach "$1"
+            bun install --frozen-lockfile
+            bun slot:up
+            bun slot:reset-e2e
+            BETTER_AUTH_SECRET=ci-isolation-sentinel-auth-0000000000000000000000000000000000000 \
+            RECIPIENT_HASH_SECRET=ci-isolation-sentinel-recipient-hash-000000000000000000000000000 \
+            RESEND_API_KEY=ci-isolation-sentinel-resend-key \
+            RESEND_WEBHOOK_SECRET=ci-isolation-sentinel-webhook-secret \
+            bun run build
+          }
+          keep() { mkdir -p "$RUNNER_TEMP/ab/$1" && cp apps/web/test-results/room-launch-* "$RUNNER_TEMP/ab/$1/"; echo "segment $1 at $(git rev-parse --short HEAD)"; grep -ho '"captureStartMs":[0-9]*' apps/web/test-results/room-launch-server-*.log | tr '\n' ' '; echo; }
+          rebuild 6ead547c463b0f00f7f136bc9b4aa1a281ab1cf2; journeys; keep 1-wake
+          rebuild 940bf06e9ba520680059903072b8d50511f4204d; journeys; keep 2-main
+          rebuild 6ead547c463b0f00f7f136bc9b4aa1a281ab1cf2; journeys; keep 3-wake
+          rebuild 940bf06e9ba520680059903072b8d50511f4204d; journeys; keep 4-main
+          mkdir -p apps/web/test-results/ab && cp -r "$RUNNER_TEMP/ab/." apps/web/test-results/ab/
         env:
           CI: true
           ROOM_LAUNCH_NODE: node
@@ -618,7 +616,7 @@ jobs:
           # Re-measure when a Launch file or test is added.
           PWTEST_SHARD_WEIGHTS: '29:44:47:5:30'
           # Above a shard's measured run and below the job's own timeout.
-          DAISY_HEAVY_TIMEOUT_MINUTES: '35'
+          DAISY_HEAVY_TIMEOUT_MINUTES: '140'
       - name: Run authenticated generic realtime browser proof
         id: realtime_room
         if: ${{ matrix.cohort == 'realtime' && !cancelled() && steps.doctor.outcome == 'success' && steps.build.outcome == 'success' && steps.chromium.outcome == 'success' }}
