@@ -44,12 +44,11 @@ export const botAdmission: BotAdmission = {
             spoken: await session.readSpoken(),
           })
         : await (async () => {
-            const answered =
-              worker.kind === 'speech' && (await session.readAnswered());
-            const said =
-              worker.kind === 'speech' &&
-              !answered &&
-              (await session.readSaid());
+            // A point's one line is bought beside the speech's own answer,
+            // never in place of it (BOTI-3, BOTI-4).
+            const once = worker.kind === 'speech' && request.point !== true;
+            const answered = once && (await session.readAnswered());
+            const said = once && !answered && (await session.readSaid());
             return decideBotGeneration({
               kind: 'language',
               workerKind: worker.kind,

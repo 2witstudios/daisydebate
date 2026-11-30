@@ -12,6 +12,8 @@ import { startRoundAnalysisWorkers } from '../round-analysis/workers';
 import { startRoundBotWorkers } from '../round-bots/workers';
 import { startRoundJudgingWorkers } from '../round-judging/workers';
 import type { WorkWakes } from '../../server/work-wakes';
+import { followFloorOf } from '../round-media/composition';
+import { createRoundRuntimeOperations } from './operations';
 
 type Started = {
   readonly started: Promise<unknown>;
@@ -59,6 +61,13 @@ function startRoundWorkers(input: {
             ...input,
             policy: bots,
             budget: competitive,
+            // A bot seat presses through the one shared command path, as
+            // its own scoped agent principal (BOTI-1).
+            roundCommand: createRoundRuntimeOperations({
+              store: app.database,
+              nextSegmentId: () => app.ids.next(),
+              floorMoved: followFloorOf(app),
+            }).command,
             wake: input.wakes.of('round'),
           }),
         ]

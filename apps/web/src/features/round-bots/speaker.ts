@@ -2,8 +2,9 @@ import type { BotPublicationScope } from '@daisy/db/bot-publication';
 import { createAppError } from '@daisy/errors';
 import type { Waits } from '@daisy/clock';
 import { retryPauseMs, type DutyEvent, type Owed } from './duty';
+import { rebuiltSpeakerState, type SegmentRecord } from './rebuilt-duty';
 import {
-  initialSpeechState,
+  speechStateFrom,
   nextSpeechState,
   nextSpeechWork,
   phraseAt,
@@ -86,6 +87,11 @@ export function createBotSpeaker(input: {
     /** The scheduled seat asks first; every other cross-examination seat waits. */
     readonly opensExchange: boolean;
   };
+  /**
+   * What the stored Round held for this segment when the claim started: a
+   * restarted seat resumes its duty from it (INTX-20).
+   */
+  readonly resumed: SegmentRecord;
   /** Opens the answer to `to`; resolves once its first phrase exists, or it ended. */
   readonly generate: (
     scope: BotPublicationScope,
@@ -126,6 +132,16 @@ export function createBotSpeaker(input: {
     | 'discard'
     | 'publish'
   >;
+  /**
+   * The seat's points of information, when its Round takes bot points and
+   * it owns this speech (BOTI-3): asked at each sentence boundary, it holds
+   * the speech while a point holds the floor and hands back the reply to
+   * say before the speech resumes from its cursor. The plan, the voices in
+   * hand and the cursor are kept through the hold.
+   */
+  readonly points?: {
+    readonly boundary: (signal: AbortSignal) => Promise<BotSpeechJob | null>;
+  };
   readonly nextId: () => string;
   readonly maxAttempts: number;
   /**
@@ -143,7 +159,7 @@ export function createBotSpeaker(input: {
     asks: opensExchange,
     maxAttempts: input.maxAttempts,
   };
-  let state = initialSpeechState(rules);
+  let state = speechStateFrom(rebuiltSpeakerState(rules, input.resumed));
   // Paid answers and pending I/O are resources keyed by the pure receipt ledger.
   const freshGoods = () => ({
     generated: null as Generated | null,
@@ -336,6 +352,17 @@ export function createBotSpeaker(input: {
       record({ type: 'publishing', active: false });
     }
   };
+  /** Says a point's reply between two phrases of the speech, under its hard stop. */
+  const sayReply = async (job: BotSpeechJob, signal: AbortSignal) => {
+    const stopAtMs = stopAt(state);
+    if (stopAtMs === null) throw createAppError('CONFLICT', STOPPED);
+    record({ type: 'publishing', active: true });
+    try {
+      return await input.publication.publish(job, signal, stopAtMs);
+    } finally {
+      record({ type: 'publishing', active: false });
+    }
+  };
   const stepBackIfTailCut = () => {
     if (tailWasCut(state, input.publication.tailCut))
       record({ type: 'tail-cut', generation: state.generation });
@@ -412,6 +439,17 @@ export function createBotSpeaker(input: {
           await holdOpening(signal);
           await floorClear(signal);
           work('publish');
+          if (input.points) {
+            const reply = await unlessStopped(
+              input.points.boundary(signal),
+              signal,
+            );
+            if (
+              reply !== null &&
+              phraseVerdict(await sayReply(reply, signal)) === 'segment-ended'
+            )
+              return dropAhead();
+          }
           const speaking = speak(signal);
           prepareAhead(state.turn.cursor + 1);
           const outcome = await speaking.catch((error: unknown) => {

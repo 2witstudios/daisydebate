@@ -103,6 +103,8 @@ export function createBotGenerationOperations(input: {
                     eq(agentRuns.kind, 'speech'),
                     sql`${agentRuns.configurationSnapshot}->>'segmentId' = ${scope.segmentId}`,
                     sql`${agentRuns.configurationSnapshot}->>'providerOutcome' = 'received'`,
+                    // A point's line is not the speech's answer.
+                    sql`coalesce((${agentRuns.configurationSnapshot}->>'point')::boolean, false) = false`,
                   ),
                 )
                 .limit(1);
@@ -180,6 +182,9 @@ export function createBotGenerationOperations(input: {
                   parentAgentRunId: scope.agentRunId,
                   executionTokenDigest: leaseTokenDigest(executionToken),
                   providerOutcome: 'unknown',
+                  ...(request.kind === 'language' && request.point
+                    ? { point: true }
+                    : {}),
                 },
               });
               writing();
@@ -261,7 +266,15 @@ export function createBotGenerationOperations(input: {
 }
 
 export type GenerationRequest =
-  | { readonly kind: 'language' }
+  | {
+      readonly kind: 'language';
+      /**
+       * A point of information's one line (BOTI-3, BOTI-4): an opponent's
+       * question or a speaker's reply. It is never the seat's own turn, so
+       * it neither counts as nor is refused by a speech already answered.
+       */
+      readonly point?: boolean;
+    }
   | { readonly kind: 'tts'; readonly characters: number };
 export type Execution = { readonly id: string; readonly token: string };
 export type Usage = {
@@ -286,7 +299,7 @@ export function refuseFinalSpeech(message: string) {
 }
 
 const generationRequestSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('language') }),
+  z.object({ kind: z.literal('language'), point: z.boolean().optional() }),
   z.object({
     kind: z.literal('tts'),
     characters: z.number().min(1).refine(validCount),

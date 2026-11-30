@@ -1,0 +1,62 @@
+import { initialSpeakerState, type DutyRules, type SpeakerState } from './duty';
+
+/** One line said in the claim's segment, as stored: whose, and when it ended (database ms). */
+export type SaidLine = {
+  readonly participantId: string;
+  readonly endedAtMs: number;
+};
+
+/** What the stored Round says this seat's segment holds when its claim starts. */
+export type SegmentRecord = {
+  /** The claim's own seat. */
+  readonly self: string;
+  /** The seats this seat answers in cross-examination. */
+  readonly peers: readonly string[];
+  /** The segment's lines, in transcript order. */
+  readonly lines: readonly SaidLine[];
+};
+
+/**
+ * The duty a seat resumes when its claim starts over the stored segment
+ * (INTX-20). In cross-examination the transcript says who is owed what: the
+ * seat's own line after its peers' last means its question or answer stands,
+ * so it waits and never says it again; a peer's line after the seat's own
+ * last is owed an answer, so a restart never drops it. A restarted asker
+ * does not press: its own last line may already have been the press. A
+ * speech, and a segment with nothing said yet, start as a fresh claim does.
+ */
+export const rebuiltSpeakerState = (
+  rules: DutyRules,
+  record: SegmentRecord,
+): SpeakerState => {
+  const fresh = initialSpeakerState(rules);
+  if (!rules.crossEx) return fresh;
+  const ownAt = record.lines.findLastIndex(
+    (line) => line.participantId === record.self,
+  );
+  const peerAt = record.lines.findLastIndex((line) =>
+    record.peers.includes(line.participantId),
+  );
+  const peer = record.lines[peerAt];
+  if (peer !== undefined && peerAt > ownAt)
+    return {
+      ...fresh,
+      duty: {
+        status: 'owed',
+        to: {
+          kind: 'peer-turn',
+          peer: peer.participantId,
+          spokeUntilMs: peer.endedAtMs,
+        },
+        attempts: 0,
+        setbacks: 0,
+        paused: false,
+      },
+    };
+  if (ownAt < 0) return fresh;
+  return {
+    duty: { status: 'waiting', unanswered: false, yielded: null },
+    answeredThroughMs: peer?.endedAtMs ?? null,
+    midTurn: [],
+  };
+};
