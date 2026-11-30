@@ -77,6 +77,13 @@ mock.module(join(import.meta.dir, '../home/page-reads.ts'), () => ({
     trial: { kind: 'none' },
   }),
 }));
+mock.module(
+  join(import.meta.dir, '../member-invitations/page-reads.ts'),
+  () => ({
+    requestOwnInvitations: async () => null,
+    requestInvitationEmailOffered: async () => false,
+  }),
+);
 mock.module(join(import.meta.dir, '../flags/page-reads.ts'), () => ({
   // The event Room pages reach the release reader through their form action.
   requestReleaseEnabled: async () => false,
@@ -263,6 +270,8 @@ const rendered: Readonly<Record<string, () => Promise<{ default: unknown }>>> =
     '(shell)/notifications/page.tsx': () =>
       import('../../app/(shell)/notifications/page'),
     '(shell)/friends/page.tsx': () => import('../../app/(shell)/friends/page'),
+    '(shell)/invitations/page.tsx': () =>
+      import('../../app/(shell)/invitations/page'),
     '(shell)/judge/page.tsx': () => import('../../app/(shell)/judge/page'),
     '(shell)/judge/ballot/[roundId]/page.tsx': () =>
       import('../../app/(shell)/judge/ballot/[roundId]/page'),
@@ -419,6 +428,7 @@ describe('guarded pages', () => {
         '/clubs',
         '/friends',
         '/host/leagues',
+        '/invitations',
         '/judge',
         '/leagues',
         '/lobby',

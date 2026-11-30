@@ -1,3 +1,4 @@
+import { emptyInvitationSummary } from './invitation-summary.test-support';
 import type { PreapprovalResult } from '@daisy/protocol/beta-preapproval';
 import { signOperatorRequest } from '@daisy/auth/operator-signature';
 import { noopErrorReporter } from '@daisy/observability';
@@ -51,6 +52,7 @@ export const api = (overrides: Partial<OperatorApiDependencies> = {}) => {
       recordingWithdrawalCommand: async () => ({ v: 1, outcome: 'applied' }),
     },
     store: {
+      memberInvitationSummary: async () => emptyInvitationSummary,
       flagCommand: async (input) => {
         calls.commands.push(input);
         return { commandId: input.commandId, key: input.key, revision: 1 };

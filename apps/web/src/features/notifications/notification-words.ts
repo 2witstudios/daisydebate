@@ -132,6 +132,12 @@ export const notificationWords = (
         text: 'A friend request is waiting for your approval.',
         href: '/settings/parental-controls#waiting-for-you',
       };
+    case 'member_invitation_accepted':
+      // Their profile is where the inviter challenges them to a first Round.
+      return {
+        text: `@${subject.member} joined Daisy from your invitation.`,
+        href: `/profile/${encodeURIComponent(subject.member)}`,
+      };
     case 'dm_request':
       return {
         text: `${subject.from ? `@${subject.from}` : 'A member'} sent you a message request.`,

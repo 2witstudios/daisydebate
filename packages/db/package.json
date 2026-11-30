@@ -76,6 +76,7 @@
     "./stores/listen": "./src/stores/listen.ts",
     "./stores/lobbies": "./src/stores/lobbies.ts",
     "./stores/mail": "./src/stores/mail.ts",
+    "./stores/member-invitations": "./src/stores/member-invitations.ts",
     "./stores/media-capture": "./src/stores/media-capture.ts",
     "./stores/media-releases": "./src/stores/media-releases.ts",
     "./stores/media-sessions": "./src/stores/media-sessions.ts",

@@ -12,9 +12,11 @@ const startBillingWork = ({
   app,
   instanceId,
   waits,
+  wakes,
   vendorFetch: fetch,
-}: ProcessWork) =>
-  featureWork({
+}: ProcessWork) => {
+  const wake = wakes.of('billing');
+  return featureWork({
     usageRecovery: startUsageRecovery({ app, instanceId, waits }),
     billingEconomics: startBillingEconomics({ app, instanceId, waits }),
     billingSubscriptions: startBillingSubscriptions({
@@ -22,11 +24,31 @@ const startBillingWork = ({
       instanceId,
       waits,
       fetch,
+      wake,
     }),
-    billingRefunds: startBillingRefunds({ app, instanceId, waits, fetch }),
-    billingPurchases: startBillingPurchases({ app, instanceId, waits, fetch }),
-    billingCleanup: startBillingCleanup({ app, instanceId, waits, fetch }),
+    billingRefunds: startBillingRefunds({
+      app,
+      instanceId,
+      waits,
+      fetch,
+      wake,
+    }),
+    billingPurchases: startBillingPurchases({
+      app,
+      instanceId,
+      waits,
+      fetch,
+      wake,
+    }),
+    billingCleanup: startBillingCleanup({
+      app,
+      instanceId,
+      waits,
+      fetch,
+      wake,
+    }),
   });
+};
 
 /** This feature in the web process: its background work. */
 export const billingInProcess: ProcessFeature = {

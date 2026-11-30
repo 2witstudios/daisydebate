@@ -269,6 +269,12 @@ export function createOperatorApiStub(input: {
       return response;
     }
     if (route.route === 'listAccounts') return json(200, list(url));
+    if (route.route === 'readInvitationSummary')
+      return json(200, {
+        windowDays: 30,
+        recent: { sent: 0, accepted: 0, reachedFirstRound: 0 },
+        allTime: { accepted: 0, reachedFirstRound: 0 },
+      });
     return route.route === 'readCommand' ? readBack(id) : command(id, body);
   }
 

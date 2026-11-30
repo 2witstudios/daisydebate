@@ -344,7 +344,10 @@ test('a Club claim is read as a Club plan and applies its verified seat count (A
     should: 'apply paid evidence with the seat count',
     actual: applied,
     expected: [
-      ['paid', { renewalOff: false, amountMinor: 1000, seatCount: 14 }],
+      [
+        'paid',
+        { renewalOff: false, amountMinor: 1000, seatCount: 14, endedAt: null },
+      ],
     ],
   });
   const premium: unknown[] = [];

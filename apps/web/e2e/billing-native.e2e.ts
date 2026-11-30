@@ -40,10 +40,8 @@ test('a member reads their plan without counters and return claims cannot grant 
   expect(current.status()).toBe(200);
   expect(current.headers()['cache-control']).toBe('no-store');
   const view = await current.json();
-  expect(view.plan).toBe('granted');
-  expect(view.accessEndsAt).toBeNull();
-  expect(view.checkoutAvailable).toBe(false);
-  expect(view.manageAvailable).toBe(false);
+  // The granted state carries only its own facts: no dates, no checkout (LAUNCH-4.1).
+  expect(view).toEqual({ plan: 'granted', manageAvailable: false });
   expect(JSON.stringify(view)).not.toMatch(
     /userId|actorId|customerId|sessionId/,
   );

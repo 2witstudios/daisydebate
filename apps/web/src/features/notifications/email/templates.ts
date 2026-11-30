@@ -109,6 +109,17 @@ export const notificationEmailWords = (
         href,
       };
     }
+    case 'member_invitation_accepted':
+      return {
+        subject: `@${item.member} joined Daisy from your invitation`,
+        preheader: 'Challenge them to your first debate together.',
+        eyebrow: 'Invitation accepted',
+        headline: `@${item.member} is on Daisy.`,
+        paragraph:
+          'They joined from your invitation. Open their profile to challenge them to a debate.',
+        linkLabel: 'Challenge them',
+        href,
+      };
     case 'dm_request': {
       // Messages lists the request first; a conversation's identifier never
       // reaches the mail provider.

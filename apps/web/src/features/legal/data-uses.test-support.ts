@@ -3,6 +3,7 @@ import { premiumOfferPrice } from '../billing/premium-price';
 import { CHALLENGE_TTL_MS } from '../challenges/operations';
 import { dec251ContactsPolicy } from '../contacts/request-policy';
 import { INVITATION_DAYS } from '../parental-controls/guardian-invitation';
+import { MEMBER_INVITATION_TTL_MS } from '@daisy/protocol/member-invitation';
 import { OFFICIALS_RECORDING_RETENTION_MS } from '../recording/audience';
 import { REPORT_EVIDENCE_RETENTION_MS } from '../reports/operations';
 import {
@@ -255,6 +256,16 @@ export const dataClassUses: Readonly<Record<string, DataUse>> = {
   'Room invitations': disclosed(
     said('how-long', 'room or club seat invitation'),
   ),
+  'Member invitations': disclosed(
+    said(
+      'what-we-keep',
+      'If you invite someone: the email address you enter',
+      'for a link only a one-way hash of it',
+      'If someone invited you by email and you have no account',
+    ),
+    said('how-long', 'an accepted invitation keeps who invited whom'),
+    said('young-members', 'Daisy sends no invitation email for them'),
+  ),
   'Organization membership and authority': disclosed(
     said('what-we-keep', 'clubs, schools and leagues you belong to'),
   ),
@@ -349,6 +360,13 @@ type BoundPeriod = {
  * owning code's named value, so the test binds the words to it.
  */
 export const boundPeriods: Readonly<Record<string, BoundPeriod>> = {
+  'A member invitation’s life (DEC-559)': {
+    windowMs: MEMBER_INVITATION_TTL_MS,
+    disclosure: said(
+      'how-long',
+      'An invitation stops working 14 days after it is sent',
+    ),
+  },
   'The officials’ casual recording (TAB-6.15)': {
     windowMs: OFFICIALS_RECORDING_RETENTION_MS,
     disclosure: said(
@@ -462,6 +480,10 @@ export const retentionUses: Readonly<Record<string, RetentionUse>> = {
     'Room chat is deleted 180 days',
   ),
   'retention.room_commands': internal(ledger),
+  'retention.member_invitations': stated(
+    'how-long',
+    'is deleted 30 days after that unless it was accepted',
+  ),
   'retention.room_invitations': stated(
     'how-long',
     'a room or club seat invitation 30 days after it ends',

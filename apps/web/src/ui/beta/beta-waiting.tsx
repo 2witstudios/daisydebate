@@ -1,6 +1,9 @@
 import Link from 'next/link';
 import { destinationHref } from '../../features/destinations/destinations';
 import { cn } from '../cn';
+import type { AcceptFormState } from '../../features/member-invitations/accept-form';
+import type { FormAction } from '../form-action/form-action';
+import { AcceptInvitation } from '../invitations/accept-invitation';
 import { OnboardingFrame } from '../onboarding/frame/frame';
 import {
   AccountExit,
@@ -18,6 +21,12 @@ export type BetaWaitingProps = {
   readonly ageHref: string;
   /** Back from a sign-out that did not happen (ISSUE-691). */
   readonly signOutFailed?: boolean;
+  /** A member's invitation this waiting account can accept (LAUNCH-13.3). */
+  readonly invitation?: {
+    readonly invitationId: string;
+    readonly inviter: string;
+  } | null;
+  readonly acceptAction?: FormAction<AcceptFormState>;
 };
 
 const marker =
@@ -100,6 +109,8 @@ export function BetaWaiting({
   reason,
   ageHref,
   signOutFailed = false,
+  invitation = null,
+  acceptAction,
 }: BetaWaitingProps) {
   const paused = reason === 'revoked';
   if (reason === 'age-required')
@@ -141,6 +152,14 @@ export function BetaWaiting({
             : 'Daisy is in a private beta. Your account is set up, and we will email you as soon as you are in.'}
         </p>
       </div>
+      {invitation && acceptAction ? (
+        <AcceptInvitation
+          // A new offer starts afresh: an earlier refusal never sits under it.
+          key={invitation.invitationId}
+          invitation={invitation}
+          action={acceptAction}
+        />
+      ) : null}
       {paused ? (
         <Link className={`${link} self-start`} href="/leaderboard">
           See the leaderboard

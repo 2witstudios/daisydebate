@@ -1,5 +1,9 @@
 import { assert, setupRitewayBun, test } from 'riteway/bun';
-import { subscriptionAccess, subscriptionGrants } from './subscription-policy';
+import {
+  premiumEnding,
+  subscriptionAccess,
+  subscriptionGrants,
+} from './subscription-policy';
 import type { SubscriptionEvidence } from '@daisy/protocol/billing';
 import { currentEntitlementGrants } from './entitlement-validity';
 
@@ -54,6 +58,7 @@ test('verified paid intervals are half-open and vendor active alone is insuffici
 test('failed renewal grace is anchored to previously verified paid-through, never observation time', () => {
   const grace = {
     kind: 'grace',
+    renewal: 'failed',
     period,
     expiresAt: '2026-12-08T00:00:00.000Z',
   };
@@ -233,5 +238,125 @@ test('a verified failed renewal projects the whole paid-to-grace interval before
       ],
       [],
     ],
+  });
+});
+
+test('a paid period that ran out, or grace after a failed renewal, ends Premium at its exact instant', () => {
+  const graceEnds = '2026-12-08T00:00:00.000Z';
+  assert({
+    given:
+      'paid evidence during and after its period, and failed-renewal evidence during and after grace',
+    should: 'say nothing while access lasts, then name the instant it ran out',
+    actual: [
+      premiumEnding(paid, '2026-11-15T00:00:00.000Z'),
+      premiumEnding(paid, period.endsAt),
+      premiumEnding(failed, '2026-12-03T00:00:00.000Z'),
+      premiumEnding(failed, graceEnds),
+    ],
+    expected: [
+      null,
+      { kind: 'ran-out', at: period.endsAt },
+      null,
+      { kind: 'ran-out', at: graceEnds },
+    ],
+  });
+});
+
+test('a subscription Stripe ended after a verified payment is closed, with how long its access could last', () => {
+  assert({
+    given:
+      'canceled or unpaid evidence before and after its paid period ends, and a failed renewal Stripe marked unpaid',
+    should:
+      'say it closed and carry the paid-through instant, or the end of the renewal grace',
+    actual: [
+      premiumEnding({ ...paid, lifecycle: 'canceled' }, period.startsAt),
+      premiumEnding({ ...paid, lifecycle: 'canceled' }, period.endsAt),
+      premiumEnding({ ...failed, lifecycle: 'unpaid' }, period.endsAt),
+    ],
+    expected: [
+      { kind: 'closed', accessUntil: period.endsAt },
+      { kind: 'closed', accessUntil: period.endsAt },
+      { kind: 'closed', accessUntil: '2026-12-08T00:00:00.000Z' },
+    ],
+  });
+});
+
+test('Premium that never started has not ended', () => {
+  assert({
+    given:
+      'an unsettled first payment, a paid period not yet begun, and an unreadable instant',
+    should: 'never report an ending',
+    actual: [
+      premiumEnding(
+        { lifecycle: 'incomplete_expired', settlement: { kind: 'unpaid' } },
+        period.endsAt,
+      ),
+      premiumEnding(paid, '2026-10-31T23:59:59.999Z'),
+      premiumEnding(paid, 'not-an-instant'),
+    ],
+    expected: [null, null, null],
+  });
+});
+
+const due: SubscriptionEvidence = {
+  lifecycle: 'active',
+  settlement:
+    failed.settlement.kind === 'renewal_failed'
+      ? { ...failed.settlement, kind: 'renewal_due' }
+      : failed.settlement,
+};
+
+test('a renewal Stripe has not collected yet keeps Premium as grace does, bounded by the same seven days', () => {
+  const grace = {
+    kind: 'grace' as const,
+    renewal: 'due' as const,
+    period,
+    expiresAt: '2026-12-08T00:00:00.000Z',
+  };
+  assert({
+    given:
+      'an active subscription whose adjacent renewal invoice is still a draft, at the period end, an hour on, and after seven days',
+    should:
+      'keep Premium from the paid-through instant, then end it at seven days if the renewal never settles',
+    actual: [
+      period.endsAt,
+      '2026-12-01T01:00:00.000Z',
+      '2026-12-08T00:00:00.000Z',
+    ].map((now) => subscriptionAccess(due, now)),
+    expected: [grace, grace, { kind: 'none' }],
+  });
+});
+
+test('a due renewal outside an active subscription keeps only the paid period', () => {
+  assert({
+    given: 'a due renewal read with past-due and canceled lifecycles',
+    should:
+      'grant no grace from a due renewal unless the subscription is active',
+    actual: (['past_due', 'canceled'] as const).map((lifecycle) =>
+      subscriptionAccess({ ...due, lifecycle }, period.endsAt),
+    ),
+    expected: [{ kind: 'none' }, { kind: 'none' }],
+  });
+});
+
+test('a due renewal projects the same grant windows a failed one does', () => {
+  assert({
+    given: 'due and failed renewal evidence on the same periods',
+    should:
+      'fund every paid-and-grace capability to grace end and bot Rounds only to the paid end',
+    actual: subscriptionGrants(due),
+    expected: subscriptionGrants(failed),
+  });
+});
+
+test('a paused, trialing or incomplete subscription has not ended: Stripe can resume it', () => {
+  assert({
+    given:
+      'paid evidence under paused, trialing and incomplete lifecycles after its period',
+    should: 'report no ending',
+    actual: (['paused', 'trialing', 'incomplete'] as const).map((lifecycle) =>
+      premiumEnding({ ...paid, lifecycle }, period.endsAt),
+    ),
+    expected: [null, null, null],
   });
 });

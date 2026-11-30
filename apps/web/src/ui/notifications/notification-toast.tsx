@@ -156,6 +156,13 @@ const looks: Record<NotificationKind, ToastLook> = {
     eyebrow: 'New friend',
     action: 'Open Friends',
   },
+  member_invitation_accepted: {
+    hue: 'bg-online/10 text-online',
+    ink: 'text-online',
+    icon: 'users',
+    eyebrow: 'Invitation accepted',
+    action: 'Challenge them',
+  },
   dm_request: {
     hue: 'bg-accent-soft text-accent',
     ink: 'text-accent',

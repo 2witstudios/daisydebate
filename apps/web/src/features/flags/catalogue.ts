@@ -7,7 +7,7 @@ export const flagCatalogue = [
     kind: 'release',
     owner: 'Billing (@2witstudios)',
     taskCode: 'FLAGS-15',
-    expiresOn: '2026-12-04',
+    expiresOn: '2027-03-31',
     safeDefault: false,
     dependencies: [],
   },

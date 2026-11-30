@@ -265,3 +265,57 @@ test('the board lists live invitations and only the latest lapsed ones', () => {
     expected: [1, 50, 'l299@club.example'],
   });
 });
+
+test('a Club renewal Stripe has not collected is active, renewing and prorating on the period being collected', () => {
+  const renewal = {
+    ...period,
+    startsAt: '2026-11-15T00:00:00.000Z',
+    endsAt: '2026-12-15T00:00:00.000Z',
+  };
+  const due = (renewalOff: boolean) =>
+    clubSeatsView(
+      read({
+        renewalOff,
+        evidence: {
+          lifecycle: 'active',
+          settlement: {
+            kind: 'renewal_due',
+            invoiceId: 'in_2',
+            period: renewal,
+            previous: {
+              invoiceId: 'in_1',
+              period: {
+                ...period,
+                startsAt: '2026-10-15T00:00:00.000Z',
+                endsAt: '2026-11-15T00:00:00.000Z',
+              },
+            },
+          },
+        },
+      }),
+    ).plan;
+  const renewing = due(false);
+  const off = due(true);
+  assert({
+    given:
+      'a Club whose renewal Stripe holds as a draft, then the same with renewal turned off',
+    should:
+      'read active with the renewal period as its period and renewal date, and, with renewal off, cancelled until its grace ends',
+    actual: [
+      renewing.state,
+      renewing.periodStartsAt,
+      renewing.periodEndsAt,
+      renewing.renewsAt,
+      off.state,
+      off.renewsAt,
+    ],
+    expected: [
+      'active',
+      renewal.startsAt,
+      renewal.endsAt,
+      renewal.endsAt,
+      'cancelled',
+      '2026-11-22T00:00:00.000Z',
+    ],
+  });
+});

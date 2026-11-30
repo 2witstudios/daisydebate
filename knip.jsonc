@@ -57,7 +57,11 @@
       // Spawned from the workspace root by browser-capture.e2e.ts; an entry below.
       "ignoreUnresolved": ["e2e/support/server.ts"],
       "playwright": {
-        "config": ["playwright.config.ts", "playwright.analytics.config.ts"],
+        "config": [
+          "playwright.config.ts",
+          "playwright.analytics.config.ts",
+          "playwright.billing.config.ts",
+        ],
       },
       "entry": [
         // `test` runs `bun test src scripts nets` through the heavy queue.

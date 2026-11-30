@@ -1,3 +1,8 @@
+import type { MemberInvitationStore } from '@daisy/db/stores/member-invitations';
+import {
+  memberInvitationSummarySchema,
+  type MemberInvitationSummary,
+} from '@daisy/protocol/member-invitation';
 import type { BetaAccessStore } from '@daisy/db/stores/beta-access';
 import type { OperatorAccountsStore } from '@daisy/db/stores/operator-accounts';
 import type { FlagsStore } from '@daisy/db/stores/flags';
@@ -97,7 +102,8 @@ type Store = Pick<
   > &
   Pick<FlagsStore, 'flagCommand'> &
   Pick<ReportsStore, 'listOperatorReports' | 'resolveReport'> &
-  Pick<ModerationStore, 'listOperatorRestrictions' | 'liftModeration'>;
+  Pick<ModerationStore, 'listOperatorRestrictions' | 'liftModeration'> &
+  Pick<MemberInvitationStore, 'memberInvitationSummary'>;
 
 export type OperatorApiDependencies = {
   readonly audience: string;
@@ -255,6 +261,8 @@ function dispatch(
       return updatePreapproval(deps, principal, request);
     case 'listAccounts':
       return listAccounts(deps, principal, url);
+    case 'readInvitationSummary':
+      return readInvitationSummary(deps, principal);
     case 'setBetaAccess':
       return setBetaAccess(deps, principal, route.id, request);
     case 'listReports':
@@ -285,6 +293,24 @@ function requireCapability(
     context: { account },
   });
   return decision.allow;
+}
+
+/**
+ * The owner's member invitation counts (LAUNCH-13.6): sent, accepted and
+ * reached a first Round. Counts about accounts, read under the account
+ * collection capability; no address, name or id leaves.
+ */
+async function readInvitationSummary(
+  deps: OperatorApiDependencies,
+  principal: AuthorizationPrincipal,
+): Promise<MemberInvitationSummary> {
+  if (!requireCapability(principal, 'account.collection.read'))
+    throw createAppError('AUTHORIZATION');
+  return memberInvitationSummarySchema.parse(
+    await deps.store.memberInvitationSummary({
+      at: new Date(deps.nowMs()).toISOString(),
+    }),
+  );
 }
 
 async function listAccounts(

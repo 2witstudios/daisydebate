@@ -15,6 +15,7 @@ import {
 } from './billing-refund-receipt';
 import type { Tx } from './tx';
 import { run as runStatement } from './raw-rows';
+import { notifyWork } from './work-wake';
 
 const customerReceiptSchema = z.strictObject({
   eventId: z
@@ -143,6 +144,9 @@ export function createBillingInbox(input: {
       const recipient = await lockReceiptRecipient(tx, receipt);
       const row = await writeReceipt(tx, receipt, input.nextId);
       if (row.notifiedAt) return 'duplicate' as const;
+      // A new receipt is billing work: purchase, subscription and cleanup
+      // loops look at once instead of at their idle cap (ADR 0154).
+      await notifyWork(tx, 'billing');
       // Unknown customers remain pending; purchase completion or the bounded inbox sweep links them.
       if (recipient.kind === 'missing') return 'pending' as const;
       const now = await readDatabaseTime(tx);

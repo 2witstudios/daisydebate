@@ -3,6 +3,7 @@ import { fixedClock } from '@daisy/clock';
 import { createAppError } from '@daisy/errors';
 import { assertRejects } from '@daisy/errors/testing';
 import { createNativeBillingRuntime } from './native-runtime';
+import { canBuyPremium } from './settings-view';
 
 setupRitewayBun();
 
@@ -66,6 +67,7 @@ test('changing or failed display Flags cannot substitute for durable admission o
         granted: false,
         renewalOff: false,
         amountMinor: null,
+        endedAt: null,
       }),
     },
     admit: async () => {
@@ -101,19 +103,15 @@ test('changing or failed display Flags cannot substitute for durable admission o
     should:
       'refresh purchase display while keeping current owned Portal independent',
     actual: [
-      visible.checkoutAvailable,
-      killed.checkoutAvailable,
-      unavailable.checkoutAvailable,
-      unavailable.manageAvailable,
+      [visible, killed, unavailable].map(canBuyPremium),
+      unavailable,
       portal,
       admissions,
       portalCalls,
     ],
     expected: [
-      true,
-      false,
-      false,
-      true,
+      [true, false, false],
+      { plan: 'free', checkoutAvailable: false, manageAvailable: true },
       {
         kind: 'redirect',
         url: 'https://billing.stripe.com/p/session/test_owned',
