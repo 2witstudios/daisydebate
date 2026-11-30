@@ -116,6 +116,9 @@ its AgentRuns, since an agent's command stores its service, not an actor.
   within 1.5 s. It then resumes from its cursor, and the existing
   time-left rule fits the rest.
 - **It never ends a point early.**
+- **After its last phrase.** A point granted during the last phrase is
+  answered: the bot says its reply, then its speech is over. Every later
+  offer is declined at once, so none lapses unanswered.
 
 ### The bot as opponent (DEC-511, DEC-542, DEC-544)
 
@@ -185,6 +188,15 @@ commands.
   (`round-debater.ts`), and the edge trims each to one sentence.
 - **The speech's own answer.** A point's line is bought beside it, never in
   place of it, so the one-answer-per-speech rule ignores point answers.
+- **Its bound.** The server admits a point's line only for a seat with a
+  part in a speech's points: its owner, or a seat its policy lets offer. It
+  admits at most four language lines per seat per speech (two questions and
+  two replies), counted under the admission lock. Point voices fall under
+  the seat's existing spoken-characters budget.
+- **Its window.** A point's line, and its voice, are prepared without the
+  floor: an opponent voices its question before it is granted one. They
+  need only a live segment in a Round whose bots interject. Playing a line
+  still needs the floor.
 - **The transcript.** Every point line is authored into the transcript as
   it plays (ADR 0122).
 
@@ -192,7 +204,7 @@ commands.
 
 - **What is replayable.** The timing and every choice are deterministic,
   given the stored Round. The words are the model's. The bot corpus gains
-  twelve virtual-clock logs, and the 171 earlier ones are unchanged.
+  fourteen virtual-clock logs, and the 171 earlier ones are unchanged.
 - **A second provider call.** A bot that restarts mid speech pays one
   bounded extra language call to continue, instead of ending its speech.
 - **Hearing in speeches.** A bot opens its listen-only hearing during a
