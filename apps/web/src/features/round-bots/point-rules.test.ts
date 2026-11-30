@@ -19,7 +19,6 @@ const point = {
 const claim = (
   over: Partial<{
     segmentType: 'speech' | 'cross_ex';
-    interjections: boolean;
     point: typeof point | null;
   }> = {},
 ) => ({
@@ -27,7 +26,6 @@ const claim = (
   segmentType: over.segmentType ?? 'speech',
   record: {
     sequence: 4,
-    interjections: over.interjections ?? true,
     lines: [
       { participantId: 'speaker', endedAtMs: 1_000 },
       { participantId: 'bot', endedAtMs: 2_000 },
@@ -59,14 +57,13 @@ describe('pointRulesOf (BOTI-1)', () => {
   test('a seat that does nothing new', () => {
     assert({
       given:
-        'the Round’s fact off, a cross-examination, and a seat with no part',
+        'a cross-examination, and a seat with no part (as when the Round’s fact is off)',
       should: 'take no part in points',
       actual: [
-        pointRulesOf(claim({ interjections: false })),
         pointRulesOf(claim({ segmentType: 'cross_ex' })),
         pointRulesOf(claim({ point: null })),
       ],
-      expected: [null, null, null],
+      expected: [null, null],
     });
   });
 });

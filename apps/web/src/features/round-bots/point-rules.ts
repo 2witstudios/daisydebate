@@ -3,9 +3,10 @@ import type { PointRules } from './model/point-part';
 
 /**
  * A claim's rules for its speech's points (BOTI-1), or null when it takes
- * no part: only in a speech, only when the Round's frozen fact
- * (`rounds.bot_interjections`) says bots take points, and only for the
- * speech's owner or a seat the policy lets offer. A seat that takes no part
+ * no part: only in a speech, and only where the claim's record gives the
+ * seat a part, which it does only when the Round's frozen fact
+ * (`rounds.bot_interjections`) says bots take points and the seat is the
+ * speech's owner or one the policy lets offer. A seat that takes no part
  * does nothing new.
  */
 export const pointRulesOf = (claim: {
@@ -18,8 +19,7 @@ export const pointRulesOf = (claim: {
 }): PointRules | null => {
   const { record, scope } = claim;
   const { point } = record;
-  if (claim.segmentType !== 'speech' || !record.interjections || point === null)
-    return null;
+  if (claim.segmentType !== 'speech' || point === null) return null;
   return {
     roundId: scope.roundId,
     sequence: record.sequence,

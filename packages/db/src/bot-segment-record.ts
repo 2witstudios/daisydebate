@@ -27,11 +27,6 @@ import type { Tx } from './tx';
 export type BotSegmentRecord = {
   /** The segment's position in the Round, which a floor command names. */
   readonly sequence: number;
-  /**
-   * The Round's frozen bot-interjections fact (`rounds.bot_interjections`),
-   * recorded at the start-round freeze; never the release flag itself.
-   */
-  readonly interjections: boolean;
   /** The segment's lines in transcript order: whose, and when each ended (database ms). */
   readonly lines: readonly {
     readonly participantId: string;
@@ -147,7 +142,6 @@ export async function readBotSegmentRecord(
   );
   return {
     sequence: segment.sequence,
-    interjections: round.botInterjections,
     lines: lines.map((line) => ({
       participantId: line.round_participant_id,
       endedAtMs: line.ended_at,
