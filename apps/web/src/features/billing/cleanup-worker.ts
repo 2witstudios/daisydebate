@@ -56,6 +56,8 @@ export function startBillingCleanup(input: {
     vendor,
     nextId: () => app.ids.next(),
     retryAt: input.retryAt ?? privacyJobRetryAt,
+    // A finalize or void Stripe answered with an error (ISSUE-1588).
+    failed: (error) => failed(error, 'invoice_end'),
   });
   const rechecks = createCleanupRechecks({
     store,

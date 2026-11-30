@@ -68,6 +68,7 @@ export const resources = (): Input => ({
     finalizeInvoice: unexpected,
     voidInvoice: unexpected,
   },
+  failed: () => undefined,
   readPass: async () => ({ kind: 'unavailable' }),
 });
 export function frozen(): Extract<

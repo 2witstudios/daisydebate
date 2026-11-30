@@ -257,7 +257,12 @@ test('unavailable reads, database failures and shutdown preserve their distinct 
 
 test('an owned renewal that moved no money is ended before its pass reads it (ISSUE-1588)', async () => {
   const calls: string[] = [];
-  const draft = { ...facts.invoice, status: 'draft', amount_paid: 0 };
+  const draft = {
+    ...facts.invoice,
+    status: 'draft',
+    amount_paid: 0,
+    starting_balance: 0,
+  };
   let status = 'draft';
   const starts: unknown[] = [];
   const deliver = createCleanupInvoiceDelivery({
@@ -358,9 +363,13 @@ test('a void Stripe refuses (a payment in flight) leaves the invoice to its pass
   });
 });
 
-test('a void Stripe denies for want of permission is reported, never read as a refusal; a failed re-read retries (ISSUE-1588)', async () => {
+test('a void Stripe denies for want of permission is reported and retried, never read as a refusal; a failed re-read retries (ISSUE-1588)', async () => {
+  const reported: unknown[] = [];
+  const forbiddenRecorded: string[] = [];
   const forbidden = createCleanupInvoiceDelivery({
     ...resources(),
+    failed: (error) =>
+      reported.push((error as { readonly statusCode?: number }).statusCode),
     port: {
       invoice: async () => ({
         ...facts.invoice,
@@ -372,7 +381,14 @@ test('a void Stripe denies for want of permission is reported, never read as a r
         throw Object.assign(Error('permission'), { statusCode: 403 });
       },
     },
-    store: { ...store(), frozenOffer: async () => frozen() },
+    store: {
+      ...store(),
+      frozenOffer: async () => frozen(),
+      record: async (_job, outcome) => {
+        forbiddenRecorded.push(outcome.kind);
+        return 'progress';
+      },
+    },
   });
   let reads = 0;
   const recorded: string[] = [];
@@ -399,16 +415,14 @@ test('a void Stripe denies for want of permission is reported, never read as a r
     given:
       'a void denied with a 403, and a void whose invoice then cannot be read again',
     should:
-      'throw the denial for the worker to report, and record the second as a failure without starting a pass',
+      'report the denial and record a failure (retried with backoff), never start a pass; and record the second as a failure too',
     actual: [
-      await forbidden(request(null)).then(
-        () => 'answered',
-        (error: unknown) =>
-          (error as { readonly statusCode?: number }).statusCode,
-      ),
+      await forbidden(request(null)),
+      reported,
+      forbiddenRecorded,
       await unreadable(request(null)),
       recorded,
     ],
-    expected: [403, 'progress', ['failure']],
+    expected: ['progress', [403], ['failure'], 'progress', ['failure']],
   });
 });

@@ -400,9 +400,13 @@ A renewal Stripe will never collect is ended by the cleanup, never left owed
 (ISSUE-1588). Cancelling the subscription turns off collection of its open and
 draft invoices without ending them, so a renewal still a draft at closure, or
 open after a failed charge, would stay owed for ever. When the invoices lane
-reads an owned invoice that moved no money (`amount_paid` 0, `draft` or
-`open`), it voids it, finalizing a draft first with `auto_advance:false` so
-nothing is collected, then reads it again before its pass. Every finalized
+reads an owned invoice that moved no money (`amount_paid` 0; `draft`, `open`
+or `uncollectible`, which is still payable), it voids it, finalizing a draft
+first with `auto_advance:false` so nothing is collected, then reads it again
+before its pass. A draft that finalizing would pay from the customer's credit
+is left alone (ISSUE-1620). Every finalize or void error is reported; only
+Stripe declining the step leaves the invoice to its pass, and any other error
+retries with backoff. Every finalized
 invoice has its default payment, so the pass keeps its nonzero membership. A
 payment Stripe reports `canceled`, or still `open` on a void invoice (which can
 never be credited), with nothing paid, captured or timed as paid, resolves on

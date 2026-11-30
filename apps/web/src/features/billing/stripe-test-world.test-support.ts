@@ -487,6 +487,7 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
       amount_overpaid: 0,
       amount_paid: paid,
       amount_remaining: invoice.amount - paid,
+      starting_balance: 0,
       attempt_count: invoice.attemptCount,
       attempted: invoice.attemptCount > 0,
       auto_advance:

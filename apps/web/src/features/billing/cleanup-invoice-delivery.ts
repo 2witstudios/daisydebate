@@ -32,6 +32,8 @@ type Resources = {
   readonly mode: 'test' | 'live';
   readonly nextId: () => string;
   readonly running: () => boolean;
+  /** Reports a finalize or void Stripe answered with an error (ISSUE-1588). */
+  readonly failed: (error: unknown) => void;
 };
 type Current = Extract<
   Awaited<ReturnType<Store['inspect']>>,
@@ -194,6 +196,7 @@ async function startCurrent(
   const ended = await endUncollected(input, invoiceId, raw);
   if (ended === null)
     return input.running() ? failure(input, request) : ('idle' as const);
+  if (!input.running()) return 'idle' as const;
   raw = ended;
   const read = readCleanupInvoiceIdentity(
     { mode: route.mode, customerId: route.customerId },
@@ -205,10 +208,14 @@ async function startCurrent(
 /**
  * Ends an owned invoice that moved no money before its pass reads it
  * (ISSUE-1588): a draft is finalized without collection, then voided; an
- * open one is voided. Ending is best effort: Stripe refuses to void an
- * invoice with a payment in flight, and then the pass reads it as it is and
- * its money facts decide, as before. Answers the invoice as it now reads, or
- * null when it cannot be read again. Each call is keyed to the invoice.
+ * open or uncollectible one is voided. Every error is reported. Stripe
+ * declining the step (HTTP 400: a payment applied or in flight, no longer a
+ * draft or open) leaves the invoice to its pass, whose money facts decide as
+ * before; any other error (a timeout, a rate limit, a server or permission
+ * error) records a failure, so the lane retries with backoff. Answers the
+ * invoice as it now reads, or null for that failure. A pass that ends owed
+ * restarts the cleanup, which reads each invoice again here, so a refused
+ * void is tried again on the next round.
  */
 async function endUncollected(
   input: Resources,
@@ -220,31 +227,31 @@ async function endUncollected(
   for (let step = 0; step < 2; step += 1) {
     const next = uncollectedInvoiceStep(current);
     if (next === null || !input.running()) return current;
-    // Only Stripe refusing the step (an invalid request: a payment applied
-    // or in flight, or no longer a draft or open) leaves the invoice to its
-    // pass. A permission, authentication, rate or server error is thrown, so
-    // the worker reports it (billing.cleanup.failed) rather than reading it
-    // as a refusal.
-    const refused = await (
+    const outcome = await (
       next === 'finalize'
         ? input.port.finalizeInvoice(invoiceId)
         : input.port.voidInvoice(invoiceId)
     ).then(
-      () => false,
+      () => 'done' as const,
       (error: unknown) => {
-        if (stripeRefusedStep(error)) return true;
-        throw error;
+        input.failed(error);
+        return stripeRefusedStep(error) ? ('refused' as const) : null;
       },
     );
+    if (outcome === null) return null;
     try {
       current = await input.port.invoice(invoiceId);
     } catch {
       return null;
     }
-    if (refused) return current;
+    // A refusal ends the attempt unless the invoice now asks for another
+    // step (a draft another delivery already finalized, say).
+    if (outcome === 'refused' && uncollectedInvoiceStep(current) === next)
+      return current;
   }
   return current;
 }
+
 /** Stripe declining the step itself, as an invalid request (HTTP 400). */
 const stripeRefusedStep = (error: unknown) =>
   typeof error === 'object' &&
