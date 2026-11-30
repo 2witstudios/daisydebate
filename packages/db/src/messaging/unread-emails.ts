@@ -2,6 +2,7 @@ import { messagingNotificationLevels } from '@daisy/protocol/messaging/preferenc
 import { listedWord } from '../lifecycle-sql';
 import { createAppError } from '@daisy/errors';
 import { createId } from '@paralleldrive/cuid2';
+import { mailJobStates } from '../schema/columns';
 import { sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import { instrumented, type DatabaseEventSink } from '../instrumented';
@@ -206,8 +207,8 @@ export function messagingUnreadEmailOperations({
           z.object({ n: postgresInt8 }),
           sql`select count(*) as n from messaging_unread_emails
             where user_id=${input.userId} and id<>${input.except}
-              and ((state='sent' and completed_at>${input.since}::timestamptz)
-                or (state='leased' and lease_expires_at>clock_timestamp()))`,
+              and ((state=${listedWord(mailJobStates, 'sent')} and completed_at>${input.since}::timestamptz)
+                or (state=${listedWord(mailJobStates, 'leased')} and lease_expires_at>clock_timestamp()))`,
         );
         return Number(row?.n ?? 0);
       }),

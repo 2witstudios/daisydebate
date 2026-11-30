@@ -7,6 +7,8 @@ import {
   type EmailedNotificationKind,
   type NotificationEmailWait,
 } from '@daisy/protocol/notifications';
+import { mailJobStates } from '../schema/columns';
+import { listedWord } from '../lifecycle-sql';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { instrumented, type DatabaseEventSink } from '../instrumented';
@@ -239,8 +241,8 @@ export function notificationEmailOperations({
           z.object({ n: postgresInt8 }),
           sql`select count(*) as n from notification_emails
             where user_id=${input.userId} and id<>${input.except}
-              and ((state='sent' and completed_at>${input.since}::timestamptz)
-                or (state='leased' and lease_expires_at>clock_timestamp()))`,
+              and ((state=${listedWord(mailJobStates, 'sent')} and completed_at>${input.since}::timestamptz)
+                or (state=${listedWord(mailJobStates, 'leased')} and lease_expires_at>clock_timestamp()))`,
         );
         return Number(row?.n ?? 0);
       }),
