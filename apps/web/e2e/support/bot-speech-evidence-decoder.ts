@@ -50,6 +50,20 @@ const evidence = z.strictObject({
       })
       .transform(toSeat),
   ),
+  /**
+   * Where each seat's capture began in each speech, from the speech's start:
+   * its first transcript observation, as `media.capture.sealed` reports it
+   * (`captureStartMs`). A seat appears once its capture is live (ISSUE-1566).
+   */
+  captures: z.array(
+    z
+      .strictObject({
+        ...seatColumns,
+        segment: z.string().min(1),
+        captureStartMs: count,
+      })
+      .transform(toSeat),
+  ),
 });
 /** Exact local portable boundary; malformed worker output never becomes evidence. */
 export function decodeBotSpeechEvidence(stdout: string) {
