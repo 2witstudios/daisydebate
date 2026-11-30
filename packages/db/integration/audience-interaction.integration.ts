@@ -1135,6 +1135,7 @@ test('a follower hears nothing before release, once after it, and only of a publ
           'media_release_club_ask_id',
           'media_release_id',
           'media_release_request_id',
+          'member_invitation_id',
           'notification_lobby_id',
           'read_at',
           'room_invitation_id',

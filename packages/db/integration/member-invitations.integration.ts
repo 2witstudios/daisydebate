@@ -26,7 +26,7 @@ const admitted = (account: {
 
 const approvedMember = async (f: Fixture, birthMonth = '1990-01') => {
   const account = await pendingAccount(f);
-  await f.sql`update account_beta_access set state='approved', revision=2 where user_id=${account.userId}`;
+  await f.sql`update account_beta_access set state='approved', revision=2, decided_at=now() where user_id=${account.userId}`;
   await f.sql`update account_age set birth_month=${birthMonth} where user_id=${account.userId}`;
   return account;
 };
@@ -453,7 +453,7 @@ describe('member invitations (LAUNCH-13)', () => {
         byAdmitted.kind !== 'created'
       )
         throw new Error('not created');
-      await f.sql`update account_beta_access set state='revoked', revision=3 where user_id=${revoked.userId}`;
+      await f.sql`update account_beta_access set state='revoked', revision=3, decided_at=now() where user_id=${revoked.userId}`;
       const offer = (linkDigest: string | null) =>
         store.readInvitationOffer({
           userId: newcomer.userId,
