@@ -155,6 +155,7 @@ const terms = (seatCount: number) => ({
   renewalOff: false,
   amountMinor: 1000,
   seatCount,
+  endedAt: null,
 });
 const apply = async (
   sync: Sync,

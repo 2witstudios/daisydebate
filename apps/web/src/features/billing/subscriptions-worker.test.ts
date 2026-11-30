@@ -128,6 +128,7 @@ test('no-Stripe beta starts neither subscription timers nor transport', () => {
   const app = build(),
     calls: string[] = [];
   const result = startBillingSubscriptions({
+    wake: { subscribe: () => () => {} },
     app,
     instanceId: createId(),
     waits: recordingWaits(inertWaits, (event) => {
@@ -167,6 +168,7 @@ test('actual scheduled SDK reads use current-service original offer despite new-
     { preconnect() {} },
   );
   const service = startBillingSubscriptions({
+    wake: { subscribe: () => () => {} },
     app: h.app,
     instanceId: 'current-service-fixture',
     waits: h.waits,
@@ -213,6 +215,7 @@ test('subscription shutdown waits for the bounded SDK read and never applies a r
     { preconnect() {} },
   );
   const service = startBillingSubscriptions({
+    wake: { subscribe: () => () => {} },
     app: h.app,
     instanceId: 'current-service-fixture',
     waits: h.waits,

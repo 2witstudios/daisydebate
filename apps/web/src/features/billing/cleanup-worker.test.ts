@@ -79,6 +79,7 @@ test('actual keyless scheduler separates Stripe closure from generic erase and d
   let claims = 0,
     rechecks = 0;
   const service = startBillingCleanup({
+    wake: { subscribe: () => () => {} },
     app: {
       ...app,
       database: {
@@ -177,6 +178,7 @@ test('actual scheduler reports private delivery failures while keeping subsequen
   );
   const store = app.database.billingCleanup('s'.repeat(24));
   const service = startBillingCleanup({
+    wake: { subscribe: () => () => {} },
     app: {
       ...app,
       logger: {

@@ -91,7 +91,13 @@ DEC-362–366 as defaults open to owner confirmation or overrule:
 - Verified failed renewal of previously paid access gets seven days from its
   previous verified paid-through boundary. No initial-payment grace, new bots
   or allowance fallback during grace. Active vendor status alone is not paid
-  evidence. Every capability read uses the same injected-time validity check;
+  evidence. A renewal Stripe has not tried to collect yet (`renewal_due`: an
+  active subscription whose adjacent `subscription_cycle` invoice for its
+  current item period is a draft or unattempted, which Stripe holds about an
+  hour and up to 72 hours) gets the same grace, bounded by the same seven
+  days, and reads as Premium renewing. Without it every paying member lost
+  Premium for that hour at each renewal (LAUNCH-4.11, PR #951; recorded by
+  the builder, open to the point guard and the owner). Every capability read uses the same injected-time validity check;
   worker outage cannot extend paid or grace access.
 - Closure commits the local tombstone, revocation and durable vendor obligation
   atomically. Vendor cancellation then deletion can retry through outages.
