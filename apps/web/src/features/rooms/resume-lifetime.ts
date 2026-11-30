@@ -50,9 +50,12 @@ export function createResumeLifetime(input: {
     claimOwnership({ ...input, nowMs });
     recordTakeover({
       ...input,
-      nowMs: carried?.atMs ?? nowMs,
-      displaced:
-        carried?.displaced ?? (held.owner === input.tabId ? null : held.owner),
+      ...(carried
+        ? { displaced: carried.displaced, nowMs: carried.atMs }
+        : {
+            displaced: held.owner === input.tabId ? null : held.owner,
+            nowMs,
+          }),
     });
   };
   const lateOver = (takerTabId: string, held: ResumeOwnership) =>

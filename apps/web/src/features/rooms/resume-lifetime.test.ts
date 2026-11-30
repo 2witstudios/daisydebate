@@ -344,6 +344,34 @@ test('a tab that reloads before a late heartbeat lands keeps the Round', () => {
   next.stop();
 });
 
+test('a reload keeps the takeover’s own time, so the displaced holder’s later press still takes the Round', () => {
+  const host = world();
+  const owned: boolean[] = [];
+  const holder = host.tab('first', () => undefined);
+  const successor = { id: null as string | null };
+  const taker = host.tab('second', () => undefined, successor);
+  taker.takeOver();
+  holder.stop(false);
+  host.tick(2000);
+  taker.handOff();
+  const next = host.tab('second-next', (value) => owned.push(value), successor);
+  host.tick(1000);
+  host.storage.setItem(
+    resumeOwnershipKey('actor', 'round'),
+    JSON.stringify({ owner: 'first', claimedAtMs: 13_000 }),
+  );
+  host.event();
+  assert({
+    given:
+      'a takeover at 10 s, the taker reloading at 12 s, and the displaced holder taking over again at 13 s',
+    should:
+      'step the next document down, since the late-write window runs from the takeover, not the reload',
+    actual: owned,
+    expected: [true, false],
+  });
+  next.stop();
+});
+
 test('a holder whose leave never navigated takes its claim back', () => {
   const host = world();
   const owned: boolean[] = [];
