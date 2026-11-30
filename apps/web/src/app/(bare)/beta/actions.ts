@@ -16,11 +16,6 @@ import {
 import { requestInvitationOffer } from '../../../features/member-invitations/page-reads';
 import { returnableDestination } from '../../../features/auth/redirect';
 
-/** The page's own `next`, posted with the form; untrusted, so validated by the caller. */
-const nextOf = (form: FormData): string | undefined => {
-  const next = form.get('next');
-  return typeof next === 'string' ? next : undefined;
-};
 import { memberInvitationComposition } from '../../../features/member-invitations/composition';
 import { INVITATION_COOKIE } from '../../../features/member-invitations/link-token';
 import { inProcessFetch } from '../../../server/in-process-fetch';
@@ -36,6 +31,12 @@ const refusal = z.object({ refusal: z.string() });
 /** Why /beta could not admit with this invitation, in the words the invitee reads. */
 const notAccepted =
   'That invitation could not be accepted: it ended, or it is for a different email address.';
+
+/** The page's own `next`, posted with the form; untrusted, so validated by the caller. */
+const nextOf = (form: FormData): string | undefined => {
+  const next = form.get('next');
+  return typeof next === 'string' ? next : undefined;
+};
 
 /**
  * Accept, from /beta (LAUNCH-13.3): POST /api/invitations/accept in process
