@@ -24,14 +24,12 @@ const app = () =>
     ids: sequentialId('app'),
   });
 
-test('one round media runtime per app, whoever asks (FAST-11)', () => {
+test('one round media runtime per app (FAST-11)', () => {
   const one = app();
   const other = app();
   assert({
-    given:
-      'the routes, capture, Round commands and process work each asking for round media',
-    should:
-      "get the app's one runtime, so a session has one polling loop in the process",
+    given: 'round media asked for twice of one app, and once of another',
+    should: "return the app's one runtime each time, and another app its own",
     actual: [
       roundMediaOf(one) === roundMediaOf(one),
       roundMediaOf(one) === roundMediaOf(other),
