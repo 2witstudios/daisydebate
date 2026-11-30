@@ -184,23 +184,24 @@ export function HostJudges({
           </div>
         </>
       ) : null}
-      {judges.invitations.length === 0 ? null : (
-        <ListCard label="Judge invitations">
-          <ListHeading>Invited · {judges.invitations.length}</ListHeading>
-          <ul>
-            {judges.invitations.map((invitation) => (
-              <ListRow
-                key={invitation.id}
-                title={invitation.name}
-                trailing={
-                  <span className="text-sm font-strong text-ink-muted">
-                    {invitation.status}
-                  </span>
-                }
-              />
-            ))}
-          </ul>
-        </ListCard>
+      {(
+        [
+          ['unanswered', 'Invited, not answered'],
+          ['declined', 'Declined'],
+        ] as const
+      ).map(([state, heading]) =>
+        judges.invitations[state].length === 0 ? null : (
+          <ListCard key={state} label={`Judge invitations: ${heading}`}>
+            <ListHeading>
+              {heading} · {judges.invitations[state].length}
+            </ListHeading>
+            <ul>
+              {judges.invitations[state].map((invitation) => (
+                <ListRow key={invitation.id} title={invitation.name} />
+              ))}
+            </ul>
+          </ListCard>
+        ),
       )}
       <JudgeTable judges={judges} groups={groups.slice(0, groupLimit)} />
       {groups.length > groupLimit ? (

@@ -89,12 +89,12 @@ describe('host roster screens', () => {
   test('invitations are listed apart from the judge pool', () => {
     assert({
       given: 'an unanswered and a declined judge invitation',
-      should: 'name each with its state',
+      should: 'list the waiting and the declined apart from each other',
       actual: hostJudgesOf(judgeList).invitations,
-      expected: [
-        { id: id('invited'), name: 'priya_n', status: 'Invited, not answered' },
-        { id: id('declined'), name: 'sam_o', status: 'Declined' },
-      ],
+      expected: {
+        unanswered: [{ id: id('invited'), name: 'priya_n' }],
+        declined: [{ id: id('declined'), name: 'sam_o' }],
+      },
     });
   });
 });

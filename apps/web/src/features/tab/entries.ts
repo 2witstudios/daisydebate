@@ -97,12 +97,17 @@ type JudgeGroup = {
 type JudgeInvitationRow = {
   readonly id: string;
   readonly name: string;
-  readonly status: string;
+};
+
+/** Invitations apart from the pool: those still waiting, and those declined. */
+type JudgeInvitations = {
+  readonly unanswered: readonly JudgeInvitationRow[];
+  readonly declined: readonly JudgeInvitationRow[];
 };
 
 export type HostJudges = {
   readonly lede: string;
-  readonly invitations: readonly JudgeInvitationRow[];
+  readonly invitations: JudgeInvitations;
   readonly tabs: EntriesTabs;
   readonly slots: readonly {
     readonly id: string;
@@ -220,10 +225,6 @@ const slotOf = (slot: JudgeSlot): TournamentJudgeRow['slots'][number] =>
         label: slotLabels[slot.state],
       };
 
-const judgeInvitationLabels: Readonly<
-  Record<JudgeListView['invitations'][number]['status'], string>
-> = { invited: 'Invited, not answered', declined: 'Declined' };
-
 /** A host's judges screen, from the read their gate allowed. */
 export function hostJudgesOf(view: JudgeListView): HostJudges {
   const { need } = view;
@@ -250,11 +251,14 @@ export function hostJudgesOf(view: JudgeListView): HostJudges {
         : `${need.tabRoundName} needs ${need.judgesNeeded} judges in ${need.eventName} and ${need.judgesCounted} ${
             need.counting === 'named' ? 'have been named' : 'are free then'
           }.${short.join('')}`,
-    invitations: view.invitations.map((invitation) => ({
-      id: invitation.id,
-      name: invitation.name,
-      status: judgeInvitationLabels[invitation.status],
-    })),
+    invitations: {
+      unanswered: view.invitations
+        .filter((invitation) => invitation.status === 'invited')
+        .map(({ id, name }) => ({ id, name })),
+      declined: view.invitations
+        .filter((invitation) => invitation.status === 'declined')
+        .map(({ id, name }) => ({ id, name })),
+    },
     tabs: view.counts,
     defaultSlotId: view.need?.timeSlotId ?? view.timeSlots.at(-1)?.id ?? null,
     slots: view.timeSlots.map((slot, index) => ({

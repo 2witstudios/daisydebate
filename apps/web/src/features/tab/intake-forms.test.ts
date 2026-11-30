@@ -1,4 +1,6 @@
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
+import { z } from 'zod';
+import { errorCodeOf } from '@daisy/errors';
 import { entryDecisionEnvelope } from './entry-decision-form';
 import {
   judgeInvitationEnvelope,
@@ -27,12 +29,15 @@ const form = (fields: Readonly<Record<string, string>>) => {
   for (const [name, value] of Object.entries(fields)) data.set(name, value);
   return data;
 };
-const thrown = (work: () => unknown) => {
+/** What refused the work: the schema's issue paths, an app error's code, or nothing. */
+const refusal = (work: () => unknown) => {
   try {
     work();
-    return false;
-  } catch {
-    return true;
+    return null;
+  } catch (error) {
+    if (error instanceof z.ZodError)
+      return error.issues.map((issue) => issue.path.join('.'));
+    return errorCodeOf(error, 'INTERNAL');
   }
 };
 
@@ -130,11 +135,11 @@ describe('entry decision', () => {
   test('a tampered context is refused before any command is built', () => {
     assert({
       given: 'a context whose entry is not an identifier',
-      should: 'throw rather than send it',
-      actual: thrown(() =>
+      should: 'refuse that entry identifier rather than send it',
+      actual: refusal(() =>
         entryDecisionEnvelope({ ...context, entryId: 'entry; drop' }),
       ),
-      expected: true,
+      expected: ['entryId'],
     });
   });
 });
@@ -178,13 +183,13 @@ describe('judge invitation', () => {
     assert({
       given: 'a school the form never offered',
       should: 'refuse it',
-      actual: thrown(() =>
+      actual: refusal(() =>
         judgeInvitationIntent(
           context,
           form({ username: 'priya_n', school: id('other') }),
         ),
       ),
-      expected: true,
+      expected: 'VALIDATION',
     });
   });
 
