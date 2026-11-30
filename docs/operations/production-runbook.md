@@ -830,16 +830,22 @@ Production never deploys from a merge. A human promotes one exact candidate.
    live call. Admin deploys use the single-target preflight. Each built
    app's release runs its configuration check first. A refusal fails that
    deploy, names only the missing or malformed keys, and replaces no
-   machine. If a named key is a Fly secret, stage it with
-   `fly secrets import --stage`, as
+   machine. If a named key is a Fly secret, stage the fix as
    [deploy-staging](deploy-staging.md#changing-configuration) describes,
-   and deploy that app again. If it is set in the app's fly config `[env]`,
-   the candidate itself is wrong. Never mask it with a secret of the same
-   name. Fix the value in a new commit on main and promote that new
-   candidate once it qualifies (step 1). Stage every secret the candidate's
-   PRs name before you start. A refused release leaves its staged secrets staged, and
-   Fly applies them to the next machine that starts. If you stop there,
-   restore a configuration the running release accepts first.
+   and deploy that app again: `fly secrets import --stage` for a key that
+   is missing or malformed, and `fly secrets unset --stage` for a key the
+   app must not hold, such as `MIGRATION_DATABASE_URL` on any app but the
+   migrator, or a key the new schema refuses. Importing a forbidden key
+   again leaves it present, so the retry fails the same way. If a named key
+   is set in the app's fly config `[env]`, the candidate itself is wrong.
+   Never mask it with a secret of the same name. Fix the value in a new
+   commit on main and promote that new candidate once it qualifies
+   (step 1). Stage every secret the candidate's PRs name before you start.
+   A refusal leaves staged secrets staged, on the refused app and on every
+   app after it in the order, and Fly applies them to the next machine that
+   starts. If you stop there, first restore a configuration its running
+   release accepts on every app that still runs an older release, not only
+   the refused one.
 5. **Verify** as [step 14](#14-verify), then post the promoted SHA on the
    Delivery channel (the SHA only, nothing else from production).
 
