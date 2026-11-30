@@ -7,7 +7,7 @@ import { resolveE2EPorts } from '../../playwright.config';
  * (playwright.billing.config.ts): reaching the hosted page, and the step
  * taken there in the Stripe test world (stripe-world-control.ts).
  */
-export const stripeWorldControl = `http://127.0.0.1:${resolveE2EPorts(process.env).stripe}`;
+const stripeWorldControl = `http://127.0.0.1:${resolveE2EPorts(process.env).stripe}`;
 
 /**
  * Submits the buyer's form for real and hands its answer to the browser while
