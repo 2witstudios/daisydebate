@@ -18,10 +18,7 @@ type Lapse = { readonly fromMs: number; readonly toMs: number | null };
  * The lapses a step at `atMs` must honour, oldest first: every one web came
  * back from, then governance run out by then (a lapse still in progress).
  */
-const lapsesAt = (
-  control: RoundControl,
-  atMs: number,
-): readonly Lapse[] => {
+const lapsesAt = (control: RoundControl, atMs: number): readonly Lapse[] => {
   const { governedUntil, lapses } = control;
   const ended = lapses.map((lapse) => ({
     fromMs: instantMs(lapse.from),
