@@ -38,8 +38,28 @@ since the floor moved (`reconcileClaim`, pure).
 It never skips the lease. The lease and the vendor-mutation journal stay the
 safety model ([ADR 0110](0110-disposable-vendor-room.md)): one owner writes a
 room at a time, and every write is journaled before it is sent. A pass
-already running re-reads the checkpoint before it opens anything, and the
-session's one polling loop claims within 25 ms of its release.
+already running re-reads the checkpoint before it opens anything. The
+session's one polling loop claims as that pass ends when it runs in this
+process, and within 25 ms of its release when another process holds it.
+
+### One runtime per process (FAST-11, DEC-551)
+
+Each web process composes one round media runtime (`roundMediaOf`). The
+media and capture routes, Round commands, the floor guard's resumes, and the
+process's recovery tick and floor instants all share it. A session therefore
+has one polling loop per process, and every waiter on it is served by the
+same passes. A claim that meets a lease held by a pass in this runtime waits
+for that pass instead of polling the store. A pass that serves a commit's or
+an instant's floor request is logged with that request's mover, whoever's
+loop claimed it (DEC-552).
+
+The runtimes used to be composed per caller: the routes, capture and process
+work each had one. A floor instant or a tick then ran its pass in one runtime
+while browser reads, commits and capture holds polled a Round-locked claim
+every 25 ms from the others. With the instant timers on, Launch shard 4's
+claims held their database lane twice as long in sum: 30.7 s against
+13.8–16.5 s with the timers off. That load is ambient to every request,
+Round start included (FAST-11).
 
 Browser reads never stamp a floor request, so their pacing is unchanged.
 
