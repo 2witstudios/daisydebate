@@ -78,7 +78,7 @@ export type ObservedStage =
  * speech, or the judging window. Only a clock with a meaningful end has
  * marks to say; the countdown says the speech it leads to (ISSUE-1581).
  */
-export type ObservedClock = {
+type ObservedClock = {
   readonly kind: 'speech' | 'prep' | 'countdown' | 'judging';
   readonly label: string;
   readonly remainingMs: number;
