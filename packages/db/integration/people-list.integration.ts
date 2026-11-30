@@ -14,7 +14,7 @@ import {
 import { readChosenStatus, writeChosenStatus } from '../src/presence/settings';
 import {
   countListedMembers,
-  peopleListPageQuery,
+  listedNamesAfter,
   readPeopleListPage,
 } from '../src/presence/people-list';
 import { PgDialect } from 'drizzle-orm/pg-core';
@@ -283,6 +283,11 @@ test('the people list reads friends, then online, then the rest, each from its o
       ctx.now,
     );
     const [low, high] = [ctx.me.actorId, friend.actorId].sort();
+    // A friendship stands on the pair's contact row.
+    await ctx.client.unsafe(
+      'insert into contact_pairs(low_actor_id,high_actor_id) values($1,$2)',
+      [low, high],
+    );
     await ctx.client.unsafe(
       "insert into friendships(low_actor_id,high_actor_id,requester_actor_id,state,requested_at,accepted_at) values($1,$2,$3,'accepted',$4,$4)",
       [low, high, ctx.me.actorId, ctx.now],
@@ -326,6 +331,10 @@ test('the people list reads friends, then online, then the rest, each from its o
     await ctx.client.unsafe(
       'delete from friendships where low_actor_id = $1 or high_actor_id = $1',
       [ctx.me.actorId],
+    );
+    await ctx.client.unsafe(
+      'delete from contact_pairs where (low_actor_id = $1 or high_actor_id = $1) and not (low_actor_id = $2 and high_actor_id = $3)',
+      [ctx.me.actorId, ctx.low, ctx.high],
     );
     for (const other of others) {
       await ctx.client.unsafe('delete from actors where id = $1', [
@@ -386,15 +395,7 @@ test('the rest of the people list is read from the name index, never a scan of e
         ])
           await tx.unsafe(`analyze ${table}`);
         const query = new PgDialect().sqlToQuery(
-          peopleListPageQuery(ctx.me.actorId, {
-            onlineActorIds: [],
-            admittedAgeBands: ADMITTED_AGE_BANDS,
-            now: ctx.now,
-            filter: 'all',
-            query: null,
-            after: null,
-            limit: 51,
-          }),
+          listedNamesAfter(null, null, 100),
         );
         const [row] = await tx.unsafe(
           `explain (format json) ${query.sql}`,
@@ -411,9 +412,9 @@ test('the rest of the people list is read from the name index, never a scan of e
         if (error !== rolledBack) throw error;
       });
     assert({
-      given: 'a first page of a list with thousands of listed members',
-      should:
-        'walk users_username_lower_unique for the rest of the list and never scan every user',
+      given:
+        'the rest of a list with thousands of listed members, a batch of names at a time',
+      should: 'walk users_username_lower_unique and never scan every user',
       actual: {
         nameIndex: nodes.some(
           (node) => node['Index Name'] === 'users_username_lower_unique',

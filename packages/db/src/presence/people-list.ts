@@ -23,7 +23,7 @@ import {
 import { placementOf, readAvailability } from './availability';
 import { instrumented, type DatabaseEventSink } from '../instrumented';
 import { admittedParticipant } from '../participant-admission';
-import type { TxSource } from '../tx';
+import type { Tx, TxSource } from '../tx';
 import { query as queryRows } from '../raw-rows';
 import { z } from 'zod';
 
@@ -148,7 +148,9 @@ const rankOf = ({ friend, online }: Section) =>
 /**
  * The keyset condition for one section whose rows share a rank: the whole
  * section when the cursor sorts before it, the names after the cursor's when
- * it sits in it, and nothing once the cursor has passed it.
+ * it sits in it, and nothing once the cursor has passed it. Names are unique
+ * however written (`users_username_lower_unique`), so the name alone places
+ * the cursor.
  */
 const afterIn = (section: Section, after: PeopleListCursor | null) => {
   if (after === null) return sql``;
@@ -156,18 +158,42 @@ const afterIn = (section: Section, after: PeopleListCursor | null) => {
   const cursor = rankOf(after);
   if (cursor < here) return sql``;
   if (cursor > here) return sql`and false`;
-  // Names are unique however written (`users_username_lower_unique`), so
-  // the name alone places the cursor and the index reads on from it.
   return sql`and lower(u.username) > ${after.username.toLowerCase()}`;
 };
 
+const personRow = z.object({
+  actorId: z.string(),
+  userId: z.string(),
+  username: z.string(),
+  chosen: z.enum(['online', 'busy', 'appearing_offline']),
+  friend: z.boolean(),
+  online: z.boolean(),
+  requesterActorId: z.string().nullable(),
+  friendshipState: z.enum(['pending', 'accepted']).nullable(),
+});
+type ListedPerson = z.output<typeof personRow>;
+
+/** One listed person as this reader sees them. */
+const personColumns = (
+  online: SQL,
+) => sql`a.id as "actorId", u.id as "userId", u.username,
+  coalesce(ps.chosen_status, 'online') as chosen,
+  ${isFriend} as friend,
+  ${online} as online,
+  f.requester_actor_id as "requesterActorId",
+  f.state as "friendshipState"`;
+
+const nameContains = (query: string | null) =>
+  query
+    ? sql`and position(${query.toLowerCase()} in lower(u.username)) > 0`
+    : sql``;
+
 /**
- * The page's rows, friends first, then online, then by name: each section
- * read in its own order up to the page's size, the rest from the unique
- * `lower(username)` index, so its cost follows the page and never the
- * membership (ISSUE-1595; an integration test reads its plan).
+ * The friends and the online members on the page, in order: both sections
+ * are found from the reader's own pairs and the live leases, never by a
+ * scan, so their cost follows the reader's friends and who is online.
  */
-export function peopleListPageQuery(
+function knownSections(
   viewerId: string,
   input: Omit<PeopleListPageInput, 'listedMembers'>,
 ): SQL {
@@ -177,40 +203,95 @@ export function peopleListPageQuery(
     input.admittedAgeBands,
   );
   const online = isOnline(input.onlineActorIds);
-  const friends = amongFriends(viewerId);
-  const named = input.query
-    ? sql`and position(${input.query.toLowerCase()} in lower(u.username)) > 0`
-    : sql``;
-  const columns = sql`a.id as "actorId", u.id as "userId", u.username,
-      coalesce(ps.chosen_status, 'online') as chosen,
-      ${isFriend} as friend,
-      ${online} as online,
-      f.requester_actor_id as "requesterActorId",
-      f.state as "friendshipState"`;
-  const limit = input.limit;
+  const named = nameContains(input.query);
   // Friends sort online first within their section; there are few of them.
   const friendsAfter = input.after
     ? sql`and (case when ${online} then 0 else 1 end, lower(u.username), a.id) > (${input.after.friend ? (input.after.online ? 0 : 1) : 2}, ${input.after.username.toLowerCase()}, ${input.after.actorId})`
     : sql``;
   const sections = [
-    sql`(select ${columns} ${from} and ${friends} ${named} ${friendsAfter}
+    sql`(select ${personColumns(online)} ${from} and ${amongFriends(viewerId)} ${named} ${friendsAfter}
       order by case when ${online} then 0 else 1 end, lower(u.username), a.id
-      limit ${limit})`,
+      limit ${input.limit})`,
     ...(input.filter === 'friends'
       ? []
       : [
-          sql`(select ${columns} ${from} and not ${isFriend} and ${online} ${named}
+          sql`(select ${personColumns(online)} ${from} and not ${isFriend} and ${online} ${named}
             ${afterIn({ friend: false, online: true }, input.after)}
-            order by lower(u.username) limit ${limit})`,
-          sql`(select ${columns} ${from} and not ${isFriend} and not ${online} ${named}
-            ${afterIn({ friend: false, online: false }, input.after)}
-            order by lower(u.username) limit ${limit})`,
+            order by lower(u.username) limit ${input.limit})`,
         ]),
   ];
   return sql`select * from (${sql.join(sections, sql` union all `)}) listed
     order by case when friend then 0 else 2 end + case when online then 0 else 1 end,
       lower(username), "actorId"
-    limit ${limit}`;
+    limit ${input.limit}`;
+}
+
+/** How many names the rest of the list reads at a time. */
+const REST_BATCH = 100;
+
+/**
+ * The next names in order after `after` (a lowercased name, or null for the
+ * first): `users` alone, walked through `users_username_lower_unique`, so a
+ * batch costs the same whatever the number of members (ISSUE-1595; an
+ * integration test reads its plan).
+ */
+export const listedNamesAfter = (
+  after: string | null,
+  query: string | null,
+  batch: number,
+): SQL => sql`select u.id, lower(u.username) as name from users u
+  where u.deleted_at is null and u.username is not null and u.email_verified
+    ${after === null ? sql`` : sql`and lower(u.username) > ${after}`}
+    ${nameContains(query)}
+  order by lower(u.username) limit ${batch}`;
+
+/**
+ * The rest of the list, offline and not friends, by name: names are read in
+ * batches from the name index and only those batches are checked against the
+ * reader's view, until the page is full or the names run out. Its work
+ * follows the page and the names skipped on the way (friends, online,
+ * blocked or not admitted), never the whole membership.
+ */
+async function readRestOfList(
+  tx: Tx,
+  viewerId: string,
+  input: Omit<PeopleListPageInput, 'listedMembers'>,
+  wanted: number,
+): Promise<readonly ListedPerson[]> {
+  const rest = { friend: false, online: false } as const;
+  let after =
+    input.after !== null && rankOf(input.after) === rankOf(rest)
+      ? input.after.username.toLowerCase()
+      : null;
+  const from = visibleFrom(
+    viewerId,
+    new Date(input.now),
+    input.admittedAgeBands,
+  );
+  const online = isOnline(input.onlineActorIds);
+  const found: ListedPerson[] = [];
+  for (;;) {
+    const names = await queryRows(
+      tx,
+      z.object({ id: z.string(), name: z.string() }),
+      listedNamesAfter(after, input.query, REST_BATCH),
+    );
+    if (names.length > 0)
+      found.push(
+        ...(await queryRows(
+          tx,
+          personRow,
+          sql`select ${personColumns(online)} ${from}
+            and u.id = any(${textArray(names.map((name) => name.id))})
+            and not ${isFriend} and not ${online}
+            order by lower(u.username)`,
+        )),
+      );
+    const last = names.at(-1);
+    if (found.length >= wanted || names.length < REST_BATCH || !last)
+      return found.slice(0, wanted);
+    after = last.name;
+  }
 }
 
 /**
@@ -254,20 +335,25 @@ export function readPeopleListPage(
             where (p.low_actor_id = ${scope.actorId} or p.high_actor_id = ${scope.actorId})
               and (p.low_blocks_high or p.high_blocks_low)))) as unlisted`,
     );
-    const ranked = await queryRows(
+    // Sections in rank order, each in its own order: the page is the known
+    // sections, then the rest of the list read on from the name index.
+    const known = await queryRows(
       tx,
-      z.object({
-        actorId: z.string(),
-        userId: z.string(),
-        username: z.string(),
-        chosen: z.enum(['online', 'busy', 'appearing_offline']),
-        friend: z.boolean(),
-        online: z.boolean(),
-        requesterActorId: z.string().nullable(),
-        friendshipState: z.enum(['pending', 'accepted']).nullable(),
-      }),
-      peopleListPageQuery(scope.actorId, input),
+      personRow,
+      knownSections(scope.actorId, input),
     );
+    const ranked =
+      input.filter === 'friends' || known.length >= input.limit
+        ? known
+        : [
+            ...known,
+            ...(await readRestOfList(
+              tx,
+              scope.actorId,
+              input,
+              input.limit - known.length,
+            )),
+          ];
     const details = await queryRows(
       tx,
       z.object({
