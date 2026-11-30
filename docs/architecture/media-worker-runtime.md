@@ -37,7 +37,9 @@ lease. Discovery is advisory; the per-session process claims the lease
 through the signed path, which rechecks everything under locks. Each session
 gets one capture process with a fresh worker id, so a relaunch after a crash
 or exit takes the expired lease over at a new epoch instead of reusing stale
-authority. A session that was just launched is never launched twice while its
+authority. Web's claim records the span no worker held the session as a
+capture lapse (`media_capture_lapses`), whose missed speech freezes as the
+platform's loss (ADR 0973). A session that was just launched is never launched twice while its
 lease is still pending. A failing session backs off exponentially from 1 s to
 8 s after a process exits, without blocking other sessions, and a process that held for
 30 s starts that pace again. This bounds the retry only, not detection or reconnection. SIGTERM stops discovery, sends SIGTERM

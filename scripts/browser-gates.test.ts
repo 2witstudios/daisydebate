@@ -9,7 +9,7 @@ setupRitewayBun();
  * (40, 49, 29, 4 and 30 at 3d2b4e044, under the old cut). Change both
  * together when a Launch test is added.
  */
-const LAUNCH_TESTS = 155;
+const LAUNCH_TESTS = 157;
 
 describe('browser workflow triggers', () => {
   test('it runs on every PR, on main, nightly and by choice', async () => {

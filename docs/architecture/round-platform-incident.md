@@ -100,8 +100,10 @@ person's network loss cannot either, because capture and the other seat remain.
 The freeze measures two things on `round_transcript_freezes`, over played speaking time: all
 speech nobody heard (`unheard_ms`), and the speech the platform lost (`capture_gap_ms`, the
 sum of `capture_gaps`). A stream lost state, or was taken over by a new worker: its gaps are
-the platform's. A coverage gap alone can be a silent seat, so it is unheard but never stated
-as the platform's fault.
+the platform's. So is every part of a gap inside a capture lapse, a span in which no capture
+worker held the session (`media_capture_lapses`, ADR 0973): speech owed while capture was
+dead was lost by the platform. Any other coverage gap can be a silent seat, so it is unheard
+but never stated as the platform's fault.
 
 An AI judge rules unless unheard speech passes `maxUnheardShare`, with each platform gap in
 its prompt in plain words. A shortfall nobody measured cannot be proven small. Past the
