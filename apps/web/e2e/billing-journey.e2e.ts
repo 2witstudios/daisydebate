@@ -45,8 +45,11 @@ test.afterAll(async () => {
 
 /**
  * Submits the member's form for real and hands its 303 to the browser while
- * offline, so the hosted page is asked for and never reached. Resolves with
- * that request: the hosted URL the server sent the member to.
+ * offline, so the hosted page is asked for and never reached. The browser
+ * goes offline before the submit (a routed request is still answered, and
+ * `route.fetch` sends the member's real POST from outside the browser), as
+ * the removed #930 proof did. Resolves with the hosted URL the server sent
+ * the member to.
  */
 async function followToHostedPage(
   page: Page,
@@ -54,19 +57,20 @@ async function followToHostedPage(
   submit: () => Promise<void>,
   hostedOrigin: string,
 ): Promise<Request> {
-  await page.route(`**${form}`, async (route) => {
-    const response = await route.fetch({ maxRedirects: 0 });
-    await page.context().setOffline(true);
-    await route.fulfill({ response });
-  });
+  await page.route(`**${form}`, async (route) =>
+    route.fulfill({ response: await route.fetch({ maxRedirects: 0 }) }),
+  );
   const hosted = page.waitForRequest((request) =>
     request.url().startsWith(hostedOrigin),
   );
-  await submit();
-  const request = await hosted;
-  await page.context().setOffline(false);
-  await page.unroute(`**${form}`);
-  return request;
+  await page.context().setOffline(true);
+  try {
+    await submit();
+    return await hosted;
+  } finally {
+    await page.context().setOffline(false);
+    await page.unroute(`**${form}`);
+  }
 }
 
 /** The member's step on Stripe's page, taken in the test world; Stripe's way back. */
