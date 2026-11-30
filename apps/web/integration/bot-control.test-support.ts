@@ -85,6 +85,25 @@ export const ownPointSpeech = (
     },
   ]);
 
+/**
+ * The other side's speech, where the bot is an opponent, in a Round taking
+ * points of information (BOTI-4): the same policy as `ownPointSpeech`.
+ */
+export const opponentPointSpeech = (
+  f: Parameters<Parameters<typeof withRoomRuntime>[0]>[0],
+) =>
+  controlledSpeech(f, 'affirmative', [
+    {
+      kind: 'poi',
+      enabled: true,
+      maxDurationMs: 15_000,
+      protectedStartMs: 10_000,
+      protectedEndMs: 30_000,
+      requestLapseMs: 10_000,
+      requestCooldownMs: 0,
+    },
+  ]);
+
 export const botControlOptions = {
   ...botAdmissionForTests,
   botPublication: {

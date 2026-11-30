@@ -310,6 +310,8 @@ export function createBotGeneration(input: {
       phraseId: string,
       text: string,
       signal: AbortSignal,
+      /** A point of information's line, voiced before its seat holds a floor (BOTI-4). */
+      line?: 'point',
     ) => {
       if (
         !idSchema.safeParse(phraseId).success ||
@@ -320,7 +322,9 @@ export function createBotGeneration(input: {
       return dispatch(
         scope,
         token,
-        { kind: 'tts', characters: text.length },
+        line === undefined
+          ? { kind: 'tts', characters: text.length }
+          : { kind: 'tts', characters: text.length, line },
         signal,
         {
           buildProviderInput: (context) => ({

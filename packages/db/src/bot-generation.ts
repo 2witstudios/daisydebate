@@ -11,6 +11,7 @@ import {
   refundUnservedPracticeLocked,
 } from './round-bot-admission';
 import {
+  requireBotPointWindow,
   requireBotSpeakingWindow,
   botSegmentDueAt,
   verifyLockedBotWorker,
@@ -73,7 +74,7 @@ export function createBotGenerationOperations(input: {
         requireRequest(request);
         await lockBotAdmission(tx);
         const context = await verifyLockedBotWorker(tx, scope, token);
-        await requireBotSpeakingWindow(tx, scope);
+        await requireGenerationWindow(tx, scope, request);
         const [profile] = await tx
           .select()
           .from(botProfiles)
@@ -167,7 +168,7 @@ export function createBotGenerationOperations(input: {
               writing();
               await verifyLockedBotWorker(tx, scope, token);
               writing();
-              await requireBotSpeakingWindow(tx, scope);
+              await requireGenerationWindow(tx, scope, request);
               writing();
               const id = input.nextId(),
                 executionToken = input.nextToken();
@@ -306,7 +307,26 @@ export type GenerationRequest =
        */
       readonly line?: 'point' | 'continuation';
     }
-  | { readonly kind: 'tts'; readonly characters: number };
+  | {
+      readonly kind: 'tts';
+      readonly characters: number;
+      /** A point of information's line, voiced before its seat holds a floor. */
+      readonly line?: 'point';
+    };
+/**
+ * Where an answer may be bought: a point of information's own line wherever
+ * the Round's bots interject in a live segment, since an opponent voices its
+ * question before it is granted the floor (BOTI-4); anything else only while
+ * the seat holds the floor.
+ */
+const requireGenerationWindow = (
+  tx: Tx,
+  scope: BotPublicationScope,
+  request: GenerationRequest,
+) =>
+  request.line === 'point'
+    ? requireBotPointWindow(tx, scope)
+    : requireBotSpeakingWindow(tx, scope);
 export type Execution = { readonly id: string; readonly token: string };
 export type Usage = {
   readonly inputTokens: number;
@@ -337,6 +357,7 @@ const generationRequestSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('tts'),
     characters: z.number().min(1).refine(validCount),
+    line: z.literal('point').optional(),
   }),
 ]);
 

@@ -140,6 +140,7 @@ export function createSpeakingBotControl(input: {
       text === null ? null : oneSentence(text, pointLineWords[line.kind]);
     return said === null ? null : voiced(claim, said, signal);
   };
+  /** A point's line voiced, under the point's own window, not the floor's. */
   const voiced = async (claim: Claim, text: string, signal: AbortSignal) => {
     const voice = await generation.synthesize(
       claim.scope,
@@ -147,6 +148,7 @@ export function createSpeakingBotControl(input: {
       input.nextId(),
       text,
       bounded(signal),
+      'point',
     );
     await voice.settle();
     return voice.value;
