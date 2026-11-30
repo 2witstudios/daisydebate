@@ -50,8 +50,9 @@ const HUMAN_SPEECH_MS = 3_000;
  * The latest the human's capture may start in their speech: the join
  * tolerance (`CAPTURE_COVERAGE_TOLERANCE.joinMs`, 4 s). A start past it
  * leaves the opening unheard and the panel rules the transcript incomplete,
- * so a slower start fails here, by name, first (ISSUE-1566). DEC-549 holds
- * the bound at the tolerance; FAST-11's fix tightens it to 3 s.
+ * so a slower start fails here, by name, first (ISSUE-1566). A 3 s bound
+ * failed on slower runners with the floor on and off alike (3.0–4.1 s on an
+ * EPYC 7763 and a Platinum 8573C), so it waits on ISSUE-1591 (DEC-563).
  */
 const HUMAN_CAPTURE_START_MS = CAPTURE_COVERAGE_TOLERANCE.joinMs;
 

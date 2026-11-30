@@ -2,6 +2,7 @@ import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import {
   PROBE_FETCH_TIMEOUT_MS,
   PROBE_JOB_LIMIT_MS,
+  decideProbeOutcome,
   fetchAlertConditions,
   fetchOriginProbe,
   parseAlertsBody,
@@ -14,6 +15,7 @@ import {
 } from './notify-drive';
 
 import { alertsFrom } from './auth-alert-probe.test-support';
+import { alertConditionIds } from '../apps/web/src/features/ops/alert-state';
 
 setupRitewayBun();
 
@@ -159,6 +161,59 @@ describe('the probe fails closed on an unexpected body (ISSUE-209)', () => {
   });
 });
 
+describe('runProbe public log (LAUNCH-15.3)', () => {
+  test('posts an overdue cleanup with its account to Incidents and never logs the account', async () => {
+    const posted: string[] = [];
+    const logged: string[] = [];
+    const account = 'u2b8ezx0ef3dbmfhhfmcqh1d';
+    const exitCode = await runProbe(
+      { origin: 'https://origin.test', token: 't' },
+      {
+        fetchOriginProbe: async () => ({ ok: true, issues: [] }),
+        fetchAlertConditions: async () => ({
+          ok: true,
+          alertStateRead: true,
+          conditions: [
+            {
+              id: 'billing_cleanup_overdue',
+              summary: `Stripe cleanup for account ${account} stuck at refunds for 130 min (1 overdue)`,
+              runbook:
+                'docs/operations/auth-delivery.md#stripe-cleanup-overdue',
+            },
+          ],
+        }),
+        decide: decideProbeOutcome,
+        notify: (message) => {
+          posted.push(message);
+          return true;
+        },
+        log: (line) => {
+          logged.push(line);
+        },
+      },
+    );
+    assert({
+      given: 'a probe run whose alert names an account',
+      should:
+        'post the account to Incidents, log the condition without it, and exit 0',
+      actual: {
+        exitCode,
+        posted: posted.some((message) => message.includes(account)),
+        loggedAccount: logged.some((line) => line.includes(account)),
+        loggedCondition: logged.some((line) =>
+          line.includes('billing_cleanup_overdue'),
+        ),
+      },
+      expected: {
+        exitCode: 0,
+        posted: true,
+        loggedAccount: false,
+        loggedCondition: true,
+      },
+    });
+  });
+});
+
 describe('parseAlertsBody (ISSUE-209, ISSUE-225)', () => {
   test('accepts only an object whose conditions are known conditions, failing closed on everything else', () => {
     const condition = { id: 'cleanup_missed', summary: 's', runbook: 'r' };
@@ -193,6 +248,40 @@ describe('parseAlertsBody (ISSUE-209, ISSUE-225)', () => {
         'unreadable',
         'unreadable',
       ],
+    });
+  });
+
+  test('accepts every condition evaluateAlerts can fire, so none is posted as unreadable', () => {
+    const parsed = parseAlertsBody({
+      conditions: alertConditionIds.map((id) => ({
+        id,
+        summary: 's',
+        runbook: 'r',
+      })),
+      snapshot: READ,
+    });
+    assert({
+      given: 'a read body firing every condition the app defines',
+      should: 'accept each as a known condition',
+      actual: parsed.ok ? parsed.conditions.length : parsed.problem,
+      expected: alertConditionIds.length,
+    });
+  });
+
+  test('accepts both Stripe cleanup conditions, so they are posted rather than called unreadable (LAUNCH-15.3)', () => {
+    const parsed = parseAlertsBody({
+      conditions: [
+        { id: 'billing_cleanup_missed', summary: 's', runbook: 'r' },
+        { id: 'billing_cleanup_overdue', summary: 's', runbook: 'r' },
+      ],
+      snapshot: READ,
+    });
+    assert({
+      given:
+        'a read body firing billing_cleanup_missed and billing_cleanup_overdue',
+      should: 'accept both as known conditions',
+      actual: parsed.ok && parsed.conditions.map(({ id }) => id),
+      expected: ['billing_cleanup_missed', 'billing_cleanup_overdue'],
     });
   });
 
