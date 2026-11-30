@@ -206,7 +206,8 @@ export async function startProcessWork(input: {
     waits,
   });
   // The routes' own runtime, so recovery and floor instants join a session's
-  // one polling loop in this process (FAST-11).
+  // one polling loop in this process (FAST-11). It runs on `app.waits`, which
+  // the process entry builds from the same host waits it passes here.
   const mediaRuntime = mediaConfigured(app.config) ? roundMediaOf(app) : null;
   const process: ProcessWork = {
     app,

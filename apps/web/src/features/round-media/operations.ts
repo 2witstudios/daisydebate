@@ -52,7 +52,11 @@ const mediaDeferred = (cause?: unknown) =>
   createRefusal('INFRASTRUCTURE', 'media-deferred', undefined, cause);
 export const isMediaDeferred = (error: unknown) =>
   isAppError(error) && error.reason === 'media-deferred';
-const ignore = () => undefined;
+/**
+ * How long a waiter trusts a pass in this runtime to free its lease before
+ * asking the store again: a pass that stalls holds its waiters no longer.
+ */
+const LOCAL_LEASE_RECHECK_MS = 1_000;
 /** One read waiting until a pass has served its own version. */
 type ServeWaiter = {
   readonly version: number;
@@ -79,34 +83,74 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
     if (!state) throw createAppError('NOT_FOUND');
     return state;
   };
-  const runClaimed = createMediaReconcileRun(input, buildProjection, snapshot);
-  /** The pass this runtime is running on each session, which holds its lease. */
-  const passing = new Map<string, Promise<unknown>>();
+  /** Each pass's release, by its lease owner: the store freed the lease. */
+  const releasing = new Map<string, () => void>();
+  const runClaimed = createMediaReconcileRun(
+    {
+      ...input,
+      store: {
+        ...input.store,
+        // The lease is free once the finish commits, before the pass's tail
+        // (the incident report): its waiters claim from here.
+        finishMediaReconcile: async (finish) => {
+          try {
+            return await input.store.finishMediaReconcile(finish);
+          } finally {
+            releasing.get(finish.owner)?.();
+          }
+        },
+      },
+    },
+    buildProjection,
+    snapshot,
+  );
+  /** Each session's lease held by a pass in this runtime: settles as it is freed. */
+  const leases = new Map<string, Promise<void>>();
   const run: typeof runClaimed = (claim, ...rest) => {
-    const pass = runClaimed(claim, ...rest);
-    const { sessionId } = claim.fence;
-    passing.set(sessionId, pass);
-    const done = () => {
-      if (passing.get(sessionId) === pass) passing.delete(sessionId);
+    const { sessionId, owner } = claim.fence;
+    const lease = Promise.withResolvers<void>();
+    // Forgotten before its waiters wake, so a lease still held after the
+    // finish (taken by another process, or a failed finish) is polled.
+    const release = () => {
+      releasing.delete(owner);
+      if (leases.get(sessionId) === lease.promise) leases.delete(sessionId);
+      lease.resolve();
     };
-    void pass.then(done, done);
+    releasing.set(owner, release);
+    leases.set(sessionId, lease.promise);
+    const pass = runClaimed(claim, ...rest);
+    void pass.then(release, release);
     return pass;
   };
   /**
-   * After a claim that waited: a lease a pass here holds is released when that
-   * pass ends, so its waiters claim then, with no polling meanwhile (FAST-11).
-   * A lease held elsewhere (another process) is polled at `input.wait`.
+   * After a claim that waited. A lease a pass here holds is awaited until that
+   * pass frees it, asking the store nothing meanwhile (FAST-11). The wait still
+   * ends at an admission's bound or abort, and at the recheck, so a stalled
+   * pass holds no waiter past what a lapsed lease would. A lease held by
+   * another process is polled at `input.wait`.
    */
   const waitAfter = async (
     sessionId: string,
     claim: Awaited<ReturnType<Store['claimMediaReconcile']>>,
+    limit?: AdmissionLimit,
   ) => {
-    const pass =
+    const lease =
       claim.kind === 'wait' && claim.reason === 'lease'
-        ? passing.get(sessionId)
+        ? leases.get(sessionId)
         : undefined;
-    if (pass) await pass.then(ignore, ignore);
-    else await input.wait();
+    if (!lease) return input.wait();
+    const untilMs = Math.min(
+      input.now() + LOCAL_LEASE_RECHECK_MS,
+      limit?.untilMs ?? Infinity,
+    );
+    let freed = false;
+    // Host waits only: the store is not asked again until one of these ends.
+    const bounded = async () => {
+      while (!freed && !limit?.signal?.aborted && input.now() < untilMs)
+        await input.wait();
+    };
+    await Promise.race([lease, bounded()]);
+    freed = true;
   };
   /** The reads each session's one polling loop is still serving. */
   const polls = new Map<string, Set<ServeWaiter>>();
@@ -124,7 +168,7 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
           owner,
         });
         if (claim.kind === 'claimed') return claim;
-        await waitAfter(sessionId, claim);
+        await waitAfter(sessionId, claim, limit);
         await input.priority(sessionId, 'enter', owner);
       }
     } finally {

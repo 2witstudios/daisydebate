@@ -58,7 +58,7 @@ export function observeFloor(input: MediaOperationInput) {
     string,
     {
       readonly atMs: number;
-      readonly mover: 'command' | 'instant';
+      readonly mover: 'command' | 'instant' | 'guard';
       readonly recordedMs: number;
     }
   >();
@@ -144,12 +144,13 @@ export function observeFloor(input: MediaOperationInput) {
       beginMediaMutations,
       requestMediaFloor: async (request) => {
         const floor = await input.store.requestMediaFloor(request);
-        // Only a commit's or a timer's request names when the floor moved; the
-        // tick's is when it noticed, which would hide a late timer.
+        // Only a commit's, a timer's or the guard's resume names when the
+        // floor moved; the tick's is when it noticed, which would hide a late
+        // timer.
         const mover = movers.getStore();
         if (
           floor.kind === 'requested' &&
-          (mover === 'command' || mover === 'instant')
+          (mover === 'command' || mover === 'instant' || mover === 'guard')
         ) {
           const recordedMs = input.now();
           for (const [sessionId, entry] of asked)
@@ -165,8 +166,14 @@ export function observeFloor(input: MediaOperationInput) {
       },
       claimMediaReconcile: async (request) => {
         const claim = await input.store.claimMediaReconcile(request);
-        const floorAsked = asked.get(request.sessionId);
-        if (claim.kind === 'claimed') asked.delete(request.sessionId);
+        const entry = asked.get(request.sessionId);
+        // Past its minute, another process served it: it names no pass here.
+        const floorAsked =
+          entry && input.now() - entry.recordedMs <= ASKED_TTL_MS
+            ? entry
+            : undefined;
+        if (claim.kind === 'claimed' || entry !== floorAsked)
+          asked.delete(request.sessionId);
         // A session's one polling loop claims for every waiter on it, so a
         // pass serving a floor request names who asked, not who started the
         // loop (FAST-11).

@@ -49,9 +49,11 @@ media and capture routes, Round commands, the floor guard's resumes, and the
 process's recovery tick and floor instants all share it. A session therefore
 has one polling loop per process, and every waiter on it is served by the
 same passes. A claim that meets a lease held by a pass in this runtime waits
-for that pass instead of polling the store. A pass that serves a commit's or
-an instant's floor request is logged with that request's mover, whoever's
-loop claimed it (DEC-552).
+until that pass's finish frees it, asking the store nothing meanwhile. The
+wait still ends at an admission's bound or abort, and after 1 s it asks the
+store again, so a stalled pass holds no waiter. A pass that serves a
+commit's, an instant's or the floor guard's floor request is logged with
+that request's mover, whoever's loop claimed it (DEC-552).
 
 The runtimes used to be composed per caller: the routes, capture and process
 work each had one. A floor instant or a tick then ran its pass in one runtime
