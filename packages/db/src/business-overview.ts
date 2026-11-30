@@ -180,8 +180,9 @@ const activationRead = (tx: Tx, f: Fragments) =>
     sql`with cohort as (
       select id from users where ${f.current(sql`created_at`)}
     ), seats as (
-      select a.user_id, count(*) as seated,
-        count(*) filter (where r.status = ${completed}) as completed
+      -- Distinct Rounds: a judge who leaves and returns holds two seat rows.
+      select a.user_id, count(distinct r.id) as seated,
+        count(distinct r.id) filter (where r.status = ${completed}) as completed
       from cohort c
       join actors a on a.user_id = c.id
       join round_participants rp on rp.actor_id = a.id
@@ -490,7 +491,6 @@ const featuresRead = (tx: Tx, f: Fragments) =>
         .array(z.object({ kind: z.string(), reservations: comparedRow }))
         .nullable(),
       recordingsReady: comparedRow,
-      challengesSent: comparedRow,
       challengesAccepted: comparedRow,
       friendships: comparedRow,
       follows: comparedRow,
@@ -503,7 +503,6 @@ const featuresRead = (tx: Tx, f: Fragments) =>
         where state->>'kind' in ${holding}
         group by kind) u),
       'recordingsReady', (select ${f.compared(sql`created_at`, sql`status = 'ready'`)} from recordings),
-      'challengesSent', (select ${f.compared(sql`created_at`)} from challenges),
       'challengesAccepted', (select ${f.compared(sql`created_at`, sql`room_id is not null`)} from challenges),
       'friendships', (select ${f.compared(sql`accepted_at`)} from friendships),
       'follows', (select ${f.compared(sql`created_at`)} from debater_follows),

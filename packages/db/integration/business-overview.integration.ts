@@ -794,15 +794,13 @@ describe('the business overview (docs/operations/business-overview.md)', () => {
       assert({
         given:
           'two challenges of which one became a Room, a friendship and a League request',
-        should: 'count each',
+        should: 'count the accepted challenge, the friendship and the request',
         actual: [
-          after.features.challengesSent,
           after.features.challengesAccepted,
           after.features.friendships,
           after.demand.leagueRequests,
         ],
         expected: [
-          { current: 2, previous: 0 },
           { current: 1, previous: 0 },
           { current: 1, previous: 0 },
           { current: 1, previous: 0 },

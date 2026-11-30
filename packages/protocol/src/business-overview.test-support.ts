@@ -94,7 +94,6 @@ export const quietBusinessOverview: BusinessOverview =
     features: {
       usage: usageKinds.map((kind) => ({ kind, reservations: none })),
       recordingsReady: none,
-      challengesSent: none,
       challengesAccepted: none,
       friendships: none,
       follows: none,

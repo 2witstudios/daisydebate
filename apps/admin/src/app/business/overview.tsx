@@ -130,7 +130,6 @@ export function Overview({
       compared: row.reservations,
     })),
     { label: 'Recordings ready to watch', compared: features.recordingsReady },
-    { label: 'Challenges sent', compared: features.challengesSent },
     { label: 'Challenges accepted', compared: features.challengesAccepted },
     { label: 'Friendships made', compared: features.friendships },
     { label: 'Debaters followed', compared: features.follows },

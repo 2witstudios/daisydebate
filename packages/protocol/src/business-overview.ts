@@ -188,7 +188,6 @@ export const businessOverviewSchema = z.strictObject({
       }),
     ),
     recordingsReady: comparedSchema,
-    challengesSent: comparedSchema,
     challengesAccepted: comparedSchema,
     friendships: comparedSchema,
     follows: comparedSchema,

@@ -113,7 +113,6 @@ export const busyBusinessOverview: BusinessOverview = {
       { kind: 'round_analysis', reservations: { current: 19, previous: 22 } },
     ],
     recordingsReady: { current: 46, previous: 39 },
-    challengesSent: { current: 73, previous: 41 },
     challengesAccepted: { current: 38, previous: 25 },
     friendships: { current: 92, previous: 60 },
     follows: { current: 27, previous: 4 },
