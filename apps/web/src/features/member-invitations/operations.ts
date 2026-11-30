@@ -29,7 +29,7 @@ export const memberInvitationLimit = {
 } as const;
 
 /** Where an accepted invitee lands. */
-export const arrivalHref = (arrival: InvitationArrival): string =>
+const arrivalHref = (arrival: InvitationArrival): string =>
   arrival.kind === 'room'
     ? `/rooms/${encodeURIComponent(arrival.roomId)}`
     : `/profile/${encodeURIComponent(arrival.username)}`;

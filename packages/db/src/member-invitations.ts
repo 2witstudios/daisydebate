@@ -54,7 +54,7 @@ const channelWord = (channel: MemberInvitationChannel) =>
   listedWord(memberInvitationChannels, channel);
 
 /** Whether the account `user` holds a seat in any Round: it reached a first Round. */
-export const reachedFirstRoundSql = (user: SQL): SQL =>
+const reachedFirstRoundSql = (user: SQL): SQL =>
   sql`exists(select 1 from actors fra join round_participants frp on frp.actor_id=fra.id
     where fra.user_id=${user})`;
 

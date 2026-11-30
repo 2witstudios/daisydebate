@@ -59,7 +59,7 @@ export const MEMBER_INVITATION_TTL_MS = MEMBER_INVITATION_DAYS * 86_400_000;
 export const MEMBER_INVITATION_ADDRESS_WINDOW_MS = 86_400_000;
 
 /** Whether an invitation can still be accepted at `at` (UTC ISO). */
-export const isMemberInvitationOpen = (
+const isMemberInvitationOpen = (
   invitation: {
     readonly state: MemberInvitationState;
     readonly expiresAt: string;
@@ -106,7 +106,7 @@ export const holdsAllowancePlace = (
       isInstantBefore(at, invitation.expiresAt);
 
 /** The address a member types: trimmed, case-insensitive, dots and plus tags kept. */
-export const memberInvitationEmailSchema = z
+const memberInvitationEmailSchema = z
   .string()
   .max(320)
   .transform(normalizeEmail)
@@ -122,7 +122,7 @@ export type InvitedSeatKind = (typeof invitedSeatKinds)[number];
 const invitedSeatSchema = z.enum(invitedSeatKinds);
 
 /** An invitation from a Room the inviter hosts names the Room and a seat kind. */
-export const invitationRoomSchema = z.strictObject({
+const invitationRoomSchema = z.strictObject({
   roomId: idSchema,
   seat: invitedSeatSchema,
 });
