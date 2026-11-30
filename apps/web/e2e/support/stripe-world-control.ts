@@ -6,13 +6,14 @@ import {
 } from '../../src/features/billing/stripe-test-world.test-support';
 
 /**
- * The billing browser run's Stripe (LAUNCH-4.8): the production server's
- * vendor transport is a Stripe test world, and the member's hosted steps,
+ * The billing browser run's Stripe (LAUNCH-4.8, LAUNCH-19.8): the production
+ * server's vendor transport is a Stripe test world, and the buyer's hosted steps,
  * which happen on Stripe's own pages, are taken here on the loopback control
  * port. A browser cannot be routed onto a redirect, so a spec watches the
  * 303 to the hosted page being asked for, then asks this port to take the
  * step a member takes there and follows Stripe's way back to Daisy:
- *   POST /checkout/pay    {url}  the hosted Checkout is paid; → {returnUrl}
+ *   POST /checkout/pay    {url}  the hosted Checkout is paid, Premium or a
+ *                               club's seats as the session sells; → {returnUrl}
  *   POST /portal/cancel   {url}  Premium is cancelled in the Portal; → {returnUrl}
  *   GET  /calls                  every Stripe API call the server made
  * Signed events go to the server's own webhook route. Test-only: nothing

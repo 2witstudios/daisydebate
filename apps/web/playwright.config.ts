@@ -178,6 +178,7 @@ export default defineConfig({
       testIgnore: [
         '**/analytics-native.e2e.ts',
         '**/billing-journey.e2e.ts',
+        '**/club-journey.e2e.ts',
         '**/visual.e2e.ts',
         '**/room-launch.e2e.ts',
         '**/ballot.e2e.ts',
