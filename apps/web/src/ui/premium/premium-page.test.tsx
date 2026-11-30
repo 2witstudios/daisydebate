@@ -94,3 +94,18 @@ test('Compare plans appears only once /pricing is open', () => {
     expected: [false, true],
   });
 });
+
+test('what happens when Premium ends promises no ownership (LAUNCH-6.4)', () => {
+  const text = renderAccessible(<PremiumPage />).textContent();
+  assert({
+    given: 'the Premium page',
+    should:
+      'say when Premium ends what stays readable, and never that debates stay yours',
+    actual: [
+      text.includes('When Premium ends'),
+      text.includes('while its content is retained'),
+      /stay yours/.test(text),
+    ],
+    expected: [true, true, false],
+  });
+});
