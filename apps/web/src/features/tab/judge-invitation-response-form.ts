@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { idSchema } from '@daisy/protocol/primitives';
 import { judgeCommandEnvelopeSchema } from '@daisy/protocol/lobby/entry-command';
 import { commandAction, type CommandAction } from './action';
+import { tabRoutes } from './routes';
 import {
   settledCommandForm,
   type SettledCommandForm,
@@ -14,6 +15,11 @@ export const judgeInvitationResponseContextSchema = z.strictObject({
   tournamentJudgeId: idSchema,
   commandId: idSchema,
   response: z.enum(['accept', 'decline']),
+  /**
+   * The page showed only the invitation (a draft, or an audience that leaves
+   * the judge out), so once answered nothing there is theirs to read.
+   */
+  invitationOnly: z.boolean(),
 });
 export type JudgeInvitationResponseContext = z.infer<
   typeof judgeInvitationResponseContextSchema
@@ -24,11 +30,24 @@ const responseLabels = {
   decline: 'Decline',
 } as const;
 
+/**
+ * Where an answered invitation goes: back to the tournament, or, where the
+ * page showed only the invitation, to the directory, since the tournament
+ * would no longer be readable to them (INTAKE-10).
+ */
+export const answeredInvitationPath = (
+  context: Pick<JudgeInvitationResponseContext, 'handle' | 'invitationOnly'>,
+): string =>
+  context.invitationOnly
+    ? tabRoutes.tournaments
+    : tabRoutes.tournament(context.handle);
+
 /** Both answers to one invitation, each with its own command identity. */
 export const judgeInvitationResponses = (
   tournament: {
     readonly id: string;
     readonly handle: string;
+    readonly tournamentReadable: boolean;
     readonly judgeInvitation: { readonly tournamentJudgeId: string } | null;
   },
   nextId: () => string,
@@ -44,6 +63,7 @@ export const judgeInvitationResponses = (
         tournamentJudgeId: invitation.tournamentJudgeId,
         commandId: nextId(),
         response,
+        invitationOnly: !tournament.tournamentReadable,
       },
       response === 'accept',
     ),

@@ -5,6 +5,7 @@ import {
   judgeInvitationIntent,
 } from './judge-invitation-form';
 import {
+  answeredInvitationPath,
   judgeInvitationResponseEnvelope,
   judgeInvitationResponses,
 } from './judge-invitation-response-form';
@@ -193,6 +194,7 @@ describe('judge invitation', () => {
       {
         id: lobbyId,
         handle,
+        tournamentReadable: true,
         judgeInvitation: { tournamentJudgeId: id('judge') },
       },
       () => id(`command${(next += 1)}`),
@@ -209,7 +211,12 @@ describe('judge invitation', () => {
           response.command.commandId,
         ]),
         judgeInvitationResponses(
-          { id: lobbyId, handle, judgeInvitation: null },
+          {
+            id: lobbyId,
+            handle,
+            tournamentReadable: true,
+            judgeInvitation: null,
+          },
           () => commandId,
         ),
       ],
@@ -235,6 +242,30 @@ describe('judge invitation', () => {
           ],
         ],
         [],
+      ],
+    });
+  });
+
+  test('an answered invitation lands where the judge can read', () => {
+    const answers = (tournamentReadable: boolean) =>
+      judgeInvitationResponses(
+        {
+          id: lobbyId,
+          handle,
+          tournamentReadable,
+          judgeInvitation: { tournamentJudgeId: id('judge') },
+        },
+        () => commandId,
+      ).map((response) => answeredInvitationPath(response.command));
+    assert({
+      given:
+        'an invitation answered from the tournament, and from a page that showed only the invitation (INTAKE-10)',
+      should:
+        'go back to the tournament, or to the directory, never to a page they can no longer read',
+      actual: [answers(true), answers(false)],
+      expected: [
+        [`/tournaments/${handle}`, `/tournaments/${handle}`],
+        ['/tournaments', '/tournaments'],
       ],
     });
   });

@@ -1,7 +1,7 @@
 'use server';
 import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
-import { stayOn } from '../../../../features/forms/form-action';
+import { moveOn, stayOn } from '../../../../features/forms/form-action';
 import {
   done,
   refused,
@@ -10,6 +10,7 @@ import {
 } from '../../../../features/forms/form-state';
 import { runTabCommandForm } from '../../../../features/tab/command-form-action';
 import {
+  answeredInvitationPath,
   judgeInvitationResponseAnswer,
   judgeInvitationResponseContextSchema,
   judgeInvitationResponseEnvelope,
@@ -43,7 +44,9 @@ export async function answerJudgeInvitation(
     unacknowledged: () => unacknowledged(form),
   });
   if (state.kind !== 'accepted') return state;
-  const path = tabRoutes.tournament(context.handle);
-  revalidatePath(path);
-  return stayOn(incoming, path) ?? done();
+  const tournament = tabRoutes.tournament(context.handle);
+  revalidatePath(tournament);
+  const next = answeredInvitationPath(context);
+  if (next !== tournament) return moveOn(incoming, next);
+  return stayOn(incoming, tournament) ?? done();
 }
