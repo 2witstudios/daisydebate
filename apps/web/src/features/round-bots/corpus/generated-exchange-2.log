@@ -1,0 +1,93 @@
+0 peer end-of-turn peer
+0 heard peer@1000 brief -> unheard
+0 peer speech-start peer
+0 peer end-of-turn peer
+0 heard peer@2000
+0 generate peer-turn peer@2000
+0 settle answer 1
+0 tts "One."
+0 tts "Two."
+0 tts "Three."
+0 settle tts "One."
+0 settle tts "Two."
+0 settle tts "Three."
+0 peer speech-start peer
+0 peer end-of-turn peer
+0 abandon answer 1
+0 heard peer@3000
+0 generate peer-turn peer@3000
+0 settle answer 2
+0 tts "One."
+0 tts "Two."
+0 tts "Three."
+0 settle tts "One."
+0 settle tts "Two."
+0 settle tts "Three."
+0 peer speech-start peer
+0 peer barge-in peer
+0 peer sustained peer
+0 peer speech-start peer
+0 peer speech-start peer
+0 peer end-of-turn peer
+0 abandon answer 2
+0 heard peer@4000
+0 generate peer-turn peer@4000
+0 settle answer 3
+0 tts "One."
+0 tts "Two."
+0 tts "Three."
+0 settle tts "One."
+0 settle tts "Two."
+0 settle tts "Three."
+0 verify
+0 verify
+0 token
+0 join TR_0
+0 begin id1 730ms in=0 at=2027-01-15T08:00:00.000Z room
+0 begin id3 1250ms in=730 at=2027-01-15T08:00:00.730Z room
+0 clear TR_0 queued=310
+0 verify
+0 begin id8 730ms in=0 at=2027-01-15T08:00:00.000Z room
+0 begin id10 1250ms in=730 at=2027-01-15T08:00:00.730Z room
+0 clear TR_0 queued=310
+0 verify
+0 begin id14 730ms in=0 at=2027-01-15T08:00:00.000Z room
+0 begin id16 1250ms in=730 at=2027-01-15T08:00:00.730Z room
+0 reveal id14 room at=2027-01-15T08:00:00.000Z
+0 frames TR_0 x93
+10..240 frames TR_0 x24 every 10ms
+250 floor room
+250..410 frames TR_0 x17 every 10ms
+420 begin id18 1310ms in=1560 at=2027-01-15T08:00:01.980Z room
+420..660 frames TR_0 x25 every 10ms
+670 floor room
+670..720 frames TR_0 x6 every 10ms
+730 end id14 whole
+730 reveal id16 room at=2027-01-15T08:00:00.730Z
+730..910 frames TR_0 x19 every 10ms
+920 floor room
+920..1160 frames TR_0 x25 every 10ms
+1170 floor room
+1170..1410 frames TR_0 x25 every 10ms
+1420 floor room
+1420..1660 frames TR_0 x25 every 10ms
+1670 floor room
+1670..1910 frames TR_0 x25 every 10ms
+1920 floor room
+1920..1970 frames TR_0 x6 every 10ms
+1980 end id16 whole
+1980 reveal id18 room at=2027-01-15T08:00:01.980Z
+1980..2160 frames TR_0 x19 every 10ms
+2170 floor room
+2170..2410 frames TR_0 x25 every 10ms
+2420 floor room
+2420..2660 frames TR_0 x25 every 10ms
+2670 floor room
+2670..2910 frames TR_0 x25 every 10ms
+2920 floor room
+2920..2970 frames TR_0 x6 every 10ms
+2980 close answer 3
+2980 abandon answer 3
+2980 frames TR_0 x1
+3290 end id18 whole
+6000 close TR_0

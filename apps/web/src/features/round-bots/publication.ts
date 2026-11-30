@@ -226,7 +226,10 @@ export function createBotPublisher(input: Input) {
         publish(shell, job, signal, stopAtMs),
       /** Whether this claim closed the line: a retry then needs a new one. */
       lineClosed: (phraseId: string) => lineClosed(shell.state.lines, phraseId),
-      /** Whether a phrase reported played whole had its queued tail cut since. */
+      /**
+       * How much of a phrase reported played whole had played when its
+       * queued tail was cut since (0 to 1), or null when it was not cut.
+       */
       tailCut: (phraseId: string) => lineTailCut(shell.state.lines, phraseId),
       /** Whether audio handed over is still playing out of the queue. */
       audible: () => (native(shell)?.queuedMs() ?? 0) > 0,

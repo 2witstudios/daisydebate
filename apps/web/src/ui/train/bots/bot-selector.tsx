@@ -11,7 +11,7 @@ import { Badge } from '../../components/badge/badge';
 import { Icon } from '../../components/icon/icon';
 import { cn } from '../../cn';
 import { TrainPage } from '../train-page/train-page';
-import { portraitLook } from './looks';
+import { portraitLook } from '../../components/bot-portrait/looks';
 
 const link = 'no-underline hover:no-underline';
 const arrow =
@@ -62,7 +62,12 @@ function Portrait({ name }: { readonly name: string }) {
   const look = portraitLook(name);
   return look ? (
     <div className="portrait-frame overflow-hidden rounded-xl shadow-1">
-      <BotPortrait id={name} look={look} label={`${name}, opponent`} />
+      <BotPortrait
+        id={name}
+        look={look}
+        pointable
+        label={`${name}, opponent`}
+      />
     </div>
   ) : (
     <span

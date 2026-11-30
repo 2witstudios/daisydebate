@@ -29,7 +29,7 @@ function waiting(
   });
   return {
     wait: (signal = new AbortController().signal) =>
-      clock.run(wait('peer', 100_000, signal)),
+      clock.run(wait({ peer: 'peer', spokeUntilMs: 100_000 }, signal)),
     reads,
     outcomes,
   };
@@ -37,25 +37,62 @@ function waiting(
 
 test('a cross-examination answer waits for the peer’s line, up to a cap', async () => {
   const landed = waiting(600);
-  await landed.wait();
   assert({
     given:
       'a peer line that reaches the transcript 600 ms after the turn ended',
     should:
-      'read for that peer at the instant they last spoke, every 150 ms, until its line is there, and trace the wait with its Round',
-    actual: [landed.reads[0], landed.reads.length, landed.outcomes],
-    expected: ['peer@100000', 5, ['line.line:600:round']],
+      'read for that peer at the instant they last spoke, every 100 ms, until its line is there, say it was heard and trace the wait with its Round',
+    actual: [
+      await landed.wait(),
+      landed.reads[0],
+      landed.reads.length,
+      landed.outcomes,
+    ],
+    expected: ['heard', 'peer@100000', 7, ['line.line:600:round']],
   });
   const never = waiting(Infinity);
-  await never.wait();
   const hung = waiting(0, 'hangs');
-  await hung.wait();
   assert({
     given: 'a peer line that never arrives, and a transcript read that hangs',
     should:
-      'end both waits within four seconds (the last read that fits, then the deadline) and let the answer go ahead',
-    actual: [never.outcomes, hung.outcomes, hung.reads.length],
-    expected: [['line.cap:3900:round'], ['line.cap:4000:round'], 1],
+      'end both waits unheard at four seconds and let the answer go ahead',
+    actual: [
+      await never.wait(),
+      await hung.wait(),
+      never.outcomes,
+      hung.outcomes,
+      hung.reads.length,
+    ],
+    expected: [
+      'unheard',
+      'unheard',
+      ['line.cap:4000:round'],
+      ['line.cap:4000:round'],
+      1,
+    ],
+  });
+});
+
+test('a brief turn is waited for as long as any: its word may land late', async () => {
+  const sound = waiting(Infinity);
+  const word = waiting(3200);
+  assert({
+    given:
+      'a brief turn with no words in the transcript, and one whose word lands after 3.2 s',
+    should:
+      'call the first unheard after four seconds, and hear the second rather than take it for a sound',
+    actual: [
+      await sound.wait(),
+      sound.outcomes,
+      await word.wait(),
+      word.outcomes,
+    ],
+    expected: [
+      'unheard',
+      ['line.cap:4000:round'],
+      'heard',
+      ['line.line:3200:round'],
+    ],
   });
 });
 
@@ -69,7 +106,7 @@ test('a failing read is asked again; a dropped turn or a failing trace fails not
     should:
       'keep reading to the cap for the first, and read nothing for the second',
     actual: [unread.outcomes, unread.reads.length > 20, dropped.reads.length],
-    expected: [['line.cap:3900:round'], true, 0],
+    expected: [['line.cap:4000:round'], true, 0],
   });
   const clock = virtualClock();
   const wait = createPeerLineWait({
@@ -84,10 +121,13 @@ test('a failing read is asked again; a dropped turn or a failing trace fails not
   assert({
     given: 'a trace that throws',
     should: 'still resolve the wait',
-    actual: await wait('peer', 1, new AbortController().signal).then(
-      () => 'resolved',
+    actual: await wait(
+      { peer: 'peer', spokeUntilMs: 1 },
+      new AbortController().signal,
+    ).then(
+      (outcome) => outcome,
       () => 'rejected',
     ),
-    expected: 'resolved',
+    expected: 'heard',
   });
 });

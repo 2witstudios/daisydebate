@@ -70,6 +70,11 @@ export const rebuiltSpeakerState = (
           kind: 'peer-turn',
           peer: peer.participantId,
           spokeUntilMs: peer.endedAtMs,
+          // A stored line's words are already in the transcript.
+          brief: false,
+          // A restarted asker presses nothing (above): its last line may
+          // already have been the press.
+          onSilence: null,
         },
         attempts: 0,
         setbacks: 0,
@@ -78,7 +83,7 @@ export const rebuiltSpeakerState = (
     };
   if (ownAt < 0) return fresh;
   return {
-    duty: { status: 'waiting', unanswered: false, yielded: null },
+    duty: { status: 'waiting', onSilence: null, yielded: null },
     answeredThroughMs: peer?.endedAtMs ?? null,
     midTurn: [],
   };

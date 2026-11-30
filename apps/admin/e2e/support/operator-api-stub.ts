@@ -6,6 +6,8 @@ import {
 } from '@daisy/protocol/beta-preapproval';
 import { decideBetaAccessChange } from '@daisy/protocol/beta-access';
 import { verifyOperatorRequest } from '@daisy/auth/operator-signature';
+import { businessOverviewQuerySchema } from '@daisy/protocol/business-overview';
+import { busyBusinessOverview } from '../../src/features/business/overview.test-support';
 import type {
   BetaAccessCommandResult,
   BetaAccessState,
@@ -275,6 +277,17 @@ export function createOperatorApiStub(input: {
         recent: { sent: 0, accepted: 0, reachedFirstRound: 0 },
         allTime: { accepted: 0, reachedFirstRound: 0 },
       });
+    if (route.route === 'readBusinessOverview') {
+      const query = businessOverviewQuerySchema.safeParse(
+        Object.fromEntries(url.searchParams.entries()),
+      );
+      return query.success
+        ? json(200, {
+            ...busyBusinessOverview,
+            window: { ...busyBusinessOverview.window, days: query.data.days },
+          })
+        : refusal(400, 'VALIDATION');
+    }
     return route.route === 'readCommand' ? readBack(id) : command(id, body);
   }
 

@@ -25,7 +25,11 @@ export const result = {
 
 type Calls = { commands: unknown[]; lists: unknown[]; nonces: string[] };
 
-export const api = (overrides: Partial<OperatorApiDependencies> = {}) => {
+export const api = (
+  overrides: Partial<OperatorApiDependencies> = {},
+  /** Replaces single store reads, keeping the rest of the default store. */
+  storeOverrides: Partial<OperatorApiDependencies['store']> = {},
+) => {
   const calls: Calls = { commands: [], lists: [], nonces: [] };
   const seen = new Set<string>();
   const handle = createOperatorApi({
@@ -35,6 +39,7 @@ export const api = (overrides: Partial<OperatorApiDependencies> = {}) => {
       ['k20261101', keyOf(2)],
     ]),
     nowMs: () => now,
+    billingMode: 'test',
     admitNonce: async ({ nonce }) => {
       calls.nonces.push(nonce);
       if (seen.has(nonce)) return false;
@@ -85,6 +90,9 @@ export const api = (overrides: Partial<OperatorApiDependencies> = {}) => {
         return { kind: 'settled', result: applied.result };
       },
       listOperatorReports: async () => [],
+      readBusinessOverview: async () => {
+        throw new Error('Unexpected business overview read');
+      },
       listOperatorRestrictions: async () => [],
       resolveReport: async () => {
         throw new Error('Unexpected report command');
@@ -121,6 +129,7 @@ export const api = (overrides: Partial<OperatorApiDependencies> = {}) => {
         result,
         mailState: 'sent' as const,
       }),
+      ...storeOverrides,
     },
     profilePhotos: null,
     nextId: () => 'i'.repeat(24),

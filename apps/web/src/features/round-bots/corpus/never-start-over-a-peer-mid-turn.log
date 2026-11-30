@@ -15,10 +15,10 @@
 0 reveal id1 room at=2027-01-15T08:00:00.000Z
 0 frames TR_0 x31
 5 peer speech-start peer
-5 abandon answer 1
 5 clear TR_0 queued=305
 120 end id1 cut 5ms ""
 505 peer end-of-turn peer
+505 abandon answer 1
 505 heard peer@2000
 505 generate peer-turn peer@2000
 505 settle answer 2

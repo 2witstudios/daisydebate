@@ -128,6 +128,7 @@ for (const mode of ['valid', 'provider-error'] as const)
           failures++;
         },
         hearingObserved: () => undefined,
+        speakingObserved: () => undefined,
       });
       const receipts = createBotControl({
         claim,
@@ -140,8 +141,11 @@ for (const mode of ['valid', 'provider-error'] as const)
         nextId: createId,
       });
       const seat = speaking(claim, receipts);
+      // Ordered by what each call was for, not by when it opened: the first
+      // voice is asked for while the answer may still hold the budget's one
+      // slot, so either voice can open first.
       const runs = (): Promise<Record<string, unknown>[]> =>
-        f.sql`select kind,requests,input_tokens,output_tokens,characters,configuration_snapshot->>'providerOutcome' outcome from agent_runs where round_participant_id=${claim.scope.roundParticipantId} and id<>${claim.scope.agentRunId} order by kind, started_at`;
+        f.sql`select kind,requests,input_tokens,output_tokens,characters,configuration_snapshot->>'providerOutcome' outcome from agent_runs where round_participant_id=${claim.scope.roundParticipantId} and id<>${claim.scope.agentRunId} order by kind, characters, started_at`;
       try {
         const pulsed = await seat.pulse();
         if (mode === 'valid')

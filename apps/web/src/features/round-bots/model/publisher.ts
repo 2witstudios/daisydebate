@@ -49,11 +49,18 @@ export type Written = {
   readonly cut: boolean;
   readonly failure?: unknown;
 };
-/** How a published phrase ended: whole, cut at the segment end, or stopped. */
-export type PhraseOutcome = {
-  readonly complete: boolean;
-  readonly segmentEnded: boolean;
-};
+/**
+ * How a published phrase ended: whole, cut at the segment end, or stopped
+ * with only `played` of its audio heard (0 to 1).
+ */
+export type PhraseOutcome =
+  | { readonly complete: true; readonly segmentEnded: false }
+  | { readonly complete: false; readonly segmentEnded: true }
+  | {
+      readonly complete: false;
+      readonly segmentEnded: false;
+      readonly played: number;
+    };
 type Line = {
   readonly phraseId: string;
   readonly text: string;
@@ -737,7 +744,11 @@ function revealDone(step: Step) {
   if (result.aborted) {
     const error = refusal ? refusal.error : result.failure;
     const fraction = Math.min(1, result.playedSamples / phrase.samples);
-    const outcome = { complete: false, segmentEnded: false };
+    const outcome: PhraseOutcome = {
+      complete: false,
+      segmentEnded: false,
+      played: fraction,
+    };
     return endThenAnswer(
       step,
       fraction,
@@ -765,8 +776,12 @@ function revealDone(step: Step) {
   set(step, { closes: [...step.state.closes, closing] });
   nextClose(step);
   if (result.cut) discard(step);
-  const outcome = { complete: !result.cut, segmentEnded: result.cut };
-  answer(step, { kind: 'outcome', outcome });
+  answer(
+    step,
+    result.cut
+      ? SEGMENT_ENDED
+      : { kind: 'outcome', outcome: { complete: true, segmentEnded: false } },
+  );
 }
 
 /** A stopped phrase's line, if one may have been written, closes before it answers. */

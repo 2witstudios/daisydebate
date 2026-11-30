@@ -48,6 +48,7 @@ import { createModerationStore } from '@daisy/db/stores/moderation';
 import { createNotificationsStore } from '@daisy/db/stores/notifications';
 import { createOnboardingStore } from '@daisy/db/stores/onboarding';
 import { createOperatorAccountsStore } from '@daisy/db/stores/operator-accounts';
+import { createBusinessOverviewStore } from '@daisy/db/stores/business-overview';
 import { createOutboxStore } from '@daisy/db/stores/outbox';
 import { createPresenceStore } from '@daisy/db/stores/presence';
 import { createPrivacyStore } from '@daisy/db/stores/privacy';
@@ -185,6 +186,7 @@ export function openWebDatabase({
     createBetaAccessStore(resources),
     createMemberInvitationStore(resources),
     createOperatorAccountsStore(resources),
+    createBusinessOverviewStore(resources),
     createFlagsStore(resources),
     createContentModerationStore(resources, contentModerationPorts),
     createOnboardingStore(resources, { nextId }),

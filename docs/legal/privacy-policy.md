@@ -56,7 +56,7 @@ Transcripts of casual rounds, AI ballots still waiting for a result, the AI judg
 
 To run your account and the rounds you take part in, to keep ratings, standings and tournament results correct, to answer you, and to send the email you ask for. That is the service you signed up for, under our terms with you.
 
-To keep the competitive record true after an account closes, to keep members safe, to protect accounts from misuse and to find and fix faults, we rely on our legitimate interests. [COUNSEL: Confirm each lawful basis per data class (the proposed bases are on the compliance record, COMP-4), including birth month (legal obligation, contract or legitimate interest, DEC-244).]
+To keep the competitive record true after an account closes, to keep members safe, to protect accounts from misuse, to find and fix faults, and to count, in aggregate, how Daisy is used so we know what to improve, we rely on our legitimate interests. Those counts name nobody. [COUNSEL: Confirm each lawful basis per data class (the proposed bases are on the compliance record, COMP-4), including birth month (legal obligation, contract or legitimate interest, DEC-244).]
 
 Where we rely on your consent, such as the newsletter and optional analytics, you can say no and you can change your mind at any time. Not answering counts as no.
 

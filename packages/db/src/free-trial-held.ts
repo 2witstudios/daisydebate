@@ -7,14 +7,22 @@ import { sql, type SQL } from 'drizzle-orm';
 import { listedWord, listedWords } from './lifecycle-sql';
 
 /**
- * Whether `actor`'s free trial of `kind` (DEC-515, ADR 0941) is held against
- * Round `round`: its lifetime reservation there still counts. The one
- * spelling of "this Round was their free one", read by Round analysis, the
- * AI judge trial and the trial-used notification. The alias is its own.
+ * Whether the `usage_reservations` row named `reservation` is a free-trial
+ * use (DEC-515, ADR 0941) that still counts: held from the lifetime source,
+ * in a holding state. A released reservation gave its trial back.
+ */
+export const freeTrialUse = (reservation: SQL): SQL =>
+  sql`${reservation}.source->>'kind'='lifetime'
+      and ${reservation}.state->>'kind' in ${listedWords(usageHoldingStates, usageHoldingStates)}`;
+
+/**
+ * Whether `actor`'s free trial of `kind` is held against Round `round`: its
+ * lifetime reservation there still counts. The one spelling of "this Round
+ * was their free one", read by Round analysis, the AI judge trial and the
+ * trial-used notification. The alias is its own.
  */
 export const freeTrialHeld = (kind: UsageKind, actor: SQL, round: SQL): SQL =>
   sql`exists(select 1 from usage_reservations free_trial
     where free_trial.actor_id=${actor} and free_trial.round_id=${round}
       and free_trial.kind=${listedWord(usageKinds, kind)}
-      and free_trial.source->>'kind'='lifetime'
-      and free_trial.state->>'kind' in ${listedWords(usageHoldingStates, usageHoldingStates)})`;
+      and ${freeTrialUse(sql.raw('free_trial'))})`;
