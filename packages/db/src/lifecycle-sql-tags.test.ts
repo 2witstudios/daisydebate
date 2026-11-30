@@ -68,9 +68,7 @@ const nativeTagsWithFragments = (file: string, text: string) => {
     const inner = ts.isFunctionLike(node)
       ? new Set([
           ...shadowed,
-          ...node.parameters.map((parameter) =>
-            parameter.name.getText(source),
-          ),
+          ...node.parameters.map((parameter) => parameter.name.getText(source)),
         ])
       : shadowed;
     ts.forEachChild(node, (child) => visit(child, inner));
