@@ -13,6 +13,8 @@ export const emailedMomentWords: Readonly<
   tournament_room_ready: 'your tournament room being ready',
   round_decision_released: 'a decision or your Round analysis being ready',
   tournament_results_released: 'your tournament results',
+  tournament_entry_answered: 'a host’s answer to your tournament entry',
+  tournament_judge_invited: 'an invitation to judge a tournament',
   friend_request_received: 'a friend request',
   dm_request: 'a message request',
   member_invitation_accepted: 'someone joining from your invitation',

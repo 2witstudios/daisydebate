@@ -3,7 +3,7 @@ import {
   emailWaitOf,
   isEmailedNotificationKind,
   notificationKinds,
-  subjectOf,
+  isTournamentNotificationKind,
   type EmailedNotificationKind,
   type NotificationEmailWait,
 } from '@daisy/protocol/notifications';
@@ -203,14 +203,13 @@ export function notificationEmailOperations({
           return { kind: 'cancel', errorCode: 'not-owed' };
         const notificationId = member.notification_id;
         // Tab's rows stand by Tab's own read (NTF-15).
-        const tournament =
-          subjectOf(member.kind) === 'fixture'
-            ? await standingTournamentNotifications(database, {
-                userId: member.user_id,
-                canReadTournament: access.canReadTournament,
-                unreadOnly: true,
-              })
-            : new Map();
+        const tournament = isTournamentNotificationKind(member.kind)
+          ? await standingTournamentNotifications(database, {
+              userId: member.user_id,
+              canReadTournament: access.canReadTournament,
+              unreadOnly: true,
+            })
+          : new Map();
         const [item] = await inTransaction(database, async (tx) => {
           await scopeTransaction(tx, { subjectUserId: member.user_id });
           return readInboxRows(tx, {

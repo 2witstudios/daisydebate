@@ -24,9 +24,11 @@ const entry = {
 const entryList = {
   lobbyId: id('lobby'),
   eventId: varsity.id,
+  entriesVersion: 7,
   asOf: '2026-11-14T12:00:00.000Z',
   counts: {
     accepted: 24,
+    declined: 0,
     withdrawn: 0,
     pending: 7,
     judges: 11,
@@ -185,6 +187,7 @@ const judgeList = {
       ],
     },
   ],
+  invitations: [{ id: id('invited'), name: 'priya_n', status: 'invited' }],
   notShown: null,
   capabilities: { manageJudges: false },
 };
@@ -208,6 +211,25 @@ describe('JudgeListView', async () => {
         groups: [{ ...judgeList.groups[0], judges: [{ ...judge, slots: [] }] }],
       }),
       expected: { issues: ['groups'] },
+    });
+  });
+
+  test('an invitation is unanswered or declined, and names no contact', () => {
+    const invitation = judgeList.invitations[0];
+    assert({
+      given:
+        'an invitation carrying an accepted status, and one carrying an email address',
+      should: 'refuse both: an accepted judge is in the pool, not invited',
+      actual: [
+        { ...invitation, status: 'accepted' },
+        { ...invitation, email: 'p@example.com' },
+      ].map((one) =>
+        parseOutcome(judgeListViewSchema, { ...judgeList, invitations: [one] }),
+      ),
+      expected: [
+        { issues: ['invitations.0.status'] },
+        { issues: ['invitations.0'] },
+      ],
     });
   });
 

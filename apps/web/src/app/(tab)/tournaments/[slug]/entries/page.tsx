@@ -36,12 +36,27 @@ export default async function Page({
             <ListRow
               key={entry.entryId}
               title={entry.name}
-              facts={entry.status}
+              facts={entry.answer}
               detail={entry.event}
             />
           ))}
         </ul>
       </ListCard>
+      {view.submitted.length > 0 ? (
+        <ListCard>
+          <ListHeading>Entries you made</ListHeading>
+          <ul>
+            {view.submitted.map((entry) => (
+              <ListRow
+                key={entry.entryId}
+                title={entry.name}
+                facts={entry.answer}
+                detail={entry.event}
+              />
+            ))}
+          </ul>
+        </ListCard>
+      ) : null}
       {view.registration.map((event) => (
         <ListCard key={event.eventId}>
           <ListHeading>{event.name}</ListHeading>

@@ -30,6 +30,7 @@ import {
   type StoredTabCommand,
 } from './command-record';
 import { applyEntryEnrollmentWrites } from './entry-enrollment-writes';
+import { notifyEntryAnswered } from '../notifications/tournament-intake';
 import { loadTournamentHostingFacts } from './tournament-hosting-facts';
 import type { EntryEnrollmentWrite } from './entry-enrollment-write';
 import { inTransaction, type Tx, type TxOpener } from '../tx';
@@ -46,6 +47,8 @@ export type EntryEnrollmentInput = {
   readonly command: EntryEnrollmentCommand;
   readonly newId: string;
   readonly now: string;
+  /** Ids for the notifications an answered entry owes its people. */
+  readonly notificationIds: () => string;
 };
 const load = async (tx: Tx, input: EntryEnrollmentInput) => {
   await scopeTransaction(tx, { subjectUserId: input.senderUserId });
@@ -288,6 +291,17 @@ export const createEntryEnrollmentStore = (database: TxOpener) => ({
             );
           await applyEntryEnrollmentWrites(tx, writes);
           await appendHistory(tx, history, receipt);
+          if (
+            input.command.type === 'accept-entry' ||
+            input.command.type === 'decline-entry'
+          )
+            await notifyEntryAnswered(tx, {
+              entryId: input.command.entryId,
+              lobbyId: input.lobbyId,
+              senderUserId: input.senderUserId,
+              at: history.appliedAt,
+              newId: input.notificationIds,
+            });
         },
       });
     }),

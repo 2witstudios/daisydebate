@@ -97,6 +97,28 @@ export const notificationEmailWords = (
         linkLabel: 'See the standings',
         href,
       };
+    case 'tournament_entry_answered':
+      return {
+        subject: 'The host answered your tournament entry',
+        preheader: 'Open your entries to see where you stand.',
+        eyebrow: 'Tournament entry',
+        headline: 'The host answered your entry.',
+        paragraph:
+          'Open the tournament’s entries to see the answer and what comes next.',
+        linkLabel: 'See your entry',
+        href,
+      };
+    case 'tournament_judge_invited':
+      return {
+        subject: 'You’re invited to judge a tournament on Daisy',
+        preheader: 'Accept or decline the invitation.',
+        eyebrow: 'Invitation to judge',
+        headline: 'You’re invited to judge a tournament.',
+        paragraph:
+          'Open the tournament to accept or decline. Accepting puts you in its judge pool.',
+        linkLabel: 'Answer the invitation',
+        href,
+      };
     case 'friend_request_received': {
       const friend = named(item.friend, 'A member');
       return {

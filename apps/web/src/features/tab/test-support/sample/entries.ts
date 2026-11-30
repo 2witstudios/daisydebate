@@ -67,10 +67,12 @@ function ordinaryEntryList(before: boolean): EntryListView {
   return {
     lobbyId: autumnId,
     eventId: varsity.id,
+    entriesVersion: 7,
     asOf: '2026-11-14T12:00:00.000Z',
     counts: before
       ? {
           accepted: 24,
+          declined: 0,
           withdrawn: 0,
           pending: 7,
           judges: 11,
@@ -79,6 +81,7 @@ function ordinaryEntryList(before: boolean): EntryListView {
         }
       : {
           accepted: 48,
+          declined: 0,
           withdrawn: 0,
           pending: 0,
           judges: 12,
@@ -318,6 +321,9 @@ function ordinaryJudgeList(before: boolean): JudgeListView {
           ),
         ],
       },
+    ],
+    invitations: [
+      { id: sampleId('judgeinvited'), name: 'priya_n', status: 'invited' },
     ],
     notShown: { schoolName: 'Lakeside', count: 4 },
     capabilities: { manageJudges: true },

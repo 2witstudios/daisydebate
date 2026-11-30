@@ -196,6 +196,7 @@ export function largeEntryList(
     ...ordinary,
     counts: {
       accepted: entries.length - pending - withdrawn,
+      declined: 0,
       withdrawn,
       pending,
       judges: 150,
