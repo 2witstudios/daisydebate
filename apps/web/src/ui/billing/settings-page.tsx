@@ -136,7 +136,9 @@ function PlanPanel({ settings }: { readonly settings: BillingSettings }) {
               account.
             </p>
             <p className="text-sm text-ink-muted">
-              Your analysis and Recordings stay yours after that.
+              After that, a Round analysis you already have stays readable while
+              Daisy keeps it, and Recordings stay watchable under their
+              visibility rules.
             </p>
             {settings.manageAvailable ? (
               <>
@@ -219,7 +221,8 @@ function PlanPanel({ settings }: { readonly settings: BillingSettings }) {
               ) : (
                 'This is a free account now.'
               )}{' '}
-              Your analysis and Recordings stay yours.
+              A Round analysis you already have stays readable while Daisy keeps
+              it, and Recordings stay watchable under their visibility rules.
             </p>
             {settings.owed ? (
               <p>

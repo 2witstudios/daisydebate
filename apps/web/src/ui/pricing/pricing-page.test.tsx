@@ -272,3 +272,19 @@ test('page structure', () => {
     expected: [true, false],
   });
 });
+
+test('cancelling promises only what Daisy keeps (LAUNCH-6.4)', () => {
+  const text = render().textContent();
+  assert({
+    given: 'the cancel answer',
+    should:
+      'say an analysis stays readable while Daisy keeps it, and never that Recordings and analysis stay yours',
+    actual: [
+      text.includes(
+        'A Round analysis you already have stays readable while Daisy keeps it',
+      ),
+      /stay yours/.test(text),
+    ],
+    expected: [true, false],
+  });
+});

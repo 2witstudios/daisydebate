@@ -136,3 +136,18 @@ test('a member whose last payment is still owed is sent to billing to pay it', (
     expected: [true, '/settings/billing', false],
   });
 });
+
+test('what happens when Premium ends promises no ownership (LAUNCH-6.4)', () => {
+  const text = renderAccessible(<PremiumPage />).textContent();
+  assert({
+    given: 'the Premium page',
+    should:
+      'say when Premium ends what stays readable, and never that debates stay yours',
+    actual: [
+      text.includes('When Premium ends'),
+      text.includes('while its content is retained'),
+      /stay yours/.test(text),
+    ],
+    expected: [true, true, false],
+  });
+});

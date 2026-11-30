@@ -67,6 +67,7 @@ describe('the content waiver form', () => {
           'The deal',
           'Kept on Daisy',
           'No licence to your content',
+          'When you judge',
           'Payment',
           'What stays yours',
           'Other rounds and events',

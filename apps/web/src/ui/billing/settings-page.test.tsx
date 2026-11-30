@@ -86,15 +86,18 @@ test('cancelled shows when Premium ends and offers to keep it', () => {
   assert({
     given: 'renewal turned off with paid access through 17 Dec 2026',
     should:
-      'say so, keep the work theirs, and offer Keep Premium and Manage billing',
+      'say so, say what stays readable without promising ownership (LAUNCH-6.4), and offer Keep Premium and Manage billing',
     actual: [
       view.has('heading', 'Daisy Premium · cancelled'),
       text.includes('Renewal is off. Premium stays on until 17 Dec 2026'),
-      text.includes('Your analysis and Recordings stay yours after that.'),
+      text.includes(
+        'After that, a Round analysis you already have stays readable while Daisy keeps it',
+      ),
+      /stay yours/.test(text),
       view.has('button', 'Keep Premium'),
       view.has('button', 'Manage billing'),
     ],
-    expected: [true, true, true, true, true],
+    expected: [true, true, true, false, true, true],
   });
 });
 

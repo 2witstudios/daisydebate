@@ -1,18 +1,17 @@
 import type { AgeBand } from '@daisy/protocol/ladder';
-import type { LegalDocument } from './documents';
+import { counsel, type LegalDocument } from './legal-document';
 
 /**
  * What a member agrees to before play, each text with the version and the
  * words a signature records. None of it has been reviewed by counsel, and it
  * says so; legal review blocks nothing. Changing a text means changing its
  * version (agreements.test.ts pins each pair).
- * Source of truth for the wording: docs/legal/ranked-content-waiver.md,
- * docs/legal/youth-ranked-content-waiver.md and
- * docs/legal/ranked-content-policy.md.
+ * This file is the source of the wording; docs/legal/*.md is its rendering
+ * with the review marks (scripts/legal-docs.ts, LAUNCH-6.5).
  */
 export const CONTENT_WAIVER_VERSION = 'draft-5';
 /** The Youth lobby's waiver (ADR 0161): no licence, signed in place of the Open one. */
-export const YOUTH_CONTENT_WAIVER_VERSION = 'youth-draft-1';
+export const YOUTH_CONTENT_WAIVER_VERSION = 'youth-draft-2';
 const CONTENT_POLICY_VERSION = 'draft-5';
 
 const notReviewed =
@@ -36,6 +35,12 @@ export const contentWaiverDocument: LegalDocument = {
       paragraphs: [
         'Daisy owns what is said and shown by adult debaters in a ranked round, including their contributions to its video and transcript. The round stays after you close your account, because ranked season rounds are qualifying artifacts for tournaments.',
       ],
+      review: [
+        counsel(
+          'Daisy owns what is said and shown by adult debaters in a ranked round, including their contributions to its video and transcript.',
+          'The form of the grant: assignment, exclusive licence or other.',
+        ),
+      ],
     },
     {
       id: 'youth-debaters',
@@ -50,12 +55,24 @@ export const contentWaiverDocument: LegalDocument = {
       paragraphs: [
         'Where the Youth debaters section permits reuse, Daisy may edit ranked rounds into clips and other media, and use your name and likeness in them, to broadcast and promote ranked play. This includes clips made by hand from this release on.',
       ],
+      review: [
+        counsel(
+          'use your name and likeness in them',
+          'Name-and-likeness wording, by jurisdiction.',
+        ),
+      ],
     },
     {
       id: 'payment',
       heading: 'Payment',
       paragraphs: [
         'This waiver promises no payment. Any revenue share would be a future program, not part of the beta.',
+      ],
+      review: [
+        counsel(
+          'Any revenue share would be a future program, not part of the beta.',
+          'Whether to mention a revenue share at all.',
+        ),
       ],
     },
     {
@@ -105,12 +122,31 @@ export const youthContentWaiverDocument: LegalDocument = {
       paragraphs: [
         "A ranked round's video, transcript and result stay on Daisy as part of the ladder's record, including after you close your account. You, or a parent, guardian or school staff member linked to you, can ask for a round's recording to be taken down at any time.",
       ],
+      review: [
+        counsel(
+          "A ranked round's video, transcript and result stay on Daisy as part of the ladder's record, including after you close your account.",
+          'Retention of a minor’s ranked record after account closure, and whether a minor or parent can require its removal.',
+        ),
+      ],
     },
     {
       id: 'no-licence',
       heading: 'No licence to your content',
       paragraphs: [
-        'Signing this gives Daisy no ownership of what you say or show, and no right to clip it, to use your name or likeness in other media, or to let anyone stream or post it. Daisy offers no download of your ranked rounds and no Stream this Round feed of them. That changes only while a media release from your parent or guardian, or from your club, covers every youth debater in the round.',
+        'Signing this gives Daisy no ownership of what you say or show, and no right to clip it, to use your name or likeness in other media, or to let anyone stream or post it. Daisy offers no download and no Stream this Round feed of a ranked round you debate in. That changes only while a media release from your parent or guardian, or from your club, covers every youth debater in the round.',
+      ],
+    },
+    {
+      id: 'judging',
+      heading: 'When you judge',
+      paragraphs: [
+        'You sign this waiver to judge a ranked round in any lobby, too. A judge’s camera and voice are never broadcast or recorded, so a round you judge carries nothing of you into its broadcast, its recording, a download or a Stream this Round feed. Your ballot and written reason are shown with its result.',
+      ],
+      review: [
+        counsel(
+          'Your ballot and written reason are shown with its result.',
+          'Does a minor judge’s public ballot and reason need anything beyond this waiver, such as a parent’s assent (ISSUE-1494)?',
+        ),
       ],
     },
     {
@@ -169,6 +205,12 @@ export const contentPolicyDocument: LegalDocument = {
       heading: 'What Daisy keeps',
       paragraphs: [
         'Daisy may restrict or take down ranked content, including copies posted elsewhere where it has the right to ask, when it breaks this policy or the terms.',
+      ],
+      review: [
+        counsel(
+          'Daisy may restrict or take down ranked content, including copies posted elsewhere where it has the right to ask, when it breaks this policy or the terms.',
+          'The takedown route, and what good faith requires.',
+        ),
       ],
     },
     {

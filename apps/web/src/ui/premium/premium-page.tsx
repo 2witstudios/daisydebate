@@ -140,7 +140,7 @@ export function PremiumPage({
           </Link>
         </div>
       </Panel>
-      <Panel title="Your debates stay yours">
+      <Panel title="When Premium ends">
         <div className="flex flex-col gap-3">
           <p>
             Premium renews monthly. Cancel any time from Settings › Billing ›
