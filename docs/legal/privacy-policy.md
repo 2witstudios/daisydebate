@@ -1,6 +1,6 @@
 # Privacy policy
 
-Version `draft-0.6`. Rendered from `apps/web/src/features/legal/documents.ts`, which the app serves; edit that, then run `bun run apps/web/scripts/legal-docs.ts`. A **[COUNSEL: …]** mark is a question for counsel and an **[OWNER: …]** mark a fact only the owner holds. Neither is served, and the counsel brief lists every one.
+Version `draft-0.7`. Rendered from `apps/web/src/features/legal/documents.ts`, which the app serves; edit that, then run `bun run apps/web/scripts/legal-docs.ts`. A **[COUNSEL: …]** mark is a question for counsel and an **[OWNER: …]** mark a fact only the owner holds. Neither is served, and the counsel brief lists every one.
 
 What Daisy Debate keeps about you, why, who sees it, for how long, and how to see it, correct it or have it deleted.
 
@@ -113,6 +113,8 @@ When you close your account we delete your email, sign-in, private profile, mess
 From Settings you can export your data records and close your account. An export holds your data records, not video: downloading a recording is a paid feature, for those who can watch it. To correct something, object to how we use your data, or make any other request, write to privacy@daisydebate.com. [COUNSEL: The rights to state per jurisdiction (GDPR, UK GDPR, CCPA/CPRA and state privacy laws), the response period, and the right to complain to a data protection authority.]
 
 You can decline or withdraw optional analytics at /analytics or in Settings, and you can unsubscribe from the newsletter from any issue.
+
+When you are away from Daisy, we email you about the moments that need you: an invitation to a room, your tournament room being ready, a decision or your Round analysis being ready, your tournament results, a friend request, a message request, unread messages, and, if you are 18 or older, the Premium offer once your free trial is used. Each email is about one thing, names other members only by username, never carries a message or a result, and opens that thing in Daisy. We send none while you have Daisy open, and no more than six of these emails in any 24 hours. In Settings you can turn each kind off, and every email has a link that stops them all. A member under 18 is never emailed an offer.
 
 ## Members aged 13 to 17
 

@@ -39,7 +39,7 @@ const MINUTE_MS = 60_000;
  * How long each wait holds an email after its moment (LAUNCH-11): the time
  * a member who comes back has to see it in Daisy first.
  */
-export const notificationEmailWaitMs: Readonly<
+const notificationEmailWaitMs: Readonly<
   Record<NotificationEmailWait, number>
 > = {
   'at-once': 0,
@@ -185,13 +185,14 @@ export function notificationEmailOperations({
         if (!member.emails || !isEmailedNotificationKind(member.kind))
           return { kind: 'cancel', errorCode: 'not-owed' };
         // Tab's rows stand by Tab's own read (NTF-15).
-        const tournament = subjectOf(member.kind) === 'fixture'
-          ? await standingTournamentNotifications(database, {
-              userId: member.user_id,
-              canReadTournament: access.canReadTournament,
-              unreadOnly: true,
-            })
-          : new Map();
+        const tournament =
+          subjectOf(member.kind) === 'fixture'
+            ? await standingTournamentNotifications(database, {
+                userId: member.user_id,
+                canReadTournament: access.canReadTournament,
+                unreadOnly: true,
+              })
+            : new Map();
         const [item] = await inTransaction(database, async (tx) => {
           await scopeTransaction(tx, { subjectUserId: member.user_id });
           return readInboxRows(tx, {

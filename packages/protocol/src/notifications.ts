@@ -28,7 +28,7 @@ export type NotificationSubjectKind = (typeof notificationSubjects)[number];
  * or a burst absorbs. `next-day`: a follow-up that must never land on top of
  * the email it follows (the trial offer after the analysis).
  */
-export const notificationEmailWaits = ['at-once', 'quiet', 'next-day'] as const;
+const notificationEmailWaits = ['at-once', 'quiet', 'next-day'] as const;
 export type NotificationEmailWait = (typeof notificationEmailWaits)[number];
 
 /**

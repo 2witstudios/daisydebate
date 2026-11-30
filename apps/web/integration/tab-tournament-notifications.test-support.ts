@@ -132,7 +132,7 @@ export async function notificationsStage(world: World): Promise<void> {
     };
     await setPreferences({
       ...choices,
-      tournament_results_released: { in_app: false },
+      tournament_results_released: { in_app: false, email: true },
     });
     const hidden = await readNotificationItems(store, {
       ...input,

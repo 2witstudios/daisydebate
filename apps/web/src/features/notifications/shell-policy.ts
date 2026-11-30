@@ -55,6 +55,7 @@ export const toastWaits = (kind: NotificationKind): boolean => {
     case 'media_release_club_confirmed':
     case 'media_release_withdrawn':
     case 'media_release_club_asked':
+    case 'premium_trial_used':
       // Tab's tournament notices and media release notices tell; the
       // tournament's pages, Settings and the club's page are where to act.
       return false;
@@ -64,12 +65,14 @@ export const toastWaits = (kind: NotificationKind): boolean => {
 /**
  * Whether a kind is toasted. A challenge is not: its own cards already show
  * it on every page, and a toast over them would hide their answer. It still
- * chimes and raises a desktop alert.
+ * chimes and raises a desktop alert. Nor is the Premium offer: it waits in
+ * the inbox and never interrupts what the member is doing.
  */
 const toasted = (kind: NotificationKind): boolean => {
   switch (kind) {
     case 'challenge_received':
     case 'challenge_accepted':
+    case 'premium_trial_used':
       return false;
     case 'followed_debater_live':
     case 'recording_ready':

@@ -33,11 +33,7 @@ export type MessagingUnreadEmailClaim = {
   readonly token: string;
 };
 
-/**
- * What a claimed email should say now: how many conversations wait, and the
- * one that waits when there is only one, so the email opens it. Never who
- * wrote or what.
- */
+/** What a claimed email should say now: how many conversations wait, no more. */
 export type MessagingUnreadEmailDelivery =
   | {
       readonly kind: 'send';
@@ -45,8 +41,6 @@ export type MessagingUnreadEmailDelivery =
       readonly userId: string;
       readonly actorId: string;
       readonly conversations: number;
-      /** The conversation, when it is the only one waiting. */
-      readonly channelId: string | null;
     }
   | {
       readonly kind: 'cancel';
@@ -173,8 +167,8 @@ export function messagingUnreadEmailOperations({
         const actor = sql`${member.actor_id}`;
         const [count] = await query(
           database,
-          z.object({ n: postgresInt8, one: z.string().nullable() }),
-          sql`select count(*) as n,min(c.channel_id) as one from (
+          z.object({ n: postgresInt8 }),
+          sql`select count(*) as n from (
               select channel_id from public.messaging_dm_pairs where ${actor} in (low_actor_id,high_actor_id)
               union select channel_id from public.messaging_group_grants
                 where actor_id=${actor} and revoked_at is null) c
@@ -194,7 +188,6 @@ export function messagingUnreadEmailOperations({
               userId: member.user_id,
               actorId: member.actor_id,
               conversations,
-              channelId: conversations === 1 ? (count?.one ?? null) : null,
             };
       }),
     /**

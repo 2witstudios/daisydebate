@@ -18,8 +18,8 @@ test('choicesFromForm', () => {
       judge_replaced: { in_app: false },
       judge_unassigned: { in_app: false },
       tournament_draw_changed: { in_app: false },
-      tournament_room_ready: { in_app: false },
-      tournament_results_released: { in_app: false },
+      tournament_room_ready: { in_app: false, email: false },
+      tournament_results_released: { in_app: false, email: false },
       followed_debater_live: { in_app: true },
       recording_ready: { in_app: false },
       round_started: { in_app: false },
@@ -37,6 +37,7 @@ test('choicesFromForm', () => {
       media_release_club_confirmed: { in_app: false },
       media_release_withdrawn: { in_app: false },
       media_release_club_asked: { in_app: false },
+      premium_trial_used: { in_app: false, email: false },
     },
   });
 });

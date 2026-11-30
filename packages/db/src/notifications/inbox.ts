@@ -190,7 +190,8 @@ const inboxRow = (
         ...base,
         kind: row.kind,
         roundId: requiredInboxField(row, 'roundId'),
-        trial: row.trialAnalysis === true ? 'round_analysis' : 'casual_ai_judge',
+        trial:
+          row.trialAnalysis === true ? 'round_analysis' : 'casual_ai_judge',
       };
     case 'room_invitation':
       return {

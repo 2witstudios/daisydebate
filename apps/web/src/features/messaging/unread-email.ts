@@ -19,8 +19,10 @@ const FOOTER_NOTE =
   'You get this email because of your Daisy Debate account. Daisy Debate never asks for a password by email.';
 
 /**
- * Messaging's unread-messages email (ADR 0144): how many conversations wait,
- * and nothing about who wrote or what. Its one link opens Messages.
+ * Messaging's unread-messages email (ADR 0144): one email for every unread
+ * conversation, never one per message, and nothing about who wrote or what.
+ * Its one link opens Messages, where the waiting conversations are first;
+ * no conversation's identifier reaches the mail provider.
  */
 function renderUnreadMessagesEmail(input: {
   readonly delivery: Sendable;
@@ -32,7 +34,9 @@ function renderUnreadMessagesEmail(input: {
     ? `${input.delivery.conversations} conversations have messages for you.`
     : 'A conversation has a message for you.';
   return renderEmailLayout({
-    subject: `${headline} · Daisy`,
+    subject: many
+      ? `You have unread messages in ${input.delivery.conversations} conversations on Daisy`
+      : 'You have an unread message on Daisy',
     preheader: 'Open Messages on Daisy to read them.',
     eyebrow: 'Messages',
     headline,
@@ -53,7 +57,8 @@ function renderUnreadMessagesEmail(input: {
 
 /**
  * Sends the unread-messages emails that are due (ADR 0144), through the one
- * away-mail loop the notification digest uses.
+ * away-mail loop notification emails use: a social moment under the daily
+ * ceiling (LAUNCH-11).
  */
 export function createUnreadMessagesEmailDelivery(input: {
   readonly store: Store;
@@ -65,12 +70,15 @@ export function createUnreadMessagesEmailDelivery(input: {
   readonly nextToken: () => string;
   readonly now: () => string;
   readonly failed: (error: unknown) => void;
+  /** Every away mail sent to the member since `since`, for the ceiling. */
+  readonly sentSince: (userId: string, since: string) => Promise<number>;
 }) {
   const { store, ...edges } = input;
   return createAwayMailDelivery({
     ...edges,
     claim: (claim) => store.claimMessagingUnreadEmails(claim),
     read: (id) => store.readMessagingUnreadEmailDelivery(id),
+    value: () => 'social',
     render: (delivery, unsubscribeUrl) =>
       renderUnreadMessagesEmail({
         delivery,

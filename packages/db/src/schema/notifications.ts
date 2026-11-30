@@ -338,11 +338,7 @@ export const notificationEmails = pgTable(
     ),
     index('notification_emails_due_idx').on(table.state, table.nextAttemptAt),
     index('notification_emails_completed_idx').on(table.completedAt),
-    ...mailJobChecks(
-      'notification_emails',
-      table,
-      notificationEmailErrorCodes,
-    ),
+    ...mailJobChecks('notification_emails', table, notificationEmailErrorCodes),
   ],
 );
 

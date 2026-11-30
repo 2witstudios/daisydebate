@@ -7,6 +7,7 @@ import { watchNotificationOperations } from './watch-fanout';
 import type { TxSource } from '../tx';
 
 export { type InboxRow } from './inbox';
+export { type NotificationEmailDelivery } from './emails';
 export { oweNotifications } from './owe';
 export { notificationPrivacyAdopter } from './privacy';
 

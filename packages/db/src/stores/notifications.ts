@@ -11,4 +11,4 @@ export const createNotificationsStore = (resources: DatabaseResources) => {
   );
 };
 export type NotificationsStore = ReturnType<typeof createNotificationsStore>;
-export type { InboxRow } from '../notifications';
+export type { InboxRow, NotificationEmailDelivery } from '../notifications';

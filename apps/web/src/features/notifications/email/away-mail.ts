@@ -10,7 +10,42 @@ import type { EmailMessage } from '../../mail/types';
 import { oneClickUnsubscribeUrl, unsubscribeUrl } from './unsubscribe-token';
 
 /** How long a job waits again while its member is in Daisy (ADR 0144). */
-const DIGEST_ONLINE_POSTPONE_MS = 15 * 60_000;
+const ONLINE_POSTPONE_MS = 15 * 60_000;
+
+/**
+ * How much an away mail matters to the member, lowest first: the order the
+ * daily ceiling withholds them in (LAUNCH-11). A seat (a Room invitation, a
+ * tournament Room ready) is the last to be withheld, then a social moment
+ * (a friend or message request, unread messages), then a result or analysis;
+ * the Premium offer goes first.
+ */
+const awayMailValues = ['offer', 'result', 'social', 'seat'] as const;
+export type AwayMailValue = (typeof awayMailValues)[number];
+
+/**
+ * The daily away-mail ceiling (LAUNCH-11, DEC-555): the one value. At most
+ * this many away mails reach a member in any 24 hours, notification and
+ * unread-messages emails together.
+ */
+export const awayMailCeiling = {
+  mails: 6,
+  windowMs: 24 * 60 * 60_000,
+} as const;
+
+/**
+ * Whether one more away mail of `value` may go to a member who was sent
+ * `sent` in the window. Each value below a seat stops one place sooner, so
+ * the last places are kept for what matters more: with six, an offer goes
+ * while fewer than three went, a result four, a social moment five, a seat
+ * six. Concurrent workers may each send one past it; the bound is per worker.
+ */
+const withinAwayMailCeiling = (
+  value: AwayMailValue,
+  sent: number,
+): boolean =>
+  sent <
+  awayMailCeiling.mails -
+    (awayMailValues.length - 1 - awayMailValues.indexOf(value));
 
 type Held = { readonly id: string; readonly token: string };
 type Claim = Held & { readonly attempts: number };
@@ -25,7 +60,8 @@ type Outcome<Code extends string> =
     }
   | {
       readonly kind: 'failed' | 'cancelled';
-      readonly errorCode: Code | 'suppressed' | 'delivery' | 'delivery-unknown';
+      readonly errorCode:
+        Code | 'suppressed' | 'delivery' | 'delivery-unknown' | 'daily-ceiling';
     };
 
 /** What a job's send-time read says: send this, or cancel with a reason. */
@@ -38,11 +74,13 @@ export type AwayMailRead<Code extends string, Send> =
   | { readonly kind: 'cancel'; readonly errorCode: Code };
 
 /**
- * The one delivery loop for mail sent to a member who is away (ADR 0144):
- * the notification digest and Messaging's unread-messages email. Each claim
- * is read fresh; one whose member is in Daisy waits again, since they see it
- * there; otherwise it is rendered with the unsubscribe that stops
- * notification email, sent under the job's own idempotency key and settled.
+ * The one delivery loop for mail sent to a member who is away (ADR 0144,
+ * LAUNCH-11): notification emails and Messaging's unread-messages email.
+ * Each claim is read fresh; one whose member is in Daisy waits again, since
+ * they see it there; one past the daily ceiling for its value ends
+ * `daily-ceiling`, its moment still in Daisy; otherwise it is rendered with
+ * the unsubscribe that stops notification email, sent under the job's own
+ * idempotency key and settled.
  * A failed send retries with backoff until it fails for good; a job whose
  * read fails counts a failed attempt and never aborts the batch (ISSUE-656).
  */
@@ -62,6 +100,12 @@ export function createAwayMailDelivery<
     read: Extract<AwayMailRead<Code, Send>, { kind: 'send' }>,
     unsubscribeUrl: string,
   ) => Omit<EmailMessage, 'to' | 'idempotencyKey' | 'headers'>;
+  /** How much this mail matters, for the daily ceiling. */
+  readonly value: (
+    read: Extract<AwayMailRead<Code, Send>, { kind: 'send' }>,
+  ) => AwayMailValue;
+  /** How many away mails of every kind the member was sent since `since`. */
+  readonly sentSince: (userId: string, since: string) => Promise<number>;
   readonly settle: (held: Held & { readonly outcome: O }) => Promise<boolean>;
   readonly postpone: (
     held: Held & { readonly until: string },
@@ -94,8 +138,14 @@ export function createAwayMailDelivery<
     if (await input.isOnline(read.actorId))
       return {
         kind: 'postpone',
-        until: addMs(input.now(), DIGEST_ONLINE_POSTPONE_MS),
+        until: addMs(input.now(), ONLINE_POSTPONE_MS),
       };
+    const sent = await input.sentSince(
+      read.userId,
+      addMs(input.now(), -awayMailCeiling.windowMs),
+    );
+    if (!withinAwayMailCeiling(input.value(read), sent))
+      return settled({ kind: 'cancelled', errorCode: 'daily-ceiling' });
     const optOut = { userId: read.userId };
     const oneClick = oneClickUnsubscribeUrl(
       input.appUrl,
