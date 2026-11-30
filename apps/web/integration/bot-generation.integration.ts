@@ -61,6 +61,16 @@ test('actual generation caller refuses opponent speech without dispatch or trans
   }, botControlOptions);
 });
 
+/** The bot control fixture with a voice configured, so a voice reaches the provider. */
+const voicedBotControlOptions = {
+  ...botControlOptions,
+  botPublication: {
+    ...botControlOptions.botPublication,
+    ttsModel: 'explicit-voice',
+    speechBudget: 10_000,
+  },
+};
+
 test('an opponent prepares its point question and its voice before it holds any floor, only where its Round’s bots interject (BOTI-4)', async () => {
   let calls = 0;
   await withRoomRuntime(async (f) => {
@@ -122,5 +132,5 @@ test('an opponent prepares its point question and its voice before it holds any 
       actual: { off, on },
       expected: { off: [false, false], on: [true, true, false] },
     });
-  }, botControlOptions);
+  }, voicedBotControlOptions);
 });
