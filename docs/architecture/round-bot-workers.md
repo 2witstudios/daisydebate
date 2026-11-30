@@ -353,8 +353,8 @@ name the effects the speaker runs. In cross-examination:
 - The asking seat presses a question that met about 8 s of silence, then
   asks a different one if that met 8 s of silence too, once each, and then
   waits; a respondent never does. A sound with no words, or a pass, leaves
-  the question open, and its silence is counted afresh. This amends
-  DEC-397.
+  the question open, and its silence is counted afresh with the presses it
+  had left, never a new cycle. This amends DEC-397.
 
 These rules, and why each was chosen, are
 [ADR 0971](../decisions/0971-cross-examination-is-an-exchange.md).

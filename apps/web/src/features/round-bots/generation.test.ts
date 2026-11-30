@@ -472,6 +472,7 @@ const peerTurn = {
   peer: 'p'.repeat(24),
   spokeUntilMs: 1,
   brief: false,
+  onSilence: 'press',
 } as const;
 const stopped = (text: string) => ({
   text,

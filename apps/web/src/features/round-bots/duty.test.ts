@@ -43,11 +43,16 @@ const resumed: DutyEvent = { type: 'pause-ended' };
 const delivered: DutyEvent = { type: 'delivered' };
 const silence: DutyEvent = { type: 'silence-elapsed' };
 const passed: DutyEvent = { type: 'passed' };
-const peerTurn = (spokeUntilMs: number, brief = false) => ({
+const peerTurn = (
+  spokeUntilMs: number,
+  brief = false,
+  onSilence: 'press' | 'move-on' | null = 'press',
+) => ({
   kind: 'peer-turn' as const,
   peer: 'p',
   spokeUntilMs,
   brief,
+  onSilence,
 });
 type Answered = Extract<SpeakerState['duty'], { status: 'owed' }>['to'];
 const speaking = (to: Answered, more: object = {}) => ({
@@ -222,7 +227,7 @@ describe('a cross-examination', () => {
       should: 'keep the turn and mark that peer mid-turn',
       actual: after(respondent, turnEnded(1), woke, spoke(false)),
       expected: {
-        duty: speaking(peerTurn(1)),
+        duty: speaking(peerTurn(1, false, null)),
         midTurn: ['p'],
         effects: ['drop', 'start'],
       },
@@ -237,7 +242,7 @@ describe('a cross-examination', () => {
       actual: after(respondent, turnEnded(1), woke, spoke(false, false)),
       expected: {
         duty: waiting({
-          yielded: { to: peerTurn(1), attempts: 0, setbacks: 0 },
+          yielded: { to: peerTurn(1, false, null), attempts: 0, setbacks: 0 },
         }),
         midTurn: ['p'],
         effects: ['drop', 'start', 'restart'],
@@ -393,7 +398,7 @@ describe('a cross-examination', () => {
       should: 'restart for the newer turn',
       actual: after(respondent, turnEnded(1), woke, turnEnded(2)),
       expected: {
-        duty: owed(peerTurn(2)),
+        duty: owed(peerTurn(2, false, null)),
         midTurn: [],
         effects: ['drop', 'start', 'restart'],
       },
@@ -412,7 +417,11 @@ describe('a cross-examination', () => {
       should: 'keep owing the turn spoken last, with its attempt still counted',
       actual: after(respondent, turnEnded(5), woke, failed, late),
       expected: {
-        duty: owed(peerTurn(5), { attempts: 1, setbacks: 1, paused: true }),
+        duty: owed(peerTurn(5, false, null), {
+          attempts: 1,
+          setbacks: 1,
+          paused: true,
+        }),
         midTurn: [],
         effects: ['drop', 'start', 'retry-soon'],
       },
@@ -512,13 +521,14 @@ describe('a cross-examination', () => {
         spoke(false, false),
         turnEnded(5, 350),
       ).duty;
-    const owedAgain = owed(peerTurn(4));
+    // A respondent has no question of its own to press.
+    const owedAgain = owed(peerTurn(4, false, null));
     assert({
       given:
         'a real question, the answer started but nothing bought, then a 350 ms sound from the peer, for the respondent and for the asking seat',
       should: 'owe the answer to the real question again',
       actual: [stoodDown(respondent), stoodDown(asker, woke, delivered)],
-      expected: [owedAgain, owedAgain],
+      expected: [owedAgain, owed(peerTurn(4))],
     });
     assert({
       given:
@@ -546,7 +556,7 @@ describe('a cross-examination', () => {
         spoke(false, false),
         turnEnded(5, 450),
       ).duty,
-      expected: owed(peerTurn(5)),
+      expected: owed(peerTurn(5, false, null)),
     });
   });
   test('nothing starts, or is bought, while a peer is mid-turn', () => {
@@ -569,7 +579,7 @@ describe('a cross-examination', () => {
         turnEnded(2, 350),
         woke,
       ).duty,
-      expected: speaking(peerTurn(1)),
+      expected: speaking(peerTurn(1, false, null)),
     });
   });
   test('attempts are counted per owed turn', () => {
@@ -601,7 +611,7 @@ describe('a cross-examination', () => {
         failed,
         turnEnded(2),
       ).duty,
-      expected: owed(peerTurn(2)),
+      expected: owed(peerTurn(2, false, null)),
     });
   });
   test('changed authority drops a cross-examination answer but keeps the turn owed', () => {
@@ -664,8 +674,47 @@ describe('a cross-examination', () => {
     });
     assert({
       given: 'a peer who starts to reply before the silence elapses',
-      should: 'not press the question',
-      actual: after(asker, woke, delivered, spoke(false), silence).duty,
+      should:
+        'not press the question while they are mid-turn, and keep its presses for what their turn proves',
+      actual: after(asker, woke, delivered, spoke(false), silence),
+      expected: {
+        duty: waiting({ onSilence: 'press' }),
+        midTurn: ['p'],
+        effects: ['start', 'drop', 'await-reply'],
+      },
+    });
+    // A wordless sound: a brief peer turn whose words never come, passed.
+    const cough = (at: number) =>
+      [spoke(false), turnEnded(at, 250), woke, passed] as const;
+    assert({
+      given:
+        'a wordless sound after the question, then after the pressed one, then after the different one',
+      should:
+        'leave each with the presses it had: press, then move on, then nothing',
+      actual: [
+        after(asker, woke, delivered, ...cough(5)).duty,
+        after(asker, ...pressed, ...cough(5)).duty,
+        after(asker, ...pressed, silence, woke, delivered, ...cough(5)).duty,
+      ],
+      expected: [
+        waiting({ onSilence: 'press' }),
+        waiting({ onSilence: 'move-on' }),
+        waiting(),
+      ],
+    });
+    assert({
+      given:
+        'a seat that has pressed and moved on, then a wordless sound and silence',
+      should: 'press nothing: the passed sound buys no further question',
+      actual: after(
+        asker,
+        ...pressed,
+        silence,
+        woke,
+        delivered,
+        ...cough(5),
+        silence,
+      ).duty,
       expected: waiting(),
     });
     assert({

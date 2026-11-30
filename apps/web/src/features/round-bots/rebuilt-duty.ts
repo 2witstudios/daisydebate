@@ -72,6 +72,9 @@ export const rebuiltSpeakerState = (
           spokeUntilMs: peer.endedAtMs,
           // A stored line's words are already in the transcript.
           brief: false,
+          // A restarted asker presses nothing (above): its last line may
+          // already have been the press.
+          onSilence: null,
         },
         attempts: 0,
         setbacks: 0,

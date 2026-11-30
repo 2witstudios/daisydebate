@@ -8,13 +8,16 @@ export type Owed =
   /**
    * One peer turn, named by the server instant that peer last spoke. A
    * `brief` one may be a one-word reply or only a sound: it is answered only
-   * once its words are in the transcript.
+   * once its words are in the transcript. `onSilence` is what the asking
+   * seat's open question does on silence should this turn be passed: a pass
+   * answers nothing, so the question's presses are as the turn found them.
    */
   | {
       readonly kind: 'peer-turn';
       readonly peer: string;
       readonly spokeUntilMs: number;
       readonly brief: boolean;
+      readonly onSilence: OnSilence;
     }
   /**
    * The asking seat's own question, which met silence. `again` once the
@@ -41,7 +44,7 @@ export type Duty =
    */
   | {
       readonly status: 'waiting';
-      readonly onSilence: 'press' | 'move-on' | null;
+      readonly onSilence: OnSilence;
       readonly yielded: Turn | null;
     }
   /**
@@ -64,6 +67,9 @@ export type Duty =
     } & Turn)
   /** Nothing more is ever said under this claim. */
   | { readonly status: 'over' };
+
+/** What the asking seat does when its question meets silence: press it, ask another, or nothing. */
+type OnSilence = 'press' | 'move-on' | null;
 
 /** A peer talking over the bot's audio, and whether it hushed the phrase in play. */
 type TalkOver = { readonly peer: string; readonly hushed: boolean };
@@ -263,13 +269,10 @@ function peerSpoke(
           };
     case 'waiting':
       // The peer replied (or made a sound at all): nothing is pressed while
-      // they speak.
+      // they are mid-turn (`silence-elapsed` waits for `midTurn` to empty),
+      // and the question keeps its presses for whatever their turn proves.
       return {
-        state: {
-          ...state,
-          duty: duty.yielded ? yieldedTo(duty.yielded) : WAITING,
-          midTurn,
-        },
+        state: { ...state, duty, midTurn },
         effects: event.audible ? ['silence'] : [],
       };
     case 'owed':
@@ -359,7 +362,11 @@ function peerTurnEnded(
     // A one-word reply, or only a sound: owed, and answered only if its
     // words reach the transcript.
     return {
-      state: { ...state, duty: owe(briefTurn(event)), midTurn },
+      state: {
+        ...state,
+        duty: owe(peerTurnOf(event, { brief: true, from: duty })),
+        midTurn,
+      },
       effects: ['drop'],
     };
   }
@@ -374,25 +381,66 @@ function peerTurnEnded(
   return {
     state: {
       ...state,
-      duty: owe({ ...briefTurn(event), brief: false }),
+      duty: owe(peerTurnOf(event, { brief: false, from: duty })),
       midTurn,
     },
     effects: duty.status === 'speaking' ? ['restart'] : ['drop'],
   };
 }
-const briefTurn = (
+/** The peer turn an ended turn owes, keeping the open question it found. */
+const peerTurnOf = (
   event: Extract<DutyEvent, { type: 'peer-turn-ended' }>,
+  { brief, from }: { readonly brief: boolean; readonly from: Duty },
 ): Extract<Owed, { kind: 'peer-turn' }> => ({
   kind: 'peer-turn',
   peer: event.peer,
   spokeUntilMs: event.spokeUntilMs,
-  brief: true,
+  brief,
+  onSilence: openQuestion(from),
 });
+
+/**
+ * What silence does to the asking seat's question once `to` is said. A
+ * question that meets silence is pressed, then left for another, once each:
+ * after that nobody is there to ask.
+ */
+const onSilenceAfter = (to: Owed): OnSilence => {
+  switch (to.kind) {
+    case 'unanswered':
+      return to.again ? null : 'move-on';
+    case 'opening':
+    case 'peer-turn':
+    case 'continuation':
+      return 'press';
+    default:
+      return assertNever(to);
+  }
+};
+/** What `to` leaves the question with: a peer turn keeps what it found. */
+const leftOpenBy = (to: Owed): OnSilence =>
+  to.kind === 'peer-turn' ? to.onSilence : onSilenceAfter(to);
+/**
+ * What silence would do to the asking seat's question if the duty's turn
+ * were passed now: a waiting seat's own, or what its turn would leave.
+ */
+const openQuestion = (duty: Duty): OnSilence => {
+  switch (duty.status) {
+    case 'waiting':
+      return duty.yielded ? leftOpenBy(duty.yielded.to) : duty.onSilence;
+    case 'owed':
+    case 'speaking':
+      return leftOpenBy(duty.to);
+    case 'over':
+      return null;
+    default:
+      return assertNever(duty);
+  }
+};
 
 /** The asking seat waits on its question; anyone else just waits. */
 const awaitingReply = (
   rules: DutyRules,
-  onSilence: 'press' | 'move-on' | null,
+  onSilence: OnSilence,
 ): { readonly duty: Duty; readonly effects: readonly DutyEffect[] } => {
   const counted = rules.asks ? onSilence : null;
   return {
@@ -416,19 +464,14 @@ function turnEnded(
     case 'delivered':
       if (!rules.crossEx)
         return { duty: { status: 'over' }, effects: ['drop'] };
-      // A question that meets silence is pressed, then left for another,
-      // once each: after that nobody is there to ask.
+      return awaitingReply(rules, onSilenceAfter(duty.to));
+    case 'passed':
+      // Nothing was said to it: the asking seat's question is still open,
+      // with the presses it had left when the passed turn began.
       return awaitingReply(
         rules,
-        duty.to.kind !== 'unanswered'
-          ? 'press'
-          : duty.to.again
-            ? null
-            : 'move-on',
+        duty.to.kind === 'peer-turn' ? duty.to.onSilence : 'press',
       );
-    case 'passed':
-      // Nothing was said to it: the asking seat's question is still unanswered.
-      return awaitingReply(rules, 'press');
     case 'deferred':
       return {
         duty: {

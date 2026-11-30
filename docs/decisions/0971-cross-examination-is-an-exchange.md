@@ -106,7 +106,10 @@ you" from "why?" without hearing words in the bot's own ear.
 A question that meets 8 s of silence is pressed, as DEC-397 ruled. If the
 pressed question meets 8 s of silence too, the seat asks a different one,
 once, and then only waits. A sound with no words, or a pass, leaves the
-question open and counts its silence afresh.
+question open and counts its silence afresh, with the presses it had left:
+it never starts the cycle again, so a cough after the different question
+buys no further one. A peer turn carries that state (`onSilence`) from
+the wait it ended, because a pass answers nothing.
 
 ### First audio is sooner (CXC-8)
 
