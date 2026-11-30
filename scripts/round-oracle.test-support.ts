@@ -169,6 +169,7 @@ export const hydrate = (
       id: 'round00000000000000000000',
       ...rows.lifecycle,
       currentStage: rows.currentStage,
+      botInterjections: false,
     },
     rules,
     participants,

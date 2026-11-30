@@ -58,7 +58,7 @@ const questionsFor = (
   {
     question: 'Can I cancel any time?',
     answer:
-      'Yes. Cancel in Settings. Premium stays on until the end of the month you paid for, and your Recordings and analysis stay yours.',
+      'Yes. Cancel in Settings. Premium stays on until the end of the month you paid for. A Round analysis you already have stays readable while Daisy keeps it, and Recordings stay watchable under their visibility rules.',
   },
   {
     question: 'How does Host pricing work?',

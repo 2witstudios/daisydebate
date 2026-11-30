@@ -13,7 +13,7 @@ import { roundStartPolicy } from '@daisy/protocol/round-start-policy';
 import { broadcastPhase } from './broadcast-phase';
 import { mediaWindowClosed } from './media-window';
 import { microphoneHolders, speakingParticipants } from './round-speaking';
-import { policyIn } from './round-interjection';
+import { policyIn } from '@daisy/protocol/interjection-coverage';
 import { phasePrivateAt } from './stage-capture';
 
 export type RoundMediaGrants = {

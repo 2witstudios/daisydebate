@@ -3,7 +3,7 @@ import { createId } from '@paralleldrive/cuid2';
 import { resolveE2EOrigin, resolveE2EPorts } from '../../playwright.config';
 import { hydrated } from './hydration';
 import { enrollFromSettings, signInWithPasskey } from './webauthn';
-import { releaseBotDebates } from './bot-debates';
+import { releaseBotDebates, type BotRelease } from './bot-debates';
 import { approveBetaAccounts } from './beta-access';
 
 /**
@@ -96,7 +96,7 @@ export async function signUpProvisional(
 
 /** A birth month as the age step takes it. */
 type BirthMonth = { readonly month: number; readonly year: number };
-const adultBirth: BirthMonth = { month: 1, year: 1990 };
+export const adultBirth: BirthMonth = { month: 1, year: 1990 };
 
 /**
  * A birth month that makes a member 17 all this month (ADR 0147): they play
@@ -140,9 +140,11 @@ export async function signUpBotDebater(
   request: APIRequestContext,
   birth: BirthMonth = adultBirth,
   usernamePrefix = 'member',
+  /** Bot debates alone, or bot interjections beside them (ADR 0950). */
+  releases: readonly BotRelease[] = ['bot-debates'],
 ) {
   const member = await signUpMember(request, birth, usernamePrefix);
-  await releaseBotDebates(member.email);
+  await releaseBotDebates([member.email], releases);
   return member;
 }
 

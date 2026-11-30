@@ -195,6 +195,7 @@ function startRun(scenario: DebateScenario): Run {
       id,
       status: 'opening',
       currentStage: null,
+      botInterjections: false,
       startedAt: null,
       completedAt: null,
       outcome: null,

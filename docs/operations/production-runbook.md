@@ -762,6 +762,7 @@ never sets `DAISY_RELEASE_FLAG_DEFAULT`. The startup log line
 | `pricing-page`      | `/pricing` and the links to it                 | Opened by the owner once pricing is approved (LAUNCH-5) |
 | `premium-checkout`  | Hosted Checkout                                | Opened by the owner after BILL-H (billing on, DEC-513)  |
 | `bot-debates`       | Train and bot seats                            | Closed (held back, #921); per-account overrides only    |
+| `bot-interjections` | Bots' points of information (`bot-debates`)    | Closed; frozen per Round at Start round (BOTI-6)        |
 | `daisy-tab`         | Daisy Tab                                      | Closed unless the owner releases Tab                    |
 | `parental-controls` | Parental controls                              | Closed unless the owner releases it                     |
 | `host-tiers`        | `/host` and event upgrades (needs `daisy-tab`) | Closed; its Stripe group stays unset                    |

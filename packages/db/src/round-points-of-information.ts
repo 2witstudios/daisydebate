@@ -14,8 +14,10 @@ import type { Tx } from './tx';
  * accepted command's type, actor and database instant, never its payload, so
  * the seat names the kind: only a debater asks for a point, and only the
  * speaker answers one (a bench's and a hand's askers are judges, a hand's
- * granter the moderator). A command counts in the speech whose interval its
- * instant falls in. The point commands ADR 0936 issued count as history.
+ * granter the moderator). A bot's seat commands through its AgentRun, so its
+ * row names the run's service, not an actor (BOTI-6). A command counts in the
+ * speech whose interval its instant falls in. The point commands ADR 0936
+ * issued count as history.
  */
 export async function pointsOfInformationBySpeech(
   tx: Tx,
@@ -40,8 +42,13 @@ export async function pointsOfInformationBySpeech(
          and (c.type in ${asked} or c.type in ${taken})
          and exists (
            select 1 from round_participants p
-            where p.round_id = c.round_id and p.actor_id = c.actor_id
-              and p.seat_kind in ${listedWords(seatKinds, ['side', 'speaker'])})
+            where p.round_id = c.round_id
+              and p.seat_kind in ${listedWords(seatKinds, ['side', 'speaker'])}
+              and (p.actor_id = c.actor_id
+                or exists (
+                  select 1 from agent_runs r
+                   where r.round_participant_id = p.id
+                     and c.service_id = 'agent-run:' || r.id)))
        group by s.sequence
        order by s.sequence`,
   );

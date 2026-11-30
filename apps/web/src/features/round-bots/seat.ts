@@ -26,6 +26,15 @@ export function createBotSeat(input: {
     readonly poll: () => Promise<void>;
     readonly close: () => Promise<void>;
   } | null;
+  /**
+   * The seat's points of information, present only where its Round's frozen
+   * fact says bots take points (BOTI-1): started with the seat, and stopped
+   * after the speaker and before the publication closes.
+   */
+  readonly points: {
+    readonly start: () => void;
+    readonly stop: () => Promise<void>;
+  } | null;
   readonly pollMs: number;
   readonly waits: Waits;
   /**
@@ -52,8 +61,12 @@ export function createBotSeat(input: {
    * own error (ISSUE-789).
    */
   const closeStarted = async () => {
-    const { publication, feed } = input;
-    for (const close of [() => publication.close(), () => feed?.close()])
+    const { publication, feed, points } = input;
+    for (const close of [
+      () => points?.stop(),
+      () => publication.close(),
+      () => feed?.close(),
+    ])
       await Promise.resolve()
         .then(close)
         .catch((error: unknown) => input.failed(error, 'close'));
@@ -61,6 +74,7 @@ export function createBotSeat(input: {
   input.publication.start();
   let poller: RepeatWorker | null = null;
   try {
+    input.points?.start();
     input.feed?.start();
     if (input.feed)
       poller = repeatEvery({

@@ -11,6 +11,7 @@ import {
   refundUnservedPracticeLocked,
 } from './round-bot-admission';
 import {
+  requireBotPointWindow,
   requireBotSpeakingWindow,
   botSegmentDueAt,
   verifyLockedBotWorker,
@@ -23,6 +24,8 @@ import { readOrderedRoundUtterances } from './round-utterance-projection';
 import { utterances } from './schema/utterances';
 import { parsedColumn, postgresInt8 } from './raw-rows';
 import { z } from 'zod';
+import type { Tx } from './tx';
+import { pointLineAdmission } from './bot-point-lines';
 
 type WorkerContext = Awaited<ReturnType<typeof verifyLockedBotWorker>>;
 type GenerationResult = {
@@ -38,6 +41,8 @@ export type BotGenerationSession = {
   readonly request: GenerationRequest;
   readonly worker: { readonly kind: string; readonly model: string | null };
   readonly readAnswered: () => Promise<boolean>;
+  /** Whether this claim's own run already bought the speech an answer (BOTI-5). */
+  readonly readContinued: () => Promise<boolean>;
   readonly readSaid: () => Promise<boolean>;
   readonly speechPolicy: () => ReturnType<typeof requireSpeechPolicy>;
   readonly readSpoken: () => Promise<number>;
@@ -70,7 +75,22 @@ export function createBotGenerationOperations(input: {
         requireRequest(request);
         await lockBotAdmission(tx);
         const context = await verifyLockedBotWorker(tx, scope, token);
-        await requireBotSpeakingWindow(tx, scope);
+        await requireGenerationWindow(tx, scope, request);
+        if (request.line === 'point') {
+          // A point's line has no floor to bound it: its seat's part does.
+          const admission = await pointLineAdmission(
+            tx,
+            scope,
+            context,
+            request.kind,
+          );
+          if (admission !== 'admitted')
+            throw refuseFinalSpeech(
+              admission === 'spent'
+                ? 'Point lines spent'
+                : 'No point of information for this seat',
+            );
+        }
         const [profile] = await tx
           .select()
           .from(botProfiles)
@@ -94,20 +114,19 @@ export function createBotGenerationOperations(input: {
             },
             readAnswered: async () => {
               open();
-              const [row] = await tx
-                .select({ id: agentRuns.id })
-                .from(agentRuns)
-                .where(
-                  and(
-                    eq(agentRuns.roundParticipantId, scope.roundParticipantId),
-                    eq(agentRuns.kind, 'speech'),
-                    sql`${agentRuns.configurationSnapshot}->>'segmentId' = ${scope.segmentId}`,
-                    sql`${agentRuns.configurationSnapshot}->>'providerOutcome' = 'received'`,
-                  ),
-                )
-                .limit(1);
+              const answered = await readSpeechAnswer(tx, scope, null);
               open();
-              return row !== undefined;
+              return answered;
+            },
+            readContinued: async () => {
+              open();
+              const continued = await readSpeechAnswer(
+                tx,
+                scope,
+                scope.agentRunId,
+              );
+              open();
+              return continued;
             },
             readSaid: async () => {
               open();
@@ -165,7 +184,7 @@ export function createBotGenerationOperations(input: {
               writing();
               await verifyLockedBotWorker(tx, scope, token);
               writing();
-              await requireBotSpeakingWindow(tx, scope);
+              await requireGenerationWindow(tx, scope, request);
               writing();
               const id = input.nextId(),
                 executionToken = input.nextToken();
@@ -180,6 +199,9 @@ export function createBotGenerationOperations(input: {
                   parentAgentRunId: scope.agentRunId,
                   executionTokenDigest: leaseTokenDigest(executionToken),
                   providerOutcome: 'unknown',
+                  ...(request.kind === 'language' && request.line
+                    ? { line: request.line }
+                    : {}),
                 },
               });
               writing();
@@ -260,9 +282,67 @@ export function createBotGenerationOperations(input: {
   };
 }
 
+/**
+ * Whether the seat's speech has a received answer (a turn or a
+ * continuation, never a point's line), from any claim or from this claim's
+ * own run.
+ */
+async function readSpeechAnswer(
+  tx: Tx,
+  scope: BotPublicationScope,
+  byRun: string | null,
+): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: agentRuns.id })
+    .from(agentRuns)
+    .where(
+      and(
+        eq(agentRuns.roundParticipantId, scope.roundParticipantId),
+        eq(agentRuns.kind, 'speech'),
+        sql`${agentRuns.configurationSnapshot}->>'segmentId' = ${scope.segmentId}`,
+        sql`${agentRuns.configurationSnapshot}->>'providerOutcome' = 'received'`,
+        sql`coalesce(${agentRuns.configurationSnapshot}->>'line', 'turn') <> 'point'`,
+        ...(byRun === null
+          ? []
+          : [
+              sql`${agentRuns.configurationSnapshot}->>'parentAgentRunId' = ${byRun}`,
+            ]),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
 export type GenerationRequest =
-  | { readonly kind: 'language' }
-  | { readonly kind: 'tts'; readonly characters: number };
+  | {
+      readonly kind: 'language';
+      /**
+       * What the answer is for, when not the seat's own turn: a point of
+       * information's one line (BOTI-3, BOTI-4), never the speech's answer,
+       * or a restarted speech's continuation (BOTI-5).
+       */
+      readonly line?: 'point' | 'continuation';
+    }
+  | {
+      readonly kind: 'tts';
+      readonly characters: number;
+      /** A point of information's line, voiced before its seat holds a floor. */
+      readonly line?: 'point';
+    };
+/**
+ * Where an answer may be bought: a point of information's own line wherever
+ * the Round's bots interject in a live segment, since an opponent voices its
+ * question before it is granted the floor (BOTI-4); anything else only while
+ * the seat holds the floor.
+ */
+const requireGenerationWindow = (
+  tx: Tx,
+  scope: BotPublicationScope,
+  request: GenerationRequest,
+) =>
+  request.line === 'point'
+    ? requireBotPointWindow(tx, scope)
+    : requireBotSpeakingWindow(tx, scope);
 export type Execution = { readonly id: string; readonly token: string };
 export type Usage = {
   readonly inputTokens: number;
@@ -286,10 +366,14 @@ export function refuseFinalSpeech(message: string) {
 }
 
 const generationRequestSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('language') }),
+  z.object({
+    kind: z.literal('language'),
+    line: z.enum(['point', 'continuation']).optional(),
+  }),
   z.object({
     kind: z.literal('tts'),
     characters: z.number().min(1).refine(validCount),
+    line: z.literal('point').optional(),
   }),
 ]);
 

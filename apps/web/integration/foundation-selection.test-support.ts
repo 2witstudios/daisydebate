@@ -1,4 +1,7 @@
-import { defaultOfferOf } from '@daisy/protocol/interjection';
+import {
+  defaultOfferOf,
+  defaultSettingFor,
+} from '@daisy/protocol/interjection';
 import { foundationDefinition } from '@daisy/db/reference-formats';
 import { plainRoomConfig } from '@daisy/protocol/testing';
 
@@ -46,6 +49,33 @@ export const pointsOfInformationSelection = {
         requestCooldownMs: 0,
       },
     ],
+  },
+  competitionType: 'casual',
+} as const;
+
+const handOffer = defaultOfferOf('hand', foundationDefinition);
+
+/**
+ * The proof format taking raised hands at Daisy's defaults (INTJ-10): three
+ * seated judges may each raise a hand in any segment, and the moderator
+ * alone gives the floor, for 60 s, with a 30 s lapse and a 10 s cooldown.
+ */
+export const raisedHandsSelection = {
+  kind: 'custom',
+  definition: {
+    ...foundationDefinition,
+    seats: { ...foundationDefinition.seats, judges: 3, moderators: 1 },
+    configurable: {
+      ...foundationDefinition.configurable,
+      interaction: {
+        ...foundationDefinition.configurable.interaction,
+        interjections: [handOffer],
+      },
+    },
+  },
+  config: {
+    ...foundationProofConfig,
+    interjections: [defaultSettingFor(handOffer)],
   },
   competitionType: 'casual',
 } as const;

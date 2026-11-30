@@ -1,6 +1,10 @@
 import { instantMs } from '@daisy/clock';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
-import { createCaptureRule, decideStreamCapture } from './capture-verdict';
+import {
+  captureRule,
+  createCaptureRule,
+  decideStreamCapture,
+} from './capture-verdict';
 
 setupRitewayBun();
 
@@ -157,6 +161,35 @@ test('a seal is complete only with this epoch’s full evidence', () => {
       'partial',
       'partial',
     ],
+  });
+});
+
+test('a human first frame 4.1 s after the grant opens leaves the opening unheard (ISSUE-1566)', () => {
+  const firstFrameAt = (ms: number) =>
+    decideStreamCapture({
+      epoch: 2,
+      observations: [{ start: t0 + ms, end: t0 + 10_000, epoch: 2 }],
+      chunks: { count: 1, otherEpochChunks: 0 },
+      storedChunks: 1,
+      expectedChunks: 1,
+      ...captureRule.coverage(grant),
+    });
+  assert({
+    given:
+      'a human grant whose first captured frame comes 4.1 s after it opens, past the 4 s join tolerance',
+    should: 'seal partial with the opening unheard',
+    actual: firstFrameAt(4_100),
+    expected: {
+      state: 'partial',
+      reasons: ['coverage-gap'],
+      gaps: [{ start: t0, end: t0 + 4_100 }],
+    },
+  });
+  assert({
+    given: 'the same grant with its first frame at the join tolerance',
+    should: 'hear the opening from that frame',
+    actual: firstFrameAt(4_000),
+    expected: { state: 'complete', gaps: [] },
   });
 });
 

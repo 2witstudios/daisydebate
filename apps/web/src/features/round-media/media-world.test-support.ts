@@ -175,6 +175,7 @@ export function createMediaWorld(
         status,
         // No segment has opened: an active Round here is in its countdown.
         currentStage: status === 'active' ? 'countdown' : null,
+        botInterjections: false,
         startedAt:
           status === 'opening'
             ? null

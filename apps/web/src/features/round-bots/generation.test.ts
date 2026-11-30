@@ -1,6 +1,6 @@
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { refuseCapacity } from '@daisy/db/testing';
-import { createBotGeneration } from './generation';
+import { createBotGeneration, POINT_LINE_MAX_TOKENS } from './generation';
 import { inertWaits } from '../../lib/manual-waits.test-support';
 import { scope } from './bot-scope.test-support';
 setupRitewayBun();
@@ -8,6 +8,7 @@ setupRitewayBun();
 /** Synthesizes one phrase through a generation over the given store and a fixed voice. */
 const synthesizeOne = (
   store: Parameters<typeof createBotGeneration>[0]['store'],
+  line?: 'point',
 ) =>
   createBotGeneration({
     store,
@@ -32,6 +33,7 @@ const synthesizeOne = (
     'p'.repeat(24),
     'One.',
     new AbortController().signal,
+    line,
   );
 
 test('a refused settlement retried records the received usage once', async () => {
@@ -54,6 +56,7 @@ test('a refused settlement retried records the received usage once', async () =>
         now: new Date(0).toISOString(),
       };
     },
+    verifyRoundBotPoint: async () => undefined,
   });
   const first = await answer.settle().then(
     () => 'settled',
@@ -162,6 +165,7 @@ function streamedGeneration(
         finished.push(`${outcome}:${usage.outputTokens}`);
       },
       verifyRoundBotPublication: (async () => undefined) as never,
+      verifyRoundBotPoint: async () => undefined,
     },
     voice: () =>
       ({
@@ -194,10 +198,9 @@ function streamedGeneration(
     maxTokens: 100,
     reasoning: options.reasoning ?? 'none',
   });
-  const generate = () =>
-    generation.generate(scope, 'token', new AbortController().signal, {
-      kind: 'opening',
-    });
+  const generate = (
+    to: Parameters<typeof generation.generate>[3] = { kind: 'opening' },
+  ) => generation.generate(scope, 'token', new AbortController().signal, to);
   const settle = async () => {
     for (let i = 0; i < 20; i++) await Promise.resolve();
   };
@@ -271,6 +274,25 @@ test('a language answer asks for the reasoning effort its policy names', async (
     should: 'send low, never none',
     actual: requests[0]?.['reasoning'],
     expected: 'low',
+  });
+});
+
+test('a point’s line asks for a few tokens, the speech for its own (BOTI-3, BOTI-4)', async () => {
+  const { generate, requests, hear, settle } = streamedGeneration();
+  const question = generate({ kind: 'point-question' });
+  await settle();
+  hear('Is that not so? And');
+  await question;
+  const opening = generate();
+  await settle();
+  hear('Thank you, judge. I st');
+  await opening;
+  assert({
+    given: 'an opponent’s question, then a speech',
+    should:
+      'bound the question to a point line’s tokens and leave the speech its own',
+    actual: requests.map((request) => request['maxTokens']),
+    expected: [POINT_LINE_MAX_TOKENS, 100],
   });
 });
 
@@ -413,5 +435,38 @@ test('a stream that stalls before its first phrase is a provider failure, not a 
       'fail the call as INFRASTRUCTURE, so the speaker spends an attempt, and settle it unknown',
     actual: [await opening, finished],
     expected: ['INFRASTRUCTURE', ['unknown:0']],
+  });
+});
+
+test('a point’s voice settles under the point’s window, never the floor (BOTI-3, BOTI-4)', async () => {
+  const verified: string[] = [];
+  const answer = await synthesizeOne(
+    {
+      beginRoundBotGeneration: (async () => ({
+        execution: 'execution',
+        model: 'model',
+        profile: { voice: 'voice' },
+        round: { segments: [] },
+      })) as never,
+      finishRoundBotGeneration: async () => undefined,
+      verifyRoundBotPublication: async () => {
+        verified.push('floor');
+        throw refuseCapacity();
+      },
+      verifyRoundBotPoint: async () => {
+        verified.push('point');
+      },
+    },
+    'point',
+  );
+  const settled = await answer.settle().then(
+    () => 'settled',
+    () => 'refused',
+  );
+  assert({
+    given: 'an opponent’s question voiced while another seat holds the floor',
+    should: 'settle under the point’s own window, never asking for the floor',
+    actual: { settled, verified },
+    expected: { settled: 'settled', verified: ['point'] },
   });
 });

@@ -26,6 +26,7 @@ import {
   botSegmentDueAt,
   verifyLockedBotWorker,
   requireBotRoom,
+  requireBotPointWindow,
   requireBotSpeakingWindow,
   requireBotControlSegment,
   requireClaimScope,
@@ -40,11 +41,18 @@ import {
   type BotPhraseEnd,
 } from './bot-phrases';
 import { peerLineCovers } from './bot-peer-line';
+import { readBotFloor } from './bot-floor-read';
+import { idSchema } from '@daisy/protocol/primitives';
+import {
+  readBotSegmentRecord,
+  type BotSegmentRecord,
+} from './bot-segment-record';
 import { agentRuns } from './schema/agent-runs';
 import { scanBotWorkers } from './bot-worker-discovery';
 import { roundBotPublications } from './schema/round-bot-publications';
 export type { BotPublicationScope } from './bot-publication-context';
 export type { BotPhrase, BotPhraseEnd } from './bot-phrases';
+export type { BotSegmentRecord } from './bot-segment-record';
 type Target = Pick<
   BotPublicationScope,
   'roundId' | 'roundParticipantId' | 'segmentId'
@@ -55,6 +63,8 @@ type ClaimResult = BotClaimActivity & {
   readonly scope: BotPublicationScope;
   readonly token: string;
   readonly leaseExpiresAt: string;
+  /** The segment as stored when the claim started, which a restart resumes from. */
+  readonly record: BotSegmentRecord;
 };
 export type BotClaimSession = {
   readonly round: ClaimContext['round'];
@@ -217,6 +227,14 @@ export function createBotPublicationOperations(input: {
                 });
 
               writing();
+              // Read after the takeover closed the lost worker's lines.
+              const record = await readBotSegmentRecord(
+                tx,
+                round,
+                seat,
+                target,
+              );
+              writing();
               state = {
                 kind: 'settled',
                 result: {
@@ -224,6 +242,7 @@ export function createBotPublicationOperations(input: {
                   scope: claim.scope,
                   token,
                   leaseExpiresAt: value.leaseExpiresAt.toISOString(),
+                  record,
                 },
               };
             },
@@ -234,6 +253,16 @@ export function createBotPublicationOperations(input: {
         } finally {
           state = { kind: 'closed' };
         }
+      }),
+    /**
+     * A point of information's line may still be bought and settled
+     * (BOTI-3, BOTI-4): the claim, and the point's own window, never the
+     * floor, which an opponent preparing its question does not hold.
+     */
+    verifyBotPoint: (scope: BotPublicationScope, token: string) =>
+      input.run(async (tx) => {
+        await verifyLockedBotWorker(tx, scope, token);
+        await requireBotPointWindow(tx, scope);
       }),
     /** The claim's live floor now, and when its segment is due. */
     verifyBotPublication: (scope: BotPublicationScope, token: string) =>
@@ -293,6 +322,27 @@ export function createBotPublicationOperations(input: {
         if (claim.leaseExpiresAt.getTime() <= now.getTime())
           throw createAppError('CONFLICT', 'Publication lease expired');
         return peerLineCovers(tx, scope, peers, new Date(atMs));
+      }),
+    /**
+     * The seat's speech's points as stored (BOTI-1), read without a lock
+     * under the claim's own token and live lease: the seat decides each
+     * interjection press from it. `owner` is the speech's owner, whose own
+     * speaking is not a point.
+     */
+    readFloor: (scope: BotPublicationScope, token: string, owner: string) =>
+      input.run(async (tx) => {
+        if (!idSchema.safeParse(owner).success)
+          throw createAppError('VALIDATION');
+        const [claim] = await tx
+          .select()
+          .from(roundBotPublications)
+          .where(claimWhere(scope));
+        requireClaimScope(claim, scope);
+        requireLeaseToken(token, claim.leaseTokenDigest);
+        const now = await readDatabaseTime(tx);
+        if (claim.leaseExpiresAt.getTime() <= now.getTime())
+          throw createAppError('CONFLICT', 'Publication lease expired');
+        return readBotFloor(tx, scope, owner);
       }),
     /** Writes a phrase's line as its audio starts, and rings the doorbell. */
     revealBotPhrase: (

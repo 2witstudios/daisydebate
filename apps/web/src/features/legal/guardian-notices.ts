@@ -1,6 +1,6 @@
 import { sha3Hex } from '@daisy/digest';
 import type { GuardianNoticeKind } from '@daisy/protocol/guardians';
-import type { LegalDocument } from './documents';
+import type { LegalDocument } from './legal-document';
 import { agreementWords } from './agreements';
 
 /**
