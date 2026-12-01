@@ -155,6 +155,7 @@ const terms = (seatCount: number) => ({
   renewalOff: false,
   amountMinor: 1000,
   seatCount,
+  endedAt: null,
 });
 const apply = async (
   sync: Sync,
@@ -375,7 +376,11 @@ test('an invitation is accepted only by its verified address, and the seat bring
           { kind: 'changed' },
           'active',
           5,
-          { name: 'Northside Debate', manager: `u-${owner.userId}` },
+          {
+            id: organizationId,
+            name: 'Northside Debate',
+            manager: `u-${owner.userId}`,
+          },
           true,
         ],
       });

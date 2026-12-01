@@ -9,10 +9,11 @@ import {
   type SubscriptionEvidence,
 } from '@daisy/protocol/billing';
 import type { ClubSeat, SeatInvitation } from '@daisy/protocol/club-seats';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { loadAuthorizationAccount } from './authorization';
 import { ownedBy, type LockedClub } from './billing-owner-lock';
 import { billingCustomers } from './schema/billing-customers';
+import { billingPurchases } from './schema/billing-purchases';
 import { billingSubscriptions } from './schema/billing-subscriptions';
 import type { BoundedTransaction } from './bounded-transaction';
 import { invitedAs, type ClubSeatSubject } from './club-seat-commands';
@@ -41,6 +42,8 @@ export type ClubSeatingRead = {
     readonly hasCustomer: boolean;
     /** The Stripe subscription, for the club's invoice list; null before a first payment. */
     readonly vendorSubscriptionId: string | null;
+    /** The seats the manager last chose at Checkout; null before any purchase (LAUNCH-19.3). */
+    readonly chosenSeatCount: number | null;
   };
   readonly seats: readonly (ClubSeat & { readonly person: ClubPerson })[];
   readonly invitations: readonly SeatInvitation[];
@@ -97,6 +100,25 @@ export function createClubSeatReads(input: {
   readonly run: BoundedTransaction;
 }) {
   return {
+    /** Every open club the subject manages (owns), by name, for /clubs (LAUNCH-19.6). */
+    managedClubs(subject: ClubSeatSubject) {
+      return input.run(async (tx) => {
+        const rows = await query(
+          tx,
+          z.object({ id: z.string(), kind: z.string(), name: z.string() }),
+          sql`select id, kind, name from organizations
+            where owner_user_id=${subject.userId} and closed_at is null
+            and kind in (${listedWord(organizationKinds, 'school')},${listedWord(organizationKinds, 'family')})
+            order by lower(name), id limit 50`,
+        );
+        return rows.map((row) => ({
+          id: String(row.id),
+          kind: row.kind as LockedClub['kind'],
+          name: String(row.name),
+        }));
+      });
+    },
+
     /** The club by handle, when the subject manages it (its owner). */
     clubByHandle(subject: ClubSeatSubject, handle: string) {
       if (!/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(handle))
@@ -145,6 +167,14 @@ export function createClubSeatReads(input: {
               eq(billingSubscriptions.current, true),
             ),
           );
+        const [chosen] = await tx
+          .select({ quantity: billingPurchases.quantity })
+          .from(billingPurchases)
+          .where(
+            ownedBy(billingPurchases, { kind: 'organization', organizationId }),
+          )
+          .orderBy(desc(billingPurchases.admittedAt), desc(billingPurchases.id))
+          .limit(1);
         const seats = await readClubSeats(tx, organizationId);
         const invitations = await query(
           tx,
@@ -187,6 +217,7 @@ export function createClubSeatReads(input: {
             amountMinor: subscription?.amountMinor ?? null,
             hasCustomer: customer !== undefined && customer.closedAt === null,
             vendorSubscriptionId: subscription?.vendorSubscriptionId ?? null,
+            chosenSeatCount: chosen?.quantity ?? null,
           },
           seats: people,
           invitations: invitations.map((row) => ({
@@ -240,6 +271,7 @@ export function createClubSeatReads(input: {
                 email: '',
                 expiresAt: held.assigned_at.toISOString(),
                 expired: false,
+                youth: (await person(tx, subject.userId)).ageBand === 'minor',
                 seatedHere: true,
                 seatedElsewhere: false,
               }
@@ -257,6 +289,8 @@ export function createClubSeatReads(input: {
           email: invitation.email,
           expiresAt: invitation.expiresAt,
           expired: instantMs(invitation.expiresAt) <= instantMs(now),
+          // The invitee's ladder, never an age (ADR 0151 §8, LAUNCH-19.11).
+          youth: (await person(tx, subject.userId)).ageBand === 'minor',
           seatedHere: own.some(
             (row) => String(row.organization_id) === organizationId,
           ),
@@ -291,6 +325,7 @@ export function createClubSeatReads(input: {
         const club = await readClub(tx, organizationId);
         if (!club) return null;
         return {
+          id: club.id,
           name: club.name,
           manager: (await person(tx, club.ownerUserId)).name,
         };

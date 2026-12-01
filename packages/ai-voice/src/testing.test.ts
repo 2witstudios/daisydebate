@@ -1,7 +1,13 @@
 import { virtualClock } from '@daisy/clock/testing';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { createOpenRouter } from './openrouter';
-import { OPENROUTER_E2E_PLACEHOLDER, withOpenRouterStub } from './testing';
+import { roundDebaterMessages } from './round-debater';
+import {
+  OPENROUTER_E2E_PLACEHOLDER,
+  STUB_POINT_QUESTION,
+  STUB_POINT_REPLY,
+  withOpenRouterStub,
+} from './testing';
 setupRitewayBun();
 
 const stubbed = createOpenRouter({
@@ -41,5 +47,50 @@ test('a stubbed bot answer streams as the real adapter reads it', async () => {
       answer.completionTokens,
     ],
     expected: [true, true, 5],
+  });
+});
+
+test('a stubbed point of information is one sentence, its question or its reply (BOTI-3, BOTI-4)', async () => {
+  const point = async (
+    line: NonNullable<Parameters<typeof roundDebaterMessages>[0]['point']>,
+  ) =>
+    (
+      await stubbed.completeStreamed(
+        {
+          model: 'm',
+          messages: roundDebaterMessages({
+            resolution: 'Cities should fund transit',
+            side: 'negative',
+            slot: 0,
+            persona: 'A debater.',
+            difficulty: null,
+            segment: {
+              name: 'AC',
+              label: 'Affirmative constructive',
+              type: 'speech',
+              side: 'affirmative',
+              durationMs: 60_000,
+            },
+            point: line,
+            transcript: [],
+          }),
+          maxTokens: 10,
+        },
+        () => undefined,
+      )
+    ).text;
+  assert({
+    given:
+      'the debater prompt for an opponent’s question and for a speaker’s reply',
+    should: 'answer each with its own one sentence',
+    actual: [
+      await point({ line: 'question', maxWords: 15 }),
+      await point({
+        line: 'reply',
+        maxWords: 20,
+        holder: { side: 'affirmative', slot: 0 },
+      }),
+    ],
+    expected: [STUB_POINT_QUESTION, STUB_POINT_REPLY],
   });
 });

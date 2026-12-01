@@ -1,3 +1,4 @@
+import { parseConfiguration } from '@daisy/config';
 import { z } from 'zod';
 import { flyAppName } from './envelope';
 
@@ -31,12 +32,7 @@ export type ShipperConfig = z.infer<typeof shipperConfigSchema>;
 export function readShipperConfig(
   env: Readonly<Record<string, string | undefined>>,
 ): ShipperConfig {
-  const parsed = shipperConfigSchema.safeParse(env);
-  if (!parsed.success)
-    throw new Error(
-      `Invalid log shipper configuration: ${parsed.error.issues.map((issue) => issue.path.join('.')).join(', ')}`,
-    );
-  return parsed.data;
+  return parseConfiguration('log shipper', shipperConfigSchema, env);
 }
 
 /**

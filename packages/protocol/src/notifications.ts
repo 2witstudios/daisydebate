@@ -12,20 +12,36 @@ export const notificationSubjects = [
   'friendship',
   // One applied Tab command on one published fixture, in its lobby.
   'fixture',
+  // A tournament entry the host answered, in its lobby (INTAKE-9).
+  'tournament_entry',
+  // An invitation to judge a tournament, in its lobby (INTAKE-8).
+  'tournament_judge',
   // A minor's media release request, release, or ask to their club (ADR 0151).
   'media_release_request',
   'media_release',
   'media_release_club_ask',
   // A message request on a DM channel (decision 90).
   'dm_request',
+  // A member invitation its person accepted (LAUNCH-13).
+  'member_invitation',
 ] as const;
 export type NotificationSubjectKind = (typeof notificationSubjects)[number];
 
 /**
- * How a kind reaches a member (ADR 0144). An urgent kind needs the member now
- * (it may sound and raise a desktop alert while a tab is open) and is never
- * emailed: it would arrive after the moment. A durable kind can wait, and is
- * either in-app only or also gathered into the member's batched email.
+ * How long a kind's email waits after its moment (LAUNCH-11): long enough
+ * that a member who comes back sees it in Daisy first. `at-once`: the moment
+ * is now (a Room invitation, a tournament Room ready). `quiet`: a short wait a quick return
+ * or a burst absorbs. `next-day`: a follow-up that must never land on top of
+ * the email it follows (the trial offer after the analysis).
+ */
+export type NotificationEmailWait = 'at-once' | 'quiet' | 'next-day';
+
+/**
+ * How a kind reaches a member (ADR 0144, LAUNCH-11). An urgent kind needs the
+ * member now (it may sound and raise a desktop alert while a tab is open) and
+ * is never emailed: it would arrive after the moment. A durable kind can
+ * wait, and is either in-app only or also emailed, one email per
+ * notification, after its wait.
  */
 export type NotificationKindSpec =
   | {
@@ -36,14 +52,15 @@ export type NotificationKindSpec =
   | {
       readonly subject: NotificationSubjectKind;
       readonly urgency: 'durable';
-      readonly email: 'none' | 'batched';
+      readonly email: 'none' | { readonly wait: NotificationEmailWait };
     };
 
 /**
  * The notification catalogue: one entry per kind, and the one place a kind is
  * spelled. Every list, schema, default and stored check derives from it.
  * Watch's fan-out writes the first two from released facts (WATCH-12); the
- * others are written in the transaction that produced them (ADR 0124).
+ * others are written in the transaction that produced them (ADR 0124). An
+ * emailed kind names the moment that brings a member back (LAUNCH-11).
  */
 const notificationCatalogue = {
   followed_debater_live: {
@@ -54,15 +71,17 @@ const notificationCatalogue = {
   recording_ready: { subject: 'round', urgency: 'durable', email: 'none' },
   // The debate's clock is running: the member is needed in it now.
   round_started: { subject: 'round', urgency: 'urgent' },
+  // The result, and later the member's Round analysis beside it.
   round_decision_released: {
     subject: 'round',
     urgency: 'durable',
-    email: 'batched',
+    email: { wait: 'quiet' },
   },
+  // The mail that fills seats: an away member hears at once.
   room_invitation: {
     subject: 'room_invitation',
     urgency: 'durable',
-    email: 'batched',
+    email: { wait: 'at-once' },
   },
   // A challenge stands for two minutes: it needs the member now, or never.
   challenge_received: { subject: 'challenge', urgency: 'urgent' },
@@ -70,7 +89,7 @@ const notificationCatalogue = {
   friend_request_received: {
     subject: 'friendship',
     urgency: 'durable',
-    email: 'batched',
+    email: { wait: 'quiet' },
   },
   friend_request_accepted: {
     subject: 'friendship',
@@ -84,7 +103,18 @@ const notificationCatalogue = {
   },
   // Someone sent a message request (decision 90); the introduction stays in
   // Messages, never in the notice.
-  dm_request: { subject: 'dm_request', urgency: 'durable', email: 'batched' },
+  dm_request: {
+    subject: 'dm_request',
+    urgency: 'durable',
+    email: { wait: 'quiet' },
+  },
+  // Someone joined Daisy from the member's invitation (LAUNCH-13): a social
+  // moment that brings the inviter back to debate them.
+  member_invitation_accepted: {
+    subject: 'member_invitation',
+    urgency: 'durable',
+    email: { wait: 'quiet' },
+  },
   // Tab (NTF-15): what one applied command on a published fixture changed for
   // the people it seats. Each waits, in-app, for the lobby's own read fences.
   judge_assigned: { subject: 'fixture', urgency: 'durable', email: 'none' },
@@ -95,15 +125,29 @@ const notificationCatalogue = {
     urgency: 'durable',
     email: 'none',
   },
+  // The member's tournament Round is about to start: email at once.
   tournament_room_ready: {
     subject: 'fixture',
     urgency: 'durable',
-    email: 'none',
+    email: { wait: 'at-once' },
   },
   tournament_results_released: {
     subject: 'fixture',
     urgency: 'durable',
-    email: 'none',
+    email: { wait: 'quiet' },
+  },
+  // Tab intake: a host answered the member's entry (never saying which
+  // answer), or invited the member to judge. Both bring an away member back
+  // to the tournament.
+  tournament_entry_answered: {
+    subject: 'tournament_entry',
+    urgency: 'durable',
+    email: { wait: 'quiet' },
+  },
+  tournament_judge_invited: {
+    subject: 'tournament_judge',
+    urgency: 'durable',
+    email: { wait: 'quiet' },
   },
   // Media releases (ADR 0151): in-app only; a minor gets no release email.
   media_release_requested: {
@@ -136,6 +180,14 @@ const notificationCatalogue = {
     urgency: 'durable',
     email: 'none',
   },
+  // The member's free trial was spent on this Round (ADR 0941 §8): its email
+  // offers Premium the next day, only while that offer still stands. Never
+  // owed to a member under 18 or about a Youth Round (LAUNCH-11).
+  premium_trial_used: {
+    subject: 'round',
+    urgency: 'durable',
+    email: { wait: 'next-day' },
+  },
 } as const satisfies Record<string, NotificationKindSpec>;
 
 type Catalogue = typeof notificationCatalogue;
@@ -153,8 +205,27 @@ export type SubjectOf<K extends NotificationKind> = Catalogue[K]['subject'];
 export const subjectOf = <K extends NotificationKind>(kind: K): SubjectOf<K> =>
   notificationCatalogue[kind].subject;
 
-/** Tab's kinds: those about a tournament fixture (NTF-15). */
-export type TournamentNotificationKind = {
+/**
+ * The subjects Tab owns: each sits behind its lobby's row security, so only
+ * Tab's own read says whether a notification about one still stands.
+ */
+const tournamentNotificationSubjects = [
+  'fixture',
+  'tournament_entry',
+  'tournament_judge',
+] as const satisfies readonly NotificationSubjectKind[];
+type TournamentNotificationSubject =
+  (typeof tournamentNotificationSubjects)[number];
+
+/** Tab's kinds: those about a tournament fixture, entry or judge (NTF-15). */
+type TournamentNotificationKind = {
+  [K in NotificationKind]: SubjectOf<K> extends TournamentNotificationSubject
+    ? K
+    : never;
+}[NotificationKind];
+
+/** Tab's kinds about one applied command on a published fixture. */
+export type FixtureNotificationKind = {
   [K in NotificationKind]: SubjectOf<K> extends 'fixture' ? K : never;
 }[NotificationKind];
 
@@ -174,17 +245,19 @@ export const isUrgentNotificationKind = (kind: NotificationKind): boolean =>
 /** How a notification reaches a member: the inbox, or an email. */
 export type NotificationChannel = 'in_app' | 'email';
 
-/** Kinds gathered into the member's email. */
+/** Kinds also sent by email, one email per notification. */
 export type EmailedNotificationKind = {
-  [K in NotificationKind]: Catalogue[K] extends { readonly email: 'batched' }
+  [K in NotificationKind]: Catalogue[K] extends {
+    readonly email: { readonly wait: NotificationEmailWait };
+  }
     ? K
     : never;
 }[NotificationKind];
 
 const emailsKind = (kind: NotificationKind): kind is EmailedNotificationKind =>
-  specOf(kind).email === 'batched';
+  typeof specOf(kind).email === 'object';
 
-/** Kinds sent by email, each with its own unsubscribe. */
+/** Kinds sent by email, in catalogue order. */
 export const emailedNotificationKinds = notificationKinds.filter(
   emailsKind,
 ) as [EmailedNotificationKind, ...EmailedNotificationKind[]];
@@ -193,6 +266,11 @@ export const isEmailedNotificationKind = (
   kind: string,
 ): kind is EmailedNotificationKind =>
   (emailedNotificationKinds as readonly string[]).includes(kind);
+
+/** How long an emailed kind's email waits after its moment. */
+export const emailWaitOf = (
+  kind: EmailedNotificationKind,
+): NotificationEmailWait => notificationCatalogue[kind].email.wait;
 
 /**
  * The channels each kind is delivered on. A kind has a preference only for a
@@ -320,10 +398,21 @@ export const notificationShellSchema = z.strictObject({
 });
 export type NotificationShell = z.infer<typeof notificationShellSchema>;
 
+/**
+ * Whether a kind is Tab's: about a tournament fixture, entry or judge
+ * invitation, so only Tab's own lobby-scoped read says whether it stands.
+ */
+export const isTournamentNotificationKind = (
+  kind: NotificationKind,
+): kind is TournamentNotificationKind =>
+  (tournamentNotificationSubjects as readonly string[]).includes(
+    subjectOf(kind),
+  );
+
 /** Tab's kinds, in catalogue order. */
-export const tournamentNotificationKinds = kindsAbout(
-  'fixture',
-) as readonly TournamentNotificationKind[];
+export const tournamentNotificationKinds = notificationKinds.filter(
+  isTournamentNotificationKind,
+);
 
 /** The account owed one notification and the actor it is about. */
 export type NotificationRecipient = {

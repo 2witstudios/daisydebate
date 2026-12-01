@@ -42,6 +42,7 @@ test('subscription freshness observes actual pending age against the explicit ta
     child: () => logger,
   };
   const service = startBillingSubscriptions({
+    wake: { subscribe: () => () => {} },
     app: {
       ...app,
       config: {

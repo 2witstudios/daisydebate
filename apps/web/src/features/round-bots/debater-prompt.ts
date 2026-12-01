@@ -1,14 +1,21 @@
 import { instantMs } from '@daisy/clock';
-import { roundDebaterMessages, roundSpeakerMessages } from '@daisy/ai-voice';
+import {
+  roundDebaterMessages,
+  roundSpeakerMessages,
+  type CrossExTurn,
+} from '@daisy/ai-voice';
 import type {
   createBotPublicationOperations,
   BotPublicationScope,
 } from '@daisy/db/bot-publication';
 import { createAppError } from '@daisy/errors';
+import { assertNever } from '@daisy/protocol/assert-never';
 import { leadSeatOf, seatsOfKind } from '@daisy/protocol/format-seating';
+import { botDifficulties } from '@daisy/protocol/room-read';
 import { sameSeat, seatLabel, sideOfSeat } from '@daisy/protocol/seats';
 import { segmentDueAtMs } from '@daisy/protocol/segment-end';
 import type { Owed } from './duty';
+import { pointLineWords, type PointLine } from './model/point-line';
 
 type Context = Awaited<
   ReturnType<
@@ -24,15 +31,38 @@ const dueAtOf = (segment: Segment) =>
     returnedMs: segment.returnedMs,
   });
 /**
+ * What a cross-examination turn is for, from what it answers. A speech's
+ * continuation and a point of information never fall in cross-examination.
+ */
+const crossExTurnOf = (to: Owed | PointLine): CrossExTurn => {
+  switch (to.kind) {
+    case 'opening':
+      return 'open';
+    case 'peer-turn':
+      return 'reply';
+    case 'unanswered':
+      return to.again ? 'move-on' : 'press';
+    case 'continuation':
+    case 'point-question':
+    case 'point-reply':
+      throw createAppError('CONFLICT');
+    default:
+      return assertNever(to);
+  }
+};
+
+/**
  * The prompt for one turn of a claim: the seat, its persona, the segment and
- * the time left in it, and the transcript as spoken so far. Refuses a claim
- * with nothing left to say it in.
+ * the time left in it, and the transcript as spoken so far. `heard` is
+ * whether the peer's latest words reached that transcript before the turn
+ * was written. Refuses a claim with nothing left to say it in.
  */
 export function debaterPrompt(
   context: Context,
   scope: BotPublicationScope,
   nowMs: number,
-  to: Owed,
+  to: Owed | PointLine,
+  heard: boolean,
 ) {
   const { round, seat } = context;
   const segment = round.segments.find((row) => row.id === scope.segmentId);
@@ -55,8 +85,11 @@ export function debaterPrompt(
   };
   switch (seat.seat.kind) {
     case 'side':
-      return sidePrompt(context, turn, to);
+      return sidePrompt(context, turn, to, heard);
     case 'speaker':
+      // A section of unsided speakers takes no points of information.
+      if (to.kind === 'point-question' || to.kind === 'point-reply')
+        throw createAppError('CONFLICT');
       return speakerPrompt(context, turn);
     case 'judge':
     case 'moderator':
@@ -77,8 +110,37 @@ const remainingMs = (turn: Turn) => {
   return durationMs;
 };
 
+/** A point's one line, as the debater messages take it (BOTI-3, BOTI-4). */
+function pointOf(context: Context, to: Owed | PointLine) {
+  switch (to.kind) {
+    case 'point-question':
+      return { line: 'question', maxWords: pointLineWords[to.kind] } as const;
+    case 'point-reply': {
+      const holder = context.round.participants.find(
+        (row) => row.id === to.holder,
+      );
+      if (holder?.seat.kind !== 'side') throw createAppError('CONFLICT');
+      return {
+        line: 'reply',
+        maxWords: pointLineWords[to.kind],
+        holder: { side: holder.seat.side, slot: holder.seat.slot },
+      } as const;
+    }
+    case 'opening':
+    case 'peer-turn':
+    case 'unanswered':
+    case 'continuation':
+      return undefined;
+  }
+}
+
 /** A side's debater, in a speech or a cross-examination a side leads. */
-function sidePrompt(context: Context, turn: Turn, to: Owed) {
+function sidePrompt(
+  context: Context,
+  turn: Turn,
+  to: Owed | PointLine,
+  heard: boolean,
+) {
   const { round, seat, profile } = context;
   const { segment, rule } = turn;
   const lead = leadSeatOf(rule.speak);
@@ -86,19 +148,25 @@ function sidePrompt(context: Context, turn: Turn, to: Owed) {
   if (seat.seat.kind !== 'side' || ruleSide === null)
     throw createAppError('CONFLICT');
   const durationMs = remainingMs(turn);
+  const point = pointOf(context, to);
   return roundDebaterMessages({
     resolution: turn.resolution,
     side: seat.seat.side,
     slot: seat.seat.slot,
     persona: `${profile.name}. ${profile.persona} Debate difficulty: ${profile.difficulty}.`,
+    difficulty:
+      botDifficulties.find((level) => level === profile.difficulty) ?? null,
     segment: {
       name: rule.key,
       label: rule.label,
-      type: segment.type,
       side: ruleSide,
       durationMs,
+      ...(segment.type === 'cross_ex'
+        ? { type: 'cross_ex', turn: crossExTurnOf(to), heard }
+        : { type: 'speech' }),
     },
-    unanswered: to.kind === 'unanswered',
+    continuation: to.kind === 'continuation',
+    ...(point === undefined ? {} : { point }),
     transcript: context.utterances.flatMap((line) => {
       const speaker = round.participants.find(
         (row) => row.id === line.roundParticipantId,

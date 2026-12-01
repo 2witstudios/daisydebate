@@ -1,3 +1,4 @@
+import { casualAiJudgeCostText } from '../../pricing/free-trial-text';
 import type { Article, Collection } from '../article';
 
 export const judgingCollection: Collection = {
@@ -32,7 +33,8 @@ export const judgingArticles: readonly Article[] = [
     title: 'Judging on Daisy',
     summary:
       'What a judge does on Daisy, from taking the seat to the ballot the debaters read.',
-    updated,
+    // The AI judges paragraph states the free first judge (DEC-515).
+    updated: '2026-11-29',
     blocks: [
       {
         kind: 'paragraph',
@@ -56,7 +58,7 @@ export const judgingArticles: readonly Article[] = [
       { kind: 'heading', id: 'ai-judges', text: 'AI judges' },
       {
         kind: 'paragraph',
-        text: 'A room can seat an AI judge instead of a person, so a round never waits for one. The AI judge fills in the same ballot you do. It is free on ranked rounds; on casual rounds it is part of Premium.',
+        text: `A room can seat an AI judge instead of a person, so a round never waits for one. The AI judge fills in the same ballot you do. It is free on ranked rounds; ${casualAiJudgeCostText()}.`,
       },
       {
         kind: 'note',
@@ -67,7 +69,12 @@ export const judgingArticles: readonly Article[] = [
       'guides/judging/understanding-a-ballot',
       'learn/judging-and-feedback/making-a-decision',
     ],
-    sources: [...roomSources, 'apps/web/src/features/help/topics.ts'],
+    sources: [
+      ...roomSources,
+      'apps/web/src/features/help/topics.ts',
+      'apps/web/src/features/pricing/free-trial-text.ts',
+      'packages/auth/src/allowance-ceilings.ts',
+    ],
   },
   {
     ...base,

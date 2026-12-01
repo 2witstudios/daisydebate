@@ -1,7 +1,12 @@
 import type { Identity } from '@daisy/auth';
 import { assertRejects } from '@daisy/errors/testing';
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
-import { judgePanel, readProfile, type ProfileStore } from './read-profile';
+import {
+  judgePanel,
+  readOwnRecord,
+  readProfile,
+  type ProfileStore,
+} from './read-profile';
 
 setupRitewayBun();
 
@@ -444,5 +449,79 @@ test('profile read budgets cannot be split by username or history cursor', async
       ['profile:read:client:trusted-client', { max: 60, windowSeconds: 60 }],
       ['profile:read:global', { max: 600, windowSeconds: 60 }],
     ]),
+  });
+});
+
+describe('readOwnRecord', () => {
+  /** The owner's record store, answering with `rows` in the scope `decide` chose. */
+  const recordStore = (
+    rows: readonly unknown[] | null,
+    account: ReturnType<typeof accountOf> | null,
+  ): Pick<ProfileStore, 'readMemberProfile'> => ({
+    readMemberProfile: async (input) => {
+      if (rows === null) return null;
+      const base = await storeFor(true, account).store.readMemberProfile(input);
+      return base && { ...base, rows: rows as typeof base.rows };
+    },
+  });
+  const read = (
+    rows: readonly unknown[] | null,
+    account: ReturnType<typeof accountOf> | null,
+    caller = owner,
+  ) =>
+    readOwnRecord(
+      { store: recordStore(rows, account) },
+      { caller, username: 'debater-a', now: '2026-10-27T12:00:00.000Z' },
+    );
+  const speakerRow = {
+    ...row,
+    seat: { kind: 'speaker', slot: 0 },
+    seats: [
+      {
+        seat: { kind: 'speaker', slot: 0 },
+        kind: 'human',
+        label: 'debater-a',
+        closed: false,
+      },
+    ],
+  };
+
+  test('the owner’s newest Round and whether they have finished any', async () => {
+    assert({
+      given:
+        'the owner with a sided Round, with none, and with an unsided speaker Round newest',
+      should:
+        'name the newest Round with its result, say a newcomer has finished none, and count a speaker Round without naming it',
+      actual: [
+        await read([row], accountOf(owner)),
+        await read([], accountOf(owner)),
+        await read([speakerRow], accountOf(owner)),
+      ],
+      expected: [
+        {
+          latest: {
+            roundId,
+            completedAt: row.completedAt,
+            resolution: row.resolution,
+            result: 'loss',
+          },
+          finishedAny: true,
+        },
+        { latest: null, finishedAny: false },
+        { latest: null, finishedAny: true },
+      ],
+    });
+  });
+
+  test('only the owner’s own record', async () => {
+    assert({
+      given: 'another member reading, and a name no member holds',
+      should: 'read nothing for either',
+      actual: [
+        await read([row], accountOf(other), other),
+        await read(null, accountOf(owner)),
+      ],
+      expected: [null, null],
+    });
   });
 });

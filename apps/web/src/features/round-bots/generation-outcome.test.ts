@@ -26,17 +26,14 @@ async function settlementOf(
       finishRoundBotGeneration: async (_scope, _execution, outcome, usage) => {
         settled.push([outcome, usage.characters]);
       },
-      verifyRoundBotPublication: async () => ({
-        segmentDueAt: '2026-10-23T10:01:00.000Z',
-        now: '2026-10-23T10:00:00.000Z',
-      }),
+      verifyRoundBotPoint: async () => undefined,
     },
     voice: () => createOpenRouter({ apiKey: 'key', fetch, waits: inertWaits }),
     withProvider: (_signal, work) => work(),
     nowMs: () => 0,
     waits: inertWaits,
     stallMs: 1000,
-    maxTokens: 100,
+    maxTokens: { speech: 100, cross_ex: 100 },
     reasoning: 'none',
   });
   await generation

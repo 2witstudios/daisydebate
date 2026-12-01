@@ -1,7 +1,7 @@
 import { expect } from 'bun:test';
 import { createId } from '@paralleldrive/cuid2';
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
-import { createTestRedis } from './test-support';
+import { createTestRedis } from './redis.test-support';
 
 setupRitewayBun();
 

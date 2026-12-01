@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import { expect, test } from './support/fixtures';
 import { origin, signUpMember } from './support/accounts';
 import { readBallotRound } from './support/human-ballot-round';
+import { assertNoSeriousFindings } from './support/axe';
 
 const fixture = async (input: Record<string, unknown>) => {
   const { stdout } = await promisify(execFile)(
@@ -74,6 +75,8 @@ test('requested Round analysis: requests reuse one identity, retain delivered re
     await expect(
       report.getByRole('button', { name: 'Request analysis', exact: true }),
     ).toBeVisible();
+    // LAUNCH-12.1: the result, with its analysis offered.
+    await assertNoSeriousFindings(page);
     expect((await inspect(includedRound)).kind).toBeNull();
     const post = (roundId: string) =>
       page.request.post(`/api/rounds/${roundId}/round-analysis`, {
@@ -93,6 +96,8 @@ test('requested Round analysis: requests reuse one identity, retain delivered re
     ]);
     expect(duplicates.map((r) => r.status())).toEqual([303, 303]);
     await readReport();
+    // LAUNCH-12.1: the Round analysis, delivered.
+    await assertNoSeriousFindings(page);
     const included = await inspect(includedRound);
     expect(included).toMatchObject({
       kind: 'succeeded',
@@ -133,6 +138,18 @@ test('requested Round analysis: requests reuse one identity, retain delivered re
       usage: 'delivered',
       source: 'lifetime',
     });
+    // DEC-515: the moment the trial is used up, the free report offers Premium.
+    await expect(
+      report
+        .getByRole('status')
+        .filter({ hasText: 'That was your free analysis' }),
+    ).toBeVisible();
+    // The beta-paid report, read after the lapse, was never the free one.
+    await page.goto(`/rounds/${includedRound}`);
+    await readReport();
+    await expect(report.getByText('That was your free analysis')).toHaveCount(
+      0,
+    );
     const lockedRound = await create();
     await page.goto(`/rounds/${lockedRound}`);
     await expect(
@@ -147,6 +164,8 @@ test('requested Round analysis: requests reuse one identity, retain delivered re
     await expect(
       report.getByRole('link', { name: 'Get Premium', exact: true }),
     ).toBeVisible();
+    // LAUNCH-12.1: the upgrade panel in place of a request.
+    await assertNoSeriousFindings(page);
     expect((await post(lockedRound)).status()).toBe(409);
     expect((await inspect(lockedRound)).kind).toBeNull();
     // A forged native post is refused through the same operation, with a server-rendered notice.
@@ -166,8 +185,10 @@ test('requested Round analysis: requests reuse one identity, retain delivered re
       page.getByRole('heading', { name: 'Daisy Premium', exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByText('Premium · $20/month', { exact: true }).first(),
+      page.getByText('Premium · $10/month', { exact: true }).first(),
     ).toBeVisible();
+    // LAUNCH-12.1: where Get Premium leads.
+    await assertNoSeriousFindings(page);
   } finally {
     await other.close();
     await stranger.close();

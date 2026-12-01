@@ -1,3 +1,4 @@
+import { runClubLeaveCommand } from './leave-command';
 import type {
   BillingStore,
   ClubInvitationResendFacts,
@@ -31,6 +32,9 @@ export function createClubSeatCommands(
   store: ReturnType<BillingStore['clubSeats']>,
 ) {
   return {
+    /** The holder leaves the club, seat and membership (LAUNCH-19.12). */
+    leave: (subject: MemberCaller, organizationId: string) =>
+      runClubLeaveCommand(store, subject, organizationId),
     answer: (
       subject: MemberCaller,
       organizationId: string,

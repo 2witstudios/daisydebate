@@ -22,11 +22,17 @@ export const sideKeySchema = z
   });
 export type SideKey = string;
 
-/** One side a format declares: its stored key and how people read it. */
+/**
+ * One side a format declares: its stored key, how people read it, and the
+ * bench it sits on where sides pair into benches (British Parliamentary's
+ * government and opposition, INTJ-6). Either every side names a bench or none
+ * does.
+ */
 export const sideSchema = z.strictObject({
   key: sideKeySchema,
   label: z.string().trim().min(1).max(40),
   short: z.string().trim().min(1).max(8),
+  bench: sideKeySchema.optional(),
 });
 export type Side = z.infer<typeof sideSchema>;
 
@@ -50,11 +56,36 @@ export const fourTeams = [
     key: 'opening_government',
     label: 'Opening Government',
     short: 'OG',
+    bench: 'government',
   },
-  { key: 'opening_opposition', label: 'Opening Opposition', short: 'OO' },
-  { key: 'closing_government', label: 'Closing Government', short: 'CG' },
-  { key: 'closing_opposition', label: 'Closing Opposition', short: 'CO' },
+  {
+    key: 'opening_opposition',
+    label: 'Opening Opposition',
+    short: 'OO',
+    bench: 'opposition',
+  },
+  {
+    key: 'closing_government',
+    label: 'Closing Government',
+    short: 'CG',
+    bench: 'government',
+  },
+  {
+    key: 'closing_opposition',
+    label: 'Closing Opposition',
+    short: 'CO',
+    bench: 'opposition',
+  },
 ] as const satisfies readonly Side[];
+
+/** The bench a side sits on, or null in a format without benches. */
+export const benchOfSide = (
+  sides: readonly {
+    readonly key: SideKey;
+    readonly bench?: string | undefined;
+  }[],
+  side: SideKey,
+): string | null => sides.find((one) => one.key === side)?.bench ?? null;
 
 const slotSchema = z.int().min(0);
 

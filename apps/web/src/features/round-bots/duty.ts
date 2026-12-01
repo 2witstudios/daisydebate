@@ -1,17 +1,34 @@
+import { turnTakingSettings } from '@daisy/ai-voice';
 import { assertNever } from '@daisy/protocol/assert-never';
 
 /** What a turn answers. */
 export type Owed =
   /** The speech itself, or the asking seat's first question. */
   | { readonly kind: 'opening' }
-  /** One peer turn, named by the server instant that peer last spoke. */
+  /**
+   * One peer turn, named by the server instant that peer last spoke. A
+   * `brief` one may be a one-word reply or only a sound: it is answered only
+   * once its words are in the transcript. `onSilence` is what the asking
+   * seat's open question does on silence should this turn be passed: a pass
+   * answers nothing, so the question's presses are as the turn found them.
+   */
   | {
       readonly kind: 'peer-turn';
       readonly peer: string;
       readonly spokeUntilMs: number;
+      readonly brief: boolean;
+      readonly onSilence: OnSilence;
     }
-  /** The asking seat's own question, which met silence. */
-  | { readonly kind: 'unanswered' };
+  /**
+   * The asking seat's own question, which met silence. `again` once the
+   * pressed question met silence too: the seat asks a different one.
+   */
+  | { readonly kind: 'unanswered'; readonly again: boolean }
+  /**
+   * A restarted speech's rest (BOTI-5): the same speech, from after the
+   * last whole phrase its seat had said, never repeating any of it.
+   */
+  | { readonly kind: 'continuation' };
 
 /**
  * What a bot seat owes right now. One value: a seat cannot owe a turn and be
@@ -19,35 +36,46 @@ export type Owed =
  */
 export type Duty =
   /**
-   * Nothing is owed until a peer's turn ends. `unanswered` is true while the
-   * asking seat's last question has met no peer speech, and may be pressed
-   * once. `yielded` is what the bot gave way to a peer's speech: that
-   * speech ending owes an answer however brief it was, so giving way never
-   * loses one.
+   * Nothing is owed until a peer's turn ends. `onSilence` is what the asking
+   * seat does if its last question meets no peer speech: press it, then move
+   * on to another, once each. `yielded` is a turn the bot stood down from
+   * for a peer's speech, having bought nothing: owed again, at that cost, if
+   * the peer said nothing more.
    */
   | {
       readonly status: 'waiting';
-      readonly unanswered: boolean;
-      readonly yielded: Yielded | null;
+      readonly onSilence: OnSilence;
+      readonly yielded: Turn | null;
     }
   /**
    * A turn is owed. `paused` after a refusal or a failure: it starts only
    * once the pause is over. A turn that replaces it starts with no pause.
    */
   | ({ readonly status: 'owed'; readonly paused: boolean } & Turn)
-  | ({ readonly status: 'speaking' } & Turn)
+  /**
+   * The turn is being prepared or said. `talkOver` is the peer talking
+   * over its audio, and whether that `hushed` the phrase in play: the turn
+   * keeps what it bought, and a hushed phrase waits for that peer's turn to
+   * end. Past the hush limit a talk-over is said through, unhushed, yet
+   * still ends as an interjection when it proves brief. `hushes` counts the
+   * talk-overs that proved brief since a phrase was last said. `said` once
+   * a phrase of it has been: before that the turn, though bought, is
+   * unheard, and the question it carries is as the turn found it.
+   */
+  | ({
+      readonly status: 'speaking';
+      readonly talkOver: TalkOver | null;
+      readonly hushes: number;
+      readonly said: boolean;
+    } & Turn)
   /** Nothing more is ever said under this claim. */
   | { readonly status: 'over' };
 
-/** What a waiting bot gave way to a peer's speech. */
-type Yielded =
-  /** Its audio: `peer` talked over it, and it answers what they said. */
-  | { readonly kind: 'audio'; readonly peer: string }
-  /**
-   * A turn it had started but bought nothing for, with what it had cost:
-   * still owed, at that cost, if the peer said nothing more.
-   */
-  | ({ readonly kind: 'turn' } & Turn);
+/** What the asking seat does when its question meets silence: press it, ask another, or nothing. */
+type OnSilence = 'press' | 'move-on' | null;
+
+/** A peer talking over the bot's audio, and whether it hushed the phrase in play. */
+type TalkOver = { readonly peer: string; readonly hushed: boolean };
 
 /** One owed turn and what it has cost so far. */
 type Turn = {
@@ -97,6 +125,15 @@ export type DutyEvent =
       /** Whether the running turn has bought anything yet. */
       readonly bought: boolean;
     }
+  /**
+   * A peer mid-turn has spoken for longer than an interjection: they hold
+   * the floor. `audible` is the bot's own audio.
+   */
+  | {
+      readonly type: 'peer-spoke-on';
+      readonly peer: string;
+      readonly audible: boolean;
+    }
   | {
       readonly type: 'peer-turn-ended';
       readonly peer: string;
@@ -107,6 +144,11 @@ export type DutyEvent =
   /** The asking seat's question has met silence for long enough. */
   | { readonly type: 'silence-elapsed' }
   | { readonly type: 'delivered' }
+  /**
+   * The peer turn being answered called for no reply: only a sound, with no
+   * words in the transcript, or words that asked nothing of this seat.
+   */
+  | { readonly type: 'passed' }
   /** A refusal that can clear; `authorityChanged` when what was prepared no longer fits. */
   | { readonly type: 'deferred'; readonly authorityChanged: boolean }
   /** An attempt was spent; `unusable` when the answer bought cannot be said. */
@@ -118,8 +160,11 @@ export type DutyEvent =
 export type DutyEffect =
   /** Begin the turn now owed. */
   | 'start'
-  /** Stop the running turn and clear its audio at once. */
-  | 'cut'
+  /**
+   * Silence the phrase in play at once. The turn keeps what it bought and
+   * goes on from that phrase once the floor is free.
+   */
+  | 'hush'
   /** Stop the running turn: a newer one is owed, or the claim is ending. */
   | 'restart'
   /** Forget what was prepared or bought for the turn. */
@@ -147,23 +192,28 @@ export const initialSpeakerState = (rules: DutyRules): SpeakerState => ({
   answeredThroughMs: null,
 });
 
-const WAITING: Duty = {
-  status: 'waiting',
-  unanswered: false,
-  yielded: null,
-};
-const yieldedTo = (yielded: Yielded): Duty => ({
-  status: 'waiting',
-  unanswered: false,
-  yielded,
-});
+const WAITING: Duty = { status: 'waiting', onSilence: null, yielded: null };
+const yieldedTo = (yielded: Turn): Duty => ({ ...WAITING, yielded });
 /**
- * Speech shorter than this is not a turn to answer: a cough, a click, a
- * breath. A one-word answer ("yes", "no") runs 300 to 500 ms as heard, first
- * frame to last, so the bound sits inside that range on purpose: the
- * shortest of them are let go rather than every cough answered (DEC-398).
+ * Speech shorter than this may not be a turn at all: a cough, a click, a
+ * breath, or a one-word answer ("yes", "no"), which runs 300 to 500 ms as
+ * heard. The hearing cannot tell them apart, so such a turn is owed an
+ * answer only once capture has put its words in the transcript.
  */
 const BRIEF_TURN_MS = 400;
+/**
+ * Sound over the bot shorter than this is an interjection ("mm-hm", "right",
+ * a cough): the bot goes quiet for it and then goes on. Longer, and the peer
+ * has taken the floor. It is the length the hearing itself calls brief and
+ * ends after its shorter pause.
+ */
+const INTERJECTION_MS = turnTakingSettings.briefSpeechMs;
+/**
+ * After this many interjections in a row over one phrase, a further sound
+ * no longer hushes it at once: an echo or a noisy room must not stop every
+ * sentence. Speech that goes on past an interjection's length still does.
+ */
+const MAX_HUSHES = 2;
 /** A turn newly owed: nothing spent, nothing to wait for. */
 const owe = (to: Owed): Duty => ({
   status: 'owed',
@@ -172,8 +222,14 @@ const owe = (to: Owed): Duty => ({
   setbacks: 0,
   paused: false,
 });
+/** The cost of a turn, without its status. */
+const costOf = ({ to, attempts, setbacks }: Turn): Turn => ({
+  to,
+  attempts,
+  setbacks,
+});
 
-/** A peer speaking over audible bot audio cuts it; otherwise nothing is thrown away. */
+/** A peer speaking over audible bot audio hushes it; nothing bought is thrown away. */
 function peerSpoke(
   state: SpeakerState,
   event: Extract<DutyEvent, { type: 'peer-spoke' }>,
@@ -186,42 +242,40 @@ function peerSpoke(
   const { duty } = state;
   switch (duty.status) {
     case 'speaking':
-      // Talked over: the bot stops and waits for that peer's turn to end.
-      if (event.audible)
+      if (event.audible) {
+        // Talked over: the phrase in play goes quiet and the turn waits for
+        // that peer's turn to end, unless it has already given way twice
+        // for sounds that came to nothing. Then it is said through, and only
+        // speech that goes on hushes it (`peerSpokeOn`); the talk-over is
+        // still recorded, so a brief one ends as an interjection.
+        const hushes = duty.hushes < MAX_HUSHES;
         return {
           state: {
             ...state,
-            duty: yieldedTo({ kind: 'audio', peer: event.peer }),
+            duty: {
+              ...duty,
+              talkOver: duty.talkOver ?? { peer: event.peer, hushed: hushes },
+            },
             midTurn,
           },
-          effects: ['cut', 'drop'],
+          effects: hushes ? ['hush'] : [],
         };
+      }
       // The peer has more to say and nothing was bought for what they said
       // so far: the turn stands down, and their turn ending owes the answer.
       // A turn that has bought its answer keeps it and holds its audio.
       return event.bought
         ? { state: { ...state, duty, midTurn }, effects: [] }
         : {
-            state: {
-              ...state,
-              duty: yieldedTo({
-                kind: 'turn',
-                to: duty.to,
-                attempts: duty.attempts,
-                setbacks: duty.setbacks,
-              }),
-              midTurn,
-            },
+            state: { ...state, duty: yieldedTo(costOf(duty)), midTurn },
             effects: ['restart'],
           };
     case 'waiting':
-      // The peer replied (or spoke at all): the question is not unanswered.
+      // The peer replied (or made a sound at all): nothing is pressed while
+      // they are mid-turn (`silence-elapsed` waits for `midTurn` to empty),
+      // and the question keeps its presses for whatever their turn proves.
       return {
-        state: {
-          ...state,
-          duty: duty.yielded ? yieldedTo(duty.yielded) : WAITING,
-          midTurn,
-        },
+        state: { ...state, duty, midTurn },
         effects: event.audible ? ['silence'] : [],
       };
     case 'owed':
@@ -233,6 +287,29 @@ function peerSpoke(
     default:
       return assertNever(duty);
   }
+}
+
+/** Speech that has gone on past an interjection's length hushes a phrase a brief sound could not. */
+function peerSpokeOn(
+  state: SpeakerState,
+  event: Extract<DutyEvent, { type: 'peer-spoke-on' }>,
+  rules: DutyRules,
+): Step {
+  const { duty } = state;
+  if (
+    !rules.crossEx ||
+    duty.status !== 'speaking' ||
+    !event.audible ||
+    duty.talkOver?.hushed === true
+  )
+    return { state, effects: [] };
+  return {
+    state: {
+      ...state,
+      duty: { ...duty, talkOver: { peer: event.peer, hushed: true } },
+    },
+    effects: ['hush'],
+  };
 }
 
 /** Each ended peer turn is owed one answer; a newer one replaces an older. */
@@ -248,34 +325,53 @@ function peerTurnEnded(
   )
     return { state, effects: [] };
   const midTurn = state.midTurn.filter((peer) => peer !== event.peer);
-  const { duty } = state;
-  if (duty.status === 'over')
-    return { state: { ...state, duty, midTurn }, effects: [] };
-  // Too brief to be a turn: the peer is no longer mid-turn, and nothing is
-  // owed for it or dropped because of it. What the bot gave way for is the
-  // exception: giving way must never lose an answer.
+  if (state.duty.status === 'over')
+    return { state: { ...state, midTurn }, effects: [] };
+  // The turn of the peer who talked over the bot is over, whatever it was.
+  const talkedOver =
+    state.duty.status === 'speaking' &&
+    state.duty.talkOver?.peer === event.peer;
+  const duty: Duty =
+    state.duty.status === 'speaking' && talkedOver
+      ? { ...state.duty, talkOver: null }
+      : state.duty;
+  // An interjection, hushed or said through: the answer it interrupted goes
+  // on, from the phrase that was in play once the floor is free.
+  if (
+    duty.status === 'speaking' &&
+    talkedOver &&
+    event.spokeForMs < INTERJECTION_MS
+  )
+    return {
+      state: { ...state, duty: { ...duty, hushes: duty.hushes + 1 }, midTurn },
+      effects: [],
+    };
   if (event.spokeForMs < BRIEF_TURN_MS) {
-    const yielded = duty.status === 'waiting' ? duty.yielded : null;
+    // A turn owed or under way is left alone: the peer is no longer
+    // mid-turn, and nothing is owed for the sound or dropped because of it.
+    if (duty.status !== 'waiting')
+      return { state: { ...state, duty, midTurn }, effects: [] };
     // The turn it stood down from is owed again, at what it had already
     // cost: the peer added nothing.
-    if (yielded?.kind === 'turn')
+    if (duty.yielded)
       return {
         state: {
           ...state,
-          duty: {
-            status: 'owed',
-            to: yielded.to,
-            attempts: yielded.attempts,
-            setbacks: yielded.setbacks,
-            paused: false,
-          },
+          duty: { status: 'owed', ...duty.yielded, paused: false },
           midTurn,
         },
         effects: [],
       };
-    // Another peer's brief sound is not what cut the bot off.
-    if (yielded?.kind !== 'audio' || yielded.peer !== event.peer)
-      return { state: { ...state, duty, midTurn }, effects: [] };
+    // A one-word reply, or only a sound: owed, and answered only if its
+    // words reach the transcript.
+    return {
+      state: {
+        ...state,
+        duty: owe(peerTurnOf(event, { brief: true, from: duty })),
+        midTurn,
+      },
+      effects: ['drop'],
+    };
   }
   // Turns end in the order they are heard to, not the order they were spoken:
   // an unheard peer's turn ends late. The turn spoken last is the one owed.
@@ -285,43 +381,125 @@ function peerTurnEnded(
     duty.to.spokeUntilMs >= event.spokeUntilMs
   )
     return { state: { ...state, duty, midTurn }, effects: [] };
-  const owed = owe({
-    kind: 'peer-turn',
-    peer: event.peer,
-    spokeUntilMs: event.spokeUntilMs,
-  });
   return {
-    state: { ...state, duty: owed, midTurn },
+    state: {
+      ...state,
+      duty: owe(peerTurnOf(event, { brief: false, from: duty })),
+      midTurn,
+    },
     effects: duty.status === 'speaking' ? ['restart'] : ['drop'],
   };
 }
+/** The peer turn an ended turn owes, keeping the open question it found. */
+const peerTurnOf = (
+  event: Extract<DutyEvent, { type: 'peer-turn-ended' }>,
+  { brief, from }: { readonly brief: boolean; readonly from: Duty },
+): Extract<Owed, { kind: 'peer-turn' }> => ({
+  kind: 'peer-turn',
+  peer: event.peer,
+  spokeUntilMs: event.spokeUntilMs,
+  brief,
+  onSilence: openQuestion(from),
+});
+
+/**
+ * What silence does to the asking seat's question once `to` is said. A
+ * question that meets silence is pressed, then left for another, once each:
+ * after that nobody is there to ask.
+ */
+const onSilenceAfter = (to: Owed): OnSilence => {
+  switch (to.kind) {
+    case 'unanswered':
+      return to.again ? null : 'move-on';
+    case 'opening':
+    case 'peer-turn':
+    case 'continuation':
+      return 'press';
+    default:
+      return assertNever(to);
+  }
+};
+/** What `to` leaves the question with once said: a peer turn keeps what it found. */
+const leftOpenBy = (to: Owed): OnSilence =>
+  to.kind === 'peer-turn' ? to.onSilence : onSilenceAfter(to);
+/**
+ * What the question is while `to` is still unsaid: an owed press or move-on
+ * is still to come, and a peer turn keeps what it found.
+ */
+const heldBefore = (to: Owed): OnSilence => {
+  switch (to.kind) {
+    case 'unanswered':
+      return to.again ? 'move-on' : 'press';
+    case 'peer-turn':
+      return to.onSilence;
+    case 'opening':
+    case 'continuation':
+      return 'press';
+    default:
+      return assertNever(to);
+  }
+};
+/**
+ * What silence would do to the asking seat's question if the duty's turn
+ * were passed now. A waiting seat has its own. A turn counts as said once a
+ * phrase of it has been; until then (owed, stood down, or bought and not yet
+ * heard) it leaves the question as it found it.
+ */
+const openQuestion = (duty: Duty): OnSilence => {
+  switch (duty.status) {
+    case 'waiting':
+      return duty.yielded ? heldBefore(duty.yielded.to) : duty.onSilence;
+    case 'owed':
+      return heldBefore(duty.to);
+    case 'speaking':
+      return duty.said ? leftOpenBy(duty.to) : heldBefore(duty.to);
+    case 'over':
+      return null;
+    default:
+      return assertNever(duty);
+  }
+};
+
+/** The asking seat waits on its question; anyone else just waits. */
+const awaitingReply = (
+  rules: DutyRules,
+  onSilence: OnSilence,
+): { readonly duty: Duty; readonly effects: readonly DutyEffect[] } => {
+  const counted = rules.asks ? onSilence : null;
+  return {
+    duty: { status: 'waiting', onSilence: counted, yielded: null },
+    effects: counted ? ['drop', 'await-reply'] : ['drop'],
+  };
+};
 
 /** The duty after its running turn ended some way. */
 function turnEnded(
   duty: Extract<Duty, { status: 'speaking' }>,
   event: Extract<
     DutyEvent,
-    { type: 'delivered' | 'deferred' | 'failed' | 'refused-for-good' }
+    {
+      type: 'delivered' | 'passed' | 'deferred' | 'failed' | 'refused-for-good';
+    }
   >,
   rules: DutyRules,
 ): { readonly duty: Duty; readonly effects: readonly DutyEffect[] } {
   switch (event.type) {
-    case 'delivered': {
+    case 'delivered':
       if (!rules.crossEx)
         return { duty: { status: 'over' }, effects: ['drop'] };
-      // A question may be pressed once: never the pressing itself.
-      const unanswered = rules.asks && duty.to.kind !== 'unanswered';
-      return {
-        duty: { status: 'waiting', unanswered, yielded: null },
-        effects: unanswered ? ['drop', 'await-reply'] : ['drop'],
-      };
-    }
+      return awaitingReply(rules, onSilenceAfter(duty.to));
+    case 'passed':
+      // Nothing was said to it: the asking seat's question is still open,
+      // with the presses it had left when the passed turn began.
+      return awaitingReply(
+        rules,
+        duty.to.kind === 'peer-turn' ? duty.to.onSilence : 'press',
+      );
     case 'deferred':
       return {
         duty: {
           status: 'owed',
-          to: duty.to,
-          attempts: duty.attempts,
+          ...costOf(duty),
           setbacks: duty.setbacks + 1,
           paused: true,
         },
@@ -342,7 +520,7 @@ function turnEnded(
       return {
         duty: {
           status: 'owed',
-          to: duty.to,
+          ...costOf(duty),
           attempts,
           setbacks: duty.setbacks + 1,
           paused: true,
@@ -356,6 +534,16 @@ function turnEnded(
       return assertNever(event);
   }
 }
+
+/** Whether the turn's end settles a peer turn for good: answered, or passed. */
+const settles = (
+  duty: Extract<Duty, { status: 'speaking' }>,
+  event: DutyEvent,
+): duty is Extract<Duty, { status: 'speaking' }> & {
+  readonly to: Extract<Owed, { kind: 'peer-turn' }>;
+} =>
+  duty.to.kind === 'peer-turn' &&
+  (event.type === 'delivered' || event.type === 'passed');
 
 /** Pure and total: every event in every state has one answer. */
 export function nextSpeakerState(
@@ -377,9 +565,10 @@ export function nextSpeakerState(
               ...state,
               duty: {
                 status: 'speaking',
-                to: duty.to,
-                attempts: duty.attempts,
-                setbacks: duty.setbacks,
+                ...costOf(duty),
+                talkOver: null,
+                hushes: 0,
+                said: false,
               },
               midTurn,
             },
@@ -394,44 +583,62 @@ export function nextSpeakerState(
           }
         : { state, effects: [] };
     case 'phrase-said':
-      return duty.status === 'speaking' && duty.setbacks > 0
+      return duty.status === 'speaking' &&
+        (duty.setbacks > 0 || duty.hushes > 0 || !duty.said)
         ? {
-            state: { ...state, duty: { ...duty, setbacks: 0 }, midTurn },
+            state: {
+              ...state,
+              duty: { ...duty, setbacks: 0, hushes: 0, said: true },
+              midTurn,
+            },
             effects: [],
           }
         : { state, effects: [] };
     case 'peer-spoke':
       return peerSpoke(state, event, rules);
+    case 'peer-spoke-on':
+      return peerSpokeOn(state, event, rules);
     case 'peer-turn-ended':
       return peerTurnEnded(state, event, rules);
     case 'silence-elapsed':
       return duty.status === 'waiting' &&
-        duty.unanswered &&
+        duty.onSilence !== null &&
         midTurn.length === 0
         ? {
-            state: { ...state, duty: owe({ kind: 'unanswered' }), midTurn },
+            state: {
+              ...state,
+              duty: owe({
+                kind: 'unanswered',
+                again: duty.onSilence === 'move-on',
+              }),
+              midTurn,
+            },
             effects: [],
           }
         : { state, effects: [] };
     case 'delivered':
+    case 'passed':
     case 'deferred':
     case 'failed':
     case 'refused-for-good': {
-      // A turn already replaced or cut has no say over the duty that replaced it.
+      // A turn already replaced has no say over the duty that replaced it;
+      // and only a peer's turn can be passed: the seat's own opening and its
+      // pressed question are always said.
       if (duty.status !== 'speaking') return { state, effects: [] };
+      if (event.type === 'passed' && duty.to.kind !== 'peer-turn')
+        return { state, effects: [] };
       const ended = turnEnded(duty, event, rules);
       return {
         state: {
           ...state,
           duty: ended.duty,
           midTurn,
-          answeredThroughMs:
-            event.type === 'delivered' && duty.to.kind === 'peer-turn'
-              ? Math.max(
-                  state.answeredThroughMs ?? duty.to.spokeUntilMs,
-                  duty.to.spokeUntilMs,
-                )
-              : state.answeredThroughMs,
+          answeredThroughMs: settles(duty, event)
+            ? Math.max(
+                state.answeredThroughMs ?? duty.to.spokeUntilMs,
+                duty.to.spokeUntilMs,
+              )
+            : state.answeredThroughMs,
         },
         effects: ended.effects,
       };

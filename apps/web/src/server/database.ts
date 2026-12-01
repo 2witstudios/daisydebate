@@ -37,15 +37,18 @@ import { createSupportStore } from '@daisy/db/stores/support';
 import { createListenStore } from '@daisy/db/stores/listen';
 import { createLobbyStore } from '@daisy/db/stores/lobbies';
 import { createMailStore } from '@daisy/db/stores/mail';
+import { createMemberInvitationStore } from '@daisy/db/stores/member-invitations';
 import { createMediaCaptureStore } from '@daisy/db/stores/media-capture';
 import { createMediaReleaseStore } from '@daisy/db/stores/media-releases';
 import { createMediaSessionStore } from '@daisy/db/stores/media-sessions';
+import { createFloorGovernanceStore } from '@daisy/db/stores/floor-governance';
 import { createMemberDivisionStore } from '@daisy/db/stores/member-division';
 import { createMessagingStore } from '@daisy/db/stores/messaging';
 import { createModerationStore } from '@daisy/db/stores/moderation';
 import { createNotificationsStore } from '@daisy/db/stores/notifications';
 import { createOnboardingStore } from '@daisy/db/stores/onboarding';
 import { createOperatorAccountsStore } from '@daisy/db/stores/operator-accounts';
+import { createBusinessOverviewStore } from '@daisy/db/stores/business-overview';
 import { createOutboxStore } from '@daisy/db/stores/outbox';
 import { createPresenceStore } from '@daisy/db/stores/presence';
 import { createPrivacyStore } from '@daisy/db/stores/privacy';
@@ -150,7 +153,7 @@ export function openWebDatabase({
       drainLaneHolds: resources.drainLaneHolds,
       close: resources.close,
     },
-    createBillingStore(resources, { nextId }),
+    createBillingStore(resources, { nextId, aiAllowance }),
     createMediaReleaseStore(resources, { nextId }),
     createRoundBotAdmissionStore(resources, admission),
     createRoundMaintenanceStore(resources, round),
@@ -169,6 +172,7 @@ export function openWebDatabase({
     createRoundStartGateStore(resources, { decisionRelease }),
     createBroadcastStore(resources),
     createMediaSessionStore(resources, { nextId, decisionRelease }),
+    createFloorGovernanceStore(resources),
     createAttendanceStore(resources, { nextId, ...round }),
     createAvailabilityStore(resources),
     createRatingStore(resources),
@@ -180,7 +184,9 @@ export function openWebDatabase({
     createLeagueRequestsStore(resources),
     createSupportStore(resources),
     createBetaAccessStore(resources),
+    createMemberInvitationStore(resources),
     createOperatorAccountsStore(resources),
+    createBusinessOverviewStore(resources),
     createFlagsStore(resources),
     createContentModerationStore(resources, contentModerationPorts),
     createOnboardingStore(resources, { nextId }),

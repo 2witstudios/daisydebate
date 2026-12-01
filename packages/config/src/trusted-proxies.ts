@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { refusedKey } from './configuration-problems';
 
 /** `AUTH_TRUSTED_PROXIES` keyword: trust this machine's default gateway. */
 export const TRUSTED_PROXY_GATEWAY = 'gateway';
@@ -40,7 +41,6 @@ export function readTrustedProxyConfig(
   env: Readonly<Record<string, string | undefined>>,
 ): readonly string[] {
   const parsed = trustedProxyList.safeParse(env.AUTH_TRUSTED_PROXIES);
-  if (!parsed.success)
-    throw new Error('Invalid ingress configuration: AUTH_TRUSTED_PROXIES');
+  if (!parsed.success) throw refusedKey('ingress', 'AUTH_TRUSTED_PROXIES', env);
   return parsed.data;
 }

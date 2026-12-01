@@ -1,3 +1,4 @@
+import { defaultOfferOf } from './interjection';
 import type { FormatDefinition } from './format';
 import { oneOnOneFormatFixture } from './format-fixtures.test-support';
 import { sideSeat } from './seats';
@@ -54,14 +55,14 @@ export const unboundedFormatDefinitions: ReadonlyArray<
 > = [
   ['more than 64 segments', formatWithSegments(65)],
   [
-    'points-of-information bounds whose minimum exceeds their maximum',
+    'interjection bounds whose minimum exceeds their maximum',
     withInteraction({
-      pointsOfInformation: {
-        protectedStartMs: { min: 60_000, max: 0 },
-        protectedEndMs: { min: 0, max: 60_000 },
-        maxDurationMs: { min: 5_000, max: 30_000 },
-        offerLapseMs: { min: 5_000, max: 30_000 },
-      },
+      interjections: [
+        {
+          ...defaultOfferOf('poi', { sides: [] }),
+          protectedStartMs: { min: 60_000, max: 0 },
+        },
+      ],
     }),
   ],
   [

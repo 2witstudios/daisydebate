@@ -55,6 +55,7 @@ const view = {
   panelRuling: null,
   platformEnding: null,
   postRoundCall: false,
+  botInterjections: false,
   waitingOn: null,
   transcriptCompleteness: null,
   resolutionAudit: null,

@@ -6,7 +6,7 @@ setupRitewayBun();
 
 const NOW = '2026-11-16T12:00:00.000Z';
 
-const run = async (online: boolean) => {
+const run = async (online: boolean, sentToday = 0) => {
   const sent: EmailMessage[] = [];
   const settled: unknown[] = [];
   const postponed: unknown[] = [];
@@ -41,6 +41,7 @@ const run = async (online: boolean) => {
     nextToken: () => 'tok',
     now: () => NOW,
     failed: () => {},
+    spentSince: async () => ({ sent: sentToday, held: 0 }),
   }).run(1);
   return { sent, settled, postponed };
 };
@@ -61,10 +62,21 @@ test('the unread-messages email', async () => {
       here: { sent: here.sent.length, postponed: here.postponed },
     },
     expected: {
-      subject: '2 conversations have messages for you. · Daisy',
+      subject: 'You have unread messages in 2 conversations on Daisy',
       messages: true,
       settled: [{ kind: 'sent' }],
       here: { sent: 0, postponed: ['2026-11-16T12:15:00.000Z'] },
     },
+  });
+});
+
+test('the unread-messages email under the daily ceiling', async () => {
+  const [four, five] = [await run(false, 4), await run(false, 5)];
+  assert({
+    given: 'a member sent four, then five, away mails in 24 hours',
+    should:
+      'send the unread-messages email after four, and withhold it after five, keeping the last place for a seat',
+    actual: [four.sent.length, five.sent.length, five.settled],
+    expected: [1, 0, [{ kind: 'cancelled', errorCode: 'daily-ceiling' }]],
   });
 });

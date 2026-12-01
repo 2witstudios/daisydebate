@@ -8,7 +8,7 @@ import {
   subscription,
   invoice,
 } from './subscription-observation.test-support';
-import { premiumOffer } from './premium-price';
+import { premiumOffers } from './premium-price';
 
 setupRitewayBun();
 
@@ -22,7 +22,10 @@ const priced = (unitAmount: number) => ({
         price: {
           ...subscription.items.data[0]!.price,
           unit_amount: unitAmount,
-          lookup_key: unitAmount === 2000 ? premiumOffer.lookupKey : null,
+          lookup_key:
+            Object.values(premiumOffers).find(
+              (offer) => offer.unitAmount === unitAmount,
+            )?.lookupKey ?? null,
         },
       },
     ],
@@ -49,11 +52,12 @@ const summary = (sub: unknown, current: unknown) => {
     : [observed.kind];
 };
 
-test('the $20 offer is sold at $20 and the $10 subscriber keeps $10', () => {
+test('each catalog offer renews at its own price, whichever is on sale', () => {
   assert({
     given:
-      'a new $20 subscription paid at $20, and a grandfathered $10 subscription paid at $10',
-    should: 'observe both as paid, each at its own verified amount',
+      'a $20 full-offer subscription paid at $20, and a $10 launch-offer subscription paid at $10',
+    should:
+      'observe both as paid, each at its own verified amount (DEC-514 keeps the price)',
     actual: [
       summary(priced(2000), billed(2000)),
       summary(priced(1000), billed(1000)),
@@ -98,9 +102,23 @@ test('renewal is off at the period end or on a set cancel date', () => {
       terms({ cancel_at: subscription.items.data[0]!.current_period_end }),
     ],
     expected: [
-      ['paid', { renewalOff: false, amountMinor: 2000, seatCount: null }],
-      ['paid', { renewalOff: true, amountMinor: 2000, seatCount: null }],
-      ['paid', { renewalOff: true, amountMinor: 2000, seatCount: null }],
+      [
+        'paid',
+        {
+          renewalOff: false,
+          amountMinor: 2000,
+          seatCount: null,
+          endedAt: null,
+        },
+      ],
+      [
+        'paid',
+        { renewalOff: true, amountMinor: 2000, seatCount: null, endedAt: null },
+      ],
+      [
+        'paid',
+        { renewalOff: true, amountMinor: 2000, seatCount: null, endedAt: null },
+      ],
     ],
   });
 });

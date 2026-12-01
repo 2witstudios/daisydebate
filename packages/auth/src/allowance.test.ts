@@ -27,7 +27,6 @@ const facts: AllowanceFacts = {
   billing: null,
   grants: [],
   usage: [],
-  freeBotRoundId: null,
   today: null,
 };
 const policy = { now, betaGrantsPremium: false };
@@ -219,32 +218,40 @@ test('grace blocks new bots and source fallback while other valid Premium capabi
   });
 });
 
-test('optional free bot and judge form one atomic admission decision', () => {
+test('the free trial judges one casual Round, with or without a bot (DEC-515)', () => {
   const bundle = { ...bot, withJudge: true };
+  const judge = { kind: 'casual_judge', roundId: 'human_round' } as const;
+  const spent = (kind: 'ai_round' | 'casual_ai_judge'): AllowanceFacts => ({
+    ...facts,
+    usage: [{ kind, source: free, spent: 1 }],
+  });
   assert({
     given:
-      'an unused bundle, a spent judge, a free judge on the bound Round and one on another Round',
+      'a free account judging a human Round, the same after its free judge is spent, and after only its free bot Round is spent',
     should:
-      'admit both together or neither, and never transfer the free judge to another Round',
+      'admit the one free AI judge on any casual Round, then refuse it, whatever the bot trial',
     actual: [
-      decide(facts, bundle),
-      decide(
-        {
-          ...facts,
-          usage: [{ kind: 'casual_ai_judge', source: free, spent: 1 }],
-        },
-        bundle,
-      ),
-      decide(
-        { ...facts, freeBotRoundId: 'round_A' },
-        { kind: 'casual_judge', roundId: 'round_A' },
-      ),
-      decide(
-        { ...facts, freeBotRoundId: 'round_A' },
-        { kind: 'casual_judge', roundId: 'human_round' },
-      ),
-      decide(facts, { kind: 'casual_judge', roundId: 'human_round' }),
+      decide(facts, judge),
+      decide(spent('casual_ai_judge'), judge),
+      decide(spent('ai_round'), judge),
     ],
+    expected: [
+      {
+        kind: 'admit',
+        reservations: [{ kind: 'casual_ai_judge', source: free }],
+      },
+      { kind: 'refuse', reason: 'free-limit-reached' },
+      {
+        kind: 'admit',
+        reservations: [{ kind: 'casual_ai_judge', source: free }],
+      },
+    ],
+  });
+  assert({
+    given:
+      'an unused bot-and-judge bundle, and the bundle after the judge is spent',
+    should: 'admit both together or neither',
+    actual: [decide(facts, bundle), decide(spent('casual_ai_judge'), bundle)],
     expected: [
       {
         kind: 'admit',
@@ -254,13 +261,6 @@ test('optional free bot and judge form one atomic admission decision', () => {
         ],
       },
       { kind: 'refuse', reason: 'free-limit-reached' },
-      {
-        kind: 'admit',
-        reservations: [{ kind: 'casual_ai_judge', source: free }],
-      },
-      // Bound to another Round: the free judge is used there.
-      { kind: 'refuse', reason: 'free-limit-reached' },
-      { kind: 'refuse', reason: 'free-judge-unbound' },
     ],
   });
 });
@@ -295,42 +295,59 @@ test('paid analysis and casual judging are included without a monthly quantity c
   });
 });
 
-test('a refunded free judge cannot transfer through a replacement bot bundle', () => {
-  const refunded: AllowanceFacts = {
+test('a beta bot Round carries the free trial judge, each from its own source', () => {
+  const enabled = { ...policy, betaGrantsPremium: true };
+  const state: AllowanceFacts = {
     ...facts,
-    freeBotRoundId: 'round_original',
-    usage: [
-      { kind: 'ai_round', source: free, spent: 0 },
-      { kind: 'casual_ai_judge', source: free, spent: 0 },
-    ],
+    grants: [{ entitlement: 'ai_rounds', source: 'beta' }],
   };
+  const bundle = { ...bot, withJudge: true };
   assert({
     given:
-      'both dispatched free jobs failed and refunded while their original Round binding remains',
+      'a beta grant for bot Rounds only, choosing a bot Round with its AI judge, then the same after the trial judge is spent',
     should:
-      'refuse judge transfer in standalone and bundled paths, while allowing a refunded bot alone',
+      'admit the bot from the beta month and the judge from the free trial, then refuse the bundle whole',
     actual: [
-      decide(refunded, { kind: 'casual_judge', roundId: 'round_replacement' }),
-      decide(refunded, {
-        kind: 'bot_debate',
-        roundId: 'round_replacement',
-        withJudge: true,
-      }),
-      decide(refunded, {
-        kind: 'bot_debate',
-        roundId: 'round_replacement',
-        withJudge: false,
-      }),
+      admitAllowance(input.context.account!, state, bundle, enabled),
+      admitAllowance(
+        input.context.account!,
+        {
+          ...state,
+          usage: [{ kind: 'casual_ai_judge', source: free, spent: 1 }],
+        },
+        bundle,
+        enabled,
+      ),
     ],
     expected: [
-      // The binding keeps the free judge with its original Round: used.
-      { kind: 'refuse', reason: 'free-limit-reached' },
-      { kind: 'refuse', reason: 'free-limit-reached' },
       {
         kind: 'admit',
-        reservations: [{ kind: 'ai_round', source: free }],
+        reservations: [
+          { kind: 'ai_round', source: beta },
+          { kind: 'casual_ai_judge', source: free },
+        ],
       },
+      { kind: 'refuse', reason: 'free-limit-reached' },
     ],
+  });
+});
+
+test('a refunded free judge is the trial again', () => {
+  const refunded: AllowanceFacts = {
+    ...facts,
+    usage: [{ kind: 'casual_ai_judge', source: free, spent: 0 }],
+  };
+  assert({
+    given: 'a free judge whose dispatched job failed and was refunded',
+    should: 'admit the free AI judge on the next casual Round',
+    actual: decide(refunded, {
+      kind: 'casual_judge',
+      roundId: 'round_replacement',
+    }),
+    expected: {
+      kind: 'admit',
+      reservations: [{ kind: 'casual_ai_judge', source: free }],
+    },
   });
 });
 
@@ -372,26 +389,19 @@ test('allowance never substitutes for live account authority or valid policy fac
   });
 });
 
-test('a new-Round preview cannot pretend to own an existing free judge binding', () => {
+test('a new-Round preview quotes the free trial like any Round', () => {
   assert({
     given:
-      'a null preview identity before the first free bundle or after its binding survives a refund',
-    should:
-      'offer only the initial bundle or independent bot; standalone judging still needs its actual bound Round',
+      'a null preview identity for a bundle, a bot alone and a judge alone',
+    should: 'quote each from the unspent free trial',
     actual: [
       decide(facts, { kind: 'bot_debate', roundId: null, withJudge: true })
         .kind,
-      decide(
-        { ...facts, freeBotRoundId: 'original' },
-        { kind: 'bot_debate', roundId: null, withJudge: true },
-      ).kind,
-      decide(
-        { ...facts, freeBotRoundId: 'original' },
-        { kind: 'bot_debate', roundId: null, withJudge: false },
-      ).kind,
+      decide(facts, { kind: 'bot_debate', roundId: null, withJudge: false })
+        .kind,
       decide(facts, { kind: 'casual_judge', roundId: null }).kind,
     ],
-    expected: ['admit', 'refuse', 'admit', 'refuse'],
+    expected: ['admit', 'admit', 'admit'],
   });
 });
 

@@ -27,6 +27,7 @@ import { floorInstants, type FloorInstant } from './floor-timers';
 import { floorClockFrom } from '@daisy/debate-engine/floor-instants';
 import { recoveryFailureFields } from './recovery-failure';
 import type {
+  Claim,
   Store,
   Principal,
   Scope,
@@ -52,6 +53,11 @@ const mediaDeferred = (cause?: unknown) =>
   createRefusal('INFRASTRUCTURE', 'media-deferred', undefined, cause);
 export const isMediaDeferred = (error: unknown) =>
   isAppError(error) && error.reason === 'media-deferred';
+/**
+ * How long a waiter trusts a pass in this runtime to free its lease before
+ * asking the store again: a pass that stalls holds its waiters no longer.
+ */
+const LOCAL_LEASE_RECHECK_MS = 1_000;
 /** One read waiting until a pass has served its own version. */
 type ServeWaiter = {
   readonly version: number;
@@ -78,7 +84,75 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
     if (!state) throw createAppError('NOT_FOUND');
     return state;
   };
-  const run = createMediaReconcileRun(input, buildProjection, snapshot);
+  /** Each pass's release, by its lease owner: the store freed the lease. */
+  const releasing = new Map<string, () => void>();
+  // The lease is free once the finish commits, before the pass's tail (the
+  // incident report): its waiters claim from there.
+  const runClaimed = createMediaReconcileRun(
+    input,
+    buildProjection,
+    snapshot,
+    ({ owner }) => releasing.get(owner)?.(),
+  );
+  /** Each session's lease held by a pass in this runtime: settles as it is freed. */
+  const leases = new Map<string, Promise<void>>();
+  /**
+   * Holds `claim`'s lease here from the moment it is won, so a waiter that
+   * loses to it waits on it, even before its pass starts (an admission still
+   * leaving its priority). The pass's finish, or its end, frees it.
+   */
+  const holdLease = (claim: Claim) => {
+    const { sessionId, owner } = claim.fence;
+    const held = releasing.get(owner);
+    if (held) return held;
+    const lease = Promise.withResolvers<void>();
+    // Forgotten before its waiters wake, so a lease still held after the
+    // finish (taken by another process, or a failed finish) is polled.
+    const release = () => {
+      releasing.delete(owner);
+      if (leases.get(sessionId) === lease.promise) leases.delete(sessionId);
+      lease.resolve();
+    };
+    releasing.set(owner, release);
+    leases.set(sessionId, lease.promise);
+    return release;
+  };
+  const run: typeof runClaimed = (claim, ...rest) => {
+    const release = holdLease(claim);
+    const pass = runClaimed(claim, ...rest);
+    void pass.then(release, release);
+    return pass;
+  };
+  /**
+   * After a claim that waited. A lease a pass here holds is awaited until that
+   * pass frees it, asking the store nothing meanwhile (FAST-11). The wait still
+   * ends at an admission's bound or abort, and at the recheck, so a stalled
+   * pass holds no waiter past what a lapsed lease would. A lease held by
+   * another process is polled at `input.wait`.
+   */
+  const waitAfter = async (
+    sessionId: string,
+    claim: Awaited<ReturnType<Store['claimMediaReconcile']>>,
+    limit?: AdmissionLimit,
+  ) => {
+    const lease =
+      claim.kind === 'wait' && claim.reason === 'lease'
+        ? leases.get(sessionId)
+        : undefined;
+    if (!lease) return input.wait();
+    const untilMs = Math.min(
+      input.now() + LOCAL_LEASE_RECHECK_MS,
+      limit?.untilMs ?? Infinity,
+    );
+    let freed = false;
+    // Host waits only: the store is not asked again until one of these ends.
+    const bounded = async () => {
+      while (!freed && !limit?.signal?.aborted && input.now() < untilMs)
+        await input.wait();
+    };
+    await Promise.race([lease, bounded()]);
+    freed = true;
+  };
   /** The reads each session's one polling loop is still serving. */
   const polls = new Map<string, Set<ServeWaiter>>();
   /** The Rounds the recovery tick is reconciling here, one pass each at a time. */
@@ -94,8 +168,11 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
           sessionId,
           owner,
         });
-        if (claim.kind === 'claimed') return claim;
-        await input.wait();
+        if (claim.kind === 'claimed') {
+          holdLease(claim);
+          return claim;
+        }
+        await waitAfter(sessionId, claim, limit);
         await input.priority(sessionId, 'enter', owner);
       }
     } finally {
@@ -123,7 +200,7 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
           owner: input.nextId(),
         });
         if (claim.kind === 'claimed') await run(claim);
-        else await input.wait();
+        else await waitAfter(sessionId, claim);
       }
     } catch (error) {
       // Readers get only the deferral, so the tracker must get the fault. A pass
@@ -285,7 +362,9 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
               room: context.binding.roomName,
               identity,
               ...grants,
-              publish: [...grants.publish],
+              // Without floor governance a join publishes nothing (ADR 0943);
+              // a governing pass opens what the engine grants.
+              publish: input.governs() ? [...grants.publish] : [],
               ...(principal.kind === 'bot' ? { subscribe: false } : {}),
             },
       );
@@ -398,7 +477,7 @@ export function createRoundMediaOperations(input: MediaOperationInput) {
         mediaRoomName: response.mediaRoomName,
         grants: response.grants,
         peers: response.peers,
-        ...(response.callJudges ? { callJudges: response.callJudges } : {}),
+        ...(response.seenJudges ? { seenJudges: response.seenJudges } : {}),
         identity: response.identity,
         token: response.token,
         url: response.url,

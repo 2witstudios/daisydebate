@@ -39,6 +39,8 @@ export const subscriptionSchema = z.object({
   latest_invoice: reference('in').nullable(),
   cancel_at_period_end: z.boolean(),
   cancel_at: seconds.nullable(),
+  /** When Stripe ended the subscription; null while it runs. */
+  ended_at: seconds.nullable(),
   items: z.object({
     has_more: z.literal(false),
     data: z

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { awaitsApproval } from '@daisy/auth';
 import { notFound } from 'next/navigation';
 import { requireAccess } from '../../../../../features/access/page-access';
 import { requestNow } from '../../../../../lib/page-reads';
@@ -63,6 +64,7 @@ export default async function ClubBilling({
       now={requestNow()}
       {...(notice === undefined ? {} : { notice })}
       action={clubSeatCountAction.bind(null, club)}
+      waiting={awaitsApproval(identity)}
     />
   );
 }

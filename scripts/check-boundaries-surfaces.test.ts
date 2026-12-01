@@ -96,6 +96,25 @@ describe('test support subpaths', () => {
     });
   });
 
+  test("allows test support in a workspace's own run config, but not a lookalike in source", () => {
+    assert({
+      given:
+        'test support imported by playwright.billing.config.ts, and by a source file named like a config',
+      should: 'allow the run config and refuse the source file',
+      actual: [
+        testSupportIssue(
+          './src/features/billing/stripe-test-world.test-support',
+          'apps/web/playwright.billing.config.ts',
+        ),
+        testSupportIssue(
+          './stripe-test-world.test-support',
+          'apps/web/src/playwright.billing.config.ts',
+        ) !== null,
+      ],
+      expected: [null, true],
+    });
+  });
+
   test('refuses a testing subpath from production source', () => {
     assert({
       given: '@daisy/errors/testing imported by a production module',

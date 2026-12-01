@@ -38,8 +38,20 @@ test('a member in the shell (ADR 0143)', () => {
       shellAccount(member),
     ],
     expected: [
-      { state: 'member', username: 'ada', displayName: 'Ada Byron', photoId },
-      { state: 'member', username: 'ada', displayName: null, photoId: null },
+      {
+        state: 'member',
+        username: 'ada',
+        displayName: 'Ada Byron',
+        photoId,
+        clubs: false,
+      },
+      {
+        state: 'member',
+        username: 'ada',
+        displayName: null,
+        photoId: null,
+        clubs: false,
+      },
     ],
   });
 });

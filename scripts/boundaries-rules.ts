@@ -49,6 +49,7 @@ export const allowedWorkspaceDependencies: Record<string, readonly string[]> = {
   // ADR 0099: the hold worker's only credential is its broadcasts role.
   'broadcast-worker': [
     'clock',
+    'config',
     'db',
     'debate-engine',
     'logger',
@@ -58,6 +59,7 @@ export const allowedWorkspaceDependencies: Record<string, readonly string[]> = {
   // ADR 0112: publishes released facts; its role reads them and nothing else.
   'audience-publisher': [
     'clock',
+    'config',
     'db',
     'debate-engine',
     'logger',
@@ -66,7 +68,7 @@ export const allowedWorkspaceDependencies: Record<string, readonly string[]> = {
     'worker',
   ],
   // ADR 0107: builds from the hold; its role reaches only its jobs.
-  'recording-worker': ['clock', 'db', 'logger', 'protocol', 'worker'],
+  'recording-worker': ['clock', 'config', 'db', 'logger', 'protocol', 'worker'],
   // ADR 0053: capture deployment discovers sessions read-only under
   // daisy_media_worker and writes only through signed web ingress.
   'media-worker': [
@@ -176,10 +178,11 @@ export const deepImportIssue = (
 
 /**
  * Suites, a workspace's integration and e2e folders, test support, and a
- * workspace's Playwright config, which only configures test runs.
+ * workspace's Playwright configs (`playwright.config.ts` and a run's own,
+ * such as `playwright.billing.config.ts`), which only configure test runs.
  */
 export const TEST_CODE =
-  /^(?:apps|packages)\/[^/]+\/(?:(?:integration|e2e)\/|playwright\.config\.ts$)|(?:^|\/)test-support\/|\.(?:test|integration|e2e)\.tsx?$|\.test-support\.tsx?$/;
+  /^(?:apps|packages)\/[^/]+\/(?:(?:integration|e2e)\/|playwright(?:\.[a-z]+)?\.config\.ts$)|(?:^|\/)test-support\/|\.(?:test|integration|e2e)\.tsx?$|\.test-support\.tsx?$/;
 
 /**
  * A workspace's `./testing` subpath, any `*.test-support` module, or any
@@ -453,6 +456,9 @@ const humanCoaching = [
   'apps/web/src/features/marketing/',
   'apps/web/src/ui/marketing/',
   'apps/web/src/ui/about/about-page/about-page.tsx',
+  // The business overview counts the onboarding choices by their own words
+  // (docs/operations/business-overview.md): members who want to coach, and who have coached.
+  'apps/admin/src/features/business/labels.ts',
   // The generated route list carries the page's own path.
   'packages/logger/src/app-routes.generated.ts',
 ];

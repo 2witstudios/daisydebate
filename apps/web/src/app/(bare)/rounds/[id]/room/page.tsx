@@ -121,6 +121,8 @@ async function watchingRoom(
       <MediaDocument />
       <LiveJudgeRoom
         actorId={actorId}
+        commandAction={roundCommandAction.bind(null, id)}
+        commandIds={roundCommandIds(() => systemId.next())}
         view={room.round}
         renderedAtMs={nowMs(systemClock)}
         transcript={transcript}

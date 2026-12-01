@@ -113,6 +113,9 @@ const round = (input: {
   createRoundRuntime({
     round: {
       id: roundId,
+      botInterjections: false,
+      // Web governs throughout: no outage holds the Round (ADR 0968).
+      control: { lapses: [] },
       ...lifecycleIn(input.status ?? 'opening'),
       currentStage:
         input.status !== 'active'
@@ -185,7 +188,14 @@ const fixtures: Readonly<Record<string, Fixture>> = {
     }),
   'stage-matches-clock': () =>
     createRoundRuntime({
-      round: { id: roundId, ...lifecycleIn('active'), currentStage: 'live' },
+      round: {
+        id: roundId,
+        botInterjections: false,
+        // Web governs throughout: no outage holds the Round (ADR 0968).
+        control: { lapses: [] },
+        ...lifecycleIn('active'),
+        currentStage: 'live',
+      },
       rules: rules(),
       participants: seats,
       checkpoint: freshCheckpoint,
@@ -265,7 +275,7 @@ const fixtures: Readonly<Record<string, Fixture>> = {
       now: t0,
     }),
   // Cross-examination is questioning, not a speech: it takes no points of information.
-  'poi-requires-rule': () =>
+  'interjection-requires-policy': () =>
     round({
       status: 'active',
       segments: [
@@ -282,7 +292,7 @@ const fixtures: Readonly<Record<string, Fixture>> = {
         },
       ],
     }).execute({
-      command: { type: 'offer_poi', sequence: 1 },
+      command: { type: 'request_floor', sequence: 1, kind: 'poi' },
       actorId: person,
       now: '2026-01-01T00:05:10.000Z',
     }),

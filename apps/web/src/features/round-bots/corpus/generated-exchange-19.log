@@ -1,0 +1,89 @@
+0 peer speech-start peer
+0 peer speech-start peer
+910 peer end-of-turn peer
+910 heard peer@1000
+910 generate peer-turn peer@1000
+910 settle answer 1
+910 tts "One."
+910 tts "Two."
+910 tts "Three."
+910 settle tts "One."
+910 settle tts "Two."
+910 settle tts "Three."
+910 verify
+910 verify
+910 token
+910 join TR_0
+910 begin id1 970ms in=0 at=2027-01-15T08:00:00.910Z room
+910 begin id3 1180ms in=970 at=2027-01-15T08:00:01.880Z room
+910 reveal id1 room at=2027-01-15T08:00:00.910Z
+910 frames TR_0 x31
+920..1150 frames TR_0 x24 every 10ms
+1160 floor room
+1160..1380 frames TR_0 x23 every 10ms
+1381 peer speech-start peer
+1381 peer end-of-turn peer
+1381 abandon answer 1
+1381 heard peer@2000
+1381 generate peer-turn peer@2000
+1381 settle answer 2
+1381 tts "One."
+1381 settle tts "One."
+1381 clear TR_0 queued=309
+1381 end id1 cut 470ms ""
+1381 verify
+1381 begin id8 970ms in=0 at=2027-01-15T08:00:01.381Z room
+1381 reveal id8 room at=2027-01-15T08:00:01.381Z
+1381 frames TR_0 x31
+1391..1551 frames TR_0 x17 every 10ms
+1556 tts "Two."
+1556 settle tts "Two."
+1556 begin id10 1180ms in=795 at=2027-01-15T08:00:02.351Z room
+1561..1621 frames TR_0 x7 every 10ms
+1631 floor room
+1631..1721 frames TR_0 x10 every 10ms
+1731 tts "Three."
+1731 settle tts "Three."
+1731..1871 frames TR_0 x15 every 10ms
+1881 floor room
+1881..2031 frames TR_0 x16 every 10ms
+2041 tts "Four."
+2041 settle tts "Four."
+2041 begin id12 1150ms in=1490 at=2027-01-15T08:00:03.531Z room
+2041..2281 frames TR_0 x25 every 10ms
+2291 floor room
+2291..2341 frames TR_0 x6 every 10ms
+2351 end id8 whole
+2351 reveal id10 room at=2027-01-15T08:00:02.351Z
+2351..2531 frames TR_0 x19 every 10ms
+2541 floor room
+2541..2781 frames TR_0 x25 every 10ms
+2791 floor room
+2791..3031 frames TR_0 x25 every 10ms
+3041 floor room
+3041..3211 frames TR_0 x18 every 10ms
+3221 begin id14 600ms in=1460 at=2027-01-15T08:00:04.681Z room
+3221..3461 frames TR_0 x25 every 10ms
+3471 floor room
+3471..3521 frames TR_0 x6 every 10ms
+3531 end id10 whole
+3531 reveal id12 room at=2027-01-15T08:00:03.531Z
+3531..3711 frames TR_0 x19 every 10ms
+3721 floor room
+3721..3961 frames TR_0 x25 every 10ms
+3971 floor room
+3971..4211 frames TR_0 x25 every 10ms
+4221 floor room
+4221..4611 frames TR_0 x40 every 10ms
+4621 floor room
+4621..4671 frames TR_0 x6 every 10ms
+4681 end id12 whole
+4681 reveal id14 room at=2027-01-15T08:00:04.681Z
+4681..4861 frames TR_0 x19 every 10ms
+4871 floor room
+4871..4961 frames TR_0 x10 every 10ms
+4971 close answer 2
+4971 abandon answer 2
+4971 frames TR_0 x1
+5281 end id14 whole
+7381 close TR_0

@@ -30,6 +30,7 @@ import { BallotEntry, roundBallotErrorId as errorId } from './ballot-entry';
 import { BallotEvidence } from './ballot-evidence';
 import { MediaPageLink } from '../../round-media/media-page-link';
 import { BallotOpensNotice, useBallotOpensIn } from './ballot-opens';
+import { BallotPoints } from './ballot-points';
 import { BallotRules } from './ballot-rules';
 import { useBallotDraft } from './use-ballot-draft';
 import { useBallotRefresh } from './use-ballot-refresh';
@@ -109,6 +110,12 @@ export function BallotPage({
           plan={plan}
           waitingOn={view.round.waitingOn}
           renderedAtMs={renderedAtMs}
+        />
+      ) : null}
+      {display !== 'retry' && view.own ? (
+        <BallotPoints
+          rules={view.round.rules}
+          points={view.own.pointsOfInformation}
         />
       ) : null}
       <BallotEntry

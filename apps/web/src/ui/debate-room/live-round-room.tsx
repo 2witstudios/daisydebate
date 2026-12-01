@@ -146,12 +146,14 @@ export function LiveRoundRoom({
         : roundCommandIds(() => systemId.next()),
     [view.version, seed.version, seedIds],
   );
-  const [outcome, setOutcome] = useState<string | null>(null);
+  // Each accepted command is a new child of one persistent region, so a
+  // second "Done." is said too, and the region never mounts holding text.
+  const [acknowledged, setAcknowledged] = useState(0);
   const onAnswer = useCallback(
     (answer: RoundFormState) => {
       switch (answer.kind) {
         case 'acknowledged':
-          setOutcome('Done.');
+          setAcknowledged((count) => count + 1);
           driver?.accepted(answer.view);
           return;
         case 'refused':
@@ -213,99 +215,104 @@ export function LiveRoundRoom({
         <AttendanceSignedOutNotice roundId={view.id} />
       ) : null}
       <RoundIncidentBanner checkpoint={view.checkpoint} nowMs={now} />
-      {outcome ? (
-        <Announcement as="p" kind="progress" className="sr-only">
-          {outcome}
-        </Announcement>
-      ) : null}
       {attendanceSlot}
       {view.opening?.draw ? (
         <OpeningChosen view={view} draw={view.opening.draw} actorId={actorId} />
       ) : null}
     </>
   );
+  // Each accepted command is said by one region outside the room's two
+  // branches, so an answer that also ends this seat's Round is still said.
+  const done = (
+    <Announcement as="p" kind="progress" className="sr-only">
+      {acknowledged > 0 ? <span key={acknowledged}>Done.</span> : null}
+    </Announcement>
+  );
   return (
-    <RoundCommandActions
-      view={view}
-      actorId={actorId}
-      nowMs={now}
-      onCall={onCall}
-      ids={ids}
-      action={commandAction}
-      onAnswer={onAnswer}
-    >
-      {(actions, feedback, form) =>
-        round ? (
-          <DebateRoom
-            key={`${view.id}:${principalId}`}
-            transcript={transcript}
-            {...(assistant
-              ? {
-                  assistant: (desk: DocumentDesk) => (
-                    <AssistantPanel
-                      place={{ kind: 'round', roundId: view.id }}
-                      desk={desk}
+    <>
+      {done}
+      <RoundCommandActions
+        view={view}
+        actorId={actorId}
+        nowMs={now}
+        onCall={onCall}
+        ids={ids}
+        action={commandAction}
+        onAnswer={onAnswer}
+      >
+        {(actions, feedback, form) =>
+          round ? (
+            <DebateRoom
+              key={`${view.id}:${principalId}`}
+              transcript={transcript}
+              {...(assistant
+                ? {
+                    assistant: (desk: DocumentDesk) => (
+                      <AssistantPanel
+                        place={{ kind: 'round', roundId: view.id }}
+                        desk={desk}
+                      />
+                    ),
+                  }
+                : {})}
+              floor={floor}
+              notices={
+                <>
+                  {notices}
+                  {feedback}
+                  {audienceSlot}
+                  {view.opening?.step.step === 'strike' && view.opening.draw ? (
+                    <OpeningStrike
+                      view={view}
+                      opening={view.opening}
+                      draw={view.opening.draw}
+                      actorId={actorId}
+                      nowMs={now}
+                      commandId={ids.strike_resolution}
+                      post={form.post}
+                      pending={form.pending}
                     />
-                  ),
-                }
-              : {})}
-            floor={floor}
-            notices={
-              <>
-                {notices}
-                {feedback}
-                {audienceSlot}
-                {view.opening?.step.step === 'strike' && view.opening.draw ? (
-                  <OpeningStrike
-                    view={view}
-                    opening={view.opening}
-                    draw={view.opening.draw}
-                    actorId={actorId}
-                    nowMs={now}
-                    commandId={ids.strike_resolution}
-                    post={form.post}
-                    pending={form.pending}
-                  />
-                ) : null}
-              </>
-            }
-            media={(mediaSlot ?? defaultMedia)(view)}
-            publication={publication}
-            actions={
-              onCall ? (
-                <MediaPageLink
-                  id={CALL_RESULT_LINK_ID}
-                  href={`/rounds/${view.id}`}
-                  className={buttonClass('primary')}
-                >
-                  See the result
-                </MediaPageLink>
-              ) : (
-                actions
-              )
-            }
-            round={round}
-            sync={sync}
-            notice={notice}
-            save={save}
-            leave={leaving}
-          />
-        ) : (
-          <>
-            {notices}
-            {feedback}
-            <RoundEndedNotice
-              roundId={view.id}
-              actorId={actorId}
-              roomId={view.roomId}
+                  ) : null}
+                </>
+              }
+              media={(mediaSlot ?? defaultMedia)(view)}
+              publication={publication}
+              actions={
+                onCall ? (
+                  <MediaPageLink
+                    id={CALL_RESULT_LINK_ID}
+                    href={`/rounds/${view.id}`}
+                    className={buttonClass('primary')}
+                  >
+                    See the result
+                  </MediaPageLink>
+                ) : (
+                  actions
+                )
+              }
+              round={round}
+              sync={sync}
+              notice={notice}
+              save={save}
+              leave={leaving}
             />
-            {/* A document is not the Round's, so its end stops no one typing. */}
-            <BoundedDocuments>
-              <ManagerWorkspace sync={sync} notice={notice} save={save} />
-            </BoundedDocuments>
-          </>
-        )
-      }
-    </RoundCommandActions>
+          ) : (
+            <>
+              {notices}
+              {feedback}
+              <RoundEndedNotice
+                roundId={view.id}
+                actorId={actorId}
+                roomId={view.roomId}
+              />
+              {/* A document is not the Round's, so its end stops no one typing. */}
+              <BoundedDocuments>
+                <ManagerWorkspace sync={sync} notice={notice} save={save} />
+              </BoundedDocuments>
+            </>
+          )
+        }
+      </RoundCommandActions>
+    </>
   );
 }

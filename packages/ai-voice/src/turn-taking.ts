@@ -2,7 +2,8 @@
  * Cross-examination turn-taking from the levels of a peer's microphone as
  * the server hears it: a pure state machine fed one sample per audio frame.
  * It reports when the peer starts speaking, when their turn ends (a pause
- * long enough after speech) and when they talk over the bot.
+ * long enough after speech, shorter after a brief sound) and when they talk
+ * over the bot.
  *
  * Speech is not a steady level: it dips between syllables. A level counts as
  * held through a dip shorter than `dipMs`, so a dip inside a word neither
@@ -15,6 +16,8 @@
  * has ended their turn as far as anyone can hear.
  */
 export type TurnTakingSettings = {
+  /** The length of one frame: the instants fed are frame ends. */
+  readonly frameMs: number;
   /** Frame level (RMS, 0..1) that counts as speech. */
   readonly speechLevel: number;
   /** Speech must last this long before it counts. */
@@ -27,6 +30,17 @@ export type TurnTakingSettings = {
   readonly bargeMs: number;
   /** A dip below a level shorter than this does not break it. */
   readonly dipMs: number;
+  /**
+   * A turn with less speech than this, first frame to last, is brief: a
+   * cough, an interjection, a one-word reply.
+   */
+  readonly briefSpeechMs: number;
+  /**
+   * A brief turn ends after this shorter pause. Whoever it interrupted, or
+   * whoever asked the question it answers, is not kept waiting out the pause
+   * a speaker gathering a sentence needs.
+   */
+  readonly briefEndOfTurnMs: number;
 };
 
 /**
@@ -35,25 +49,37 @@ export type TurnTakingSettings = {
  * come back through the peer's microphone.
  */
 export const turnTakingSettings: TurnTakingSettings = {
+  frameMs: 10,
   speechLevel: 0.015,
   minSpeechMs: 150,
   endOfTurnMs: 900,
   bargeLevel: 0.035,
   bargeMs: 200,
   dipMs: 80,
+  briefSpeechMs: 700,
+  briefEndOfTurnMs: 500,
 };
 
 export type TurnTakingEvent =
   | { readonly kind: 'speech-start' }
   | { readonly kind: 'barge-in' }
   /**
+   * The turn's speech has passed the brief bound: it is no interjection,
+   * and the peer holds the floor. Once per turn.
+   */
+  | { readonly kind: 'sustained' }
+  /**
    * `spokeFrom` and `spokeUntil` are the instants of the first and the last
-   * frame counted as the peer's own speech in the turn.
+   * frame counted as the peer's own speech in the turn; `spokeForMs` is how
+   * long that speech lasted, the first frame's own length included, and
+   * `silentForMs` how long ago they last spoke when the turn ended.
    */
   | {
       readonly kind: 'end-of-turn';
       readonly spokeFrom: number;
       readonly spokeUntil: number;
+      readonly spokeForMs: number;
+      readonly silentForMs: number;
     };
 
 export function createTurnTaking(settings: TurnTakingSettings) {
@@ -68,19 +94,38 @@ export function createTurnTaking(settings: TurnTakingSettings) {
   let bargeSince: number | null = null;
   /** One barge-in per stretch of talking over: armed again once it stops. */
   let barged = false;
+  /** Whether this turn was already reported as past the brief bound. */
+  let sustained = false;
   let spokeFrom = 0;
   let spokeUntil = 0;
-  const endTurn = (): TurnTakingEvent => {
+  /** How long the turn's speech has lasted so far, first frame to last. */
+  const spokeForMs = () => spokeUntil - spokeFrom + settings.frameMs;
+  const endTurn = (at: number): TurnTakingEvent => {
     speaking = false;
+    sustained = false;
     aboveSince = null;
     quietSince = null;
-    return { kind: 'end-of-turn', spokeFrom, spokeUntil };
+    return {
+      kind: 'end-of-turn',
+      spokeFrom,
+      spokeUntil,
+      spokeForMs: spokeForMs(),
+      silentForMs: at - spokeUntil,
+    };
   };
-  /** Time without speech counts toward the end of a turn in progress. */
+  /**
+   * Time without speech counts toward the end of a turn in progress: the
+   * full pause after a turn's worth of speech, the shorter one after a brief
+   * sound.
+   */
   const pause = (at: number): TurnTakingEvent | null => {
     if (!speaking) return null;
     quietSince ??= at;
-    return at - quietSince >= settings.endOfTurnMs ? endTurn() : null;
+    const needed =
+      spokeForMs() < settings.briefSpeechMs
+        ? settings.briefEndOfTurnMs
+        : settings.endOfTurnMs;
+    return at - quietSince >= needed ? endTurn(at) : null;
   };
   const unheard = (at: number): TurnTakingEvent | null => {
     speechAt = -Infinity;
@@ -152,7 +197,12 @@ export function createTurnTaking(settings: TurnTakingSettings) {
       // lower one may be the bot's echo.
       if (level >= (aiPlaying ? settings.bargeLevel : settings.speechLevel))
         spokeUntil = at;
-      return aiPlaying ? whilePlaying(at) : whileListening(at);
+      const event = aiPlaying ? whilePlaying(at) : whileListening(at);
+      if (event) return event;
+      if (!speaking || sustained || spokeForMs() < settings.briefSpeechMs)
+        return null;
+      sustained = true;
+      return { kind: 'sustained' };
     },
     /** Whether the peer is mid-turn: speech started and its turn has not ended. */
     speaking: () => speaking,

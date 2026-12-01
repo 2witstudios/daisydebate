@@ -1,10 +1,16 @@
 import { isAbsentSeat, prepConsumedOf } from '@daisy/protocol/round';
 import {
   isDebatingSeat,
+  isJudgeSeat,
+  isModeratorSeat,
   sameSeat,
   sideOfSeat,
   type SideKey,
 } from '@daisy/protocol/seats';
+import type {
+  InterjectionKind,
+  InterjectionPolicy,
+} from '@daisy/protocol/interjection';
 import { leadSeatOf } from '@daisy/protocol/format-seating';
 import {
   type RoundCommand,
@@ -21,10 +27,15 @@ import {
   type ClockState,
 } from './round-clock-state';
 import {
-  isOffering,
-  offerWindowOf,
-  pointsOfInformationIn,
-} from './round-point-of-information';
+  askableAgainst,
+  policiesIn,
+  policyIn,
+} from '@daisy/protocol/interjection-coverage';
+import {
+  cooldownUntilMs,
+  isRequesting,
+  requestWindowOf,
+} from './round-interjection';
 
 /** Everything that decides whether one seat's command is legal at one instant. */
 export type RoundCommandFacts = {
@@ -34,6 +45,12 @@ export type RoundCommandFacts = {
   readonly participants: readonly RoundParticipantSeat[];
   readonly seat: RoundParticipantSeat | null;
   readonly nowMs: number;
+  /**
+   * Whether bots interject in this Round (BOTI-6), as its Start round froze
+   * it: a bot debater may ask for a point, and a bot speaker answers points.
+   * Off, bots take no part in interjections (DEC-512).
+   */
+  readonly botInterjections: boolean;
 };
 
 /** Why a command is illegal, as data; `applyRoundCommand` raises it. */
@@ -275,159 +292,345 @@ const yieldRefusal = (
     : violates(id, 'The resolved rules forbid yielding');
 };
 
-/** The live speech a point-of-information command names, under its rule. */
-const pointContext = (
+/** The live segment an interjection command names, if it takes any interjection. */
+const interjectionContext = (
   facts: RoundCommandFacts,
   sequence: number,
 ):
   | { readonly refusal: RoundCommandRefusal }
   | {
       readonly refusal: null;
-      readonly speaker: RoundParticipantSeat | null;
-      readonly opensAtMs: number;
-      readonly closesAtMs: number;
+      readonly open: ClockSegment;
+      /** The seat the segment is scheduled to: the speaker, the asker, or nobody. */
+      readonly owner: RoundParticipantSeat | null;
     } => {
   const open = openRowOf(facts.state);
-  const id = debateInvariantIds.pointOfInformationRequiresRule;
+  const id = debateInvariantIds.interjectionRequiresPolicy;
   if (open === undefined)
     return {
       refusal:
         staleInGap(facts.state, sequence) ??
-        violates(id, 'Points of information need a live speech'),
+        violates(id, 'Interjections need a live segment'),
     };
   const staleness = stale(open.sequence, sequence);
   if (staleness !== null) return { refusal: staleness };
-  const rule = pointsOfInformationIn(facts.rules, open.sequence);
-  if (rule === null)
-    return {
-      refusal: violates(id, 'This segment takes no points of information'),
-    };
+  if (policiesIn(facts.rules, open.sequence).length === 0)
+    return { refusal: violates(id, 'This segment takes no interjections') };
   return {
     refusal: null,
-    speaker: scheduledSeatOf(facts, open.sequence),
-    ...offerWindowOf(open, rule),
+    open,
+    owner: scheduledSeatOf(facts, open.sequence),
   };
 };
 
 /**
- * Who may offer to this speech at all, whatever the clock (INTX-13, INTX-17):
- * a person of another side, to a speaker who is a person and still present.
- * The refusal and the option list both ask this.
+ * A seat in the Round that has not left it. A bot's seat is present on the
+ * same terms as a person's: until it leaves, it is in the Round.
  */
-const offerEligibilityRefusal = (
+const presentSeat = (
   { state }: RoundCommandFacts,
+  seat: RoundParticipantSeat | null | undefined,
+): seat is RoundParticipantSeat =>
+  seat !== null &&
+  seat !== undefined &&
+  !isAbsentSeat(state.checkpoint, seat.id);
+
+/** A person in the Round who has not left it. */
+const presentPerson = (
+  facts: RoundCommandFacts,
+  seat: RoundParticipantSeat | null | undefined,
+): seat is RoundParticipantSeat =>
+  presentSeat(facts, seat) && seat.kind === 'human';
+
+/**
+ * Whether this present seat answers as the speaker: a person always, and a
+ * bot debater only where the Round's bots interject (BOTI-6).
+ */
+const answersAsSpeaker = (
+  facts: RoundCommandFacts,
+  owner: RoundParticipantSeat | null,
+): owner is RoundParticipantSeat =>
+  presentSeat(facts, owner) &&
+  // A seat is a person's or a bot's: a bot answers only as a debater, and
+  // only where the Round's bots interject.
+  (owner.kind === 'human' || (facts.botInterjections && isDebater(owner)));
+
+/**
+ * Whether a bot may ask for this kind of interjection: only a bot debater,
+ * only for a point of information, and only where the Round's bots
+ * interject (BOTI-6). A bot never asks a bench question or raises a hand,
+ * and an AI judge never asks at all.
+ */
+const botAsks = (
+  facts: RoundCommandFacts,
   seat: RoundParticipantSeat,
-  speaker: RoundParticipantSeat | null,
-): Refusal => {
-  if (speaker === null || speaker.id === seat.id)
-    return conflict('The speaker does not offer to their own speech');
-  const speakerSide = debateSideOf(speaker);
-  if (speakerSide !== null && debateSideOf(seat) === speakerSide)
-    return conflict('Only the other side offers a point of information');
-  if (seat.kind === 'bot') return conflict('A bot does not offer');
-  if (speaker.kind === 'bot')
-    return conflict('A bot speaker takes no points of information');
-  return isAbsentSeat(state.checkpoint, speaker.id)
-    ? conflict('The speaker has left the Round')
-    : null;
+  policy: InterjectionPolicy,
+): boolean =>
+  facts.botInterjections && isDebater(seat) && policy.kind === 'poi';
+
+/**
+ * Who answers a kind's requests in this segment: its scheduled seat, the
+ * moderator, or nobody because the policy grants at once. Null when the one
+ * who would answer is absent or missing, or a bot where the Round's bots do
+ * not interject, so nobody may ask.
+ */
+const granterOf = (
+  facts: RoundCommandFacts,
+  policy: InterjectionPolicy,
+  owner: RoundParticipantSeat | null,
+): RoundParticipantSeat | 'auto' | null => {
+  switch (policy.grant) {
+    case 'auto':
+      return 'auto';
+    case 'speaker':
+      return answersAsSpeaker(facts, owner) ? owner : null;
+    case 'moderator': {
+      const moderator = facts.participants.find((seat) =>
+        isModeratorSeat(seat.seat),
+      );
+      return presentPerson(facts, moderator) ? moderator : null;
+    }
+  }
+};
+
+/** Whether this seat is the granter of this policy in this segment. */
+const grants = (
+  facts: RoundCommandFacts,
+  policy: InterjectionPolicy,
+  owner: RoundParticipantSeat | null,
+  seat: RoundParticipantSeat,
+): boolean => {
+  const granter = granterOf(facts, policy, owner);
+  return granter !== 'auto' && granter?.id === seat.id;
 };
 
 /**
- * A seat of another side stands to offer during the speech's unprotected time
- * (INTX-13). The speaker's partner never offers; a bot never offers, and no
- * one offers to a bot speaker (INTX-17).
+ * Who may ask for this kind of interjection at all, whatever the clock
+ * (INTJ-6, INTJ-10, DEC-522): the policy's requesters relative to the
+ * segment's owner, a person (or, where the Round's bots interject, a bot
+ * debater asking a point), with someone there to answer. The refusal and
+ * the option list both ask this.
  */
-const offerRefusal = (
+const requesterRefusal = (
   facts: RoundCommandFacts,
-  command: Extract<RoundCommand, { type: 'offer_poi' }>,
+  seat: RoundParticipantSeat,
+  policy: InterjectionPolicy,
+  owner: RoundParticipantSeat | null,
 ): Refusal => {
-  const context = pointContext(facts, command.sequence);
+  if (owner?.id === seat.id)
+    return conflict('The floor’s owner does not ask for their own floor');
+  const askable = askableAgainst(
+    facts.rules,
+    policy,
+    seat.seat,
+    owner?.seat ?? null,
+  );
+  switch (policy.from) {
+    case 'other-side':
+      if (!isDebater(seat)) return conflict('Only a seated debater offers');
+      if (!askable)
+        return conflict('Only the other side offers a point of information');
+      break;
+    case 'other-bench':
+      if (!isDebater(seat) || debateSideOf(seat) === null)
+        return conflict('Only a seated debater offers');
+      if (!askable)
+        return conflict('Only the other bench offers a point of information');
+      break;
+    case 'judges':
+    case 'non-debaters':
+      if (!isJudgeSeat(seat.seat)) return conflict('Only a seated judge asks');
+      break;
+  }
+  if (seat.kind === 'bot' && !botAsks(facts, seat, policy))
+    return conflict('A bot does not ask for the floor');
+  if (granterOf(facts, policy, owner) !== null) return null;
+  if (
+    policy.grant === 'speaker' &&
+    owner?.kind === 'bot' &&
+    !facts.botInterjections
+  )
+    return conflict('A bot speaker takes no points of information');
+  return policy.grant === 'speaker'
+    ? conflict('The speaker has left the Round')
+    : conflict('Nobody is here to answer the request');
+};
+
+/**
+ * A seat asks for the floor as one kind of interjection (INTJ-3): a
+ * requester the policy names, outside the protected start and end, while
+ * nobody holds the floor unless the kind queues, asking once, and with no
+ * cooldown running (INTJ-8).
+ */
+const requestRefusal = (
+  facts: RoundCommandFacts,
+  command: Extract<RoundCommand, { type: 'request_floor' }>,
+): Refusal => {
+  const context = interjectionContext(facts, command.sequence);
   if (context.refusal !== null) return context.refusal;
-  const { seat, nowMs } = facts;
-  if (!isDebater(seat)) return conflict('Only a seated debater offers');
-  const eligibility = offerEligibilityRefusal(facts, seat, context.speaker);
+  const { seat, nowMs, state } = facts;
+  const policy = policyIn(facts.rules, context.open.sequence, command.kind);
+  if (policy === null)
+    return violates(
+      debateInvariantIds.interjectionRequiresPolicy,
+      'This segment takes no interjection of that kind',
+    );
+  if (seat === null) return conflict('Only a seat asks for the floor');
+  const eligibility = requesterRefusal(facts, seat, policy, context.owner);
   if (eligibility !== null) return eligibility;
-  if (nowMs < context.opensAtMs)
-    return conflict('The speech’s protected start is still running');
-  if (nowMs >= context.closesAtMs)
-    return conflict('The speech’s protected end has begun');
-  const point = facts.state.checkpoint.point_of_information;
-  if (point.phase === 'speaking')
-    return conflict('A point of information is being given');
-  return isOffering(point, seat.id)
-    ? conflict('This seat is already offering')
+  const { opensAtMs, closesAtMs } = requestWindowOf(
+    facts.state,
+    facts.rules,
+    context.open,
+    policy,
+    nowMs,
+  );
+  if (nowMs < opensAtMs)
+    return conflict('The protected start is still running');
+  if (nowMs >= closesAtMs) return conflict('The protected end has begun');
+  const interjection = state.checkpoint.interjection;
+  if (interjection.phase === 'speaking') {
+    if (interjection.holder_participant_id === seat.id)
+      return conflict('This seat holds the floor');
+    if (policy.grant !== 'auto')
+      return conflict('An interjection is being given');
+  }
+  if (isRequesting(interjection, seat.id))
+    return conflict('This seat is already asking');
+  return cooldownUntilMs(
+    state.checkpoint.request_cooldowns,
+    seat.id,
+    command.kind,
+    nowMs,
+  ) === null
+    ? null
+    : conflict('This seat waits out its cooldown before asking again');
+};
+
+/** A standing or queued request is its seat's own to withdraw. */
+const withdrawRequestRefusal = (
+  facts: RoundCommandFacts,
+  command: Extract<RoundCommand, { type: 'withdraw_request' }>,
+): Refusal => {
+  const context = interjectionContext(facts, command.sequence);
+  if (context.refusal !== null) return context.refusal;
+  const seat = facts.seat;
+  return seat !== null &&
+    isRequesting(facts.state.checkpoint.interjection, seat.id)
+    ? null
+    : conflict('This seat has no standing request');
+};
+
+/** The granter gives one standing request the floor, before the protected end (INTJ-3). */
+const grantRefusal = (
+  facts: RoundCommandFacts,
+  command: Extract<RoundCommand, { type: 'grant_floor' }>,
+): Refusal => {
+  const context = interjectionContext(facts, command.sequence);
+  if (context.refusal !== null) return context.refusal;
+  const interjection = facts.state.checkpoint.interjection;
+  const request =
+    interjection.phase === 'requested'
+      ? interjection.requests.find(
+          (one) => one.participant_id === command.requesterParticipantId,
+        )
+      : undefined;
+  if (request === undefined)
+    return conflict('That request is no longer standing');
+  const policy = policyIn(facts.rules, context.open.sequence, request.kind);
+  const seat = facts.seat;
+  if (
+    policy === null ||
+    seat === null ||
+    !grants(facts, policy, context.owner, seat)
+  )
+    return conflict('Only the one who answers this request grants it');
+  return facts.nowMs >=
+    requestWindowOf(facts.state, facts.rules, context.open, policy, facts.nowMs)
+      .closesAtMs
+    ? conflict('The protected end has begun')
     : null;
 };
 
-/** A standing offer is its seat's own to withdraw. */
-const withdrawRefusal = (
+/** The kinds this seat answers in this segment. */
+const kindsAnsweredBy = (
   facts: RoundCommandFacts,
-  command: Extract<RoundCommand, { type: 'withdraw_poi' }>,
+  sequence: number,
+  owner: RoundParticipantSeat | null,
+  seat: RoundParticipantSeat | null,
+): readonly InterjectionKind[] =>
+  seat === null
+    ? []
+    : policiesIn(facts.rules, sequence)
+        .filter((policy) => grants(facts, policy, owner, seat))
+        .map((policy) => policy.kind);
+
+/** The kinds this seat answers in the live segment (legality's one rule, for the decline). */
+export const kindsAnsweredNow = (
+  facts: RoundCommandFacts,
+): readonly InterjectionKind[] => {
+  const open = openRowOf(facts.state);
+  return open === undefined
+    ? []
+    : kindsAnsweredBy(
+        facts,
+        open.sequence,
+        scheduledSeatOf(facts, open.sequence),
+        facts.seat,
+      );
+};
+
+/** The granter declines every standing request they answer at once. */
+const declineRequestsRefusal = (
+  facts: RoundCommandFacts,
+  command: Extract<RoundCommand, { type: 'decline_requests' }>,
 ): Refusal => {
-  const context = pointContext(facts, command.sequence);
+  const context = interjectionContext(facts, command.sequence);
   if (context.refusal !== null) return context.refusal;
-  const point = facts.state.checkpoint.point_of_information;
+  const kinds = kindsAnsweredBy(
+    facts,
+    context.open.sequence,
+    context.owner,
+    facts.seat,
+  );
+  const interjection = facts.state.checkpoint.interjection;
+  return interjection.phase === 'requested' &&
+    interjection.requests.some((one) => kinds.includes(one.kind))
+    ? null
+    : conflict('No request you answer is standing');
+};
+
+/**
+ * The holder concludes, or the floor's owner (or the kind's granter) takes
+ * the floor back, before the interjection's maximum (INTJ-3).
+ */
+const endInterjectionRefusal = (
+  facts: RoundCommandFacts,
+  command: Extract<RoundCommand, { type: 'end_interjection' }>,
+): Refusal => {
+  const context = interjectionContext(facts, command.sequence);
+  if (context.refusal !== null) return context.refusal;
+  const interjection = facts.state.checkpoint.interjection;
+  if (interjection.phase !== 'speaking')
+    return conflict('No interjection is being given');
+  return endsInterjection(facts, context.open.sequence, context.owner)
+    ? null
+    : conflict('Only the holder or the floor’s owner ends it');
+};
+
+/** Whether this seat may end the speaking interjection: its holder, the floor's owner, or its granter. */
+const endsInterjection = (
+  facts: RoundCommandFacts,
+  sequence: number,
+  owner: RoundParticipantSeat | null,
+): boolean => {
+  const interjection = facts.state.checkpoint.interjection;
   const seat = facts.seat;
-  return seat !== null && isOffering(point, seat.id)
-    ? null
-    : conflict('This seat has no standing offer');
-};
-
-/** Only the speaker answers offers. */
-const speakerRefusal = (
-  facts: RoundCommandFacts,
-  speaker: RoundParticipantSeat | null,
-): Refusal =>
-  speaker !== null && facts.seat?.id === speaker.id
-    ? null
-    : conflict('Only the speaker answers points of information');
-
-/** The speaker takes one standing offer, before the protected end (INTX-14). */
-const acceptRefusal = (
-  facts: RoundCommandFacts,
-  command: Extract<RoundCommand, { type: 'accept_poi' }>,
-): Refusal => {
-  const context = pointContext(facts, command.sequence);
-  if (context.refusal !== null) return context.refusal;
-  const notSpeaker = speakerRefusal(facts, context.speaker);
-  if (notSpeaker !== null) return notSpeaker;
-  if (facts.nowMs >= context.closesAtMs)
-    return conflict('The speech’s protected end has begun');
-  const point = facts.state.checkpoint.point_of_information;
-  return isOffering(point, command.offererParticipantId)
-    ? null
-    : conflict('That offer is no longer standing');
-};
-
-/** The speaker declines every standing offer at once. */
-const declineRefusal = (
-  facts: RoundCommandFacts,
-  command: Extract<RoundCommand, { type: 'decline_poi' }>,
-): Refusal => {
-  const context = pointContext(facts, command.sequence);
-  if (context.refusal !== null) return context.refusal;
-  const notSpeaker = speakerRefusal(facts, context.speaker);
-  if (notSpeaker !== null) return notSpeaker;
-  return facts.state.checkpoint.point_of_information.phase === 'offered'
-    ? null
-    : conflict('No offer is standing');
-};
-
-/** The holder concludes, or the speaker resumes, before the point's limit (INTX-15). */
-const endPointRefusal = (
-  facts: RoundCommandFacts,
-  command: Extract<RoundCommand, { type: 'end_poi' }>,
-): Refusal => {
-  const context = pointContext(facts, command.sequence);
-  if (context.refusal !== null) return context.refusal;
-  const point = facts.state.checkpoint.point_of_information;
-  if (point.phase !== 'speaking')
-    return conflict('No point of information is being given');
-  const id = facts.seat?.id;
-  return id !== undefined &&
-    (id === point.holder_participant_id || id === context.speaker?.id)
-    ? null
-    : conflict('Only the speaker or the point’s holder ends it');
+  if (interjection.phase !== 'speaking' || seat === null) return false;
+  if (seat.id === interjection.holder_participant_id || seat.id === owner?.id)
+    return true;
+  const policy = policyIn(facts.rules, sequence, interjection.kind);
+  return policy !== null && grants(facts, policy, owner, seat);
 };
 
 /**
@@ -483,16 +686,16 @@ const commandRefusal = (
       return startSpeechRefusal(facts, command);
     case 'yield':
       return yieldRefusal(facts, command);
-    case 'offer_poi':
-      return offerRefusal(facts, command);
-    case 'withdraw_poi':
-      return withdrawRefusal(facts, command);
-    case 'accept_poi':
-      return acceptRefusal(facts, command);
-    case 'decline_poi':
-      return declineRefusal(facts, command);
-    case 'end_poi':
-      return endPointRefusal(facts, command);
+    case 'request_floor':
+      return requestRefusal(facts, command);
+    case 'withdraw_request':
+      return withdrawRequestRefusal(facts, command);
+    case 'grant_floor':
+      return grantRefusal(facts, command);
+    case 'decline_requests':
+      return declineRequestsRefusal(facts, command);
+    case 'end_interjection':
+      return endInterjectionRefusal(facts, command);
     case 'forfeit':
       return forfeitRefusal(facts);
     case 'leave':
@@ -534,7 +737,7 @@ export const roundCommandOptions = (
 ): readonly RoundCommandOption[] => {
   const { rules, state, seat } = facts;
   if (
-    !isDebater(seat) ||
+    seat === null ||
     standingRefusal(facts) !== null ||
     absentRefusal(facts) !== null ||
     debateHasEnded(state, rules.segments.length)
@@ -544,6 +747,8 @@ export const roundCommandOptions = (
     command,
     legal: roundCommandRefusal(facts, command) === null,
   });
+  // A judge or the moderator only asks for, answers or ends interjections.
+  if (!isDebater(seat)) return interjectionOptions(facts, seat).map(option);
   // Leaving forfeits a two-sided winner Round; anywhere else it is absence.
   const leave = option(
     forfeitsToOpponent(rules) ? { type: 'forfeit' } : { type: 'leave' },
@@ -602,31 +807,71 @@ const segmentOptions = (
     holdsLead(seat, segment)
       ? [{ type: 'yield', sequence }]
       : [];
-  if (pointsOfInformationIn(facts.rules, sequence) === null) return ends;
-  const point = facts.state.checkpoint.point_of_information;
-  const speaker = scheduledSeatOf(facts, sequence);
-  if (speaker?.id === seat.id) {
-    if (point.phase === 'offered')
-      return [
-        ...ends,
-        ...point.offers.map((offer): RoundCommand => ({
-          type: 'accept_poi',
+  const interjections = interjectionOptions(facts, seat);
+  // The holder of the floor only gives it back.
+  const interjection = facts.state.checkpoint.interjection;
+  if (
+    interjection.phase === 'speaking' &&
+    interjection.holder_participant_id === seat.id
+  )
+    return interjections;
+  return [...ends, ...interjections];
+};
+
+/**
+ * What this seat may press about the live segment's interjections (INTJ-3):
+ * as a granter, each standing request it answers and a decline; as the
+ * holder, the floor's owner or the granter, the end; as a requester of a
+ * kind the segment takes, a request or its withdrawal. Offered whatever the
+ * clock: protected time and cooldowns make an option illegal, not absent.
+ */
+const interjectionOptions = (
+  facts: RoundCommandFacts,
+  seat: RoundParticipantSeat,
+): readonly RoundCommand[] => {
+  const open = openRowOf(facts.state);
+  if (open === undefined) return [];
+  const { sequence } = open;
+  const policies = policiesIn(facts.rules, sequence);
+  if (policies.length === 0) return [];
+  const owner = scheduledSeatOf(facts, sequence);
+  const interjection = facts.state.checkpoint.interjection;
+  const answered = kindsAnsweredBy(facts, sequence, owner, seat);
+  const grantable =
+    interjection.phase === 'requested'
+      ? interjection.requests.filter((one) => answered.includes(one.kind))
+      : [];
+  const answers: readonly RoundCommand[] =
+    grantable.length > 0
+      ? [
+          ...grantable.map((one): RoundCommand => ({
+            type: 'grant_floor',
+            sequence,
+            requesterParticipantId: one.participant_id,
+          })),
+          { type: 'decline_requests', sequence },
+        ]
+      : [];
+  const ends: readonly RoundCommand[] = endsInterjection(
+    { ...facts, seat },
+    sequence,
+    owner,
+  )
+    ? [{ type: 'end_interjection', sequence }]
+    : [];
+  const asks: readonly RoundCommand[] = isRequesting(interjection, seat.id)
+    ? [{ type: 'withdraw_request', sequence }]
+    : policies
+        .filter(
+          (policy) => requesterRefusal(facts, seat, policy, owner) === null,
+        )
+        .map((policy) => ({
+          type: 'request_floor',
           sequence,
-          offererParticipantId: offer.participant_id,
-        })),
-        { type: 'decline_poi', sequence },
-      ];
-    if (point.phase === 'speaking')
-      return [...ends, { type: 'end_poi', sequence }];
-    return ends;
-  }
-  if (point.phase === 'speaking' && point.holder_participant_id === seat.id)
-    return [{ type: 'end_poi', sequence }];
-  if (offerEligibilityRefusal(facts, seat, speaker) !== null) return ends;
-  return [
-    ...ends,
-    isOffering(point, seat.id)
-      ? { type: 'withdraw_poi', sequence }
-      : { type: 'offer_poi', sequence },
-  ];
+          kind: policy.kind,
+        }));
+  const holding =
+    interjection.phase === 'speaking' &&
+    interjection.holder_participant_id === seat.id;
+  return [...answers, ...ends, ...(holding ? [] : asks)];
 };

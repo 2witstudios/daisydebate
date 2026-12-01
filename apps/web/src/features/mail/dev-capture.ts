@@ -1,6 +1,7 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { dirname, isAbsolute } from 'node:path';
 import type { Clock } from '@daisy/clock';
+import { refusedKey } from '@daisy/config';
 import type { Fetch } from './resend-sender';
 
 const RESEND_ENDPOINT = 'https://api.resend.com/emails';
@@ -26,12 +27,18 @@ export function readDevMailFile(env: Env): string | null {
   const file = env.DEV_MAIL_CAPTURE;
   if (file === undefined || file === '') return null;
   if (env.NODE_ENV === 'production')
-    throw new Error(
-      'Invalid configuration: DEV_MAIL_CAPTURE is development-only',
+    throw refusedKey(
+      'mail capture',
+      'DEV_MAIL_CAPTURE',
+      env,
+      'is development-only',
     );
   if (!isAbsolute(file))
-    throw new Error(
-      'Invalid configuration: DEV_MAIL_CAPTURE must be an absolute path',
+    throw refusedKey(
+      'mail capture',
+      'DEV_MAIL_CAPTURE',
+      env,
+      'must be an absolute path',
     );
   return file;
 }

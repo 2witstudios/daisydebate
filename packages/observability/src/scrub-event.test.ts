@@ -1,9 +1,5 @@
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
-import {
-  scrubEvent,
-  scrubTransaction,
-  type ScrubbableEvent,
-} from './scrub-event';
+import { scrubEvent, type ScrubbableEvent } from './scrub-event';
 
 setupRitewayBun();
 
@@ -224,10 +220,183 @@ describe('scrubEvent (ADR 0037)', () => {
   });
 });
 
-describe('scrubTransaction', () => {
+describe('scrubEvent on the sign-in confirmation page (LAUNCH-3)', () => {
+  const token = 'Zm9vYmFyLW1hZ2ljLWxpbmstdG9rZW4tZml4dHVyZQ';
+  const page = `/auth/confirm?token=${token}&callbackURL=%2Flobby`;
+  const scrubbed = scrubEvent({
+    transaction: `GET ${page}`,
+    request: { url: `https://daisy.example${page}#top` },
+    contexts: {
+      trace: { data: { 'http.target': page, 'next.span_name': `GET ${page}` } },
+    },
+    tags: { url: `https://daisy.example${page}` },
+    breadcrumbs: [
+      {
+        category: 'navigation',
+        data: { from: page, to: '/lobby?welcome=1' },
+      },
+      {
+        category: 'fetch',
+        data: {
+          method: 'POST',
+          url: 'https://daisy.example/auth/confirm',
+          'http.query': `token=${token}`,
+          'http.fragment': 'top',
+          status_code: 303,
+        },
+      },
+      { category: 'ui.click', message: `opened https://daisy.example${page}` },
+    ],
+  });
+
+  test('no field carries the token', () => {
+    assert({
+      given:
+        'an error event whose transaction, trace data, tags and navigation, fetch and click breadcrumbs carry the confirmation URL',
+      should: 'carry the magic-link token nowhere',
+      actual: JSON.stringify(scrubbed).includes(token),
+      expected: false,
+    });
+  });
+
+  test('the breadcrumbs stay diagnosable', () => {
+    assert({
+      given: 'the same event',
+      should: 'keep each breadcrumb with its path, method and status',
+      actual: scrubbed.breadcrumbs as unknown,
+      expected: [
+        {
+          category: 'navigation',
+          data: { from: '/auth/confirm', to: '/lobby' },
+        },
+        {
+          category: 'fetch',
+          data: {
+            method: 'POST',
+            url: 'https://daisy.example/auth/confirm',
+            status_code: 303,
+          },
+        },
+        {
+          category: 'ui.click',
+          message: 'opened https://daisy.example/auth/confirm',
+        },
+      ],
+    });
+  });
+
+  test('the route and request stay diagnosable', () => {
+    assert({
+      given: 'the same event',
+      should: 'keep the transaction, request and trace paths without queries',
+      actual: [
+        scrubbed.transaction,
+        scrubbed.request,
+        scrubbed.contexts,
+      ] as unknown,
+      expected: [
+        'GET /auth/confirm',
+        { url: 'https://daisy.example/auth/confirm' },
+        {
+          trace: {
+            data: {
+              'http.target': '/auth/confirm',
+              'next.span_name': 'GET /auth/confirm',
+            },
+          },
+        },
+      ],
+    });
+  });
+});
+
+describe('scrubEvent and stack frames', () => {
+  const token = 'Zm9vYmFyLW1hZ2ljLWxpbmstdG9rZW4tZml4dHVyZQ';
+  const sourceFrame = {
+    filename: 'webpack-internal:///next-app-loader.js?name=app%2Fpage',
+    module: 'next-app-loader.js?name=app%2Fpage',
+    context_line: 'const re = /[?#]/; a/b?c:d',
+    pre_context: ['const u = "/x?y";'],
+  };
+  const pageFrame = {
+    filename: `https://daisy.example/lobby?token=${token}`,
+    abs_path: `https://daisy.example/lobby?token=${token}#top`,
+  };
+  const scrubbed = scrubEvent({
+    exception: {
+      values: [
+        { type: 'Error', stacktrace: { frames: [sourceFrame, pageFrame] } },
+      ],
+    },
+    debug_meta: { images: [{ code_file: '/app/x.js?v=1' }] },
+  });
+
+  test('source lines, module ids and debug images pass through whole', () => {
+    assert({
+      given:
+        'a frame whose source line and module id hold `?`, and debug images',
+      should: 'pass them through unchanged, so source maps still match',
+      actual: [
+        scrubbed.exception?.values?.[0]?.['stacktrace'],
+        scrubbed['debug_meta'],
+      ] as unknown,
+      expected: [
+        {
+          frames: [
+            sourceFrame,
+            {
+              filename: 'https://daisy.example/lobby',
+              abs_path: 'https://daisy.example/lobby',
+            },
+          ],
+        },
+        { images: [{ code_file: '/app/x.js?v=1' }] },
+      ],
+    });
+  });
+
+  test('frame rules hold only inside a stack trace', () => {
+    const outside = scrubEvent({
+      extra: {
+        module: `/auth/confirm?token=${token}`,
+        filename: `/auth/confirm?token=${token}`,
+        debug_meta: `/auth/confirm?token=${token}`,
+        stacktrace: { module: `/auth/confirm?token=${token}` },
+      },
+      breadcrumbs: [
+        {
+          category: 'http',
+          data: {
+            filename: `auth/confirm?token=${token}`,
+            stacktrace: { context_line: `/auth/confirm?token=${token}` },
+          },
+        },
+      ],
+    });
+    assert({
+      given:
+        'frame-named keys, and keys named `stacktrace` and `debug_meta`, outside the exception and threads',
+      should: 'get the ordinary rule and carry the token nowhere',
+      actual: JSON.stringify(outside).includes(token),
+      expected: false,
+    });
+  });
+
+  test('a frame that names the page by its web URL loses the query', () => {
+    assert({
+      given:
+        "a browser frame whose file is the page's own URL (`location.href`) with a token",
+      should: 'carry the token nowhere',
+      actual: JSON.stringify(scrubbed).includes(token),
+      expected: false,
+    });
+  });
+});
+
+describe('scrubEvent on a transaction-shaped event', () => {
   const token = 'tokentokentoken';
   const url = `https://daisy.example/watch/r1/link?token=${token}`;
-  const scrubbed: unknown = scrubTransaction({
+  const scrubbed: unknown = scrubEvent({
     transaction: `GET /watch/r1/link?token=${token}`,
     request: { url, query_string: `token=${token}`, headers: { a: 'b' } },
     contexts: {

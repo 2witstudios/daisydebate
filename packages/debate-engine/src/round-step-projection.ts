@@ -1,6 +1,7 @@
 import { instantMs } from '@daisy/clock/instant';
 import { createInvariantError } from '@daisy/errors';
 import type { RoundRules } from '@daisy/protocol/format';
+import type { InterjectionRequest } from '@daisy/protocol/interjection';
 import {
   runtimeCheckpointSchema,
   type RuntimeCheckpoint,
@@ -27,9 +28,14 @@ const iso = (ms: number) => new Date(ms).toISOString();
 export const storedCheckpointOf = (
   checkpoint: RuntimeCheckpoint,
 ): RuntimeCheckpoint => {
-  const { prep, point_of_information: point } = checkpoint;
+  const { prep, interjection } = checkpoint;
   const absent = checkpoint.absent_participant_ids ?? [];
   const canonical = (at: string) => iso(instantMs(at));
+  const canonicalRequest = (request: InterjectionRequest) => ({
+    participant_id: request.participant_id,
+    kind: request.kind,
+    requested_at: canonical(request.requested_at),
+  });
   return {
     version: 2,
     prep_consumed_ms: { ...checkpoint.prep_consumed_ms },
@@ -39,18 +45,24 @@ export const storedCheckpointOf = (
         : prep.phase === 'lead'
           ? { phase: 'lead', ended_at: canonical(prep.ended_at) }
           : prep,
-    point_of_information:
-      point.phase === 'speaking'
-        ? { ...point, accepted_at: canonical(point.accepted_at) }
-        : point.phase === 'offered'
+    interjection:
+      interjection.phase === 'speaking'
+        ? {
+            ...interjection,
+            granted_at: canonical(interjection.granted_at),
+            queue: interjection.queue.map(canonicalRequest),
+          }
+        : interjection.phase === 'requested'
           ? {
-              phase: 'offered',
-              offers: point.offers.map((offer) => ({
-                participant_id: offer.participant_id,
-                offered_at: canonical(offer.offered_at),
-              })),
+              phase: 'requested',
+              requests: interjection.requests.map(canonicalRequest),
             }
-          : point,
+          : interjection,
+    request_cooldowns: checkpoint.request_cooldowns.map((cooldown) => ({
+      participant_id: cooldown.participant_id,
+      kind: cooldown.kind,
+      until: canonical(cooldown.until),
+    })),
     incident: checkpoint.incident,
     start_gate: checkpoint.start_gate,
     clock_stops: checkpoint.clock_stops,
@@ -125,11 +137,19 @@ export const projectRoundStep = (input: {
       ? [{ id: segmentIdOf(change.sequence), endedAt: iso(change.atMs) }]
       : [],
   );
-  const segmentReturns = changes.flatMap((change) =>
-    change.kind === 'resume'
-      ? [{ id: segmentIdOf(change.sequence), returnedMs: change.returnedMs }]
-      : [],
-  );
+  // A row's returned airtime is written once, at its last total in the step.
+  const segmentReturns = [
+    ...new Map(
+      changes.flatMap((change) =>
+        change.kind === 'resume' || change.kind === 'returned'
+          ? [[change.sequence, change.returnedMs] as const]
+          : [],
+      ),
+    ),
+  ].map(([sequence, returnedMs]) => ({
+    id: segmentIdOf(sequence),
+    returnedMs,
+  }));
   const incidentChanges = changes.flatMap((change): RoundIncidentChange[] =>
     change.kind !== 'incident'
       ? []

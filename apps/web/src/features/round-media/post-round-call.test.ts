@@ -60,7 +60,7 @@ test('everyone human on the call is seen and heard, the judge by seat only', asy
     should: 'list the debater as a peer and the judge by seat, never as a peer',
     actual: [
       judging.peers.map((peer) => peer.participantId),
-      judging.callJudges?.map((seat) => [seat.slot, seat.microphone]),
+      judging.seenJudges?.map((seat) => [seat.slot, seat.microphone]),
     ],
     expected: [[affirmative.id], [[0, true]]],
   });

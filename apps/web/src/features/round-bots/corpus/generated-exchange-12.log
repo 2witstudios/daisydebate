@@ -1,0 +1,40 @@
+0 peer barge-in peer
+0 peer barge-in peer
+0 peer sustained peer
+1318 peer end-of-turn peer
+1318 generate opening
+1318 settle answer 1
+1318 tts "One."
+1318 settle tts "One."
+1318 peer end-of-turn peer
+1318 abandon answer 1
+1318 heard peer@2000
+1318 generate peer-turn peer@2000
+1318 settle answer 2
+1318 tts "One."
+1318 settle tts "One."
+1318 peer end-of-turn peer
+1318 abandon answer 2
+1318 heard peer@3000
+1318 generate peer-turn peer@3000
+1318 peer speech-start peer
+1318 peer speech-start peer
+1318 peer end-of-turn peer
+1318 generate -> stopped
+1318 heard peer@4000
+1318 generate peer-turn peer@4000
+1318 settle answer 4
+1318 close answer 4
+1318 abandon answer 4
+1318 verify
+1318 verify
+1318 token
+1318 join TR_0
+1318 begin id1 830ms in=0 at=2027-01-15T08:00:01.318Z room
+1318 clear TR_0 queued=310
+1318 verify
+1318 begin id4 830ms in=0 at=2027-01-15T08:00:01.318Z room
+1318 clear TR_0 queued=310
+1318 verify
+1318 frames TR_0 x62
+7318 close TR_0

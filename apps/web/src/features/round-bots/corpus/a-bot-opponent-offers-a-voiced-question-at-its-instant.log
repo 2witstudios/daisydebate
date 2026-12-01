@@ -1,0 +1,18 @@
+12976 prepare point-question
+14976 prepared point-question #0
+22976 press request_floor v1
+23500 floor speaking
+23750 ask "Is that not so?" until 28200
+23750 verify
+23750 token
+23750 join TR_0
+23750 begin id3 600ms in=0 at=- room
+23750 reveal id3 room at=-
+23750 frames TR_0 x31
+23760..23990 frames TR_0 x24 every 10ms
+24000 floor room
+24000..24040 frames TR_0 x5 every 10ms
+24350 end id3 whole
+24360 press end_interjection v2
+25500 floor none
+26500 close TR_0

@@ -22,9 +22,7 @@
         ]
       },
       "interaction": {
-        "pointsOfInformation": {
-          "allowed": false
-        },
+        "interjections": [],
         "yield": {
           "allowed": true,
           "returnsTime": true
@@ -218,9 +216,12 @@
       "budgetMsPerSide": 180000,
       "enabled": true
     },
-    "pointsOfInformation": {
-      "enabled": false
-    },
+    "interjections": [
+      {
+        "enabled": false,
+        "kind": "poi"
+      }
+    ],
     "preRoundPrep": {
       "enabled": false
     },

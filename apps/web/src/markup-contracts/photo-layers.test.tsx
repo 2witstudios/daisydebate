@@ -13,7 +13,11 @@ const HeroBannerWithLink = () =>
   h(HeroBanner, { requestLink: () => Promise.resolve(initialLinkForm) });
 
 const MemberHeroWithoutRoom = () =>
-  h(MemberHero, { username: 'ada-byron', activeRoom: null });
+  h(MemberHero, {
+    username: 'ada-byron',
+    step: { kind: 'lobby' },
+    lobbyHref: '/lobby',
+  });
 
 /** Whether the one photograph carries every layering class. */
 const layered = (html: string) => {

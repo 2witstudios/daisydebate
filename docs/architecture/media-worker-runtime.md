@@ -13,8 +13,9 @@ non-system schema, UPDATE on a sequence, CREATE on the database or a schema,
 or SELECT outside the six tables below).
 
 That role (VIDEO-3.13) has SELECT on `rounds`, `round_participants`,
-`round_segments`, `media_sessions`, `media_participants` and
-`media_worker_leases`, and no write privilege. Leases, utterances,
+`round_segments`, `media_sessions`, `media_participants`,
+`media_worker_leases` and `media_floor_governance` (LAUNCH-7), and no write
+privilege. Leases, utterances,
 observations and seals move only through the signed web path, under the
 Round -> lease -> stream lock order. Locally `bun slot:up` provisions the
 `daisy_media_worker_local` loopback login and writes the slot's
@@ -25,20 +26,51 @@ broader login or an unreachable database. The worker creates no credentials and 
 service. STT preserves `openai/whisper-large-v3-turbo` explicitly at the
 capture edge.
 
-Every second the supervisor discovers sessions needing capture: not ended,
+The supervisor discovers sessions needing capture as soon as a Round's media
+session is created: that write sends the `media` wake on `daisy_work` (ADR
+0154), which the worker LISTENs for on one dedicated connection of its own.
+Discovery then passes every 200 ms while it launches capture processes or is
+woken, and backs off to once a second when idle, which bounds how late a lost
+wake leaves a session (ISSUE-1590). A session it discovers is one that is not ended,
 not unsafe, no deletion requested, Round scheduled or active, and no live
 lease. Discovery is advisory; the per-session process claims the lease
 through the signed path, which rechecks everything under locks. Each session
 gets one capture process with a fresh worker id, so a relaunch after a crash
 or exit takes the expired lease over at a new epoch instead of reusing stale
-authority. A session that was just launched is never launched twice while its
+authority. Web's claim records the span no worker held the session as a
+capture lapse (`media_capture_lapses`), whose missed speech freezes as the
+platform's loss (ADR 0973). A session that was just launched is never launched twice while its
 lease is still pending. A failing session backs off exponentially from 1 s to
 8 s after a process exits, without blocking other sessions, and a process that held for
 30 s starts that pace again. This bounds the retry only, not detection or reconnection. SIGTERM stops discovery, sends SIGTERM
 to every capture process, kills any that are still running after 20 s, and
-exits once all have exited. The supervisor logs only `server.ready`,
-`server.shutdown`, `media.discovery.failed` (`errorCode`) and
-`media.capture.failed` (`status`, `cause`, `errorCode`).
+exits once all have exited, closing its database connections, the LISTEN's included. The supervisor logs only `server.ready`,
+`server.shutdown`, `media.discovery.failed` (`errorCode`),
+`worker.wake.unavailable` (`operation`, `cause`) when its LISTEN cannot start,
+`media.capture.failed` (`status`, `cause`, `errorCode`),
+`media.capture.session_ended` (a capture process's summary) and the floor
+guard's `media.floor.*` events.
+
+The supervisor also runs the floor guard
+([ADR 0943](../decisions/0943-web-outage-closes-every-microphone.md)), once a
+second and apart from capture. It reads the database clock, web's floor
+governance and every media session not yet ended in one statement, and
+decides with a pure step (`src/floor-guard.ts`). While web governs, it asks
+web's signed guard route (`/api/internal/media/:roundId/guard`) for each
+room's credential: a token with `roomAdmin` for that room alone, for 10
+minutes, at most 16 requests a pass. Once governance lapses, 5 s after web's
+last renewal or on the last estimate while the database cannot be read, every
+pass takes publishing away from every participant who may publish,
+microphone and camera both, on every node at once, never naming a source
+(`@daisy/media/room-guard`). A pass with no database read also asks web,
+through one room's credential request, how long it still governs, and web's
+answer extends the guard's estimate, so the worker losing the database alone
+does not close a floor web still governs. Web, for its part, opens nothing
+while its own renewals do not hold. When governance is back it tells web of each
+room it closed, and web asks for that floor, so only the engine reopens a
+microphone. Every microphone grant closes within 11 s of web's last renewal
+while LiveKit answers. The guard holds no LiveKit secret and writes nothing to
+the database.
 
 A capture process reports a failure only through its exit status
 (`src/capture-exit.ts`, ISSUE-571). Each status from 8 to 127 is one

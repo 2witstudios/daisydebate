@@ -17,7 +17,10 @@ import {
   type RoundFormState,
 } from '../../features/round-runtime/command-form';
 import { idle } from '../../features/forms/form-state';
-import type { RoundCommandIds } from '../../features/round-runtime/command-ids';
+import {
+  commandIdOf,
+  type RoundCommandIds,
+} from '../../features/round-runtime/command-ids';
 import {
   useFormAction,
   useFocusAfterAnswer,
@@ -87,11 +90,14 @@ export function CommandForm({
       {'sequence' in command ? (
         <input type="hidden" name="sequence" value={command.sequence} />
       ) : null}
-      {command.type === 'accept_poi' ? (
+      {command.type === 'request_floor' ? (
+        <input type="hidden" name="kind" value={command.kind} />
+      ) : null}
+      {command.type === 'grant_floor' ? (
         <input
           type="hidden"
-          name="offererParticipantId"
-          value={command.offererParticipantId}
+          name="requesterParticipantId"
+          value={command.requesterParticipantId}
         />
       ) : null}
       {intent.participantId ? (
@@ -230,7 +236,7 @@ export function RoundCommandActions({
         <CommandForm
           key={intent.key}
           intent={intent}
-          commandId={ids[intent.type]}
+          commandId={commandIdOf(ids, intent.command)}
           version={view.version}
           segment={String(
             view.segments.find((s) => s.endedAt === null)?.sequence ?? '',

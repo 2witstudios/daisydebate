@@ -13,7 +13,7 @@ export const sampleFormatDefaults: FormatSettingDefaults = {
     countdownMs: 5_000,
   },
   'room.floor': {
-    pointsOfInformation: { enabled: false },
+    interjections: [{ kind: 'poi', enabled: false }],
     yielding: { allowed: false, returnsTime: false },
   },
 };

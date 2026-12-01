@@ -10,13 +10,14 @@ import {
   type SeatRef,
   type SideKey,
 } from '@daisy/protocol/seats';
-import { type RoundView } from '@daisy/protocol/round-view';
+import { isNamedSeat, type RoundView } from '@daisy/protocol/round-view';
 import { type SegmentType } from '@daisy/protocol/format';
 import { seatName, sideName } from '../debate-room/seat-names';
 import { sideToneOf, type SideTone } from '../debate-room/speeches';
 import { judgingClockOf } from './judging-window';
+import type { InterjectionKind } from '@daisy/protocol/interjection';
 import {
-  debaterLabel,
+  askerLabel,
   judgeKindOf,
   sameTeam,
   seatsOf,
@@ -71,7 +72,14 @@ export type ObservedStage =
   | 'between'
   | 'judging';
 
+/**
+ * A running clock and what it counts, as the debater's room carries it
+ * (PR #959): a speech or cross-examination, a prep, the countdown before a
+ * speech, or the judging window. Only a clock with a meaningful end has
+ * marks to say; the countdown says the speech it leads to (ISSUE-1581).
+ */
 type ObservedClock = {
+  readonly kind: 'speech' | 'prep' | 'countdown' | 'judging';
   readonly label: string;
   readonly remainingMs: number;
 };
@@ -110,32 +118,68 @@ const leadName = (view: RoundView, lead: SeatRef | null): string => {
     : sideName(view.rules.sides, side);
 };
 
+/** Who holds the floor, in the kind's words: the point's offerer, the bench, a raised hand. */
+const interjectionHolderLine = (kind: InterjectionKind, who: string) => {
+  switch (kind) {
+    case 'poi':
+      return `Point of information from ${who}`;
+    case 'bench':
+      return `Question from ${who}`;
+    case 'hand':
+      return `Raised hand: ${who}`;
+  }
+};
+const interjectionFallback: Readonly<Record<InterjectionKind, string>> = {
+  poi: 'the other side',
+  bench: 'the bench',
+  hand: 'a judge',
+};
+
+/** The holder by name where this viewer may know it; an unknown judge by the kind's words. */
+const holderName = (
+  view: RoundView,
+  position: RoundPosition,
+  participantId: string,
+  kind: InterjectionKind,
+) =>
+  view.participants.some((p) => isNamedSeat(p) && p.id === participantId)
+    ? askerLabel(view, position, participantId)
+    : interjectionFallback[kind];
+
 function clockOf(
   view: RoundView,
   position: RoundPosition,
   nowMs: number,
 ): ObservedClock | null {
-  if (position.stage === 'awaiting_ballot')
-    return judgingClockOf(view.waitingOn, nowMs);
+  if (position.stage === 'awaiting_ballot') {
+    const judging = judgingClockOf(view.waitingOn, nowMs);
+    return judging && { kind: 'judging', ...judging };
+  }
   const open = position.openSegment;
-  const holder = position.pointOfInformation?.holder ?? null;
+  const holder = position.interjection?.holder ?? null;
   if (open)
     return {
+      kind: 'speech',
       label:
         open.type === 'cross_ex'
           ? `Cross-examination · ${leadName(view, open.lead)} asks`
           : holder
-            ? `${open.key} · Point of information from ${debaterLabel(view, holder.participantId, 'the other side')}`
+            ? `${open.key} · ${interjectionHolderLine(holder.kind, holderName(view, position, holder.participantId, holder.kind))}`
             : `${open.key} · ${open.label}`,
       remainingMs: open.remainingMs,
     };
   if (position.prep?.phase === 'running')
     return {
+      kind: 'prep',
       label: `${sideName(view.rules.sides, position.prep.side)} prep`,
       remainingMs: position.prep.remainingMs,
     };
   if (position.countdownRemainingMs !== null)
-    return { label: 'Starts in', remainingMs: position.countdownRemainingMs };
+    return {
+      kind: 'countdown',
+      label: 'Starts in',
+      remainingMs: position.countdownRemainingMs,
+    };
   return null;
 }
 
@@ -233,6 +277,7 @@ function openingOf(
     return {
       stage: 'opening-prep',
       clock: {
+        kind: 'prep',
         label: 'Prep before the round',
         remainingMs: Math.max(0, instantMs(step.endsAt) - nowMs),
       },

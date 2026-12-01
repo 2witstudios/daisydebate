@@ -4,7 +4,7 @@ import { requireTestServices } from '@daisy/config';
 import { createId } from '@paralleldrive/cuid2';
 import { buildUserInboxTopic } from '@daisy/protocol/topics';
 import { holdForGuardian } from '../src/friends/hold-for-guardian';
-import { notificationDigestOperations } from '../src/notifications/digests';
+import { notificationEmailOperations } from '../src/notifications/emails';
 import { notificationInboxOperations } from '../src/notifications/inbox';
 import { oweNotifications } from '../src/notifications/owe';
 import { scopeTransaction } from '../src/tenant-scope';
@@ -52,13 +52,14 @@ async function seed(sql: TransactionSQL) {
   };
 }
 
-test('guardian delivery and retention enforce private role boundaries and a held digest stops standing', async () => {
+test('guardian delivery and retention enforce private role boundaries and a held email stops standing', async () => {
   await withRolledBackDatabase(databaseUrl, {
     seed,
     work: (db, { child, guardian, recent, expired }, sql) =>
       db.transaction(async (database) => {
         const inbox = notificationInboxOperations({ database });
-        const digest = notificationDigestOperations({ database });
+        const emails = notificationEmailOperations({ database });
+        const noTournament = { canReadTournament: () => false };
         const scoped = async <T>(
           subject: string,
           work: (sp: SavepointSQL) => Promise<T>,
@@ -86,15 +87,16 @@ test('guardian delivery and retention enforce private role boundaries and a held
             nextId: createId,
           }),
         );
-        const [pending] = await sql`select digest_id from notifications
-        where user_id=${child.userId} and kind='friend_request_received'`;
-        expect(typeof pending?.digest_id).toBe('string');
+        const [pending] = await sql`select e.id from notification_emails e
+        join notifications n on n.id=e.notification_id
+        where n.user_id=${child.userId} and n.kind='friend_request_received'`;
+        expect(typeof pending?.id).toBe('string');
         expect(
-          await digest.readNotificationDigestDelivery(pending!.digest_id),
+          await emails.readNotificationEmailDelivery(pending!.id, noTournament),
         ).toMatchObject({
           kind: 'send',
           userId: child.userId,
-          items: [{ kind: 'friend_request_received' }],
+          item: { kind: 'friend_request_received' },
         });
 
         for (const request of [recent, expired])
@@ -111,11 +113,12 @@ test('guardian delivery and retention enforce private role boundaries and a held
             await scopeTransaction(tx, {});
           });
         expect(
-          await digest.readNotificationDigestDelivery(pending!.digest_id),
+          await emails.readNotificationEmailDelivery(pending!.id, noTournament),
         ).toEqual({ kind: 'cancel', errorCode: 'not-owed' });
         expect<unknown>(
-          await sql`select user_id from notification_digests
-        where user_id=${guardian.userId}`,
+          await sql`select e.id from notification_emails e
+        join notifications n on n.id=e.notification_id
+        where n.user_id=${guardian.userId}`,
         ).toEqual([]);
 
         const listGuardian = () =>

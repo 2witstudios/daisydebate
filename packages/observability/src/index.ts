@@ -181,8 +181,4 @@ export { noopErrorReporter, type ErrorReporter } from './error-reporter';
 export { sampleTrace, routineSpanFilters } from './trace-sampling';
 export { tracePropagationTargets } from './trace-propagation';
 export { scrubSpan } from './scrub-span';
-export {
-  scrubEvent,
-  scrubTransaction,
-  type ScrubbableEvent,
-} from './scrub-event';
+export { scrubEvent, type ScrubbableEvent } from './scrub-event';

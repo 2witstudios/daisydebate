@@ -1,0 +1,68 @@
+2557 peer end-of-turn peer
+2557 heard peer@1000
+2557 generate peer-turn peer@1000
+2557 settle answer 1
+2557 tts "One."
+2557 settle tts "One."
+2557 peer speech-start peer
+2557 peer end-of-turn peer
+2557 abandon answer 1
+2557 heard peer@2000
+2557 generate peer-turn peer@2000
+2557 settle answer 2
+2557 tts "One."
+2557 tts "Two."
+2557 settle tts "One."
+2557 settle tts "Two."
+2557 verify
+2557 verify
+2557 token
+2557 join TR_0
+2557 begin id1 700ms in=0 at=2027-01-15T08:00:02.557Z room
+2557 clear TR_0 queued=310
+2557 verify
+2557 begin id4 700ms in=0 at=2027-01-15T08:00:02.557Z room
+2557 begin id6 260ms in=700 at=2027-01-15T08:00:03.257Z room
+2557 reveal id4 room at=2027-01-15T08:00:02.557Z
+2557 frames TR_0 x62
+2567..2797 frames TR_0 x24 every 10ms
+2807 floor room
+2807..3187 frames TR_0 x39 every 10ms
+3197 floor room
+3197..3207 frames TR_0 x2 every 10ms
+3257 close answer 2
+3257 abandon answer 2
+3257 end id4 whole
+3257 reveal id6 room at=2027-01-15T08:00:03.257Z
+3517 end id6 whole
+6603 peer speech-start peer
+6603 peer end-of-turn peer
+6603 heard peer@3000
+6603 generate peer-turn peer@3000
+6603 settle answer 3
+6603 tts "One."
+6603 tts "Two."
+6603 settle tts "One."
+6603 settle tts "Two."
+6603 peer speech-start peer
+6603 peer end-of-turn peer
+6603 abandon answer 3
+6603 heard peer@4000
+6603 generate peer-turn peer@4000
+6603 settle answer 4
+6603 close answer 4
+6603 abandon answer 4
+6603 peer end-of-turn peer
+6603 heard peer@5000
+6603 generate peer-turn peer@5000
+6603 settle answer 5
+6603 close answer 5
+6603 abandon answer 5
+6603 verify
+6603 begin id8 700ms in=0 at=2027-01-15T08:00:06.603Z room
+6603 begin id10 260ms in=700 at=2027-01-15T08:00:07.303Z room
+6603 clear TR_0 queued=310
+6603 verify
+6603 verify
+6603 frames TR_0 x31
+12603 close TR_0

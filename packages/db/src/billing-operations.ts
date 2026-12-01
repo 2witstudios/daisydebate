@@ -11,6 +11,7 @@ import { createBillingRefundActions } from './billing-refund-actions';
 import { createBillingCleanup } from './billing-cleanup';
 import { createClubSeats } from './club-seat-commands';
 import { createClubSeatReads } from './club-seat-reads';
+import { createClubManagerAdmission } from './club-manager-admission';
 import type { ClubSeatGrantProjection } from './club-seat-grants';
 import {
   createBillingPurchases,
@@ -67,6 +68,8 @@ export function billingOperations(input: {
       return createClubSeats({ ...input, grants });
     },
     clubSeatReads: createClubSeatReads(input),
+    /** A paid club admits its waiting manager (ADR 0974). */
+    clubManagerAdmission: createClubManagerAdmission(input),
     billingSynchronization(instanceId: string, grants: GrantProjections) {
       const run = currentWebTransaction(input.run, instanceId);
       return {

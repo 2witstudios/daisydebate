@@ -1,3 +1,4 @@
+import { hostWaits } from '@daisy/worker/host';
 import { expect } from 'bun:test';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { requireTestServices } from '@daisy/config';
@@ -26,7 +27,7 @@ test('rate limit admits exactly max across concurrent instances and expires atom
   withRedis(url, async ({ namespace, redis, raw, key, expireNow }) => {
     // A second client over the same namespace stands in for a second
     // application instance sharing one Redis.
-    const other = createRedis({ url, namespace });
+    const other = createRedis({ url, namespace, waits: hostWaits });
     const rule = { windowSeconds: 2, max: 7 };
     try {
       const decisions = await Promise.all(
@@ -151,6 +152,7 @@ test('rate limit reports outage as a thrown error, never an allow', async () => 
   const dead = createRedis({
     url: 'redis://127.0.0.1:1',
     namespace: 'test-outage',
+    waits: hostWaits,
   });
   try {
     await expect(

@@ -144,4 +144,71 @@ describe('InvitePeople', () => {
       ],
     });
   });
+
+  test('a host invites someone not on Daisy yet from the dialog (LAUNCH-13.8)', () => {
+    const newcomer = {
+      roomId: 'r'.repeat(24),
+      action: async () => ({ kind: 'idle' }) as const,
+      emailOffered: true,
+    };
+    const withNewcomer = dialogOf(
+      renderAccessible(
+        <InvitePeople
+          invitations={[]}
+          action={action}
+          competitor="side"
+          newcomer={newcomer}
+        />,
+      ),
+    );
+    const emailButton = withNewcomer.get(
+      'button',
+      'Email the invitation',
+      hidden,
+    );
+    const offered = {
+      heading: withNewcomer.has('heading', 'Not on Daisy yet?', hidden),
+      email: emailButton.getAttribute('value'),
+      link: withNewcomer
+        .get('button', 'Create a one-person link', hidden)
+        .getAttribute('value'),
+      room: posted(emailButton).roomId,
+    };
+    const youthHost = dialogOf(
+      renderAccessible(
+        <InvitePeople
+          invitations={[]}
+          action={action}
+          competitor="side"
+          newcomer={{ ...newcomer, emailOffered: false }}
+        />,
+      ),
+    );
+    const youth = {
+      email: youthHost.has('button', 'Email the invitation', hidden),
+      link: youthHost.has('button', 'Create a one-person link', hidden),
+    };
+    const without = dialogOf(render([])).has(
+      'heading',
+      'Not on Daisy yet?',
+      hidden,
+    );
+    assert({
+      given: 'the dialog with and without a newcomer action',
+      should:
+        'offer email and a one-person link for this Room only when given one, and a link only to a host under 18',
+      actual: { offered, youth, without },
+      expected: {
+        offered: {
+          heading: true,
+          email: 'email',
+          link: 'link',
+          room: newcomer.roomId,
+        },
+        // A host under 18 shares links only (DEC-560).
+        youth: { email: false, link: true },
+        without: false,
+      },
+    });
+  });
 });

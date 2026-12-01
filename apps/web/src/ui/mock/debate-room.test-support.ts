@@ -2,7 +2,6 @@ import type { CompetitionType } from '@daisy/protocol/round';
 import type { SeatRef } from '@daisy/protocol/seats';
 import type { ChatMessage } from '../../features/debate-room/chat';
 import type { SpeechSlot } from '../../features/debate-room/speeches';
-import { judgingClockOf } from '../../features/round-runtime/judging-window';
 import type { RoundPhase } from '../../features/debate-room/layout';
 import type { Debater, RoundSnapshot } from '../debate-room/round';
 
@@ -148,34 +147,36 @@ const phases: Readonly<
 > = {
   'opponent-speaking': {
     liveIndex: 4,
-    clock: { label: '1AR', remainingMs: 166_000 },
+    clock: { kind: 'speech', label: '1AR', remainingMs: 166_000 },
     micLive: false,
     prepMs: 72_000,
   },
   'cross-ex': {
     liveIndex: 1,
-    clock: { label: 'CX · You ask', remainingMs: 108_000 },
+    clock: { kind: 'speech', label: 'CX · You ask', remainingMs: 108_000 },
     micLive: true,
     prepMs: 120_000,
   },
   prep: {
     liveIndex: 5,
-    clock: { label: 'Your prep', remainingMs: 48_000 },
+    clock: { kind: 'prep', label: 'Your prep', remainingMs: 48_000 },
     micLive: false,
     prepMs: 48_000,
   },
   'own-speech': {
     liveIndex: 5,
-    clock: { label: 'NR', remainingMs: 192_000 },
+    clock: { kind: 'speech', label: 'NR', remainingMs: 192_000 },
     micLive: true,
     prepMs: 0,
   },
   judging: {
     liveIndex: 7,
-    clock: judgingClockOf(
-      { state: 'human_window', deadlineAt: new Date(1_800_000).toISOString() },
-      350_000,
-    ),
+    // The human window, its deadline at 1_800_000 ms, read at 350_000 ms.
+    clock: {
+      kind: 'judging',
+      label: 'Judging window',
+      remainingMs: 1_450_000,
+    },
     micLive: true,
     prepMs: 0,
   },
@@ -246,7 +247,7 @@ export function sampleRound(
       },
     ],
     micLive: at.micLive,
-    point: null,
+    interjection: null,
     prepCalled: null,
     channels: [
       { id: 'round', title: 'round' },

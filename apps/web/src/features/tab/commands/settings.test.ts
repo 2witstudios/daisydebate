@@ -33,7 +33,7 @@ const format: FormatSettingDefaults = {
     countdownMs: 5_000,
   },
   'room.floor': {
-    pointsOfInformation: null,
+    interjections: [],
     yielding: { allowed: false, returnsTime: false },
   },
 };
@@ -142,7 +142,7 @@ const atEvent = {
   eventId: 'ld',
 } as const;
 const floor = (points: boolean): SettingValues['room.floor'] => ({
-  pointsOfInformation: points ? { enabled: false } : null,
+  interjections: points ? [{ kind: 'poi', enabled: false }] : [],
   yielding: { allowed: true, returnsTime: false },
 });
 

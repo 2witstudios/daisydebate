@@ -25,6 +25,7 @@ import {
   requestSeasonHistory,
   requestMemberProfile,
 } from '../../../../features/profile/page-reads';
+import { offersFirstRound } from '../../../../features/profile/read-profile';
 import { ProfileFriendActions } from '../../../../ui/friends/profile-friend-actions';
 import { relationTo } from '../../../../ui/friends/friends';
 import { friendAction } from '../../friends/actions';
@@ -36,6 +37,8 @@ import { readFriends } from '../../friends/read-friends';
 import { MessageUserButton } from '../../../../ui/messaging/message-user-button';
 import { createConversationAction } from '../../messages/new/actions';
 import { reportNotice } from '../../../../features/content-moderation/submit-report';
+import { requestLandingLobby } from '../../../../features/lobby/page-reads';
+import { playHref } from '../../../../features/destinations/destinations';
 import { ProfileReports } from '../../../../ui/profile/profile-reports/profile-reports';
 
 export const metadata: Metadata = { title: 'Profile' };
@@ -60,11 +63,16 @@ export default async function ProfileRoute({
   // Round the viewer may list. Either way there is no such page.
   const profile = await requestMemberProfile(name.username, query.data);
   if (profile === null) notFound();
-  const [standings, seasonHistory, ownDivision] = await Promise.all([
-    requestMemberStandings(profile.username),
-    requestSeasonHistory(profile.username),
-    requestMemberDivision(),
-  ]);
+  const [standings, seasonHistory, ownDivision, firstRoundLobby] =
+    await Promise.all([
+      requestMemberStandings(profile.username),
+      requestSeasonHistory(profile.username),
+      requestMemberDivision(),
+      // Only the owner's first-Round link reads their lobby; without it, the Lobby.
+      offersFirstRound(profile, query.data.before !== undefined)
+        ? requestLandingLobby().catch(() => null)
+        : null,
+    ]);
   const live = await requestLiveRoundsOf([profile.username]);
   const toward = !profile.me && !profile.closed;
   const member = (await requestIdentity()).state === 'member';
@@ -81,6 +89,7 @@ export default async function ProfileRoute({
       }
       profile={profile}
       liveRound={live.get(profile.username) ?? null}
+      lobbyHref={playHref(firstRoundLobby?.id ?? null)}
       paged={query.data.before !== undefined}
       reports={
         toward && member ? (

@@ -22,7 +22,11 @@ const HeroBannerWithLink = () =>
   h(HeroBanner, { requestLink: () => Promise.resolve(initialLinkForm) });
 
 const MemberHeroWithoutRoom = () =>
-  h(MemberHero, { username: 'ada-byron', activeRoom: null });
+  h(MemberHero, {
+    username: 'ada-byron',
+    step: { kind: 'lobby' },
+    lobbyHref: '/lobby',
+  });
 
 describe('dashboard photographs (ISSUE-19)', () => {
   const surfaces: ReadonlyArray<[string, ComponentType, string, string]> = [

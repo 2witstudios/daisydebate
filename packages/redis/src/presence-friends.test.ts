@@ -1,7 +1,7 @@
 import { createId } from '@paralleldrive/cuid2';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { PRESENCE_ACTORS_MAX } from './presence-scripts';
-import { createTestRedis } from './test-support';
+import { createTestRedis } from './redis.test-support';
 
 setupRitewayBun();
 

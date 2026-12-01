@@ -1,4 +1,5 @@
 import { instantMs } from '@daisy/clock';
+import { interjectionDefaults } from '@daisy/protocol/interjection';
 import { assertRejects } from '@daisy/errors/testing';
 import { roundLifecycleFault } from '@daisy/protocol/round-lifecycle';
 import { runtimeCheckpointSchema } from '@daisy/protocol/round';
@@ -22,6 +23,7 @@ import {
   oneOnOneRules,
   oneOnOneSeats,
   roundAt,
+  governedThroughout,
 } from './runtime.test-support';
 import { teamActors, teamRules, teamSeats } from './team-round.test-support';
 
@@ -42,11 +44,11 @@ const commands: readonly RoundCommand['type'][] = [
   'cancel_prep',
   'start_speech',
   'yield',
-  'offer_poi',
-  'withdraw_poi',
-  'accept_poi',
-  'decline_poi',
-  'end_poi',
+  'request_floor',
+  'withdraw_request',
+  'grant_floor',
+  'decline_requests',
+  'end_interjection',
   'forfeit',
 ];
 
@@ -69,6 +71,34 @@ const team: WalkedRound = {
   rules: teamRules(),
   seats: teamSeats(),
   actors: [teamActors.aff1, teamActors.aff2, teamActors.neg1, teamActors.neg2],
+  stepMs: 12_000,
+};
+
+/**
+ * A bench Round (INTJ-4, INTJ-5): the judge's question takes a clear floor at
+ * once in every speech and stops the clock, beside points of information
+ * from the other side. One judge never queues; the queue is the interjection
+ * tests' to walk.
+ */
+const bench: WalkedRound = {
+  rules: teamRules({
+    interjections: [
+      interjectionDefaults.poi,
+      {
+        ...interjectionDefaults.bench,
+        clock: 'stops',
+        maxDurationMs: 20_000,
+      },
+    ],
+  }),
+  seats: teamSeats(),
+  actors: [
+    teamActors.aff1,
+    teamActors.aff2,
+    teamActors.neg1,
+    teamActors.neg2,
+    teamActors.judge,
+  ],
   stepMs: 12_000,
 };
 
@@ -114,7 +144,12 @@ const walk = (
     segments: readonly HydratedSegment[],
   ): RoundRuntime =>
     createRoundRuntime({
-      round: { ...round, id: 'round-1' },
+      round: {
+        ...round,
+        id: 'round-1',
+        botInterjections: false,
+        control: governedThroughout,
+      },
       rules,
       participants: seats,
       checkpoint: round.checkpoint,
@@ -143,10 +178,10 @@ const walk = (
   const tick = (now: string) => runtime.tick(now);
   // A press names a segment near where the Round is, as a client would, so
   // most are current and some are stale.
-  const standingOffers = (): readonly string[] => {
-    const point = runtime.checkpoint().point_of_information;
-    return point.phase === 'offered'
-      ? point.offers.map((offer) => offer.participant_id)
+  const standingRequests = (): readonly string[] => {
+    const interjection = runtime.checkpoint().interjection;
+    return interjection.phase === 'requested'
+      ? interjection.requests.map((request) => request.participant_id)
       : seats.map((seat) => seat.id);
   };
   const command = (now: string) => {
@@ -160,13 +195,15 @@ const walk = (
     const pressed: RoundCommand =
       type === 'forfeit'
         ? { type }
-        : type === 'accept_poi'
+        : type === 'grant_floor'
           ? {
               type,
               sequence,
-              offererParticipantId: pick(standingOffers()),
+              requesterParticipantId: pick(standingRequests()),
             }
-          : { type, sequence };
+          : type === 'request_floor'
+            ? { type, sequence, kind: pick(['poi', 'bench', 'hand'] as const) }
+            : { type, sequence };
     return runtime.execute({ command: pressed, actorId: pick(actors), now });
   };
   const incident = (now: string) =>
@@ -194,7 +231,8 @@ const walk = (
       .filter((row) => actors.includes(row.actorId))
       .flatMap((seat) =>
         roundControlsAt({
-          round,
+          // The projection carries no frozen release fact: bots never interject here.
+          round: { ...round, botInterjections: false },
           segments,
           checkpoint: round.checkpoint,
           rules,
@@ -206,7 +244,7 @@ const walk = (
             (option) =>
               option.legal &&
               // Endings come from the random presses; these keep a Round going.
-              !['forfeit', 'leave', 'yield', 'decline_poi'].includes(
+              !['forfeit', 'leave', 'yield', 'decline_requests'].includes(
                 option.command.type,
               ),
           )
@@ -242,7 +280,11 @@ const walk = (
       seen.add(`${round.status}/${round.currentStage ?? '-'}`);
       seen.add(`incident ${round.checkpoint.incident.phase}`);
       seen.add(`prep ${round.checkpoint.prep.phase}`);
-      seen.add(`poi ${round.checkpoint.point_of_information.phase}`);
+      seen.add(`interjection ${round.checkpoint.interjection.phase}`);
+      const { interjection } = round.checkpoint;
+      if (interjection.phase === 'speaking')
+        seen.add(`speaking ${interjection.kind}`);
+      if (round.checkpoint.request_cooldowns.length > 0) seen.add('cooldown');
       const checkpoint = runtimeCheckpointSchema.safeParse(round.checkpoint);
       const found = [
         roundLifecycleFault(round),
@@ -279,24 +321,27 @@ const walk = (
 const seeds = [1, 5, 6, 8, 10, 13, 14];
 /** Team Rounds through called prep, partner prep and points of information offered, taken and given back. */
 const teamSeeds = Array.from({ length: 16 }, (_, index) => index + 1);
+/** Bench Rounds through judges' questions, a stopped clock and a queue. */
+const benchSeeds = Array.from({ length: 12 }, (_, index) => index + 1);
 
 test('every state the engine projects is one the contracts hold', () => {
   const seen = new Set<string>();
   assert({
     given:
-      'seven seeded one-on-one Rounds and sixteen team Rounds of ticks, every command from every debater, presses of what each seat is offered, and platform pauses and resumes, each step hydrated again from what it projected',
+      'seven seeded one-on-one Rounds, sixteen team Rounds and twelve bench Rounds of ticks, every command from every seat, presses of what each seat is offered, and platform pauses and resumes, each step hydrated again from what it projected',
     should:
       'project only lifecycles, checkpoints and stages the wire contracts and the hydration check accept, and never refuse a command the browser was offered as legal',
     actual: [
       ...seeds.flatMap((seed) => walk(seed, seen)),
       ...teamSeeds.flatMap((seed) => walk(seed, seen, team)),
+      ...benchSeeds.flatMap((seed) => walk(seed, seen, bench)),
     ],
     expected: [],
   });
   assert({
     given: 'those walks',
     should:
-      'have passed through every stage, both endings, a platform hold, every prep state and every point-of-information state',
+      'have passed through every stage, both endings, a platform hold, every prep state, every interjection state, a cooldown and both kinds speaking',
     actual: [...seen].sort(),
     expected: [
       'abandoned/-',
@@ -308,14 +353,17 @@ test('every state the engine projects is one the contracts hold', () => {
       'incident none',
       'incident paused',
       'incident resuming',
-      'poi none',
-      'poi offered',
-      'poi speaking',
+      'interjection none',
+      'interjection requested',
+      'interjection speaking',
+      'cooldown',
       'prep called',
       'prep idle',
       'prep lead',
       'prep running',
-    ],
+      'speaking bench',
+      'speaking poi',
+    ].sort(),
   });
   // Each step builds a runtime again; a slow runner needs more than the default.
 }, 60_000);
@@ -354,7 +402,7 @@ test('a stored stage the clock does not derive is corruption', async () => {
     });
 });
 
-test('a checkpoint whose prep or point disagrees with the segment rows is refused (INTX-1)', async () => {
+test('a checkpoint whose prep or interjection disagrees with the segment rows is refused (INTX-1, INTJ-2)', async () => {
   const speech = {
     id: 'segment-1',
     sequence: 0,
@@ -380,14 +428,33 @@ test('a checkpoint whose prep or point disagrees with the segment rows is refuse
       { ...emptyCheckpoint, prep: { phase: 'called', side: 'affirmative' } },
     ],
     [
-      'a point of information in a speech that takes none',
+      'an interjection in a speech that takes none',
       [speech],
       {
         ...emptyCheckpoint,
-        point_of_information: {
+        interjection: {
           phase: 'speaking',
           holder_participant_id: oneOnOneSeats[1].id,
-          accepted_at: roundAt(20_000),
+          kind: 'poi',
+          granted_at: roundAt(20_000),
+          queue: [],
+        },
+      },
+    ],
+    [
+      'a request standing with no live segment',
+      [],
+      {
+        ...emptyCheckpoint,
+        interjection: {
+          phase: 'requested',
+          requests: [
+            {
+              participant_id: oneOnOneSeats[1].id,
+              kind: 'poi',
+              requested_at: roundAt(20_000),
+            },
+          ],
         },
       },
     ],

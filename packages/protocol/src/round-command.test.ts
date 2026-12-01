@@ -25,10 +25,10 @@ test('shared Round commands validate their complete trust boundary', () => {
       {
         ...envelope,
         command: {
-          type: 'accept_poi',
+          type: 'grant_floor',
           participantId: 'p'.repeat(24),
           sequence: 0,
-          offererParticipantId: 'o'.repeat(24),
+          requesterParticipantId: 'o'.repeat(24),
         },
       },
       true,
@@ -44,7 +44,7 @@ test('shared Round commands validate their complete trust boundary', () => {
       {
         ...envelope,
         command: {
-          type: 'accept_poi',
+          type: 'grant_floor',
           participantId: 'p'.repeat(24),
           sequence: 0,
         },

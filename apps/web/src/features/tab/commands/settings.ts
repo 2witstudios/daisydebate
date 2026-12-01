@@ -366,14 +366,24 @@ const enforcedAbove = (
   );
 };
 
-/** A floor fits a format when it is null exactly where the format forbids. */
+/**
+ * A floor fits a format when it chooses for exactly the interjection kinds
+ * the format offers, and is null exactly where the format forbids yielding.
+ */
 const floorFits = (
   value: FormatSettingDefaults['room.floor'],
   format: FormatSettingDefaults,
-): boolean =>
-  (value.pointsOfInformation === null) ===
-    (format['room.floor'].pointsOfInformation === null) &&
-  (value.yielding === null) === (format['room.floor'].yielding === null);
+): boolean => {
+  const kinds = (floor: FormatSettingDefaults['room.floor']) =>
+    floor.interjections
+      .map((setting) => setting.kind)
+      .sort()
+      .join();
+  return (
+    kinds(value) === kinds(format['room.floor']) &&
+    (value.yielding === null) === (format['room.floor'].yielding === null)
+  );
+};
 
 /** The values a template's chain enforces. */
 const enforcedBy = (

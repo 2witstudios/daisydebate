@@ -1,10 +1,10 @@
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import {
-  canClaimPreapproval,
   decidePreapprovalChange,
   preapprovalEmailSchema,
 } from './beta-preapproval';
 import { normalizeEmail } from './email';
+import { canBeAdmittedByClaim } from './beta-access';
 setupRitewayBun();
 describe('beta email preapproval policy', () => {
   test('email identity preserves provider-specific addressing', () => {
@@ -47,7 +47,7 @@ describe('beta email preapproval policy', () => {
         'pending, unverified, erased, moderated, revoked, approved and age-ineligible identities',
       should:
         'admit only verified unrestricted pending accounts aged 13+ (decision 88)',
-      actual: cases.map(canClaimPreapproval),
+      actual: cases.map(canBeAdmittedByClaim),
       expected: [
         true,
         false,

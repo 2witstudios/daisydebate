@@ -136,9 +136,11 @@
      competition, sky for practice, teal for rooms, plum for bots. Each is
      text ink on the page's cards, with a soft tint behind chips and icons.
      Gold stays for honours and events. */
-  --hue-clay: light-dark(#a64a2c, #e8957a);
+  /* Clay's light ink reaches 4.5:1 on its own tint over the page itself,
+     where the round bar's side chip sits (LAUNCH-12.5; it was #a64a2c, 4.42). */
+  --hue-clay: light-dark(#a0472a, #e8957a);
   --hue-clay-soft: light-dark(
-    rgba(166, 74, 44, 0.1),
+    rgba(160, 71, 42, 0.1),
     rgba(232, 149, 122, 0.14)
   );
   --hue-sky: light-dark(#2a62a3, #7fb8e8);

@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import type {
-  EntryStatus,
-  HostEntries as Read,
+import {
+  entryStatusLabels,
+  type EntryStatus,
+  type HostEntries as Read,
 } from '../../../features/tab/entries';
 import type { TimelineRail } from '../../../features/tab/tournament';
 import { EntrySummary } from './entry-summary';
@@ -13,14 +14,16 @@ import { HostShell } from '../host-shell/host-shell';
 import { ListCard, ListRow } from '../list-card/list-card';
 import { EntriesTabs } from './entries-tabs';
 
-const statusLabels: Readonly<Record<EntryStatus, string>> = {
-  accepted: 'Accepted',
-  not_answered: 'Not answered',
-  waiting_guardian: 'Waiting on a guardian',
-  withdrawn: 'Withdrawn',
+/** Every entry, grouped by the responsible adult who answers for it. */
+/** Accepted reads as done, one still waiting as live, an ended entry muted. */
+const entryStatusTone: Readonly<Record<EntryStatus, string>> = {
+  accepted: 'text-accent',
+  not_answered: 'text-live',
+  waiting_guardian: 'text-live',
+  declined: 'text-ink-muted',
+  withdrawn: 'text-ink-muted',
 };
 
-/** Every entry, grouped by the responsible adult who answers for it. */
 export function HostEntries({
   rail,
   entries,
@@ -28,6 +31,8 @@ export function HostEntries({
   judgesHref,
   obligationEditor,
   notice,
+  registration,
+  decisions = {},
 }: {
   readonly rail: TimelineRail;
   readonly entries: Read;
@@ -36,18 +41,17 @@ export function HostEntries({
   readonly obligationEditor?: ReactNode;
   /** A status panel under the header: the hosting tier's entry limit (ADR 0149). */
   readonly notice?: ReactNode;
+  /** Whether the event takes entries, and the control that opens or closes it. */
+  readonly registration?: ReactNode;
+  /** The accept and decline controls of each pending entry, by entry id. */
+  readonly decisions?: Readonly<Record<string, ReactNode>>;
 }) {
   return (
     <HostShell rail={rail} current="entries">
       <EventSwitcher event={entries.event} />
-      <PageHeader
-        title="Entries"
-        lede={entries.lede}
-        actions={entries.actions.map((action) => (
-          <ActionButton key={action.label} action={action} />
-        ))}
-      />
+      <PageHeader title="Entries" lede={entries.lede} />
       {notice}
+      {registration}
       <EntriesTabs
         counts={entries.tabs}
         selected="debaters"
@@ -55,7 +59,7 @@ export function HostEntries({
         judgesHref={judgesHref}
       />
       {entries.groups.length > 10 ? (
-        <EntrySummary entries={entries} />
+        <EntrySummary entries={entries} decisions={decisions} />
       ) : (
         <ListCard>
           {entries.groups.map((group) => (
@@ -78,20 +82,21 @@ export function HostEntries({
               <ul>
                 {group.entries.map((entry) => (
                   <ListRow
-                    key={entry.name}
+                    key={entry.id}
                     title={entry.name}
                     facts={entry.facts}
                     trailing={
-                      <span
-                        className={cn(
-                          'text-sm font-strong',
-                          entry.status === 'accepted'
-                            ? 'text-accent'
-                            : 'text-live',
-                        )}
-                      >
-                        {statusLabels[entry.status]}
-                      </span>
+                      <>
+                        <span
+                          className={cn(
+                            'text-sm font-strong',
+                            entryStatusTone[entry.status],
+                          )}
+                        >
+                          {entryStatusLabels[entry.status]}
+                        </span>
+                        {decisions[entry.id]}
+                      </>
                     }
                   />
                 ))}

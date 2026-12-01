@@ -33,7 +33,9 @@ const declared = [
 const config: KnipConfig = {
   workspaces: {
     'apps/web': {
-      entry: declared,
+      // ISSUE-620: fly.toml's release_command runs this in the release
+      // machine (ADR 0940).
+      entry: [...declared, 'src/release-check.ts!'],
       // The start script is classified as a development entry by Knip's
       // script parser. The Next plugin also reads routes from next.config.ts.
       next: { entry: ['src/server/start.ts'] },

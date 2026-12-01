@@ -306,7 +306,7 @@ const rankedRecord = (
         countdownMs: 0,
         interaction: {
           yield: null,
-          pointsOfInformation: { allowed: false as const },
+          interjections: [],
         },
       },
     },
@@ -407,7 +407,7 @@ test('actual standings fold keeps different rank-drop values for equal result ag
       inRoundPrepMsPerSide: 0,
       countdownMs: 0,
     },
-    'room.floor': { pointsOfInformation: null, yielding: null },
+    'room.floor': { interjections: [], yielding: null },
   });
   const values = records.map((record) => {
     const answer = projectResultCompetition(

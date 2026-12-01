@@ -114,21 +114,14 @@ const roomViewFields = z.strictObject({
   viewerMayDebate: z.boolean().optional(),
   /**
    * Host-only display of what seating an AI judge means here (WATCH-16):
-   * free (ranked, or the free bot Round's judge), included (Premium),
-   * premium (the free one is used), with-bot (the free one comes only with
-   * the free bot Round), not-included (the account holds no AI judging for
-   * any other reason) or fair-use (today's abuse ceiling). Never a count.
+   * free (ranked, or the host's one free AI-judged casual Round, DEC-515),
+   * included (Premium), premium (the free one is used), not-included (the
+   * account holds no AI judging for any other reason) or fair-use (today's
+   * abuse ceiling). Never a count.
    * The seat command rechecks it under the host's fence. Null for anyone else.
    */
   aiJudgeSeating: z
-    .enum([
-      'free',
-      'included',
-      'premium',
-      'with-bot',
-      'not-included',
-      'fair-use',
-    ])
+    .enum(['free', 'included', 'premium', 'not-included', 'fair-use'])
     .nullable(),
   /**
    * This viewer's standing on the season's content waiver (WATCH-15), for a

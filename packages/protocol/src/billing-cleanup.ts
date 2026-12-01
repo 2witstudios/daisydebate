@@ -96,6 +96,13 @@ export const cleanupBounds = {
   progressMs: 1_000,
   recheckMs: 86_400_000,
   maxPage: 20,
+  /**
+   * How long a closure cleanup may stay owed from when its obligation began
+   * before the operator is alerted (LAUNCH-15.3). A cleanup that makes
+   * progress takes seconds to minutes; this sits above the privacy jobs' one
+   * hour retry ceiling, so one failed Stripe call never alerts.
+   */
+  overdueMs: 7_200_000,
 } as const;
 const at = instantMs;
 function laneId(lane: CleanupLane, id: string) {
@@ -227,6 +234,21 @@ export function cleanupWork(value: CleanupState): CleanupWork | null {
   return value.kind === 'deleting'
     ? { kind: 'delete' }
     : { kind: 'scan', lane: value.turn, scan: value.scans[value.turn] };
+}
+/** What a cleanup is doing now: a lane's scan, an invoice's identity, or the customer delete. */
+export const cleanupSteps = [
+  ...cleanupLanes,
+  'invoice-identity',
+  'customer-delete',
+] as const;
+export type CleanupStep = (typeof cleanupSteps)[number];
+/** The step an owed cleanup is on; one never claimed is about to scan purchases. */
+export function cleanupStep(value: CleanupState | null): CleanupStep | null {
+  if (value === null) return 'purchases';
+  const work = cleanupWork(value);
+  if (work === null) return null;
+  if (work.kind === 'invoice-identity') return 'invoice-identity';
+  return work.kind === 'delete' ? 'customer-delete' : work.lane;
 }
 export function currentCleanup(value: CleanupState, context: CleanupContext) {
   return (

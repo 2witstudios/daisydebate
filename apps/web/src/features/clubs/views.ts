@@ -2,6 +2,7 @@ import type { ClubSeatingRead } from '@daisy/db/stores/billing';
 import { instantMs } from '@daisy/clock';
 import { z } from 'zod';
 import { subscriptionAccess } from '@daisy/auth/authorization';
+import { paidThrough } from '@daisy/protocol/billing';
 import {
   fundedSeats,
   liveInvitations,
@@ -18,13 +19,36 @@ const club = z.strictObject({
   handle: z.string().min(3).max(40),
   kind: z.enum(['school', 'family']),
 });
+/** Every state a club plan can be in, as copy shows it. */
+const clubPlanStates = [
+  'none',
+  'starting',
+  'active',
+  'cancelled',
+  'payment-due',
+  'ended',
+] as const;
+type ClubPlanState = (typeof clubPlanStates)[number];
+
 /**
- * The club plan as copy shows it. `none` is before a first payment;
- * `payment-due` is the renewal grace; `ended` is a lapsed or cancelled plan.
+ * Seats can be given while the plan is paid, cancelled to its period's end or
+ * in its renewal grace: exactly when the manager's seat commands admit an
+ * invitation or an assignment (`runClubManagerCommand`).
+ */
+export const clubPlanSeats = (state: ClubPlanState): boolean =>
+  state === 'active' || state === 'cancelled' || state === 'payment-due';
+
+/**
+ * The club plan as copy shows it. `none` is before any paid Checkout;
+ * `starting` is a completed Checkout whose first invoice is not yet verified
+ * paid; `payment-due` is the renewal grace; `ended` is a lapsed or cancelled
+ * plan.
  */
 const plan = z.strictObject({
-  state: z.enum(['none', 'active', 'cancelled', 'payment-due', 'ended']),
+  state: z.enum(clubPlanStates),
   seatCount: z.number().int().min(0).max(200),
+  /** The seats last chosen at Checkout; null before any purchase. */
+  chosenSeatCount: z.number().int().min(1).max(200).nullable(),
   seatsUsed: z.number().int().min(0).max(400),
   lowestSeatCount: z.number().int().min(1).max(400),
   /** The renewal (or end) of the paid period; the grace end while payment is due. */
@@ -90,6 +114,23 @@ export const clubBillingViewSchema = z.strictObject({
 });
 export type ClubBillingView = z.infer<typeof clubBillingViewSchema>;
 
+/**
+ * /clubs (LAUNCH-19.6): the clubs the person manages, the club whose seat
+ * gives them Premium, and whether a club can be started (and paid for) here.
+ */
+export const clubsIndexViewSchema = z.strictObject({
+  clubs: z.array(club.pick({ id: true, name: true, kind: true })).max(50),
+  seat: z
+    .strictObject({
+      id,
+      club: z.string().min(1).max(120),
+      manager: z.string().min(1).max(200),
+    })
+    .nullable(),
+  startable: z.boolean(),
+});
+export type ClubsIndexView = z.infer<typeof clubsIndexViewSchema>;
+
 export const clubInvitationViewSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('open'),
@@ -99,6 +140,8 @@ export const clubInvitationViewSchema = z.discriminatedUnion('kind', [
     expiresAt: z.iso.datetime(),
     /** The invitee pays for Premium themselves; that subscription stays until they cancel it. */
     ownPremium: z.boolean(),
+    /** The invitee debates on the Youth ladder: the media-release step follows (LAUNCH-19.11). */
+    youth: z.boolean(),
   }),
   z.strictObject({
     kind: z.enum(['expired', 'seated-here', 'seated-elsewhere']),
@@ -128,12 +171,13 @@ function planView(read: ClubSeatingRead) {
   const access = evidence
     ? subscriptionAccess(evidence, read.now)
     : ({ kind: 'none' } as const);
-  const period =
-    evidence && evidence.settlement.kind !== 'unpaid'
-      ? evidence.settlement.kind === 'renewal_failed'
-        ? evidence.settlement.previous.period
-        : evidence.settlement.period
-      : null;
+  // The current period: during a due renewal, the one Stripe is collecting
+  // (a seat change prorates against it), otherwise the last paid one.
+  const period = evidence
+    ? evidence.settlement.kind === 'renewal_due'
+      ? evidence.settlement.period
+      : (paidThrough(evidence.settlement)?.period ?? null)
+    : null;
   // Checkout completed but the first invoice is not yet verified paid: the
   // plan is still starting, not ended.
   const starting =
@@ -141,27 +185,37 @@ function planView(read: ClubSeatingRead) {
     evidence.settlement.kind === 'unpaid' &&
     ['incomplete', 'active', 'trialing'].includes(evidence.lifecycle);
   const state =
-    evidence === null || starting
+    evidence === null
       ? 'none'
-      : access.kind === 'paid'
-        ? read.plan.renewalOff
-          ? 'cancelled'
-          : 'active'
-        : access.kind === 'grace'
-          ? 'payment-due'
-          : 'ended';
+      : starting
+        ? 'starting'
+        : access.kind === 'paid' ||
+            (access.kind === 'grace' && access.renewal === 'due')
+          ? read.plan.renewalOff
+            ? 'cancelled'
+            : 'active'
+          : access.kind === 'grace'
+            ? 'payment-due'
+            : 'ended';
   const unit = read.plan.amountMinor ?? clubSeatOffer.unitAmount;
   return plan.parse({
     state,
     seatCount,
+    chosenSeatCount: read.plan.chosenSeatCount,
     seatsUsed: seatsUsed(seating, read.now),
     lowestSeatCount: lowestSeatCount(seating, read.now),
+    // A due renewal renews at the end of the period Stripe is collecting;
+    // with renewal off it is not collected, and the plan ends with its grace.
     renewsAt:
       access.kind === 'none'
         ? null
-        : access.kind === 'grace'
-          ? access.expiresAt
-          : access.period.endsAt,
+        : access.kind === 'paid'
+          ? access.period.endsAt
+          : access.renewal === 'failed' || read.plan.renewalOff
+            ? access.expiresAt
+            : evidence?.settlement.kind === 'renewal_due'
+              ? evidence.settlement.period.endsAt
+              : access.period.endsAt,
     periodStartsAt: period?.startsAt ?? null,
     periodEndsAt: period?.endsAt ?? null,
     seatPriceMinor: unit,

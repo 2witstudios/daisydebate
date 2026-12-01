@@ -1,6 +1,6 @@
 import { expect } from 'bun:test';
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
-import { createOfflineRedis, createTestRedis } from './test-support';
+import { createOfflineRedis, createTestRedis } from './redis.test-support';
 
 setupRitewayBun();
 

@@ -3,6 +3,7 @@ import { test, expect } from './support/fixtures';
 import { signUpBotDebater, origin } from './support/accounts';
 import { readRoomBotRoster } from './support/ai-cast';
 import { reread } from './support/room-launch-flow';
+import { assertNoSeriousFindings } from './support/axe';
 import { systemId } from '@daisy/clock';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -54,7 +55,7 @@ test('locked features show the upgrade panel in place, keep native withdrawal an
   await withdraw('capture', username);
   await page.goto('/rooms/' + roomId);
   const view = await reread(page.request, roomId);
-  expect(view.aiJudgeSeating).toBe('not-included');
+  expect(view.aiJudgeSeating).toBe('premium');
   expect(view.captureOffer).toBe('premium');
   const judgeNotice = page
     .getByRole('status')
@@ -68,6 +69,8 @@ test('locked features show the upgrade panel in place, keep native withdrawal an
   });
   await expect(judgeLink).toBeVisible();
   await expect(judgeLink).toHaveAttribute('href', '/premium');
+  // LAUNCH-12.1: a Room's locked features, each with its upgrade panel.
+  await assertNoSeriousFindings(page);
   await expect(
     judgeNotice.getByRole('button', { name: 'Invite a judge', exact: true }),
   ).toBeVisible();

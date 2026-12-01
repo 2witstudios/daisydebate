@@ -1,7 +1,7 @@
-import { Announcement } from '../components/announcement/announcement';
 import { formatCountdown } from '../../lib/clock-display';
 import { cn } from '../cn';
 import type { RoundSnapshot } from './round';
+import { interjectionWords } from '../../features/debate-room/vocabulary';
 
 type Notice = {
   readonly tone: 'point' | 'protected' | 'info';
@@ -11,55 +11,75 @@ type Notice = {
   readonly timer?: string;
 };
 
-/** What a point of information means to this seat now, in the room's words (INTX-18). */
-const pointNotice = (
-  point: NonNullable<RoundSnapshot['point']>,
+/**
+ * What the segment's interjection means to this seat now, in its kind's
+ * words (INTX-18, INTJ-14): the holder's floor and its maximum, the requests
+ * an answerer sees with their lapse, a requester's own lapse, and the
+ * protected time before and after, each as a countdown.
+ */
+/** A title that may begin with a sentence's words ("the judge…") starts with a capital. */
+const titled = (text: string) =>
+  text.charAt(0).toLocaleUpperCase() + text.slice(1);
+
+const interjectionNotice = (
+  interjection: NonNullable<RoundSnapshot['interjection']>,
 ): Notice | null => {
-  const { holder, offers, role, window } = point;
-  if (holder)
+  const { holder, requests, role, window, kind } = interjection;
+  const words = interjectionWords[holder?.kind ?? kind];
+  if (holder) {
+    const clock = holder.clockStopped
+      ? 'The speech clock is stopped until the floor returns.'
+      : 'The speech clock keeps running.';
     return {
       tone: 'point',
       title:
         role === 'holder'
-          ? 'Your point of information'
-          : `${holder.name} has the point of information`,
+          ? `Your ${words.one}`
+          : titled(`${holder.name} has the ${words.one}`),
       body:
         role === 'holder'
-          ? 'Your microphone is live. The floor returns to the speaker when the timer runs out.'
-          : role === 'speaker'
-            ? 'The floor comes back to you when the timer runs out, when they end it, or as soon as you resume.'
-            : 'The speech clock keeps running during the point.',
+          ? `Your microphone is live. The floor returns when the timer runs out, or when you press ${words.done}.`
+          : role === 'owner'
+            ? `The floor comes back to you when the timer runs out, when they finish, or as soon as you press ${words.resume}. ${clock}`
+            : clock,
       timer: formatCountdown(holder.remainingMs),
     };
-  if (offers.length > 0 && role === 'speaker')
+  }
+  const answerable = requests.filter((request) => request.kind === kind);
+  if (answerable.length > 0 && (role === 'owner' || role === 'granter')) {
+    const [first] = answerable;
+    const lapses = first?.lapsesInMs ?? null;
     return {
       tone: 'point',
       title:
-        offers.length === 1
-          ? `${offers[0]!.name} offers a point of information`
-          : `${offers.length} points of information offered`,
-      body: 'Accept one or decline. Offers sit down by themselves; your clock keeps running.',
+        answerable.length === 1 && first !== undefined
+          ? titled(words.asks(first.name))
+          : `${answerable.length} waiting: ${words.name.toLowerCase()}`,
+      body: 'Give one the floor or decline them all. Each sits down by itself if nobody answers.',
+      ...(lapses === null ? {} : { timer: formatCountdown(lapses) }),
     };
-  if (role === 'offering')
+  }
+  if (role === 'requesting')
     return {
       tone: 'point',
-      title: 'Your point of information is offered',
-      body: 'The speaker can accept or decline. Otherwise it lapses, and you can offer again.',
-      ...(point.ownOfferLapsesInMs === null
+      title: `Your ${words.one} is waiting`,
+      body: 'It is answered, or it lapses and you can ask again after a short wait.',
+      ...(interjection.ownRequestLapsesInMs === null
         ? {}
-        : { timer: formatCountdown(point.ownOfferLapsesInMs) }),
+        : { timer: formatCountdown(interjection.ownRequestLapsesInMs) }),
     };
-  if (window === 'protected-start' && role !== 'speaker')
+  if (window === 'protected-start')
     return {
       tone: 'protected',
       title: 'Protected time',
-      body: `Points of information open in ${formatCountdown(point.opensInMs)}.`,
+      body: `${words.name} open in ${formatCountdown(interjection.opensInMs)}.`,
+      timer: formatCountdown(interjection.opensInMs),
     };
-  if (window === 'protected-end' && role !== 'speaker')
+  if (window === 'protected-end')
     return {
       tone: 'protected',
       title: 'Protected time',
-      body: 'Points of information are closed for the rest of this speech.',
+      body: `${words.name} are closed for the rest of this speech.`,
     };
   return null;
 };
@@ -81,14 +101,18 @@ const tones: Readonly<Record<Notice['tone'], string>> = {
   info: 'bg-surface-raised text-ink border border-border',
 };
 
-/** The floor's points of information and called prep, for this debater. */
+/**
+ * The floor's interjections and called prep, for this seat. It shows; the
+ * room's announcer (`RoundAnnouncer`) says each change once, so nothing
+ * here is a live region that would mount already holding its text.
+ */
 export function RoundFloorNotice({
   round,
 }: {
-  readonly round: Pick<RoundSnapshot, 'point' | 'prepCalled'>;
+  readonly round: Pick<RoundSnapshot, 'interjection' | 'prepCalled'>;
 }) {
   const notices = [
-    round.point ? pointNotice(round.point) : null,
+    round.interjection ? interjectionNotice(round.interjection) : null,
     round.prepCalled ? prepNotice(round.prepCalled) : null,
   ].filter((notice) => notice !== null);
   if (notices.length === 0) return null;
@@ -104,9 +128,7 @@ export function RoundFloorNotice({
           )}
         >
           <p className="flex min-w-0 flex-1 flex-col gap-1">
-            <Announcement as="span" kind="progress" className="font-strong">
-              {notice.title}
-            </Announcement>
+            <span className="font-strong">{notice.title}</span>
             <span className="text-sm">{notice.body}</span>
           </p>
           {notice.timer ? (

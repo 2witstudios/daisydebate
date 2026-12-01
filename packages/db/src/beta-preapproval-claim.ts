@@ -1,7 +1,9 @@
 import { sql } from 'drizzle-orm';
-import { decideBetaAccessChange } from '@daisy/protocol/beta-access';
+import {
+  canBeAdmittedByClaim,
+  decideBetaAccessChange,
+} from '@daisy/protocol/beta-access';
 import { normalizeEmail } from '@daisy/protocol/email';
-import { canClaimPreapproval } from '@daisy/protocol/beta-preapproval';
 import { loadAuthorizationAccount } from './authorization';
 import { writeBetaAccessChange } from './beta-access-change';
 import { mailIntentQueue } from './mail-intent-queue';
@@ -16,7 +18,7 @@ export const lockPreapprovalEmail = (tx: Tx, email: string) =>
 
 /**
  * A claim is the one beta access transition, decided on the fresh fact. Its
- * caller has already admitted the age (`canClaimPreapproval`).
+ * caller has already admitted the age (`canBeAdmittedByClaim`).
  */
 const claimedAccess = (
   beta: Parameters<typeof decideBetaAccessChange>[0]['current'],
@@ -50,7 +52,7 @@ export async function claimBetaPreapproval(
   const fact = await loadAuthorizationAccount(tx, userId);
   if (
     !fact ||
-    !canClaimPreapproval({
+    !canBeAdmittedByClaim({
       verified: user.email_verified,
       erased: fact.erased,
       restricted: fact.restricted,

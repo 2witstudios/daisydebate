@@ -1,5 +1,6 @@
 import { instantMs } from '@daisy/clock/instant';
 import {
+  paidThrough,
   subscriptionEvidenceSchema,
   type SubscriptionEvidence,
   type SubscriptionPeriod,
@@ -21,14 +22,8 @@ function invoices(evidence: SubscriptionEvidence): readonly InvoicePeriod[] {
       ? [settlement]
       : [settlement, settlement.previous];
 }
-function paid(evidence: SubscriptionEvidence): InvoicePeriod | null {
-  const settlement = evidence.settlement;
-  return settlement.kind === 'unpaid'
-    ? null
-    : settlement.kind === 'paid'
-      ? settlement
-      : settlement.previous;
-}
+const paid = (evidence: SubscriptionEvidence): InvoicePeriod | null =>
+  paidThrough(evidence.settlement);
 function coherent(evidence: readonly SubscriptionEvidence[]) {
   const facts = evidence.flatMap(invoices);
   return facts.every((fact) =>
@@ -56,17 +51,25 @@ function settlement(
 ): SubscriptionEvidence['settlement'] {
   const payment = newestPayment(previous && paid(previous), paid(next));
   if (!payment) return { kind: 'unpaid' };
-  const failures = [next, ...(previous ? [previous] : [])]
+  const renews = (value: SubscriptionEvidence['settlement']) =>
+    (value.kind === 'renewal_due' || value.kind === 'renewal_failed') &&
+    value.previous.invoiceId === payment.invoiceId &&
+    samePeriod(value.previous.period, payment.period) &&
+    value.period.startsAt === payment.period.endsAt;
+  // A failed collection never reads as merely due or settled again: facts
+  // move forward. A due renewal holds only while the newest observation
+  // still names it; once Stripe stops holding it (voided, deleted) it is
+  // owed by nobody and grants nothing.
+  const failure = [next, ...(previous ? [previous] : [])]
     .map((evidence) => evidence.settlement)
-    .filter((value) => value.kind === 'renewal_failed');
-  const failure = failures.find(
-    (value) =>
-      value.previous.invoiceId === payment.invoiceId &&
-      samePeriod(value.previous.period, payment.period) &&
-      value.period.startsAt === payment.period.endsAt,
-  );
+    .find((value) => value.kind === 'renewal_failed' && renews(value));
+  const due =
+    next.settlement.kind === 'renewal_due' && renews(next.settlement)
+      ? next.settlement
+      : undefined;
   return (
-    failure ?? {
+    failure ??
+    due ?? {
       kind: 'paid',
       invoiceId: payment.invoiceId,
       period: payment.period,

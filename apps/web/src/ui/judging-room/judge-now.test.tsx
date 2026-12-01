@@ -8,7 +8,11 @@ setupRitewayBun();
 
 const observed: ObservedRound = {
   stage: 'speech',
-  clock: { label: 'NC · Negative constructive', remainingMs: 360_000 },
+  clock: {
+    kind: 'speech',
+    label: 'NC · Negative constructive',
+    remainingMs: 360_000,
+  },
   seats: [],
   speeches: [],
   prepMs: null,
@@ -55,6 +59,43 @@ test('a stage the judge did not trigger takes free focus, and is announced other
         [true, ''],
         [true, 'Now: 1AR · First affirmative rebuttal, 6:00. Next: CX2.'],
       ],
+    });
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+test('the countdown says no clock marks in the judge’s room (ISSUE-1581)', async () => {
+  const { act, createElement, root, JudgeNow, container } =
+    await mountBrowserClient<typeof Client>(
+      Bun.resolveSync('./judge-now.test-support', import.meta.dir),
+    );
+  const marks = () =>
+    [...container.querySelectorAll('[role="status"]')]
+      .map((region) => region.textContent ?? '')
+      .filter((text) => text.includes('Starts in'));
+  try {
+    const at = (remainingMs: number) =>
+      act(async () =>
+        root.render(
+          createElement(JudgeNow, {
+            observed: {
+              ...observed,
+              stage: 'countdown',
+              clock: { kind: 'countdown', label: 'Starts in', remainingMs },
+            },
+            stage: stage('countdown-0', 'Starting'),
+          }),
+        ),
+      );
+    await at(30_000);
+    const half = marks();
+    await at(0);
+    assert({
+      given: 'the countdown before a speech at 30 seconds and at its end',
+      should: 'say neither "Starts in: 30 seconds left" nor "Starts in: time"',
+      actual: [half, marks()],
+      expected: [[], []],
     });
   } finally {
     await act(async () => root.unmount());

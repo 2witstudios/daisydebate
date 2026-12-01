@@ -33,6 +33,7 @@ export function roomCommandOperation({
   aiSeats,
   botDebatesReleased,
   botRelease,
+  botInterjectionRelease,
   betaGrantsPremium,
   consentTtlMs,
   eligible,
@@ -47,6 +48,10 @@ export function roomCommandOperation({
   botDebatesReleased: BotDebatesReleased;
   /** The trusted `bot-debates` closure the Round freeze requires (ADR 0921). */
   botRelease: Parameters<Store['executeRoomCommand']>[0]['botRelease'];
+  /** The trusted `bot-interjections` closure the Round freeze records (BOTI-6). */
+  botInterjectionRelease: Parameters<
+    Store['executeRoomCommand']
+  >[0]['botInterjectionRelease'];
   betaGrantsPremium: boolean;
   consentTtlMs: () => number;
   eligible: (state: RoomAssemblyState) => RoomAssemblyState;
@@ -110,6 +115,7 @@ export function roomCommandOperation({
       roundId,
       seatsBotDebater: castSeatsBotDebater,
       botRelease,
+      botInterjectionRelease,
       readyAgreements: (state, signer) => {
         const notice = roomCaptureNotice(state);
         const guardianSigns = needsGuardianContentWaiver(

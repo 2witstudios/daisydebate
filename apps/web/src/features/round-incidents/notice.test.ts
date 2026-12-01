@@ -61,3 +61,21 @@ test('what a held Round says', () => {
       expected,
     });
 });
+
+test('a control hold says Daisy lost contact', () => {
+  assert({
+    given: 'a Round held because no web governed it',
+    should: 'say Daisy lost contact and the clock stopped',
+    actual: roundIncidentNotice(
+      {
+        ...emptyRuntimeCheckpointFor({ sides: twoSides }),
+        incident: { ...fields, cause: 'control_unreachable', phase: 'paused' },
+      },
+      0,
+    ),
+    expected: {
+      held: 'Daisy lost contact with this Round. The clock stopped, and your time is safe. Resuming once Daisy is back.',
+      resumesInSeconds: null,
+    },
+  });
+});

@@ -18,6 +18,7 @@ export const subscription = {
   latest_invoice: 'in_current',
   cancel_at_period_end: false,
   cancel_at: null,
+  ended_at: null,
   items: {
     has_more: false,
     data: [

@@ -1,8 +1,6 @@
 import type { FormatDefinition } from '@daisy/protocol/format';
-import {
-  pointsOfInformationBounds,
-  type FormatSettings,
-} from '@daisy/protocol/format-settings';
+import type { FormatSettings } from '@daisy/protocol/format-settings';
+import { defaultOfferOf } from '@daisy/protocol/interjection';
 import { oneOnOneDefinition, oneOnOneSettings } from './reference-formats';
 import { casualTemplates } from './catalog-casual';
 import { affirmativeSide, negativeSide, twoSides } from '@daisy/protocol/seats';
@@ -73,7 +71,7 @@ function templateDefinition({
       preRoundPrep: { durationMs: { min: 0, max: 60 * minute } },
       resolutionDraw: null,
       interaction: {
-        pointsOfInformation: pointsOfInformationBounds,
+        interjections: [defaultOfferOf('poi', { sides: twoSides })],
         yield: {
           enabledChoices: [true, false],
           returnsTimeChoices: [true, false],

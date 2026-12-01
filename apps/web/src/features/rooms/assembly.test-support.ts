@@ -1,4 +1,5 @@
 import { resolveRoomConfiguration } from '@daisy/debate-engine';
+import { defaultOfferOf } from '@daisy/protocol/interjection';
 import { twoSides } from '@daisy/protocol/seats';
 import {
   freezeRoomConfig,
@@ -89,12 +90,7 @@ export const unequalTemplate = {
         expiresAtSegment: null,
       },
       interaction: {
-        pointsOfInformation: {
-          protectedStartMs: { min: 0, max: 120_000 },
-          protectedEndMs: { min: 0, max: 120_000 },
-          maxDurationMs: { min: 5_000, max: 30_000 },
-          offerLapseMs: { min: 5_000, max: 30_000 },
-        },
+        interjections: [defaultOfferOf('poi', { sides: [] })],
         yield: { enabledChoices: [false], returnsTimeChoices: [true] },
       },
     },
@@ -110,7 +106,7 @@ export const unequalTemplate = {
         countdownMs: 444,
         segmentDurationOverrides: { N3: 98765 },
       },
-      pointsOfInformation: { enabled: false },
+      interjections: [{ kind: 'poi', enabled: false }],
       yielding: { allowed: false, returnsTime: true },
     },
   },

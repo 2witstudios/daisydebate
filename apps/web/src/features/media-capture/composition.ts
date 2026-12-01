@@ -6,7 +6,7 @@ import { createRoundRuntime } from '@daisy/debate-engine';
 import { createAppError } from '@daisy/errors';
 import { createMediaWorkerAuthentication } from '@daisy/media/internal';
 import type { App } from '../../server/app';
-import { createRoundMediaRuntime } from '../round-media/composition';
+import { roundMediaOf } from '../round-media/composition';
 import { createMediaCaptureHandlers } from './handlers';
 import { createCaptureHeardRelay } from './heard-relay';
 import { createRoundStartGate } from '../round-start-gate/gate';
@@ -18,7 +18,7 @@ function composeMediaCaptureRoutes(app: App) {
   let capture: Capture | undefined;
   let authentication:
     ReturnType<typeof createMediaWorkerAuthentication> | undefined;
-  const media = createRoundMediaRuntime(app, app.waits);
+  const media = roundMediaOf(app);
   const operations = () =>
     (capture ??= app.database.createMediaCaptureOperations({
       admission: captureAdmissionPolicy,

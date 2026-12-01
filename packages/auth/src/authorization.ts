@@ -1,6 +1,11 @@
 export { tournamentHostingGrantFor } from './tournament-hosting-entitlement';
 export { currentEntitlementGrants } from './entitlement-validity';
-export { subscriptionAccess, subscriptionGrants } from './subscription-policy';
+export {
+  premiumEnding,
+  subscriptionAccess,
+  subscriptionGrants,
+  type PremiumEnding,
+} from './subscription-policy';
 export { clubSeatGrants } from './club-seat-grants';
 export {
   canManageBilling,
@@ -9,8 +14,7 @@ export {
   holdsGrantedPremium,
 } from './billing-policy';
 export { admitAllowance, canUseAiAllowance } from './allowance';
-export { allowanceCeilings } from './allowance-ceilings';
-export { canReleaseFreeJudgeBinding } from './free-judge-binding';
+export { allowanceCeilings, freeTrial } from './allowance-ceilings';
 import {
   allowFixed as allow,
   decide as decision,
@@ -194,6 +198,7 @@ const nonMemberResource = (
       | 'account'
       | 'account_collection'
       | 'content_moderation'
+      | 'business_overview'
       | 'flag_control';
   }
 > => resource.kind === 'foundation' || operatorResource(resource);
@@ -305,6 +310,7 @@ function resolveMemberResource(
         | 'account'
         | 'account_collection'
         | 'content_moderation'
+        | 'business_overview'
         | 'flag_control'
         | 'channel_reaction'
         | 'member_history'
@@ -365,6 +371,7 @@ type MemberResource = Exclude<
       | 'account'
       | 'account_collection'
       | 'content_moderation'
+      | 'business_overview'
       | 'flag_control';
   }
 >;

@@ -1,0 +1,66 @@
+0 peer speech-start peer
+0 peer speech-start peer
+0 peer speech-start peer
+0 peer sustained peer
+0 peer speech-start peer
+0 peer sustained peer
+0 peer end-of-turn peer
+0 heard peer@1000
+0 generate peer-turn peer@1000
+0 settle answer 1
+0 close answer 1
+0 abandon answer 1
+0 peer barge-in peer
+0 peer end-of-turn peer
+0 heard peer@2000
+0 generate peer-turn peer@2000
+0 verify
+220 settle answer 2
+220 tts "One."
+220 tts "Two."
+220 tts "Three."
+220 settle tts "One."
+220 settle tts "Two."
+220 settle tts "Three."
+220 verify
+220 verify
+220 token
+220 join TR_0
+220 begin id1 840ms in=0 at=2027-01-15T08:00:00.220Z room
+220 begin id3 770ms in=840 at=2027-01-15T08:00:01.060Z room
+220 reveal id1 room at=2027-01-15T08:00:00.220Z
+220 frames TR_0 x31
+230..460 frames TR_0 x24 every 10ms
+470 floor room
+470..710 frames TR_0 x25 every 10ms
+720 floor room
+720..740 frames TR_0 x3 every 10ms
+750 begin id5 1370ms in=1080 at=2027-01-15T08:00:01.830Z room
+750..990 frames TR_0 x25 every 10ms
+1000 floor room
+1000..1050 frames TR_0 x6 every 10ms
+1060 end id1 whole
+1060 reveal id3 room at=2027-01-15T08:00:01.060Z
+1060..1240 frames TR_0 x19 every 10ms
+1250 floor room
+1250..1490 frames TR_0 x25 every 10ms
+1500 floor room
+1500..1760 frames TR_0 x27 every 10ms
+1770 floor room
+1770..1820 frames TR_0 x6 every 10ms
+1830 end id3 whole
+1830 reveal id5 room at=2027-01-15T08:00:01.830Z
+1830..2010 frames TR_0 x19 every 10ms
+2020 floor room
+2020..2260 frames TR_0 x25 every 10ms
+2270 floor room
+2270..2510 frames TR_0 x25 every 10ms
+2520 floor room
+2520..2760 frames TR_0 x25 every 10ms
+2770 floor room
+2770..2880 frames TR_0 x12 every 10ms
+2890 close answer 2
+2890 abandon answer 2
+2890 frames TR_0 x1
+3200 end id5 whole
+6000 close TR_0

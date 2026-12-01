@@ -36,14 +36,17 @@ describe('clockMilestone', () => {
   test('the marks a screen reader hears', () => {
     assert({
       given: 'two minutes, one minute, 30 seconds, 10 seconds and zero',
-      should: 'stay silent until a minute, then name each mark once crossed',
-      actual: [120_000, 60_000, 30_000, 10_000, 0].map(clockMilestone),
+      should:
+        'stay silent until a minute, then name the clock and each mark once crossed',
+      actual: [120_000, 60_000, 30_000, 10_000, 0].map((ms) =>
+        clockMilestone('Your prep', ms),
+      ),
       expected: [
         null,
-        '1 minute left',
-        '30 seconds left',
-        '30 seconds left',
-        'Time',
+        'Your prep: 1 minute left',
+        'Your prep: 30 seconds left',
+        'Your prep: 30 seconds left',
+        'Your prep: time',
       ],
     });
   });

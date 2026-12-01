@@ -24,20 +24,32 @@ const captureOperations = [
   'heard',
   'evidence',
 ] as const;
-const route = (path: string) => {
+/** The Round a signed path names, and which of the worker's routes it is. */
+const routeOf = (path: string) => {
   const parts = path.split('/');
   if (
-    parts.length !== 7 ||
     parts[0] !== '' ||
     parts[1] !== 'api' ||
     parts[2] !== 'internal' ||
     parts[3] !== 'media' ||
-    !idSchema.safeParse(parts[4]).success ||
-    parts[5] !== 'capture' ||
-    !(captureOperations as readonly string[]).includes(parts[6]!)
+    !idSchema.safeParse(parts[4]).success
   )
     throw unauthorized();
-  return parts[4]!;
+  if (
+    parts.length === 7 &&
+    parts[5] === 'capture' &&
+    (captureOperations as readonly string[]).includes(parts[6]!)
+  )
+    return { kind: 'capture' as const, roundId: parts[4]! };
+  // The floor guard's one route (LAUNCH-7): a credential to close one room.
+  if (parts.length === 6 && parts[5] === 'guard')
+    return { kind: 'guard' as const, roundId: parts[4]! };
+  throw unauthorized();
+};
+const route = (path: string, kind: 'capture' | 'guard') => {
+  const found = routeOf(path);
+  if (found.kind !== kind) throw unauthorized();
+  return found.roundId;
 };
 const message = (input: Omit<SignedRequest, 'signature'>) => {
   if (
@@ -46,11 +58,11 @@ const message = (input: Omit<SignedRequest, 'signature'>) => {
     Buffer.byteLength(input.body, 'utf8') > 128 * 1024
   )
     throw unauthorized();
-  route(input.path);
+  routeOf(input.path);
   return `${input.method}\n${input.path}\n${input.timestamp}\n${input.body}`;
 };
 
-function workerPrincipal(body: string, roundId: string) {
+function signedFields(body: string) {
   let payload: unknown;
   try {
     payload = JSON.parse(body);
@@ -59,7 +71,11 @@ function workerPrincipal(body: string, roundId: string) {
   }
   if (!payload || typeof payload !== 'object' || Array.isArray(payload))
     throw unauthorized();
-  const fields = payload as Record<string, unknown>;
+  return payload as Record<string, unknown>;
+}
+
+function workerPrincipal(body: string, roundId: string) {
+  const fields = signedFields(body);
   const worker = idSchema.safeParse(fields.workerId);
   if (
     !worker.success ||
@@ -71,6 +87,25 @@ function workerPrincipal(body: string, roundId: string) {
   return {
     serviceId: `media-capture:${worker.data}`,
     workerId: worker.data,
+    roundId,
+  };
+}
+
+/** The floor guard is no capture worker: its own id, and no capture authority. */
+function guardPrincipal(body: string, roundId: string) {
+  const fields = signedFields(body);
+  const guard = idSchema.safeParse(fields.guardId);
+  if (
+    !guard.success ||
+    'workerId' in fields ||
+    'roundId' in fields ||
+    'serviceId' in fields ||
+    'actorId' in fields
+  )
+    throw unauthorized();
+  return {
+    serviceId: `media-floor-guard:${guard.data}`,
+    guardId: guard.data,
     roundId,
   };
 }
@@ -97,6 +132,28 @@ export function createMediaWorkerAuthentication(input: {
     );
   const digest = (request: Omit<SignedRequest, 'signature'>) =>
     hmacSha256Hex(key, message(request));
+  /** The signature, its timestamp and the route: the same for every worker route. */
+  const authentic = (request: SignedRequest) => {
+    if (
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(
+        request.timestamp,
+      ) ||
+      !/^[0-9a-f]{64}$/.test(request.signature)
+    )
+      throw unauthorized();
+    const now = input.now(),
+      stamp = tryInstantMs(request.timestamp);
+    if (
+      !Number.isFinite(now) ||
+      stamp === undefined ||
+      new Date(stamp).toISOString() !== request.timestamp ||
+      Math.abs(now - stamp) > 5000
+    )
+      throw unauthorized();
+    // Compare SHA3-256 digests of both signatures, never the raw HMACs.
+    if (sha3Hex(digest(request)) !== sha3Hex(request.signature))
+      throw unauthorized();
+  };
   return {
     sign(request: Pick<SignedRequest, 'method' | 'path' | 'body'>) {
       const now = input.now();
@@ -108,26 +165,13 @@ export function createMediaWorkerAuthentication(input: {
       };
     },
     verify(request: SignedRequest) {
-      if (
-        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(
-          request.timestamp,
-        ) ||
-        !/^[0-9a-f]{64}$/.test(request.signature)
-      )
-        throw unauthorized();
-      const now = input.now(),
-        stamp = tryInstantMs(request.timestamp);
-      if (
-        !Number.isFinite(now) ||
-        stamp === undefined ||
-        new Date(stamp).toISOString() !== request.timestamp ||
-        Math.abs(now - stamp) > 5000
-      )
-        throw unauthorized();
-      // Compare SHA3-256 digests of both signatures, never the raw HMACs.
-      if (sha3Hex(digest(request)) !== sha3Hex(request.signature))
-        throw unauthorized();
-      return workerPrincipal(request.body, route(request.path));
+      authentic(request);
+      return workerPrincipal(request.body, route(request.path, 'capture'));
+    },
+    /** The floor guard's route alone; a capture route is refused here. */
+    verifyGuard(request: SignedRequest) {
+      authentic(request);
+      return guardPrincipal(request.body, route(request.path, 'guard'));
     },
   };
 }

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { secret } from './secrets';
-import { databaseUrl } from './urls';
+import { databaseUrl, parsedUrl } from './urls';
+import { refusedConfiguration } from './configuration-problems';
 
 /**
  * The migration runner's credential (ISSUE-39). Production (the release
@@ -32,16 +33,14 @@ const migrationConfigSchema = z
       return;
     }
     if (!production) return;
-    if (new URL(url).password === 'local-development-only')
+    const runtimeRole = parsedUrl(config.DATABASE_URL)?.username;
+    if (parsedUrl(url)?.password === 'local-development-only')
       ctx.addIssue({
         code: 'custom',
         path: ['MIGRATION_DATABASE_URL'],
         message: 'production forbids local development credentials',
       });
-    if (
-      config.DATABASE_URL !== undefined &&
-      new URL(config.DATABASE_URL).username === new URL(url).username
-    )
+    if (runtimeRole !== undefined && runtimeRole === parsedUrl(url)?.username)
       ctx.addIssue({
         code: 'custom',
         path: ['MIGRATION_DATABASE_URL'],
@@ -60,14 +59,14 @@ export function readMigrationConfig(
 ): MigrationConfig {
   const result = migrationConfigSchema.safeParse(env);
   if (!result.success)
-    throw new Error(
-      `Invalid migration configuration: ${result.error.issues
-        .map((issue) =>
-          issue.code === 'custom' && issue.message !== 'required'
-            ? `${issue.path.join('.')} (${issue.message})`
-            : issue.path.join('.'),
-        )
-        .join(', ')}`,
+    throw refusedConfiguration(
+      'migration',
+      result.error.issues,
+      env,
+      (issue) =>
+        issue.code === 'custom' && issue.message !== 'required'
+          ? `${issue.path.join('.')} (${issue.message})`
+          : issue.path.join('.'),
     );
   return result.data;
 }

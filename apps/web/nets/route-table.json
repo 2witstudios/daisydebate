@@ -105,6 +105,14 @@
   },
   {
     "path": "/api/clubs",
+    "methods": ["GET", "POST"],
+    "runtime": "nodejs",
+    "config": {
+      "dynamic": "force-dynamic"
+    }
+  },
+  {
+    "path": "/api/clubs/[club]/admission",
     "methods": ["POST"],
     "runtime": "nodejs",
     "config": {
@@ -137,6 +145,14 @@
   },
   {
     "path": "/api/clubs/[club]/billing/seats",
+    "methods": ["POST"],
+    "runtime": "nodejs",
+    "config": {
+      "dynamic": "force-dynamic"
+    }
+  },
+  {
+    "path": "/api/clubs/[club]/leave",
     "methods": ["POST"],
     "runtime": "nodejs",
     "config": {
@@ -329,6 +345,30 @@
   },
   {
     "path": "/api/internal/media/[roundId]/capture/[operation]",
+    "methods": ["POST"],
+    "runtime": "nodejs",
+    "config": {}
+  },
+  {
+    "path": "/api/internal/media/[roundId]/guard",
+    "methods": ["POST"],
+    "runtime": "nodejs",
+    "config": {}
+  },
+  {
+    "path": "/api/invitations",
+    "methods": ["POST"],
+    "runtime": "nodejs",
+    "config": {}
+  },
+  {
+    "path": "/api/invitations/accept",
+    "methods": ["POST"],
+    "runtime": "nodejs",
+    "config": {}
+  },
+  {
+    "path": "/api/invitations/withdraw",
     "methods": ["POST"],
     "runtime": "nodejs",
     "config": {}
@@ -956,6 +996,12 @@
     "config": {}
   },
   {
+    "path": "/api/rounds/[roundId]/ai-judge-trial",
+    "methods": ["GET"],
+    "runtime": "nodejs",
+    "config": {}
+  },
+  {
     "path": "/api/rounds/[roundId]/audience",
     "methods": ["GET"],
     "runtime": "nodejs",
@@ -1359,6 +1405,12 @@
     "path": "/foundation/share/[format]/[scheme]",
     "methods": ["GET"],
     "runtime": null,
+    "config": {}
+  },
+  {
+    "path": "/invite/link",
+    "methods": ["GET"],
+    "runtime": "nodejs",
     "config": {}
   },
   {

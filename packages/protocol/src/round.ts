@@ -1,7 +1,10 @@
 import { z } from 'zod';
-import { instantMs } from '@daisy/clock/instant';
 import type { ClockStop } from './clock-stops';
 import { idSchema } from './primitives';
+import {
+  interjectionStateSchema,
+  requestCooldownsSchema,
+} from './interjection';
 import { sideKeySchema, type SideKey } from './seats';
 
 /**
@@ -74,10 +77,16 @@ const roundStages = ['countdown', 'prep', 'live', 'awaiting_ballot'] as const;
 export const roundStageSchema = z.enum(roundStages);
 export type RoundStage = (typeof roundStages)[number];
 
-/** What the server saw that made it pause a Round. Never a player's request. */
+/**
+ * What the server saw that made it pause a Round. Never a player's request.
+ * `control_unreachable` is Daisy's own servers: no web process governed the
+ * Round (ADR 0943's governance lapsed), because web was down or could not
+ * reach its database.
+ */
 export const platformIncidentCauses = [
   'vendor_unreachable',
   'room_retired',
+  'control_unreachable',
 ] as const;
 const platformIncidentCauseSchema = z.enum(platformIncidentCauses);
 
@@ -158,53 +167,6 @@ const roundPrepSchema = z.discriminatedUnion('phase', [
   z.strictObject({ phase: z.literal('lead'), ended_at: z.iso.datetime() }),
 ]);
 
-/** One opposing seat standing to offer a point of information. */
-const pointOfInformationOfferSchema = z.strictObject({
-  participant_id: idSchema,
-  offered_at: z.iso.datetime(),
-});
-
-/**
- * A speech's point of information (INTX-13..15): nobody standing, opposing
- * seats offering, or one accepted offer being given. It lives only inside one
- * open speech; closing the segment returns it to `none`.
- */
-const pointOfInformationSchema = z.discriminatedUnion('phase', [
-  z.strictObject({ phase: z.literal('none') }),
-  z.strictObject({
-    phase: z.literal('offered'),
-    offers: z
-      .array(pointOfInformationOfferSchema)
-      .min(1)
-      .readonly()
-      .refine(
-        (offers) =>
-          new Set(offers.map((offer) => offer.participant_id)).size ===
-          offers.length,
-        'A seat offers once at a time',
-      ),
-  }),
-  z.strictObject({
-    phase: z.literal('speaking'),
-    holder_participant_id: idSchema,
-    accepted_at: z.iso.datetime(),
-  }),
-]);
-export type PointOfInformation = z.infer<typeof pointOfInformationSchema>;
-
-/**
- * When an accepted point gives the speech back by itself: its acceptance plus
- * the rule's longest point. Null when no point is being given. The engine's
- * clock, the media reconcile and the browser all read this one instant.
- */
-export const pointEndsAtMs = (
-  point: PointOfInformation,
-  maxDurationMs: number,
-): number | null =>
-  point.phase === 'speaking'
-    ? instantMs(point.accepted_at) + maxDurationMs
-    : null;
-
 /**
  * The runtime checkpoint (ADR 0058 §4), version 2 — only what has no
  * durable row. The open `round_segments` row is the live interval; the
@@ -219,7 +181,10 @@ export const runtimeCheckpointSchema = z.strictObject({
   /** Prep each side has spent, keyed by side key (TAB-6.2). */
   prep_consumed_ms: z.record(sideKeySchema, z.int().min(0)),
   prep: roundPrepSchema,
-  point_of_information: pointOfInformationSchema,
+  /** The live segment's interjection (INTJ-2): none, requested, or one speaking. */
+  interjection: interjectionStateSchema,
+  /** Seats waiting out a cooldown before they may ask for a kind again (INTJ-8). */
+  request_cooldowns: requestCooldownsSchema,
   incident: incidentSchema,
   /** Whether capture is ready for the coming speech, which it may briefly hold. */
   start_gate: startGateSchema,
@@ -245,7 +210,8 @@ export const emptyRuntimeCheckpointFor = (rules: {
     rules.sides.map((side) => [side.key, 0]),
   ),
   prep: { phase: 'idle' },
-  point_of_information: { phase: 'none' },
+  interjection: { phase: 'none' },
+  request_cooldowns: [],
   incident: { phase: 'none' },
   start_gate: null,
   clock_stops: [],

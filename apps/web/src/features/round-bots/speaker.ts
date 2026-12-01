@@ -2,8 +2,9 @@ import type { BotPublicationScope } from '@daisy/db/bot-publication';
 import { createAppError } from '@daisy/errors';
 import type { Waits } from '@daisy/clock';
 import { retryPauseMs, type DutyEvent, type Owed } from './duty';
+import { rebuiltSpeakerState, type SegmentRecord } from './rebuilt-duty';
 import {
-  initialSpeechState,
+  speechStateFrom,
   nextSpeechState,
   nextSpeechWork,
   phraseAt,
@@ -14,6 +15,7 @@ import {
   openingToHold,
   awaitsFloor,
   phraseVerdict,
+  heardSome,
   reportsCut,
   setbackOf,
   stopAt,
@@ -33,8 +35,14 @@ type Answer<T> = {
   /** Idempotent: safe to call again after a refusal. */
   readonly settle: () => Promise<void>;
 };
-/** One language answer: its phrases as they are produced, and its usage. */
-type Generated = Answer<{ readonly phrases: PhraseSource }> & {
+/**
+ * One language answer: its phrases as they are produced, and its usage. A
+ * `pass` has none: the peer's words asked nothing of this seat.
+ */
+type Generated = Answer<{
+  readonly phrases: PhraseSource;
+  readonly pass: boolean;
+}> & {
   /**
    * Records the answer's usage once it has ended. Idempotent: safe to call
    * again after a refusal, and it never asks the provider again.
@@ -47,10 +55,14 @@ type Generated = Answer<{ readonly phrases: PhraseSource }> & {
   readonly abandon: () => void;
 };
 const STOPPED = 'Bot publication stopped before the phrase was sent';
+/** A publish that a peer's talk-over silenced: the turn goes on from that phrase. */
+const HUSHED: unique symbol = Symbol('hushed');
+/** How many ended peer turns the timing trace remembers. */
+const TRACED_TURNS = 8;
 /** What the seat's hearing reports about one peer. */
 export type PeerActivity =
   | {
-      readonly kind: 'speech-start' | 'barge-in' | 'unknown';
+      readonly kind: 'speech-start' | 'barge-in' | 'sustained' | 'unknown';
       readonly peer: string;
     }
   | {
@@ -60,6 +72,8 @@ export type PeerActivity =
       readonly spokeUntilMs: number;
       /** How long their speech in the turn lasted, first frame to last. */
       readonly spokeForMs: number;
+      /** How long ago they last spoke, as the hearing timed their turn's end. */
+      readonly silentForMs: number;
     };
 /**
  * One speaking turn at a time per owned claim. Duty and paid receipt progress live in one
@@ -72,11 +86,17 @@ export type PeerActivity =
  * them. A speech buys one provider answer and keeps it through every failure
  * until it is delivered, so a retry resumes at the failed phrase and no answer
  * is bought twice; a phrase cut by a failure is said again whole, as a new
- * line. An answer that stops short is spoken to its last whole phrase and
- * ends there. Refused authority and refused pool admission wait without
+ * line. A claim that starts over a speech its seat has already begun buys
+ * one continuation instead, which never repeats a line said (ADR 0950). An
+ * answer that stops short is spoken to its last whole phrase and ends there. Refused authority and refused pool admission wait without
  * spending an attempt, and the speaker wakes itself again shortly; a final
  * refusal ends the speech. The speaker never issues floor commands or touches
  * control receipts.
+ *
+ * In cross-examination a peer who talks over the bot hushes only the phrase
+ * in play: the turn keeps its answer and its voices, waits for that peer's
+ * turn to end, and then says the phrase again and goes on, unless that turn
+ * proved one to answer, which replaces it.
  */
 export function createBotSpeaker(input: {
   readonly claim: {
@@ -86,22 +106,32 @@ export function createBotSpeaker(input: {
     /** The scheduled seat asks first; every other cross-examination seat waits. */
     readonly opensExchange: boolean;
   };
-  /** Opens the answer to `to`; resolves once its first phrase exists, or it ended. */
+  /**
+   * What the stored Round held for this segment when the claim started: a
+   * restarted seat resumes its duty from it (INTX-20).
+   */
+  readonly resumed: SegmentRecord;
+  /**
+   * Opens the answer to `to`; resolves once its first phrase exists, or it
+   * ended. `heard` is false when a peer's latest words had not reached the
+   * transcript by the time the wait for them ran out.
+   */
   readonly generate: (
     scope: BotPublicationScope,
     token: string,
     signal: AbortSignal,
     to: Owed,
+    heard: boolean,
   ) => Promise<Generated>;
   /**
-   * Resolves once that peer's own words up to `spokeUntilMs` are in the
-   * transcript, or it has waited long enough; it never rejects.
+   * Resolves `heard` once that peer's own words up to `spokeUntilMs` are in
+   * the transcript, or `unheard` once it has waited long enough (sooner for
+   * a `brief` turn, which may hold none); it never rejects.
    */
   readonly heard: (
-    peer: string,
-    spokeUntilMs: number,
+    turn: Extract<Owed, { kind: 'peer-turn' }>,
     signal: AbortSignal,
-  ) => Promise<void>;
+  ) => Promise<'heard' | 'unheard'>;
   /** Wakes the speaker again after a refusal, and after an unanswered question. */
   readonly waits: Waits;
   readonly synthesize: (
@@ -126,6 +156,23 @@ export function createBotSpeaker(input: {
     | 'discard'
     | 'publish'
   >;
+  /**
+   * The seat's points of information, when its Round takes bot points and
+   * it owns this speech (BOTI-3): asked at each sentence boundary, it holds
+   * the speech while a point holds the floor and hands back the reply to
+   * say before the speech resumes from its cursor. The plan, the voices in
+   * hand and the cursor are kept through the hold.
+   */
+  readonly points?: {
+    readonly boundary: (signal: AbortSignal) => Promise<BotSpeechJob | null>;
+    /**
+     * After the speech's last phrase: a point it granted is let finish and
+     * its reply handed back; from then on it declines every offer.
+     */
+    readonly finished: (signal: AbortSignal) => Promise<BotSpeechJob | null>;
+    /** The speech ended with nothing more to say, however it ended. */
+    readonly over: () => void;
+  };
   readonly nextId: () => string;
   readonly maxAttempts: number;
   /**
@@ -135,6 +182,15 @@ export function createBotSpeaker(input: {
   readonly busy: (error: unknown) => boolean;
   /** `stage` names the work that failed: generate, synthesize or publish. */
   readonly failed: (error: unknown, stage: string) => void;
+  /**
+   * A trace of how long a turn took: the wait for its answer's first phrase
+   * (`answer.language`) and first voice (`answer.voice`), how long after the
+   * peer last spoke its audio was asked for (`answer.started`; for the seat's
+   * own opening or pressed question, how long after the turn began), and how
+   * long a talk-over kept it quiet before it went on (`answer.resumed`).
+   * Names and milliseconds only.
+   */
+  readonly observed: (operation: string, durationMs: number) => void;
 }) {
   const { scope, token, segmentType, opensExchange } = input.claim;
   const crossEx = segmentType === 'cross_ex';
@@ -143,17 +199,35 @@ export function createBotSpeaker(input: {
     asks: opensExchange,
     maxAttempts: input.maxAttempts,
   };
-  let state = initialSpeechState(rules);
+  let state = speechStateFrom(rebuiltSpeakerState(rules, input.resumed));
   // Paid answers and pending I/O are resources keyed by the pure receipt ledger.
   const freshGoods = () => ({
     generated: null as Generated | null,
     voices: new Map<number, Answer<BotSpeechJob>>(),
     buying: new Map<number, Promise<void>>(),
     voicing: new AbortController(),
+    /** Whether this answer's first audio has been traced. */
+    started: false,
   });
   let goods = freshGoods();
   // The running turn's abort and its end: resources, not progress.
   let running: { abort: AbortController; done: Promise<void> } | null = null;
+  // The stop of the phrase being published: a hush ends that phrase alone.
+  let phraseStop: AbortController | null = null;
+  // What the trace times from, on this process's clock: when each peer whose
+  // turn ended lately last spoke, by the instant that names the turn, and
+  // when a talk-over hushed the bot.
+  const lastSpoke = new Map<number, number>();
+  let hushedAtMs: number | null = null;
+  /** Traces `operation` as having taken `durationMs`; its fault fails nothing. */
+  const observe = (operation: string, durationMs: number) => {
+    try {
+      input.observed(operation, Math.max(0, Math.round(durationMs)));
+    } catch {
+      /* A trace is best effort. */
+    }
+  };
+  const since = (atMs: number) => input.waits.nowMs() - atMs;
   // Woken whenever the duty changes, so a wait for the floor reads the state again.
   let floorWaiters: (() => void)[] = [];
   const record = (event: SpeechEvent) => {
@@ -287,9 +361,9 @@ export function createBotSpeaker(input: {
     signal.addEventListener('abort', stop, { once: true });
     try {
       for (
-        let index = openingToHold(state);
+        let index = openingToHold(state, rules);
         index !== null && !signal.aborted;
-        index = openingToHold(state)
+        index = openingToHold(state, rules)
       ) {
         const pending = goods.buying.get(index)?.catch(() => undefined);
         await Promise.race([pending, stopped.promise]);
@@ -336,9 +410,22 @@ export function createBotSpeaker(input: {
       record({ type: 'publishing', active: false });
     }
   };
+  /** Says a point's reply between two phrases of the speech, under its hard stop. */
+  const sayReply = async (job: BotSpeechJob, signal: AbortSignal) => {
+    const stopAtMs = stopAt(state);
+    if (stopAtMs === null) throw createAppError('CONFLICT', STOPPED);
+    record({ type: 'publishing', active: true });
+    try {
+      return await input.publication.publish(job, signal, stopAtMs);
+    } finally {
+      record({ type: 'publishing', active: false });
+    }
+  };
+  /** Steps back to a phrase whose queued tail was cut, to say it again; whether it did. */
   const stepBackIfTailCut = () => {
-    if (tailWasCut(state, input.publication.tailCut))
-      record({ type: 'tail-cut', generation: state.generation });
+    if (!tailWasCut(state, rules, input.publication.tailCut)) return false;
+    record({ type: 'tail-cut', generation: state.generation });
+    return true;
   };
   const dropAhead = () => {
     goods.voicing.abort();
@@ -351,18 +438,32 @@ export function createBotSpeaker(input: {
     goods = freshGoods();
     record({ type: 'reset' });
   };
-  const deliver = async (signal: AbortSignal, to: Owed) => {
+  const deliver = async (
+    signal: AbortSignal,
+    to: Owed,
+  ): Promise<'delivered' | 'passed'> => {
     const current = goods;
     const generation = state.generation;
+    const beganAtMs = input.waits.nowMs();
     work('generate');
     if (nextSpeechWork(state, { text: '' }).type === 'generate') {
-      if (to.kind === 'peer-turn')
-        await unlessStopped(
-          input.heard(to.peer, to.spokeUntilMs, signal),
-          signal,
-        );
+      const words =
+        to.kind === 'peer-turn'
+          ? await unlessStopped(input.heard(to, signal), signal)
+          : 'heard';
+      // Only a sound: nothing is bought for it.
+      if (to.kind === 'peer-turn' && to.brief && words === 'unheard')
+        return 'passed';
       record({ type: 'language-requested', generation });
-      current.generated = await input.generate(scope, token, signal, to);
+      const askedAtMs = input.waits.nowMs();
+      current.generated = await input.generate(
+        scope,
+        token,
+        signal,
+        to,
+        words === 'heard',
+      );
+      observe('answer.language', since(askedAtMs));
       record({ type: 'language-received', generation });
     }
     if (!current.generated) throw createAppError('CONFLICT', STOPPED);
@@ -372,7 +473,15 @@ export function createBotSpeaker(input: {
     }
     const { phrases } = current.generated.value;
     work('publish');
-    record({ type: 'deadline', atMs: await input.publication.deadline() });
+    // The speech's hard stop is read beside its first voice: only the first
+    // phrase's start waits on the read, and it verifies the claim as it goes.
+    // A read that lands after its turn was stopped or replaced records
+    // nothing, so it never overwrites the stop the newer turn read.
+    const due = input.publication.deadline().then((atMs) => {
+      if (!signal.aborted && state.generation === generation)
+        record({ type: 'deadline', atMs });
+    });
+    due.catch(() => undefined);
     for (;;) {
       const text =
         phrases.ready(state.turn.cursor) ??
@@ -384,6 +493,16 @@ export function createBotSpeaker(input: {
           throw createAppError('CONFLICT', STOPPED);
         case 'finish': {
           dropAhead();
+          // A point granted during the last phrase is still answered.
+          if (input.points) {
+            work('publish');
+            await due;
+            const reply = await unlessStopped(
+              input.points.finished(signal),
+              signal,
+            );
+            if (reply !== null) await sayReply(reply, signal);
+          }
           const cut = phrases.cutBy();
           if (cut && reportsCut(state)) {
             record({ type: 'cut-reported', generation });
@@ -391,14 +510,18 @@ export function createBotSpeaker(input: {
           }
           work('generate');
           await current.generated.close();
-          return;
+          return current.generated.value.pass ? 'passed' : 'delivered';
         }
         case 'await-voice':
-        case 'voice':
+        case 'voice': {
           work('synthesize');
           if (text === null) throw createAppError('CONFLICT', STOPPED);
+          const voicedAtMs = input.waits.nowMs();
+          const opening = state.turn.cursor === 0 && !current.started;
           await take(phrases, text, signal);
+          if (opening) observe('answer.voice', since(voicedAtMs));
           continue;
+        }
         case 'settle-voice': {
           work('synthesize');
           const index = state.turn.cursor;
@@ -409,18 +532,71 @@ export function createBotSpeaker(input: {
         case 'publish': {
           work('synthesize');
           voiceAhead(phrases, signal);
+          // The hard stop is read before the floor is: a peer who began
+          // while the read was pending is waited out, never started over.
+          await due;
           await holdOpening(signal);
           await floorClear(signal);
+          // A tail silenced while the turn waited is said again first.
+          if (stepBackIfTailCut()) continue;
           work('publish');
-          const speaking = speak(signal);
+          if (input.points) {
+            const reply = await unlessStopped(
+              input.points.boundary(signal),
+              signal,
+            );
+            if (
+              reply !== null &&
+              phraseVerdict(await sayReply(reply, signal), rules, false) ===
+                'segment-ended'
+            ) {
+              dropAhead();
+              return 'delivered';
+            }
+          }
+          // From the peer's last word, or from the start of a turn the seat
+          // opened itself, to this request for audio.
+          const waitedMs = since(
+            (to.kind === 'peer-turn'
+              ? lastSpoke.get(to.spokeUntilMs)
+              : undefined) ?? beganAtMs,
+          );
+          if (hushedAtMs !== null) {
+            observe('answer.resumed', since(hushedAtMs));
+            hushedAtMs = null;
+          }
+          const hush = new AbortController();
+          const hushed = () => hush.signal.aborted && !signal.aborted;
+          phraseStop = hush;
+          const speaking = speak(AbortSignal.any([signal, hush.signal]));
           prepareAhead(state.turn.cursor + 1);
-          const outcome = await speaking.catch((error: unknown) => {
-            stepBackIfTailCut();
-            throw error;
-          });
-          const verdict = phraseVerdict(outcome);
-          if (verdict === 'segment-ended') return dropAhead();
+          const outcome = await speaking
+            .catch((error: unknown): typeof HUSHED => {
+              stepBackIfTailCut();
+              if (hushed()) return HUSHED;
+              throw error;
+            })
+            .finally(() => {
+              if (phraseStop === hush) phraseStop = null;
+            });
+          // Hushed before a frame of it played: it waits for the floor.
+          if (outcome === HUSHED) continue;
+          if (!current.started && (outcome.complete || heardSome(outcome))) {
+            current.started = true;
+            observe('answer.started', waitedMs);
+          }
+          const verdict = phraseVerdict(outcome, rules, hushed());
+          if (verdict === 'segment-ended') {
+            dropAhead();
+            return 'delivered';
+          }
           if (verdict === 'stopped') throw createAppError('CONFLICT', STOPPED);
+          // Hushed mid-phrase: its line is cut at the words that played, and
+          // it is said again whole once the floor is free.
+          if (verdict === 'say-again') {
+            stepBackIfTailCut();
+            continue;
+          }
           record({ type: 'phrase-sent', generation });
           // Paid voices the state no longer keeps are released.
           for (const index of current.voices.keys())
@@ -440,6 +616,9 @@ export function createBotSpeaker(input: {
         return start();
       case 'restart':
         return cancel();
+      case 'hush':
+        if (phraseStop) hushedAtMs ??= input.waits.nowMs();
+        return phraseStop?.abort();
       case 'drop':
         return resetProgress();
       case 'silence':
@@ -462,6 +641,8 @@ export function createBotSpeaker(input: {
   };
   const apply = (event: DutyEvent) => {
     for (const kind of record({ type: 'duty', event, rules })) effect(kind);
+    // A speech over, however it ended, takes no point it could not resume after.
+    if (state.duty.status === 'over') input.points?.over();
   };
   const recover = (error: unknown, stage: string) => {
     const phrases = goods.generated?.value.phrases;
@@ -476,18 +657,19 @@ export function createBotSpeaker(input: {
     apply(setback.event);
   };
   const turn = async (abort: AbortController, to: Owed) => {
-    let failure: { readonly error: unknown } | null = null;
-    try {
-      await deliver(abort.signal, to);
-    } catch (error) {
-      failure = { error };
-    }
+    const ended = await deliver(abort.signal, to).then(
+      (how) => ({ how }),
+      (error: unknown) => ({ error }),
+    );
     const stage = state.run.status === 'idle' ? 'generate' : state.run.stage;
     running = null;
+    hushedAtMs = null;
     record({ type: 'run-ended' });
-    if (abort.signal.aborted) return resetProgress();
-    if (failure) recover(failure.error, stage);
-    else apply({ type: 'delivered' });
+    if (abort.signal.aborted) resetProgress();
+    else if ('error' in ended) recover(ended.error, stage);
+    else apply({ type: ended.how });
+    // The turn that replaced this one starts now, not at the seat's next pulse.
+    wake();
   };
   const start = () => {
     if (state.duty.status !== 'speaking') return;
@@ -525,13 +707,28 @@ export function createBotSpeaker(input: {
             audible: isPublishing(state) || input.publication.audible(),
             bought: hasBought(state),
           });
-        case 'end-of-turn':
+        case 'sustained':
           return apply({
+            type: 'peer-spoke-on',
+            peer: activity.peer,
+            audible: isPublishing(state) || input.publication.audible(),
+          });
+        case 'end-of-turn':
+          lastSpoke.set(
+            activity.spokeUntilMs,
+            input.waits.nowMs() - activity.silentForMs,
+          );
+          // Only the latest few turns can still be answered.
+          for (const turn of [...lastSpoke.keys()].slice(0, -TRACED_TURNS))
+            lastSpoke.delete(turn);
+          apply({
             type: 'peer-turn-ended',
             peer: activity.peer,
             spokeUntilMs: activity.spokeUntilMs,
             spokeForMs: activity.spokeForMs,
           });
+          // The answer it owes starts now, not at the seat's next pulse.
+          return wake();
       }
     },
     playing: () => isPublishing(state) || input.publication.audible(),

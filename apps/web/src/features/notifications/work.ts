@@ -1,6 +1,6 @@
 import {
   notificationRetentionTarget,
-  digestRetentionTarget,
+  notificationEmailRetentionTarget,
 } from './retention';
 import { featureWork } from '../../server/feature-work';
 import type { ProcessFeature, ProcessWork } from '../../server/process-work';
@@ -21,6 +21,6 @@ export const notificationsInProcess: ProcessFeature = {
   work: startNotificationWork,
   retention: ({ app }) => [
     notificationRetentionTarget(app.database),
-    digestRetentionTarget(app.database),
+    notificationEmailRetentionTarget(app.database),
   ],
 };

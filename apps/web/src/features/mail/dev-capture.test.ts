@@ -84,7 +84,7 @@ describe('readDevMailFile', () => {
         }
       })(),
       expected:
-        'Invalid configuration: DEV_MAIL_CAPTURE must be an absolute path',
+        'Invalid mail capture configuration: DEV_MAIL_CAPTURE must be an absolute path',
     });
   });
 });

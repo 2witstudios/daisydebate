@@ -107,6 +107,7 @@ test('actual native composition uses the injected public display reader afresh w
           granted: false,
           renewalOff: false,
           amountMinor: null,
+          endedAt: null,
         }),
         portalCustomer: async () => ({
           id: 'cus_original',
@@ -151,23 +152,14 @@ test('actual native composition uses the injected public display reader afresh w
         'the real native composition, published request reader and successive owned display snapshots',
       should:
         'read each display afresh without ambient Next request state and preserve management through kill/failure',
-      actual: [
-        reads,
-        [
-          enabled.checkoutAvailable,
-          killed.checkoutAvailable,
-          unavailable.checkoutAvailable,
-        ],
-        [
-          enabled.manageAvailable,
-          killed.manageAvailable,
-          unavailable.manageAvailable,
-        ],
-      ],
+      actual: [reads, [enabled, killed, unavailable]],
       expected: [
         [subject.userId, subject.userId, subject.userId],
-        [true, false, false],
-        [true, true, true],
+        [
+          { plan: 'free', checkoutAvailable: true, manageAvailable: true },
+          { plan: 'free', checkoutAvailable: false, manageAvailable: true },
+          { plan: 'free', checkoutAvailable: false, manageAvailable: true },
+        ],
       ],
     });
   } finally {

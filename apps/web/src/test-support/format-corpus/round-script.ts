@@ -90,7 +90,7 @@ const optionsAt = (state: ScriptState, nowMs: number) =>
       .map((seat) => [
         seat.id,
         roundControlsAt({
-          round: state.durable.round,
+          round: { ...state.durable.round, botInterjections: false },
           segments: state.durable.segments,
           checkpoint: state.durable.checkpoint,
           rules: state.rules,

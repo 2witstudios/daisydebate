@@ -8,7 +8,16 @@ import { run } from './raw-rows';
  * grants nothing and carries no row, so a missed one costs at most a
  * loop's idle back-off cap.
  */
-const WORK_KINDS = ['round', 'judging', 'analysis', 'rating'] as const;
+const WORK_KINDS = [
+  'round',
+  'judging',
+  'analysis',
+  'rating',
+  'billing',
+  // A Round's media session was created: the capture worker discovers it now
+  // rather than on its next scan (ISSUE-1590).
+  'media',
+] as const;
 export type WorkKind = (typeof WORK_KINDS)[number];
 /** The one channel; `subscribeWorkWakes` spells it as a literal (lint), tested equal. */
 export const WORK_CHANNEL = 'daisy_work';

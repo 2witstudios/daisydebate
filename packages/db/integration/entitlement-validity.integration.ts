@@ -48,7 +48,6 @@ test('PostgreSQL grants expire at every capability read without a synchronizatio
               usage: [
                 { kind: 'ai_round', source: { kind: 'lifetime' }, spent: 1 },
               ],
-              freeBotRoundId: null,
               today: null,
             },
             { kind: 'bot_debate', roundId: 'round', withJudge: false },

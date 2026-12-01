@@ -154,7 +154,9 @@ These rules are blockers in every plan and review (owner, 2026-10-27 and
   rewrite is a baseline recorded in `policy/migration-baselines.json`
   (ADR 0023, ADR 0038, ADR 0913): every local and test database resets once,
   and a database that holds data adopts it by the owner-run, catalog-proved
-  journal swap. A migration folder is named for its change, never a name
-  drizzle-kit drew.
+  journal swap. A merged folder that applied nowhere may move to a later stamp,
+  SQL unchanged, under a restamp in `policy/migration-restamps.json`; that is a
+  forward fix for a forked chain, never a rewrite of applied history. A
+  migration folder is named for its change, never a name drizzle-kit drew.
 - Update the relevant deeper document when behavior or architecture changes.
   Keep commits scoped.

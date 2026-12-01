@@ -1,0 +1,66 @@
+0 peer end-of-turn peer
+0 heard peer@1000
+0 generate peer-turn peer@1000
+0 settle answer 1
+0 close answer 1
+0 abandon answer 1
+0 peer speech-start peer
+0 peer end-of-turn peer
+0 heard peer@2000
+0 generate peer-turn peer@2000
+0 settle answer 2
+0 tts "One."
+0 tts "Two."
+0 settle tts "One."
+0 settle tts "Two."
+0 verify
+0 verify
+0 verify
+0 token
+0 join TR_0
+0 begin id1 1010ms in=0 at=2027-01-15T08:00:00.000Z room
+0 begin id3 710ms in=1010 at=2027-01-15T08:00:01.010Z room
+0 reveal id1 room at=2027-01-15T08:00:00.000Z
+0 frames TR_0 x31
+10..240 frames TR_0 x24 every 10ms
+250 floor room
+250..490 frames TR_0 x25 every 10ms
+500 floor room
+500..580 frames TR_0 x9 every 10ms
+585 peer barge-in peer
+585 peer barge-in peer
+585 peer speech-start peer
+585 clear TR_0 queued=305
+585 end id1 cut 580ms ""
+1355 peer sustained peer
+1355 peer end-of-turn peer
+1355 abandon answer 2
+1355 heard peer@3000
+1355 generate peer-turn peer@3000
+1355 settle answer 3
+1355 tts "One."
+1355 tts "Two."
+1355 settle tts "One."
+1355 settle tts "Two."
+1355 verify
+1355 begin id6 1010ms in=0 at=2027-01-15T08:00:01.355Z room
+1355 begin id8 710ms in=1010 at=2027-01-15T08:00:02.365Z room
+1355 reveal id6 room at=2027-01-15T08:00:01.355Z
+1355 frames TR_0 x31
+1365..1595 frames TR_0 x24 every 10ms
+1605 floor room
+1605..1845 frames TR_0 x25 every 10ms
+1855 floor room
+1855..2295 frames TR_0 x45 every 10ms
+2305 floor room
+2305..2355 frames TR_0 x6 every 10ms
+2365 end id6 whole
+2365 reveal id8 room at=2027-01-15T08:00:02.365Z
+2365..2545 frames TR_0 x19 every 10ms
+2555 floor room
+2555..2755 frames TR_0 x21 every 10ms
+2765 close answer 3
+2765 abandon answer 3
+2765 frames TR_0 x1
+3075 end id8 whole
+7355 close TR_0

@@ -1,4 +1,4 @@
-import { instantMs } from '@daisy/clock';
+import { addMs, instantMs } from '@daisy/clock';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { decideFlagChange } from './change';
 import { flagCatalogue } from './catalogue';
@@ -32,7 +32,13 @@ test('operator changes require current revisions and live release targeting', ()
         change: { action: 'flag.state.update', state: 'enabled' },
       }),
       decideFlagChange({ ...input, change: override('2026-11-05T00:00:00Z') }),
-      decideFlagChange({ ...input, change: override('2027-01-01T00:00:00Z') }),
+      // A day past the entry's own release expiry, whichever date it carries.
+      decideFlagChange({
+        ...input,
+        change: override(
+          addMs(`${input.entry.expiresOn}T00:00:00.000Z`, 2 * 86_400_000),
+        ),
+      }),
       decideFlagChange({ ...input, change: override('2026-11-06T00:00:00Z') }),
     ],
     expected: [

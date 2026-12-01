@@ -9,7 +9,10 @@ Checkouts sell USD 20 a month, Premium is unlimited with only a per-day
 fair-use ceiling, existing subscribers keep their price, and no usage
 counter is shown anywhere. Amended by
 [ADR 0148](0148-club-seats.md): billing is owned by an account or an
-organisation, and a Club plan sells Premium per seat.
+organisation, and a Club plan sells Premium per seat. Amended by
+[ADR 0941](0941-premium-launch-offer.md): the free AI judge is no longer
+bound to the free bot Round (the DEC-362 default below is withdrawn), and a
+new Checkout sells the USD 10 launch offer.
 
 ## Decision
 
@@ -88,7 +91,13 @@ DEC-362–366 as defaults open to owner confirmation or overrule:
 - Verified failed renewal of previously paid access gets seven days from its
   previous verified paid-through boundary. No initial-payment grace, new bots
   or allowance fallback during grace. Active vendor status alone is not paid
-  evidence. Every capability read uses the same injected-time validity check;
+  evidence. A renewal Stripe has not tried to collect yet (`renewal_due`: an
+  active subscription whose adjacent `subscription_cycle` invoice for its
+  current item period is a draft or unattempted, which Stripe holds about an
+  hour and up to 72 hours) gets the same grace, bounded by the same seven
+  days, and reads as Premium renewing. Without it every paying member lost
+  Premium for that hour at each renewal (LAUNCH-4.11, PR #951; recorded by
+  the builder, open to the point guard and the owner). Every capability read uses the same injected-time validity check;
   worker outage cannot extend paid or grace access.
 - Closure commits the local tombstone, revocation and durable vendor obligation
   atomically. Vendor cancellation then deletion can retry through outages.
@@ -376,6 +385,36 @@ backoff and yields deterministically to the next unfinished lane. This is neithe
 resolved service nor cursorless progress; an uncertain purchase cannot indefinitely
 block cancellation, invoice/payment and refund work. Idle/stale replies change nothing. Invoice payment subpages retain their
 own cursor and cannot skip the remaining selected invoices.
+
+Every cleanup transaction decides its next state from the money facts its own
+writes left, which are the facts the cleanup guard reads: an invoice pass that
+resolved its invoice after reading them asked for a head restart the guard
+refused on every claim, and the customer was never deleted (ISSUE-1584,
+LAUNCH-15.1). Liveness is watched, not assumed: a closure cleanup still owed
+`cleanupBounds.overdueMs` (two hours) after its current obligation began
+raises `billing_cleanup_overdue` to the operator, naming the account and the
+step it is on (LAUNCH-15.3). The bound is an operational alert, not a
+financial deadline: nothing resolves an owed refund by time.
+
+A renewal Stripe will never collect is ended by the cleanup, never left owed
+(ISSUE-1588). Cancelling the subscription turns off collection of its open and
+draft invoices without ending them, so a renewal still a draft at closure, or
+open after a failed charge, would stay owed for ever. When the invoices lane
+reads an owned invoice that moved no money (`amount_paid` 0; `draft`, `open`
+or `uncollectible`, which is still payable), it voids it, finalizing a draft
+first with `auto_advance:false` so nothing is collected, then reads it again
+before its pass. A draft that finalizing would pay from the customer's credit
+is left alone (ISSUE-1620). Every finalize or void error is reported; only
+Stripe declining the step leaves the invoice to its pass, and any other error
+retries with backoff. Every finalized
+invoice has its default payment, so the pass keeps its nonzero membership. A
+payment Stripe reports `canceled`, or still `open` on a void invoice (which can
+never be credited), with nothing paid, captured or timed as paid, resolves on
+the new basis `canceled`: no money moved, and no refund action is created. Any
+invoice with money paid is never voided, and a void Stripe refuses (a payment in
+flight) leaves the invoice to its pass, whose money facts decide as before.
+Closure means no further charge, so forgiving that renewal is the intended
+outcome.
 
 Observed predecessor invoice IDs whose positive mode/customer routing is not yet
 durable are retained explicitly as `invoiceDebt` in the Stripe job. They are

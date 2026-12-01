@@ -1,6 +1,6 @@
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { ASSISTANT_CONVERSATION_MAX_CHARS } from './assistant-conversation';
-import { createTestRedis } from './test-support';
+import { createTestRedis } from './redis.test-support';
 
 setupRitewayBun();
 

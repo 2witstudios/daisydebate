@@ -94,6 +94,17 @@ export type ClubSeatingRefusal =
   | 'seat-count-out-of-range'
   | 'choose-released-seats'
   | 'unexpected-release'
+  /** The manager owns the club and cannot leave it; they free their seat as manager. */
+  | 'manager-cannot-leave'
+  /**
+   * A waiting account's seat would not let it in (ADR 0977): the club has let
+   * in as many members as the seats it pays for. The invitation stays open.
+   */
+  | 'seat-admissions-spent'
+  /** A waiting account's seat would not let it in yet: the club's plan is not paid. */
+  | 'seat-not-paid-yet'
+  /** A waiting account's seat cannot let it in by the gate's own rule. */
+  | 'seat-cannot-admit'
   // Decided where the plan and mail are read, not by these pure rules:
   /** The club has no paid plan that grants access now. */
   | 'no-active-plan'
@@ -256,6 +267,21 @@ function changeSeatCount(
       (invitation) => !release.invitations.includes(invitation.id),
     ),
   });
+}
+
+/**
+ * A seat holder leaves the club (LAUNCH-19.12): their seat is freed as a
+ * removal frees it (Premium to the end of the UTC day), and the caller ends
+ * their membership with it. The manager owns the club and cannot leave it.
+ */
+export function decideClubLeave(
+  state: ClubSeating,
+  leaver: { readonly userId: string; readonly managerUserId: string },
+  now: string,
+): ClubSeatingDecision {
+  return leaver.userId === leaver.managerUserId
+    ? { kind: 'refused', reason: 'manager-cannot-leave' }
+    : decideClubSeating(state, { kind: 'remove', userId: leaver.userId }, now);
 }
 
 /** Decide one seat command against the club's current seating. */

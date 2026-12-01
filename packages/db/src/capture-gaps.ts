@@ -32,6 +32,12 @@ export async function closedStreamGaps(
   roundId: string,
   streams: readonly Stream[],
   rule: CaptureRule,
+  /**
+   * Spans no capture worker held the Round's sessions, as epoch milliseconds:
+   * a gap is split at them, and its parts inside are `lapsed` (ADR 0973). Only
+   * the freeze's attribution passes them; every other reader sees gaps whole.
+   */
+  lapses: readonly { readonly start: number; readonly end: number }[] = [],
 ) {
   const found = new Map<
     string,
@@ -40,6 +46,8 @@ export async function closedStreamGaps(
       readonly untilOffsetMs: number;
       /** Forgiven at the speech's edge: stated, but it decides nothing. */
       readonly edge: boolean;
+      /** Inside a span no capture worker held the session: the platform lost it (ADR 0973). */
+      readonly lapsed: boolean;
     }[]
   >();
   if (!streams.length) return found;
@@ -112,14 +120,18 @@ export async function closedStreamGaps(
       end: row.end.getTime(),
     }));
     const offsets =
-      (edge: boolean) =>
+      (edge: boolean, lapsed = false) =>
       (gap: { readonly start: number; readonly end: number }) => ({
         fromOffsetMs: Math.max(0, gap.start - startMs),
         untilOffsetMs: Math.max(0, gap.end - startMs),
         edge,
+        lapsed,
       });
     found.set(streamKey(stream), [
-      ...rule.gaps(coverage, heard).map(offsets(false)),
+      ...rule
+        .gaps(coverage, heard)
+        .flatMap((gap) => rule.lapsed(gap, lapses))
+        .map((part) => offsets(false, part.lapsed)(part.gap)),
       ...rule.edges(coverage, heard).map(offsets(true)),
     ]);
   }

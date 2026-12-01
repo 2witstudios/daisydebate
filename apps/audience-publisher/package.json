@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@daisy/clock": "workspace:*",
+    "@daisy/config": "workspace:*",
     "@daisy/db": "workspace:*",
     "@daisy/debate-engine": "workspace:*",
     "@daisy/logger": "workspace:*",
@@ -21,7 +22,6 @@
   },
   "devDependencies": {
     "riteway": "9.3.0",
-    "@daisy/config": "workspace:*",
     "@paralleldrive/cuid2": "3.3.0"
   }
 }

@@ -11,6 +11,7 @@ import {
 import { billingCustomers } from './schema/billing-customers';
 import { billingSubscriptions } from './schema/billing-subscriptions';
 import type { Tx } from './tx';
+import { notifyWork } from './work-wake';
 
 function matchingCustomer(
   customer: typeof billingCustomers.$inferSelect | undefined,
@@ -85,4 +86,7 @@ export async function completePurchaseMapping(input: {
     observedAt: new Date(now),
     createdAt: new Date(now),
   });
+  // The new subscription is owed its first observation: wake the loop that
+  // reads it, so a member back from Checkout waits seconds (ADR 0154).
+  await notifyWork(tx, 'billing');
 }

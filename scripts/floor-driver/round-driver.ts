@@ -1,26 +1,56 @@
-import { instantMs } from '@daisy/clock';
 import { Room } from '@livekit/rtc-node';
 import { createMediaService } from '@daisy/media';
-import { leadSeatOf } from '@daisy/protocol/format-seating';
 import { roomViewSchema } from '@daisy/protocol/room-read';
 import { roundViewSchema, type RoundView } from '@daisy/protocol/round-view';
-import {
-  sameSeat,
-  sideOfSeat,
-  sideSeat,
-  type SideKey,
-} from '@daisy/protocol/seats';
+import { sameSeat, sideSeat, type SideKey } from '@daisy/protocol/seats';
 import { floorSelection } from './format';
 import { newCommandId, type HttpSession } from './http-session';
+import {
+  heldBy,
+  nextGrantDueAtMs,
+  ownSeatOf,
+  speakerOf,
+  yieldOutcome,
+} from './round-seats';
 import type { DriverArgs, DriverTarget } from './target';
 
+/**
+ * One signed-in member and the Room placement they claim. The placement is
+ * their team's, not the side they argue: Start round's coin may swap it
+ * (ADR 0145), so a Round seat is always found by actor.
+ */
 type Seat = {
   readonly session: HttpSession;
-  readonly side: SideKey;
+  readonly placement: SideKey;
 };
+/** A member in one Round: who they are, so their own seat can be found. */
+type Member = Seat & { readonly actorId: string };
 
 const GRANT_TIMEOUT_MS = 15_000;
+const EARLY_WATCH_MS = 250;
 const OPEN_TIMEOUT_MS = 30_000;
+/** A version raced by a tick is read again; past this, the 409 is a refusal. */
+const VERSION_RETRIES = 5;
+/**
+ * How long a read, a press or a forfeit keeps trying through a saturated
+ * lane's 503s. A browser never abandons its Round over a failed read, and a
+ * Round the driver abandons, or cannot forfeit, is load no host would add.
+ */
+const PATIENCE_MS = 60_000;
+const PATIENCE_PAUSE_MS = 2_000;
+const patiently = async <T>(work: () => Promise<T>): Promise<T> => {
+  const until = Date.now() + PATIENCE_MS;
+  for (;;) {
+    try {
+      return await work();
+    } catch (error) {
+      if (Date.now() >= until) throw error;
+      await Bun.sleep(PATIENCE_PAUSE_MS);
+    }
+  }
+};
+/** Each member's actor, once a Room has shown it, so a later attempt can settle. */
+const knownActors = new Map<HttpSession, string>();
 
 const okBody = (
   answer: { readonly status: number; readonly body: unknown },
@@ -28,11 +58,42 @@ const okBody = (
   statuses: readonly number[] = [200],
 ) => {
   if (!statuses.includes(answer.status))
-    throw new Error(`${what}: ${answer.status}`);
+    throw new Error(
+      `${what}: ${answer.status} ${JSON.stringify(answer.body)?.slice(0, 300)}`,
+    );
   return answer.body;
 };
 
-/** From a member's empty Room to a started Round, through the real commands. */
+/** A member leaves their seat in a Room, as a host whose start failed would. */
+async function leaveSeat(seat: Seat, roomId: string) {
+  for (let attempt = 0; attempt < VERSION_RETRIES; attempt += 1) {
+    const read = await seat.session.request(
+      'room.read',
+      `/api/rooms/${roomId}`,
+    );
+    if (read.status !== 200) return;
+    const { version } = roomViewSchema.parse(read.body);
+    const left = await seat.session.request(
+      'room.command',
+      `/api/rooms/${roomId}/commands`,
+      {
+        json: {
+          type: 'leave-seat',
+          commandId: newCommandId(),
+          expectedVersion: version,
+        },
+      },
+    );
+    if (left.status !== 409) return;
+  }
+}
+
+/**
+ * From a member's empty Room to a started Round, through the real commands.
+ * A start that fails leaves both seats, so the pair's next Room can claim
+ * them; a claim refused by a Room an earlier failure left assembling leaves
+ * that one first.
+ */
 async function startRound(
   seats: readonly [Seat, Seat],
   input: { readonly countdownMs: number; readonly speeches: number },
@@ -47,27 +108,54 @@ async function startRound(
       selection: floorSelection(input),
     },
   });
-  let room = roomViewSchema.parse(
+  const view = roomViewSchema.parse(
     (okBody(created, 'room.create', [201]) as { view: unknown }).view,
   );
-  const command = async (seat: Seat, body: object) => {
-    const answer = await seat.session.request(
-      'room.command',
-      `/api/rooms/${room.id}/commands`,
-      {
-        json: {
-          ...body,
-          commandId: newCommandId(),
-          expectedVersion: room.version,
-        },
-      },
+  try {
+    return await assembleRound(seats, view);
+  } catch (error) {
+    await Promise.all(
+      seats.map((seat) => leaveSeat(seat, view.id).catch(() => null)),
     );
+    throw error;
+  }
+}
+
+async function assembleRound(
+  seats: readonly [Seat, Seat],
+  created: ReturnType<typeof roomViewSchema.parse>,
+) {
+  const [host] = seats;
+  let room = created;
+  const send = (seat: Seat, body: object) =>
+    seat.session.request('room.command', `/api/rooms/${room.id}/commands`, {
+      json: {
+        ...body,
+        commandId: newCommandId(),
+        expectedVersion: room.version,
+      },
+    });
+  const command = async (seat: Seat, body: object) => {
+    let answer = await send(seat, body);
+    const held = answer.status === 409 ? heldBy(answer.body) : null;
+    const actorId = knownActors.get(seat.session);
+    if (held?.kind === 'room' && held.roomId !== room.id) {
+      await leaveSeat(seat, held.roomId);
+      answer = await send(seat, body);
+    } else if (held?.kind === 'round' && actorId) {
+      await settle({ ...seat, actorId }, held.roundId).catch(() => null);
+      answer = await send(seat, body);
+    }
     room = roomViewSchema.parse(
       (okBody(answer, 'room.command') as { view: unknown }).view,
     );
   };
   for (const seat of seats)
-    await command(seat, { type: 'claim-seat', seat: sideSeat(seat.side) });
+    await command(seat, {
+      type: 'claim-seat',
+      seat: sideSeat(seat.placement),
+    });
+  const members: Member[] = [];
   for (const seat of seats) {
     const own = roomViewSchema.parse(
       okBody(
@@ -78,10 +166,13 @@ async function startRound(
     room = own;
     const participant = own.participants.find(
       (entry) =>
-        sameSeat(entry.seat, sideSeat(seat.side)) && 'consentVersion' in entry,
+        sameSeat(entry.seat, sideSeat(seat.placement)) &&
+        'consentVersion' in entry,
     );
     if (!participant || !('consentVersion' in participant))
       throw new Error('Own consent missing');
+    members.push({ ...seat, actorId: participant.actorId });
+    knownActors.set(seat.session, participant.actorId);
     await command(seat, {
       type: 'ready',
       expectedConsentVersion: participant.consentVersion,
@@ -89,16 +180,20 @@ async function startRound(
   }
   await command(host, { type: 'start-round' });
   if (!room.roundRef) throw new Error('Round was not admitted');
-  return room.roundRef.id;
+  return { roundId: room.roundRef.id, members: members as [Member, Member] };
 }
 
-const readView = async (session: HttpSession, roundId: string) => {
-  const answer = await session.request('round.view', `/api/rounds/${roundId}`);
-  return {
-    view: roundViewSchema.parse(okBody(answer, 'round.view')),
-    serverNowMs: answer.serverNowMs,
-  };
-};
+const readView = (session: HttpSession, roundId: string) =>
+  patiently(async () => {
+    const answer = await session.request(
+      'round.view',
+      `/api/rounds/${roundId}`,
+    );
+    return {
+      view: roundViewSchema.parse(okBody(answer, 'round.view')),
+      serverNowMs: answer.serverNowMs,
+    };
+  });
 /** How far the server's clock is ahead of this process's; the tightest of three. */
 const serverOffset = async (session: HttpSession, roundId: string) => {
   let best = { roundTripMs: Infinity, offsetMs: 0 };
@@ -132,20 +227,6 @@ const waitForOpenSpeech = async (session: HttpSession, roundId: string) => {
   }
   throw new Error('No speech opened');
 };
-/** The side the segment at `sequence` is scheduled to, or null. */
-const speakingSideOf = (view: RoundView, sequence: number) => {
-  const rule = view.rules.segments[sequence];
-  const lead = rule ? leadSeatOf(rule.speak) : null;
-  return lead ? sideOfSeat(lead) : null;
-};
-const seatIdOf = (view: RoundView, side: SideKey) => {
-  const seat = view.participants.find(
-    (entry) => sameSeat(entry.seat, sideSeat(side)) && 'id' in entry,
-  );
-  if (!seat || !('id' in seat)) throw new Error('Seat missing');
-  return seat.id;
-};
-
 /** A real LiveKit participant: it holds a seat and the grant under measure. */
 async function joinSeat(seat: Seat, roundId: string, target: DriverTarget) {
   const admission = okBody(
@@ -190,17 +271,34 @@ export async function driveRound(input: {
       readonly close: () => Promise<void>;
     }>;
   };
+  /**
+   * Told when the Round's first speech opens and when it leaves play; the
+   * Round measures nothing until `measureFrom` resolves (FAST-8).
+   */
+  readonly live?: {
+    readonly opened: () => void;
+    readonly closed: () => void;
+    readonly measureFrom: () => Promise<void>;
+  };
   readonly shouldStop: () => boolean;
   readonly deadline: (ms: number) => void;
   readonly miss: () => void;
 }): Promise<string | null> {
   const { seats, target, args } = input;
   const liveKit = createMediaService({ config: target.liveKit });
-  const roundId = await startRound(seats, {
-    countdownMs: args.countdownMs,
-    speeches: input.speeches,
-  });
-  const [first, second] = seats;
+  // A start that fails is this Round's failure, returned so the pair's loop
+  // tries again; a thrown one would end the pair and N with it.
+  let started: Awaited<ReturnType<typeof startRound>>;
+  try {
+    started = await startRound(seats, {
+      countdownMs: args.countdownMs,
+      speeches: input.speeches,
+    });
+  } catch (error) {
+    return error instanceof Error ? error.message : 'Round start failed';
+  }
+  const { roundId, members } = started;
+  const [first, second] = members;
   const browserless = !input.seatsHeldElsewhere;
   type Joined = Awaited<ReturnType<typeof joinSeat>>;
   type Held = Awaited<
@@ -208,10 +306,11 @@ export async function driveRound(input: {
   >;
   let held: Held | null = null;
   const joined: Joined[] = [];
-  const identityOf = (side: SideKey) =>
+  // The browser child keys its identities by the placement it was handed.
+  const identityOf = (member: Member) =>
     held
-      ? held.identities[side]
-      : joined[side === first.side ? 0 : 1]!.identity;
+      ? held.identities[member.placement]
+      : joined[members.indexOf(member)]!.identity;
   const checkedIn = new Set<string>();
   const checkIn = async (segmentId: string) => {
     if (!browserless || checkedIn.has(segmentId)) return;
@@ -243,23 +342,36 @@ export async function driveRound(input: {
         )
       : Promise.resolve([]);
   let failure: string | null = null;
+  let wasLive = false;
   try {
     if (input.seatsHeldElsewhere)
       held = await input.seatsHeldElsewhere.open(roundId);
     else {
-      joined.push(await joinSeat(first, roundId, target));
-      joined.push(await joinSeat(second, roundId, target));
+      joined.push(await patiently(() => joinSeat(first, roundId, target)));
+      joined.push(await patiently(() => joinSeat(second, roundId, target)));
     }
     const roomName = held ? held.roomName : joined[0]!.roomName;
     const offsetMs = await serverOffset(first.session, roundId);
     let view = await waitForOpenSpeech(first.session, roundId);
+    const opening = openSpeech(view);
+    if (opening && input.live) {
+      wasLive = true;
+      input.live.opened();
+      // Checked in before the wait, as a seated browser is on arrival.
+      await checkIn(opening.id);
+      await input.live.measureFrom();
+      view = (await readView(first.session, roundId)).view;
+    }
+    let raced = 0;
     while (!input.shouldStop()) {
       const speech = openSpeech(view);
-      if (!speech) break;
-      const speakingSide = speakingSideOf(view, speech.sequence);
-      const speaker = seats.find((seat) => seat.side === speakingSide);
-      if (!speaker) throw new Error('Open speech has no seat');
-      const next = seats.find((seat) => seat !== speaker)!;
+      // Unasked (its last speech breaks out below), a Round that leaves play
+      // inside the window is a failure, not a quiet drop in N.
+      if (!speech) throw new Error('Round left play inside the window');
+      const speaking = speakerOf(view, speech.sequence, members);
+      if (!speaking) throw new Error('Open speech has no seat');
+      const speaker = speaking.member;
+      const next = members.find((member) => member !== speaker)!;
       const lastSpeech = speech.sequence + 1 >= input.speeches;
       await checkIn(speech.id);
       void read();
@@ -277,25 +389,44 @@ export async function driveRound(input: {
             command: {
               type: 'yield',
               sequence: speech.sequence,
-              participantId: seatIdOf(view, speaker.side),
+              participantId: speaking.participantId,
             },
           },
         },
       );
-      if (yielded.status === 409) {
-        // A tick moved the version under this read; nothing was written.
-        view = (await readView(first.session, roundId)).view;
-        continue;
+      let after: RoundView | null = null;
+      if (
+        (yielded.status === 409 || yielded.status >= 500) &&
+        raced < VERSION_RETRIES
+      ) {
+        const reread = (await readView(first.session, roundId)).view;
+        // A refused answer can follow a press the session replayed and the
+        // server committed. Ended and still the latest: measure from this read.
+        // Ended with the next speech open: that boundary passed unwatched, so it
+        // is let pass, never read as a late grant.
+        const outcome =
+          yielded.status >= 500
+            ? yieldOutcome(reread, speech.sequence)
+            : 'press-again';
+        if (outcome === 'landed') after = reread;
+        else {
+          // A tick moved the version under this read, or the lane refused it
+          // before it was written: press again on the open speech.
+          if (outcome === 'press-again') raced += 1;
+          view = await waitForOpenSpeech(first.session, roundId);
+          continue;
+        }
       }
-      const after = roundViewSchema.parse(
+      raced = 0;
+      after ??= roundViewSchema.parse(
         (okBody(yielded, 'round.command') as { view: unknown }).view,
       );
       if (lastSpeech) break;
-      const endedAt = after.segments
-        .filter((segment) => segment.endedAt !== null)
-        .at(-1)?.endedAt;
-      if (!endedAt) throw new Error('Speech end missing');
-      const dueAt = instantMs(endedAt) + args.countdownMs - offsetMs;
+      // The engine's own due, by the server's clock: the next microphone opens
+      // one lead before the next clock starts, not when it starts.
+      const dueAtServer = nextGrantDueAtMs(after);
+      if (dueAtServer === null) throw new Error('Speech end missing');
+      const dueAt = dueAtServer - offsetMs;
       void read();
       const atBoundary = setTimeout(
         () => {
@@ -306,8 +437,11 @@ export async function driveRound(input: {
         },
         Math.max(0, dueAt - Date.now()),
       );
-      const wanted = identityOf(next.side);
-      const until = Date.now() + GRANT_TIMEOUT_MS;
+      const wanted = identityOf(next);
+      // Polled from just before the due, so a countdown of fifty Rounds does
+      // not load the host it measures; a grant already there reads as early.
+      await Bun.sleep(Math.max(0, dueAt - EARLY_WATCH_MS - Date.now()));
+      const until = Math.max(Date.now(), dueAt) + GRANT_TIMEOUT_MS;
       let grantedAt: number | null = null;
       while (Date.now() < until) {
         const peers = await liveKit
@@ -331,17 +465,21 @@ export async function driveRound(input: {
   } catch (error) {
     failure = error instanceof Error ? error.message : 'Round failed';
   } finally {
-    await settle(first, roundId).catch(() => null);
+    if (wasLive) input.live?.closed();
+    await patiently(() => settle(first, roundId)).catch(() => null);
+    await settle(second, roundId).catch(() => null);
     await Promise.all(joined.map((seat) => seat.close()));
     await held?.close();
   }
   return failure;
 }
-/** Leaves no live Round behind: a stopped run forfeits what it still holds. */
-async function settle({ session, side }: Seat, roundId: string) {
-  for (let attempt = 0; attempt < 5; attempt += 1) {
+/** Leaves no live Round behind: a stopped run forfeits the member's own seat. */
+async function settle({ session, actorId }: Member, roundId: string) {
+  for (let attempt = 0; attempt < VERSION_RETRIES; attempt += 1) {
     const { view } = await readView(session, roundId);
     if (view.status !== 'active' && view.status !== 'opening') return;
+    const own = ownSeatOf(view, actorId);
+    if (!own) throw new Error('Own seat missing');
     const answer = await session.request(
       'round.command',
       `/api/rounds/${roundId}/commands`,
@@ -350,7 +488,7 @@ async function settle({ session, side }: Seat, roundId: string) {
           version: 1,
           commandId: newCommandId(),
           expectedVersion: view.version,
-          command: { type: 'forfeit', participantId: seatIdOf(view, side) },
+          command: { type: 'forfeit', participantId: own.id },
         },
       },
     );

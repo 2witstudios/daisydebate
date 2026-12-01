@@ -1,4 +1,5 @@
 import { assert, setupRitewayBun, test } from 'riteway/bun';
+import { addMs } from '@daisy/clock/instant';
 import { flagPolicyProblems } from './flag-policy';
 import { flagCatalogue } from '../apps/web/src/features/flags/catalogue';
 import ledger from '../policy/flag-keys.json';
@@ -6,6 +7,9 @@ import ledger from '../policy/flag-keys.json';
 setupRitewayBun();
 test('flag policy refuses catalogue and identity violations', () => {
   const entry = flagCatalogue[0];
+  const firstExpiry = flagCatalogue.map((flag) => flag.expiresOn).sort()[0]!;
+  const dayAfter = (day: string) =>
+    addMs(`${day}T00:00:00.000Z`, 86_400_000).slice(0, 10);
   const registry = { ...ledger, version: 1 as const };
   const problems = (
     entries: Parameters<typeof flagPolicyProblems>[0],
@@ -16,7 +20,8 @@ test('flag policy refuses catalogue and identity violations', () => {
     should: 'fail policy for every invalid case',
     actual: [
       problems(flagCatalogue),
-      problems(flagCatalogue, '2026-12-05'),
+      // The day after the catalogue's first expiry, whichever flag it is.
+      problems(flagCatalogue, dayAfter(firstExpiry)),
       problems([{ ...entry, owner: 'someone-else' }]),
       problems([{ ...entry, dependencies: [entry.key] }]),
       problems(

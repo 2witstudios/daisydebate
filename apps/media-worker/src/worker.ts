@@ -1,4 +1,4 @@
-import { repeatEvery } from '@daisy/worker';
+import { pollWork, repeatEvery } from '@daisy/worker';
 import { hostWaits } from '@daisy/worker/host';
 import { readCaptureSummary } from './capture-summary';
 import { systemId } from '@daisy/clock';
@@ -9,6 +9,28 @@ import { createLogger } from '@daisy/logger';
 import { createCaptureSupervisor } from './supervisor';
 import { describeCaptureExit } from './capture-exit';
 import { capturePendingBytes } from './capture-memory';
+import { createFloorGuard } from './floor-guard-run';
+import { deadlineSignal } from '@daisy/clock';
+import { createMediaWorkerAuthentication } from '@daisy/media/internal';
+import { createFloorGuardClient } from '@daisy/media/guard-client';
+import { createRoomGuard } from '@daisy/media/room-guard';
+import {
+  FLOOR_GUARD_CALL_MS,
+  FLOOR_GUARD_EVERY_MS,
+} from '@daisy/protocol/floor-guard';
+
+/**
+ * Capture discovery's pace: 200 ms between passes while they launch capture
+ * processes or a media wake arrives, backing off to 1 s when idle, the
+ * fixed scan it replaces (ISSUE-1590).
+ */
+const CAPTURE_DISCOVERY_BACKOFF = { busyMs: 200, idleMaxMs: 1000 };
+
+/** A cause a log field admits: the error's class name, never its message. */
+const errorClassOf = (error: unknown) =>
+  error instanceof Error && /^[A-Za-z][A-Za-z0-9_.-]{0,79}$/.test(error.name)
+    ? error.name
+    : 'unknown';
 
 /** The worker's logger, stamped with the release from validated config (ISSUE-554). */
 export const createWorkerLogger = (
@@ -112,23 +134,81 @@ export async function startMediaWorker(input: {
       };
     },
   });
-  const scanning = repeatEvery({
+  const discoveryFailed = (error: unknown) =>
+    logger.log(
+      'media.discovery.failed',
+      { errorCode: errorCodeOf(error, 'INFRASTRUCTURE') },
+      'Capture session discovery failed',
+    );
+  // A Round's first speaker is heard only once a capture process joins, so a
+  // new media session wakes discovery at once instead of waiting out the scan
+  // (ISSUE-1590, ADR 0154). The scan still runs, backing off to once a second
+  // when idle, which bounds how late a lost wake leaves a session.
+  const mediaWakes = new Set<() => void>();
+  const scanning = pollWork({
     waits: hostWaits,
-    everyMs: 1000,
-    runOnStart: true,
-    run: () => supervisor.tick(),
-    failed: (error) =>
+    backoff: CAPTURE_DISCOVERY_BACKOFF,
+    pass: () => supervisor.tick(),
+    failed: discoveryFailed,
+    wake: {
+      subscribe: (listener) => {
+        mediaWakes.add(listener);
+        return () => mediaWakes.delete(listener);
+      },
+    },
+  });
+  let stopping: Promise<void> | undefined;
+  // database.close() ends this LISTEN at shutdown. Without it, discovery
+  // still runs at its 1 s idle pace.
+  void database
+    .listenMediaWakes({
+      onWake: () => {
+        for (const wake of mediaWakes) wake();
+      },
+    })
+    .catch((error: unknown) => {
+      // A shutdown that closes the database mid-dial is no wake outage.
+      if (stopping) return;
       logger.log(
-        'media.discovery.failed',
-        { errorCode: errorCodeOf(error, 'INFRASTRUCTURE') },
-        'Capture session discovery failed',
-      ),
+        'worker.wake.unavailable',
+        { operation: 'media.discovery', cause: errorClassOf(error) },
+        'Capture wakes unavailable; discovery polls at its idle cap',
+      );
+    });
+  // The floor guard (LAUNCH-7.3, ADR 0943): when web's floor governance
+  // lapses, it closes every open microphone. It needs nothing from web then.
+  const guardClient = createFloorGuardClient({
+    url: config.PUBLIC_APP_URL,
+    guardId: systemId.next(),
+    authentication: createMediaWorkerAuthentication({
+      secret: config.MEDIA_WORKER_SECRET,
+      now: Date.now,
+    }),
+    fetch,
+    deadlineSignal: () => deadlineSignal(hostWaits, FLOOR_GUARD_CALL_MS).signal,
+  });
+  const floorGuard = createFloorGuard({
+    read: database.readFloorGuard,
+    credential: (request, signal) => guardClient.credential(request, signal),
+    roomGuard: (credential) =>
+      createRoomGuard({ ...credential, callMs: FLOOR_GUARD_CALL_MS }),
+    waits: hostWaits,
+    logger,
+  });
+  const guarding = repeatEvery({
+    waits: hostWaits,
+    everyMs: FLOOR_GUARD_EVERY_MS,
+    runOnStart: true,
+    run: () => floorGuard.tick(),
+    // A pass logs its own failures (media.floor.pass_failed) and never throws.
+    failed: () => {},
   });
   logger.log('server.ready', {}, 'Capture worker ready');
-  let stopping: Promise<void> | undefined;
   const stop = () => {
     stopping ??= (async () => {
       await scanning.stop();
+      await guarding.stop();
+      await floorGuard.settled();
       await supervisor.stop();
       await database.close();
       logger.log('server.shutdown', {}, 'Capture worker stopped');

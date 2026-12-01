@@ -6,6 +6,7 @@ import { authorize } from '@daisy/auth/authorization';
 import { errorCodeOf } from '@daisy/errors';
 import { entryEnrollmentCommand } from '../src/features/tab/operations/entry-enrollment';
 import { entryEnrollmentFacts } from '../src/features/tab/operations/entry-enrollment-facts';
+import { readParticipantTournament } from '../src/features/tab/reads/participant-tournament';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { organizationStage } from './tab-tournament-organization.test-support';
 import { leagueAdministrationStage } from './tab-tournament-league-administration.test-support';
@@ -76,6 +77,7 @@ test('authenticated entry makers survive retries and approval without being repl
           command,
           newId: input.newEntryId,
           now: input.now,
+          notificationIds: createId,
         },
         async (session) =>
           entryEnrollmentFacts(await session.load(), input).entry
@@ -174,6 +176,7 @@ test('authenticated entry makers survive retries and approval without being repl
           command: unknownCommand,
           newId: createId(),
           now: input.now,
+          notificationIds: createId,
         },
         async (session) =>
           entryEnrollmentFacts(await session.load(), {
@@ -199,6 +202,124 @@ test('authenticated entry makers survive retries and approval without being repl
         should: 'load explicit unknown and reject a fabricated maker',
         actual: [unknownMaker, retcon],
         expected: [null, true],
+      });
+      // INTAKE-9: a host's decline is its own answer, the entrant is told,
+      // and the entries page the notice opens shows it.
+      const [declinedEntrant] = await createBots(sql, ['Declined entrant']);
+      if (!declinedEntrant) throw new Error('Entrant missing');
+      await sql`update account_age set birth_month=to_char(now() - '25 years'::interval,'YYYY-MM'), version=version+1 where user_id=${declinedEntrant.userId}`;
+      const lobbyId = world.made.get('tournament-lobby')!;
+      const send = entryEnrollmentCommand({
+        store: createTabStore(database),
+        authorize,
+        now: world.clock.now,
+        newId: createId,
+      });
+      const version = async () =>
+        Number(
+          (
+            await sql`select entries_version from events where id=${eventId}`
+          )[0]!.entries_version,
+        );
+      const submitted = await send(as(declinedEntrant), lobbyId, {
+        version: 1,
+        commandId: createId(),
+        expected: { entries: await version() },
+        command: {
+          type: 'submit-entry',
+          eventId,
+          name: 'Declined entrant',
+          memberActorIds: [declinedEntrant.actorId],
+          responsible: { kind: 'self' },
+          division: null,
+        },
+      });
+      const [pending] =
+        await sql`select id from entries where event_id=${eventId} and name='Declined entrant'`;
+      const answered = await send(as(world.bots.Director!), lobbyId, {
+        version: 1,
+        commandId: createId(),
+        expected: { entries: await version() },
+        command: { type: 'decline-entry', entryId: String(pending!.id) },
+      });
+      const page = await readParticipantTournament(
+        createTabStore(database),
+        as(declinedEntrant),
+        lobbyId,
+        null,
+      );
+      assert({
+        given:
+          'a member’s self entry the host declines, and the member opening the entries the notice links to',
+        should:
+          'store the host’s decline apart from a withdrawal, owe the member one answered-entry notice, and list the entry as declined',
+        actual: [
+          submitted.kind,
+          answered.kind,
+          (
+            await sql`select status from entries where id=${String(pending!.id)}`
+          )[0]?.status,
+          (
+            await sql`select kind from notifications where user_id=${declinedEntrant.userId} and entry_id=${String(pending!.id)}`
+          ).map((row: { kind: string }) => row.kind),
+          page?.entries.map(({ name, status }) => ({ name, status })),
+        ],
+        expected: [
+          'accepted',
+          'accepted',
+          'declined',
+          ['tournament_entry_answered'],
+          [{ name: 'Declined entrant', status: 'declined' }],
+        ],
+      });
+      // A coach who made an entry for someone else follows it on the same
+      // page, apart from their own entries, without becoming its member.
+      const [student] = await createBots(sql, ['Coached entrant']);
+      if (!student) throw new Error('Student missing');
+      const coached = createId();
+      await sql`insert into entries (id, lobby_id, event_id, name, status, responsible_kind, submitted_by_user_id)
+        values (${coached}, ${lobbyId}, ${eventId}, 'Coached entrant', 'pending', 'self', ${world.bots.Coach!.userId})`;
+      await sql`insert into entry_members (entry_id, actor_id, event_id, lobby_id, entry_status)
+        values (${coached}, ${student.actorId}, ${eventId}, ${lobbyId}, 'pending')`;
+      const coachDecline = await send(as(world.bots.Director!), lobbyId, {
+        version: 1,
+        commandId: createId(),
+        expected: { entries: await version() },
+        command: { type: 'decline-entry', entryId: coached },
+      });
+      const coachPage = await readParticipantTournament(
+        createTabStore(database),
+        as(world.bots.Coach!),
+        lobbyId,
+        null,
+      );
+      const entrantPage = await readParticipantTournament(
+        createTabStore(database),
+        as(declinedEntrant),
+        lobbyId,
+        null,
+      );
+      assert({
+        given:
+          'an entry a coach made for another member, which the host declines (INTAKE-9)',
+        should:
+          'owe the coach the answered-entry notice and list the entry under the coach’s entries made, never as their own, and list none as made by the self entrant',
+        actual: [
+          coachDecline.kind,
+          (
+            await sql`select kind from notifications where user_id=${world.bots.Coach!.userId} and entry_id=${coached}`
+          ).map((row: { kind: string }) => row.kind),
+          coachPage?.entries ?? null,
+          coachPage?.submitted.map(({ name, status }) => ({ name, status })),
+          entrantPage?.submitted,
+        ],
+        expected: [
+          'accepted',
+          ['tournament_entry_answered'],
+          [],
+          [{ name: 'Coached entrant', status: 'declined' }],
+          [],
+        ],
       });
     },
   });

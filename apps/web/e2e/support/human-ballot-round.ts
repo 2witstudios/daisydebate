@@ -19,7 +19,8 @@ import { expect } from './fixtures';
 import { origin } from './accounts';
 
 type Member = { readonly context: BrowserContext; readonly username: string };
-const roomCommand = async (
+const moderatorSeat = (slot: number): SeatRef => ({ kind: 'moderator', slot });
+export const roomCommand = async (
   request: APIRequestContext,
   view: RoomView,
   command: object,
@@ -102,12 +103,8 @@ export async function currentRoundForfeit(
   throw new Error('The Round version moved past five fresh reads');
 }
 type Selection = ReturnType<typeof humanRoundSelection>;
-/** A public Room from a proof format, the two-speech foundation by default, shaped by `select`. */
-export async function createFoundationRoom(
-  host: Member,
-  select: (choice: typeof foundationChoice) => Selection,
-  choice = foundationChoice,
-) {
+/** A public Room on this selection, a custom proof format or a catalog template, its sides fixed. */
+export async function createRoom(host: Member, selection: object) {
   const created = await host.context.request.post('/api/rooms', {
     headers: { origin },
     data: {
@@ -115,14 +112,20 @@ export async function createFoundationRoom(
       title: 'Actual Round proof',
       resolution: { kind: 'custom', text: 'Cities should fund transit' },
       visibility: 'public',
-      selection: select(choice),
-      // Seats name sides: members[0] argues the Affirmative (ADR 0145).
+      selection,
+      // Seats name sides: members[0] argues the first side (ADR 0145).
       sides: 'fixed',
     },
   });
   expect(created.status()).toBe(201);
   return roomViewSchema.parse((await created.json()).view);
 }
+/** A public Room from a proof format, the two-speech foundation by default, shaped by `select`. */
+export const createFoundationRoom = (
+  host: Member,
+  select: (choice: typeof foundationChoice) => Selection,
+  choice = foundationChoice,
+) => createRoom(host, select(choice));
 export const claimSeat = (member: Member, room: RoomView, seat: SeatRef) =>
   roomCommand(member.context.request, room, { type: 'claim-seat', seat });
 export const assignSeat = (
@@ -190,14 +193,19 @@ export async function seatAndReady(
   return current;
 }
 
-/** Actual authenticated Room admission and fresh consent; no fixture rows or invented authority. */
+/**
+ * Actual authenticated Room admission and fresh consent; no fixture rows or
+ * invented authority. Members sit Affirmative, Negative, the judges, then the
+ * moderator where the proof format seats one.
+ */
 export async function createHumanBallotRound(
   members: readonly Member[],
-  judgeSeats: 0 | 2 = 2,
+  judgeSeats: 0 | 1 | 2 = 2,
   countdownMs = 0,
   choice = foundationChoice,
 ) {
-  if (members.length !== 2 + judgeSeats)
+  const moderators = choice.definition.seats.moderators;
+  if (members.length !== 2 + judgeSeats + moderators)
     throw new Error('Human Round proof needs one member per seat');
   const host = members[0]!;
   let room = await createFoundationRoom(
@@ -209,8 +217,11 @@ export async function createHumanBallotRound(
     { member: members[0]!, seat: sideSeat(affirmativeSide) },
     { member: members[1]!, seat: sideSeat(negativeSide) },
     ...members
-      .slice(2)
+      .slice(2, 2 + judgeSeats)
       .map((member, slot) => ({ member, seat: judgeSeat(slot) })),
+    ...members
+      .slice(2 + judgeSeats)
+      .map((member, slot) => ({ member, seat: moderatorSeat(slot) })),
   ]);
   return startAdmittedRound(host, room);
 }

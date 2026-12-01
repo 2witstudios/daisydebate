@@ -39,6 +39,8 @@ export const billingSubscriptions = pgTable(
     amountMinor: integer('amount_minor'),
     /** A Club plan's verified seat count (item quantity); null for Premium and before the first observation. */
     seatCount: integer('seat_count'),
+    /** When Stripe ended the subscription (its `ended_at`), from the verified observation; null while it runs. */
+    endedAt: timestampColumn('ended_at'),
     observedAt: timestampColumn('observed_at').notNull(),
     createdAt: createdAtColumn(),
   },
@@ -68,7 +70,7 @@ export const billingSubscriptions = pgTable(
       sql`coalesce(
     ${table.evidence}->'settlement'->>'kind'='unpaid' or
     (${table.evidence}->'settlement'->'period'->>'subscriptionId'=${table.id}
-      and (${table.evidence}->'settlement'->>'kind'<>'renewal_failed' or
+      and (${table.evidence}->'settlement'->>'kind'='paid' or
         ${table.evidence}->'settlement'->'previous'->'period'->>'subscriptionId'=${table.id})), false)`,
     ),
   ],

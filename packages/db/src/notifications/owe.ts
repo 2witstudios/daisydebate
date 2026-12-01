@@ -10,7 +10,7 @@ import { sql } from 'drizzle-orm';
 import { appendOutboxEvents } from '../outbox';
 import { query } from '../raw-rows';
 import { notificationSubjectColumns } from '../schema/notifications';
-import { oweDigests } from './digests';
+import { oweNotificationEmails } from './emails';
 import type { Tx } from '../tx';
 import { z } from 'zod';
 
@@ -37,8 +37,8 @@ export type OwedNotifications<K extends NotificationKind> = {
 /**
  * The one writer every producer calls, in its own transaction: one bulk
  * insert, one content-free `user:inbox` signal per row written, and, for an
- * emailed kind, each row gathered into its member's digest (which re-reads
- * every choice at send time). A recipient already told of
+ * emailed kind, one email owed about each row (which re-reads every choice
+ * at send time, LAUNCH-11). A recipient already told of
  * this subject writes nothing. A row is written even with the in-app channel
  * off: the inbox read leaves it out, so a preference suppresses delivery
  * without deleting truth. A recipient with no live account writes nothing.
@@ -87,7 +87,7 @@ export async function oweNotifications<K extends NotificationKind>(
 
 /**
  * What every written or resurfaced row owes its member: one content-free
- * `user:inbox` signal, and for an emailed kind a place in their digest.
+ * `user:inbox` signal, and for an emailed kind an email about it.
  */
 async function tellMembers(
   tx: Tx,
@@ -120,7 +120,7 @@ async function tellMembers(
     })),
   );
   if (isEmailedNotificationKind(told.kind))
-    await oweDigests(tx, {
+    await oweNotificationEmails(tx, {
       kind: told.kind,
       rows: told.rows.map((row) => ({ id: row.id, userId: row.user_id })),
       at: told.at,

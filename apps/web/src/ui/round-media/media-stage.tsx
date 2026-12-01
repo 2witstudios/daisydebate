@@ -10,6 +10,8 @@ import type {
 } from '../../features/round-media/model/media-state';
 import type { MediaConnectionLabel } from '../../features/round-media/model/media-status';
 import { seatMicrophoneCaption } from '../../features/round-media/model/seat-caption';
+import { BotPortrait } from '../components/bot-portrait/bot-portrait';
+import { portraitLook } from '../components/bot-portrait/looks';
 import { floorHoldersAt } from '../debate-room/live-round';
 
 function TrackElement({
@@ -47,7 +49,7 @@ function TrackElement({
   );
 }
 
-/** Named debaters become tiles; a judge has one only on a post-round call, unnamed. */
+/** Named debaters become tiles; a judge has one, unnamed, only while seen: a post-round call, a bench, a raised hand. */
 export function MediaStage({
   view,
   connection,
@@ -111,20 +113,34 @@ export function MediaStage({
             (track) => track.source === 'microphone',
           );
           const mine = identity === ownIdentity;
+          // A bot with a shipped character is drawn, its mouth moving while
+          // its microphone is heard speaking; the caption names the seat.
+          const look = seat.kind === 'bot' ? portraitLook(seat.label) : null;
           return (
             <figure
               key={seat.id}
               data-room-media="tile"
               className="relative m-0 flex aspect-video min-w-0 items-center justify-center overflow-hidden rounded-xl bg-surface-stage text-stage-ink"
             >
-              {(camera && seat.kind === 'human' && attached(camera)) || (
-                <span
-                  aria-hidden="true"
-                  className="flex size-12 items-center justify-center rounded-round bg-hue-sky text-lg font-strong"
-                >
-                  {seat.label.slice(0, 2)}
-                </span>
-              )}
+              {(camera && seat.kind === 'human' && attached(camera)) ||
+                (look ? (
+                  <BotPortrait
+                    id={seat.id}
+                    look={look}
+                    speaking={
+                      microphoneTrack !== undefined &&
+                      !microphoneTrack.muted &&
+                      microphoneTrack.speaking
+                    }
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="flex size-12 items-center justify-center rounded-round bg-hue-sky text-lg font-strong"
+                  >
+                    {seat.label.slice(0, 2)}
+                  </span>
+                ))}
               <figcaption className="absolute right-2 bottom-1 left-2 truncate bg-scrim/60 px-1 text-sm">
                 {seat.label}
                 {seat.kind === 'bot' ? ' · AI' : ''}
@@ -159,8 +175,8 @@ export function MediaStage({
             </figure>
           );
         })}
-      {/* A judge joins only a post-round call, by seat and never by name (ADR 0127). */}
-      {(media?.callJudges ?? []).map((judge) => {
+      {/* A judge is seen by seat and never by name: on a post-round call (ADR 0127), and on a bench or holding a hand (ADR 0939). */}
+      {(media?.seenJudges ?? []).map((judge) => {
         const mediaTracks = tracks.filter(
           (track) => track.identity === judge.identity,
         );

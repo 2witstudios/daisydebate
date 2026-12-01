@@ -42,7 +42,11 @@ export default async function ClubInvitation({
     <ClubInvitationPage
       view={view}
       username={claimedUsername(identity)}
-      action={clubInvitationAction.bind(null, invitation)}
+      action={clubInvitationAction.bind(
+        null,
+        invitation,
+        view.kind === 'open' && view.youth,
+      )}
     />
   );
 }

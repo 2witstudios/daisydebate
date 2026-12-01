@@ -1,6 +1,7 @@
 import {
   createPhraseStream,
   isDefiniteProviderFailure,
+  isPass,
   type OpenRouter,
 } from '@daisy/ai-voice';
 import type {
@@ -13,6 +14,7 @@ import { createAppError } from '@daisy/errors';
 import { idSchema } from '@daisy/protocol/primitives';
 import type { ProviderCall } from '../../server/provider-budget';
 import type { Owed } from './duty';
+import type { PointLine } from './model/point-line';
 import { debaterPrompt } from './debater-prompt';
 import { createPhraseSource } from './phrase-source';
 
@@ -21,8 +23,11 @@ type Context = Awaited<ReturnType<Producer['beginGeneration']>>;
 type Store = {
   readonly beginRoundBotGeneration: Producer['beginGeneration'];
   readonly finishRoundBotGeneration: Producer['finishGeneration'];
-  readonly verifyRoundBotPublication: Producer['verifyBotPublication'];
+  /** A point's line re-checks the point's window, never the floor (BOTI-3, BOTI-4). */
+  readonly verifyRoundBotPoint: Producer['verifyBotPoint'];
 };
+/** The segment a claim speaks in: a speech, or a cross-examination's exchange. */
+type SegmentType = 'speech' | 'cross_ex';
 function requireActive(signal: AbortSignal) {
   if (signal.aborted) throw createAppError('CONFLICT', 'Generation cancelled');
 }
@@ -31,9 +36,23 @@ type Usage = {
   readonly outputTokens: number;
   readonly characters: number;
 };
+/**
+ * The most tokens a point's line asks for (BOTI-3, BOTI-4), in place of the
+ * speech's own bound: its one sentence is at most 20 words, about 30 tokens,
+ * and a low reasoning effort spends a fifth or so of the bound before the
+ * first word, so 400 leaves the sentence ample room while the stream still
+ * ends within a second or two of it, instead of running on for a speech's
+ * worth. Only the first sentence is ever said.
+ */
+export const POINT_LINE_MAX_TOKENS = 400;
 /** How long after each refused usage record it is asked again, by itself. */
 const SETTLE_AGAIN_AFTER_MS = [200, 400, 800, 1600, 3200];
 const NO_USAGE: Usage = { inputTokens: 0, outputTokens: 0, characters: 0 };
+/**
+ * A cross-examination phrase is about one sentence: the next is voiced
+ * while it plays, and a phrase a peer talks over is short to say again.
+ */
+const CROSS_EX_PHRASE_CHARS = 90;
 /** Only memory phrases/PCM leave this operation; capture owns durable transcript evidence. */
 export function createBotGeneration(input: {
   readonly store: Store;
@@ -48,14 +67,18 @@ export function createBotGeneration(input: {
   readonly waits: Waits;
   /** How long a language stream may go without a word before it is stopped. */
   readonly stallMs: number;
-  readonly maxTokens: number;
+  /**
+   * The most a language answer may write, by segment: a speech fills
+   * minutes, a cross-examination turn is a sentence or two.
+   */
+  readonly maxTokens: Readonly<Record<SegmentType, number>>;
   /** The language calls' reasoning effort, from the bot worker policy (ISSUE-1460). */
   readonly reasoning: RoundBotWorkerPolicy['reasoning'];
 }) {
   if (
-    !Number.isSafeInteger(input.maxTokens) ||
-    input.maxTokens < 1 ||
-    input.maxTokens > 16000
+    ![input.maxTokens.speech, input.maxTokens.cross_ex].every(
+      (limit) => Number.isSafeInteger(limit) && limit >= 1 && limit <= 16000,
+    )
   )
     throw createAppError('VALIDATION');
   /**
@@ -65,6 +88,22 @@ export function createBotGeneration(input: {
    * did not serve it (`failed`) or may have (`unknown`), and `finish` records
    * whichever usage is then known.
    */
+  /**
+   * The authority a settlement reads again. A point's line re-checks the
+   * point's own window (BOTI-3, BOTI-4): it is voiced before its seat holds
+   * a floor, so no phrase authorization stands behind it yet. Any other
+   * answer reads nothing here: the speaker's deadline read and each
+   * phrase's own authorization verify the claim before a voice is said
+   * (ADR 0122, ADR 0971).
+   */
+  const verifyFor = async (
+    scope: BotPublicationScope,
+    token: string,
+    request: Parameters<Producer['beginGeneration']>[2],
+  ) => {
+    if (request.line === 'point')
+      await input.store.verifyRoundBotPoint(scope, token);
+  };
   const send = <P, R>(
     scope: BotPublicationScope,
     token: string,
@@ -146,9 +185,10 @@ export function createBotGeneration(input: {
       return {
         value: result.value,
         /**
-         * Records the received usage once, then re-verifies authority. A
-         * refused settlement is retried alone: the provider is never asked
-         * again for an answer it already gave (ISSUE-431-r4).
+         * Records the received usage once. A refused settlement is retried
+         * alone: the provider is never asked again for an answer it already
+         * gave (ISSUE-431-r4). Only a point's line reads its authority
+         * again (`verifyFor`).
          */
         settle: async () => {
           if (!finished) {
@@ -156,7 +196,7 @@ export function createBotGeneration(input: {
             finished = true;
           }
           requireActive(signal);
-          await input.store.verifyRoundBotPublication(scope, token);
+          await verifyFor(scope, token, request);
         },
       };
     });
@@ -165,15 +205,43 @@ export function createBotGeneration(input: {
    * provider slot is held until the stream ends. Usage is recorded once, when
    * it ends: received with the tokens the vendor reported, or failed or
    * unknown as for any call, with what was already produced left standing.
+   *
+   * An answer to a peer's turn may be a pass: the model's whole reply that
+   * those words asked nothing of this seat. A pass produces no phrase and is
+   * no failure; the seat's own opening and its pressed question never pass.
    */
   const generate = async (
     scope: BotPublicationScope,
     token: string,
     signal: AbortSignal,
-    to: Owed,
+    to: Owed | PointLine,
+    {
+      segmentType,
+      heard,
+    }: {
+      readonly segmentType: SegmentType;
+      /** Whether the peer's latest words reached the transcript first. */
+      readonly heard: boolean;
+    },
   ) => {
     const producer = createPhraseSource();
-    const stream = createPhraseStream();
+    const stream = createPhraseStream(
+      segmentType === 'cross_ex' ? CROSS_EX_PHRASE_CHARS : undefined,
+    );
+    const mayPass = to.kind === 'peer-turn';
+    let passed = false;
+    let said = false;
+    /** Hands on the phrases written, unless the answer opened by passing. */
+    const produce = (phrases: readonly string[]) => {
+      const [first] = phrases;
+      if (passed || first === undefined) return;
+      if (!said && mayPass && isPass(first)) {
+        passed = true;
+        return;
+      }
+      said = true;
+      producer.push(phrases);
+    };
     // The answer outlives the turn that opened it (a deferred turn resumes
     // it), so it has its own stop for when it is dropped instead.
     const abandoned = new AbortController();
@@ -201,11 +269,22 @@ export function createBotGeneration(input: {
       });
       await recorded;
     };
-    const ended = send(scope, token, { kind: 'language' }, signal, {
+    // A point's one line is bought beside the speech's answer (BOTI-3,
+    // BOTI-4); a restarted speech's rest is its continuation (BOTI-5).
+    const request =
+      to.kind === 'point-question' || to.kind === 'point-reply'
+        ? ({ kind: 'language', line: 'point' } as const)
+        : to.kind === 'continuation'
+          ? ({ kind: 'language', line: 'continuation' } as const)
+          : ({ kind: 'language' } as const);
+    const ended = send(scope, token, request, signal, {
       buildProviderInput: (context) => ({
         model: context.model,
-        messages: debaterPrompt(context, scope, input.nowMs(), to),
-        maxTokens: input.maxTokens,
+        messages: debaterPrompt(context, scope, input.nowMs(), to, heard),
+        maxTokens:
+          request.line === 'point'
+            ? POINT_LINE_MAX_TOKENS
+            : input.maxTokens[segmentType],
         temperature: 0.6,
         // Thinking comes before the first word: the least the model accepts.
         reasoning: input.reasoning,
@@ -215,14 +294,14 @@ export function createBotGeneration(input: {
         stillWriting();
         return voice.completeStreamed(request, (text) => {
           stillWriting();
-          producer.push(stream.push(text));
+          produce(stream.push(text));
         });
       },
     })
       .then(({ finish, answer }) => {
         if (answer.ok) {
           const { promptTokens, completionTokens } = answer.value;
-          producer.push(stream.end());
+          produce(stream.end());
           record = () =>
             finish('received', {
               inputTokens: promptTokens,
@@ -233,7 +312,7 @@ export function createBotGeneration(input: {
         }
         record = () => finish(answer.outcome, NO_USAGE);
         // The whole sentences already written are still said.
-        producer.push(stream.cut());
+        produce(stream.cut());
         producer.cut(
           // A stall is the provider failing, not the claim's authority
           // changing: it reads as cancelled only because the watch stopped it.
@@ -271,23 +350,24 @@ export function createBotGeneration(input: {
       await close();
       throw cut.error;
     }
-    let verified = false;
     return {
-      value: { phrases: producer.source },
+      value: { phrases: producer.source, pass: passed },
       /**
-       * Re-verifies authority before the first phrase. An answer that ended
-       * with nothing to say is still paid for: its usage settles before it
-       * fails the attempt.
+       * An answer that ended with nothing to say, and is not a pass, is
+       * still paid for: its usage settles before it fails the attempt.
+       * Only a point's line reads its authority again (`verifyFor`).
        */
       settle: async () => {
-        if (producer.source.ended() && producer.source.ready(0) === undefined) {
+        if (
+          !passed &&
+          producer.source.ended() &&
+          producer.source.ready(0) === undefined
+        ) {
           await close();
           throw createAppError('INFRASTRUCTURE', 'Empty bot phrase');
         }
-        if (verified) return;
         requireActive(signal);
-        await input.store.verifyRoundBotPublication(scope, token);
-        verified = true;
+        await verifyFor(scope, token, request);
       },
       close,
       abandon: () => abandoned.abort(),
@@ -301,6 +381,8 @@ export function createBotGeneration(input: {
       phraseId: string,
       text: string,
       signal: AbortSignal,
+      /** A point of information's line, voiced before its seat holds a floor (BOTI-4). */
+      line?: 'point',
     ) => {
       if (
         !idSchema.safeParse(phraseId).success ||
@@ -311,7 +393,9 @@ export function createBotGeneration(input: {
       return dispatch(
         scope,
         token,
-        { kind: 'tts', characters: text.length },
+        line === undefined
+          ? { kind: 'tts', characters: text.length }
+          : { kind: 'tts', characters: text.length, line },
         signal,
         {
           buildProviderInput: (context) => ({

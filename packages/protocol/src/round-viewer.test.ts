@@ -51,6 +51,7 @@ const round: LaunchedRound = {
   config: plainFormatSettings,
   rules: fixtureRules(oneOnOneFormatFixture),
   postRoundCall: false,
+  botInterjections: false,
   panelRuling: null,
   platformEnding: null,
   transcriptCompleteness: null,

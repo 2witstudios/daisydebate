@@ -16,6 +16,7 @@ type ShownCard = {
 export const shellAccount = (
   identity: Identity,
   card: ShownCard | null = null,
+  clubs = false,
 ): ShellAccount => {
   if (identity.state === 'member')
     return {
@@ -23,6 +24,7 @@ export const shellAccount = (
       username: identity.username,
       displayName: card?.displayName ?? null,
       photoId: card?.photoId ?? null,
+      clubs,
     };
   if (
     identity.state === 'provisional' ||

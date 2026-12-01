@@ -20,7 +20,11 @@ export {
   transcriptLines,
   type TranscriptEvidenceInput,
 } from './transcript-evidence';
-export { roundDebaterMessages } from './round-debater';
+export {
+  isPass,
+  roundDebaterMessages,
+  type CrossExTurn,
+} from './round-debater';
 export { roundSpeakerMessages } from './round-speaker';
 export { createTurnTaking, turnTakingSettings } from './turn-taking';
 

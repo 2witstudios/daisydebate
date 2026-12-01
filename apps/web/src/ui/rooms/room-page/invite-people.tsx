@@ -19,6 +19,8 @@ import {
 } from '../../form-action/form-action';
 import { EndInvitationForm } from './end-invitation-form';
 import { RoomDialog, RoomDialogClose } from './room-dialog';
+import type { InviteFormState } from '../../../features/member-invitations/invite-form';
+import { InviteSomeone } from '../../invitations/invite-someone';
 
 /** Where focus returns after each answer: the next name is typed here. */
 const USERNAME_FIELD = 'invite-people-username';
@@ -109,10 +111,22 @@ export function InvitePeople({
   invitations,
   action,
   competitor,
+  newcomer = null,
 }: {
   readonly invitations: RoomView['invitations'];
   readonly action: FormAction<InvitationFormState>;
   readonly competitor: CompetitorSeat;
+  /**
+   * Someone not on Daisy yet (LAUNCH-13.8): a member invitation from this
+   * Room, by email or a one-person link. Once they join, they are invited to
+   * the chosen seat here.
+   */
+  readonly newcomer?: {
+    readonly roomId: string;
+    readonly action: FormAction<InviteFormState>;
+    /** False for a host under 18, who shares links only (DEC-560). */
+    readonly emailOffered: boolean;
+  } | null;
 }) {
   const [opening, setOpening] = useState(0);
   return (
@@ -160,6 +174,28 @@ export function InvitePeople({
               </li>
             ))}
           </ul>
+        ) : null}
+        {newcomer ? (
+          <section
+            aria-labelledby="invite-newcomer-title"
+            className="flex flex-col gap-2 border-t border-border pt-3"
+          >
+            <h3
+              id="invite-newcomer-title"
+              className="text-md font-strong text-ink"
+            >
+              Not on Daisy yet?
+            </h3>
+            <p className="text-sm text-ink-muted">
+              Invite them by email or with a link. When they join, they land in
+              this Room with the seat offered to them.
+            </p>
+            <InviteSomeone
+              action={newcomer.action}
+              room={{ roomId: newcomer.roomId, competitor }}
+              emailOffered={newcomer.emailOffered}
+            />
+          </section>
         ) : null}
       </Fragment>
       <div className="flex justify-end">

@@ -37,5 +37,11 @@ test('a loopback listen address is kept', () => {
 test('a listen address that is not an IP literal is refused', () => {
   expect(() =>
     readStartOptions({ NODE_ENV: 'production', LISTEN_HOST: 'localhost' }),
-  ).toThrow('Invalid LISTEN_HOST: localhost');
+  ).toThrow('Invalid start configuration: LISTEN_HOST');
+});
+
+test('a port out of range is refused by name, never by value (ISSUE-620)', () => {
+  expect(() =>
+    readStartOptions({ NODE_ENV: 'production', PORT: '70000' }),
+  ).toThrow(/^Invalid start configuration: PORT$/);
 });

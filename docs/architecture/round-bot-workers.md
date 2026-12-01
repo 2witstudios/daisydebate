@@ -228,7 +228,8 @@ at a time per claim. A turn opens one language answer as a **phrase source**
 phrase is available to the speaker as soon as its sentences are written
 ([ADR 0122](../decisions/0122-authored-bot-speech.md), amendment of
 2026-11-12). The turn reads its segment's due time once (calibrated against
-the database clock, off the audio path), then voices and plays the phrases in
+the database clock, off the audio path), beside its first voice, so only the
+first phrase's start waits on that read. It voices and plays the phrases in
 order as they are produced, so a speech starts with its first sentence. The
 next two phrases that exist are voiced while the current one plays, so
 sentences follow each other with no gap even when a long phrase follows a
@@ -237,7 +238,23 @@ nothing is bought twice. The answer's usage is recorded once, when its stream
 ends. The stream has no bound on its whole length: it is stopped when no text
 has arrived for the policy's `callTimeoutMs`, which is a provider failure. An answer that stops short is spoken to its last whole phrase and ends
 there; nothing is bought in its place, and the database refuses a second
-answer for a speech segment in which the seat has already said a line.
+answer for a speech segment in which the seat has already said a line. The
+one exception is a restart: a claim that starts over a speech its seat has
+already begun buys one continuation, which carries the lines already said and
+goes on after the last whole one (ADR 0950, DEC-540). A point's question or
+reply is a line of its own, bought beside the speech's answer.
+
+A cross-examination turn is sized for an exchange
+([ADR 0971](../decisions/0971-cross-examination-is-an-exchange.md)): its answer may
+write at most 400 tokens (room for reasoning before the first word), its phrases are about a sentence each (90
+characters), and it holds no opening for later voices, so its first sentence
+plays as soon as it is voiced. Authority is read where it decides something:
+by the deadline read and by each phrase's authorization. Settling a language
+answer or a voice records its usage and reads no authority of its own, except
+a point's line, which re-checks the point's own window because no phrase
+authorization stands behind it before its seat holds a floor (ADR 0950). The
+hard stop is read before the floor, so a peer who begins while it is read is
+waited out.
 
 Each phrase is authorized before any of its audio (`beginRoundBotPhrase`):
 for every phrase after the first, while the phrase before it still plays,
@@ -295,26 +312,53 @@ name the effects the speaker runs. In cross-examination:
   speech only the scheduled seat owes an opening; a bot never speaks over
   another seat's speech. A newer
   peer turn replaces one still being prepared. Attempts are counted per owed
-  turn, so errors in one turn never mute a later one.
+  turn, so errors in one turn never mute a later one. A turn starts when the
+  one before it ends, or when what it replaces has stopped, without waiting
+  for the seat's next pulse.
 - An answer to a peer turn is generated only once that peer's line covering
   the instant they last spoke is in the transcript (a person's captured
   line, or a bot peer's authored line once closed), or after 4 s
-  (`round-bots/peer-line.ts`, reading `readRoundBotPeerLine` every 150 ms).
+  (`round-bots/peer-line.ts`, reading `readRoundBotPeerLine` every 100 ms).
   The bot never transcribes what it hears; the opening question waits for
-  nothing.
+  nothing. An answer written after that wait ran out is told so, and asks
+  for the words again unless the transcript's last line already holds them.
 - The bot never starts its audio over a peer who is mid-turn: it keeps what
-  it prepared and waits for that turn to end. Once audible, a peer who talks
-  over it (a barge-in) stops it within about 300 ms, and it waits for their
-  turn to end. Unheard audio (`unknown`) changes nothing.
-- Speech heard for under 400 ms, first frame to last, is not a turn to
-  answer (a cough, a click): it still counts as the peer speaking, so it
-  holds the bot's audio and an unanswered question is not pressed, but it
-  owes nothing and drops nothing (DEC-398). Giving way never loses an
-  answer: a bot that was talked over answers whatever that peer then said,
-  however brief, and a turn that stood down for a peer's sound before
-  buying anything is owed again when that sound proves brief.
-- The asking seat presses a question that met about 8 s of silence, once per
-  question (DEC-397); a respondent never does.
+  it prepared and waits for that turn to end. Unheard audio (`unknown`)
+  changes nothing.
+- A peer who talks over the bot (a barge-in) hushes the phrase in play
+  within about 300 ms, and nothing bought is thrown away: the turn keeps its
+  answer and its voices and waits for that peer's turn to end.
+  - Under 700 ms of speech it was an interjection ("mm-hm", a cough). The
+    phrase is said again, as a new line, and the answer goes on; one that
+    was three quarters heard is not repeated, and the answer goes on from
+    the next. Its cut line keeps only the words that played.
+  - Longer, and the peer took the floor: their turn is owed an answer, which
+    replaces the one that was interrupted.
+  - After two interjections in a row over one phrase, a further sound no
+    longer hushes it at once, so an echo or a noisy room cannot stop every
+    sentence. Speech that goes on past 700 ms still hushes it: a person who
+    keeps talking always takes the floor.
+- Speech heard for under 400 ms, first frame to last, may be a one-word
+  answer or only a sound (a cough, a click); the hearing cannot tell. Heard
+  while the bot waits, it is owed an answer only once capture has put its
+  words in the transcript: the wait is the 4 s any turn's words get, since a
+  one-word answer's line lands as late as a question's, and with no words it
+  is owed nothing. Heard while a turn is owed or being prepared, it holds the bot's
+  audio and owes nothing; a turn that stood down for it before buying
+  anything is owed again. This amends DEC-398.
+- A reply to a peer's turn may be a pass: the model's whole answer that
+  those words asked nothing of the seat ("okay", "thank you", a witness
+  still thinking). A pass is never spoken, is no failure, and its call's
+  usage is recorded. The seat's own opening and its pressed question are
+  always said.
+- The asking seat presses a question that met about 8 s of silence, then
+  asks a different one if that met 8 s of silence too, once each, and then
+  waits; a respondent never does. A sound with no words, or a pass, leaves
+  the question open, and its silence is counted afresh with the presses it
+  had left, never a new cycle. This amends DEC-397.
+
+These rules, and why each was chosen, are
+[ADR 0971](../decisions/0971-cross-examination-is-an-exchange.md).
 
 It reads its peers' activity from the seat's own hearing (below), polled
 every 50 ms in memory. A changed, invalid or shut-down claim stops its
@@ -364,7 +408,10 @@ refusal nor a full capture fleet deafens a bot Round.
   the next second. It feeds the bot's turn-taking (`round-bots/activity.ts`)
   in memory: one turn machine per peer for the whole claim, timed on the
   frames' server windows, comparing levels held through syllable dips
-  (`@daisy/ai-voice` `turnTakingSettings`). Stale, missing or dropped audio
+  (`@daisy/ai-voice` `turnTakingSettings`). A turn ends after 900 ms without
+  speech, or after 500 ms when it held under 700 ms of speech, so an
+  interjection or a one-word reply is not waited out like a sentence being
+  gathered. Stale, missing or dropped audio
   is unheard, never silence: it is reported once as `unknown`, keeps a turn
   in progress, and ends that turn only after the full end-of-turn pause
   (DEC-396). For 400 ms after the bot stops playing, only a barge-in level
@@ -373,5 +420,8 @@ refusal nor a full capture fleet deafens a bot Round.
   round trip), each refused join (its error code) and each peer-line wait
   (its outcome and length) logs `round.hearing.observed` with an operation
   name, those numbers and the Round's id only: no audio, text or person's
-  identity.
+  identity. The speaker logs each turn's own timing the same way, as
+  `round.speaking.observed`: the wait for its answer's first phrase and
+  first voice, how long after the peer's last word its first audio was
+  asked for, and how long a talk-over kept it quiet before it went on.
 - **No storage.** PCM stays in that process's memory, frame by frame.

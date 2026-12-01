@@ -8,6 +8,13 @@ import { sideSeat, twoSideKeys } from '@daisy/protocol/seats';
 const MAX_SPEECHES = 64;
 const SPEECH_MS = 240_000;
 
+/**
+ * The measured boundaries one Round may be asked for: half of what its
+ * speeches give, so a pair that runs faster than the rest never ends its Round
+ * inside the window (FAST-8).
+ */
+export const BOUNDARIES_WITH_HEADROOM = Math.floor((MAX_SPEECHES - 1) / 2);
+
 /** Speeches for `deadlines` boundaries: the first speech opens with no measure. */
 export const speechesFor = (deadlines: number) =>
   Math.min(MAX_SPEECHES, Math.max(2, deadlines + 1));

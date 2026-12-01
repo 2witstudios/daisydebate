@@ -3,6 +3,10 @@
 Status: accepted by the point guard on the owner's behalf, 2026-11-03. Amends the
 uncertainty rules in [ADR 0053](0053-live-video-self-hosted-livekit.md) section 3.
 Plan: [Media resilience](https://pagespace.ai/dashboard/lguvh1y1ejhadk96xcftohha/dhe6qaazttq79tnn38dpcp0w).
+Amended by [ADR 0968](0968-governance-lapse-holds-the-round.md): a lapse of
+web's governance is an incident cause too (`control_unreachable`). Amended by
+[ADR 0973](0973-redis-and-capture-loss-never-hold-the-round.md): speech owed
+while no capture worker held the session is the platform's loss.
 
 ## Context
 

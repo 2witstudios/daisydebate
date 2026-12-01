@@ -19,7 +19,8 @@ export function roundCommandFields(
       'ordinal',
       'position',
       'sequence',
-      'offererParticipantId',
+      'kind',
+      'requesterParticipantId',
     ],
     true,
     ['confirmed', 'segment'],
@@ -40,12 +41,14 @@ export function roundCommandFields(
             position: formIndex(fields.position),
           }
         : {}),
-      // The segment a floor command names (INTX-7), and the offer an accept takes.
+      // The segment a floor command names (INTX-7), the kind a request asks
+      // as, and the request a grant takes (INTJ-3).
       ...(fields.sequence !== undefined
         ? { sequence: formIndex(fields.sequence) }
         : {}),
-      ...(fields.offererParticipantId !== undefined
-        ? { offererParticipantId: fields.offererParticipantId }
+      ...(fields.kind !== undefined ? { kind: fields.kind } : {}),
+      ...(fields.requesterParticipantId !== undefined
+        ? { requesterParticipantId: fields.requesterParticipantId }
         : {}),
     },
   });

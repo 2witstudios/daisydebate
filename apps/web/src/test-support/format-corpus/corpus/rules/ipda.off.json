@@ -27,9 +27,7 @@
       "countdownMs": 10000,
       "inRoundPrep": null,
       "interaction": {
-        "pointsOfInformation": {
-          "allowed": false
-        },
+        "interjections": [],
         "yield": {
           "allowed": true,
           "returnsTime": true
@@ -166,9 +164,12 @@
     "inRoundPrep": {
       "enabled": false
     },
-    "pointsOfInformation": {
-      "enabled": false
-    },
+    "interjections": [
+      {
+        "enabled": false,
+        "kind": "poi"
+      }
+    ],
     "preRoundPrep": {
       "durationMs": 1800000,
       "enabled": true

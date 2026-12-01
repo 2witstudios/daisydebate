@@ -1,6 +1,7 @@
 import { isNamedSeat } from '@daisy/protocol/round-view';
 import { isOpenRoomStatus, type RoomView } from '@daisy/protocol/room-contract';
 import Link from 'next/link';
+import type { InviteFormState } from '../../../features/member-invitations/invite-form';
 import type { InvitationFormState } from '../../../features/room-invitations/submit';
 import type { RoomFormState } from '../../../features/rooms/command-answer';
 import type { FormAction } from '../../form-action/form-action';
@@ -74,6 +75,7 @@ export function AssemblyHeader({
   commandIds,
   commandAction,
   invitationAction,
+  newcomer = null,
 }: {
   readonly view: RoomView;
   readonly actorId: string;
@@ -81,6 +83,11 @@ export function AssemblyHeader({
   readonly commandIds: { readonly close: string };
   readonly commandAction: FormAction<RoomFormState>;
   readonly invitationAction: FormAction<InvitationFormState>;
+  /** Invite someone not on Daisy yet to this Room (LAUNCH-13.8). */
+  readonly newcomer?: {
+    readonly action: FormAction<InviteFormState>;
+    readonly emailOffered: boolean;
+  } | null;
 }) {
   const hostOfOpenRoom =
     view.capabilities.host && isOpenRoomStatus(view.status);
@@ -129,6 +136,7 @@ export function AssemblyHeader({
               invitations={view.invitations}
               action={invitationAction}
               competitor={view.rules.sides.length > 0 ? 'side' : 'speaker'}
+              newcomer={newcomer ? { roomId: view.id, ...newcomer } : null}
             />
           ) : null}
           {hostOfOpenRoom ? (

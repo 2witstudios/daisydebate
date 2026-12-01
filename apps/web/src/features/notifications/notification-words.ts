@@ -69,6 +69,19 @@ export const notificationWords = (
         text: 'Your tournament results have been released.',
         href: `/tournaments/${subject.handle}/standings?event=${subject.eventId}`,
       };
+    case 'tournament_entry_answered':
+      // Which answer is the entries page's to say, never the notice's.
+      return {
+        text: 'The host answered your tournament entry.',
+        href: `/tournaments/${subject.handle}/entries`,
+      };
+    case 'tournament_judge_invited':
+      // The tournament page shows the invitation even where nothing else
+      // there is readable to them yet (INTAKE-6).
+      return {
+        text: 'You have been invited to judge a tournament.',
+        href: `/tournaments/${subject.handle}`,
+      };
     case 'followed_debater_live':
       return {
         text: `${subject.debater ? `@${subject.debater}` : 'A debater you follow'} is on air.`,
@@ -85,9 +98,22 @@ export const notificationWords = (
         href: `/rounds/${subject.roundId}`,
       };
     case 'round_decision_released':
+      // Brought back by the member's own analysis, it says so (LAUNCH-11).
       return {
-        text: `The decision is in for your Round${subject.opponent ? ` with @${subject.opponent}` : ''}.`,
+        text: subject.analysis
+          ? `Your Round analysis is ready for your Round${withOpponent(subject.opponent)}.`
+          : `The decision is in for your Round${withOpponent(subject.opponent)}.`,
         href: `/rounds/${subject.roundId}`,
+      };
+    case 'premium_trial_used':
+      // What the trial was, and what Premium adds: never a price, which the
+      // Premium page reads from the offer on sale (ADR 0941).
+      return {
+        text:
+          subject.trial === 'round_analysis'
+            ? 'You’ve used your free Round analysis. Premium gives you one whenever you ask.'
+            : 'You’ve used your free AI-judged Round. Premium brings the AI judge to every casual Round.',
+        href: '/premium',
       };
     case 'room_invitation':
       return {
@@ -118,6 +144,12 @@ export const notificationWords = (
       return {
         text: 'A friend request is waiting for your approval.',
         href: '/settings/parental-controls#waiting-for-you',
+      };
+    case 'member_invitation_accepted':
+      // Their profile is where the inviter challenges them to a first Round.
+      return {
+        text: `@${subject.member} joined Daisy from your invitation.`,
+        href: `/profile/${encodeURIComponent(subject.member)}`,
       };
     case 'dm_request':
       return {
@@ -165,6 +197,10 @@ export const notificationWords = (
 };
 
 const mediaReleaseSettings = '/settings#media-release';
+
+/** " with @maya", or nothing once the other member's account is gone. */
+const withOpponent = (opponent: string | null): string =>
+  opponent ? ` with @${opponent}` : '';
 
 /** "29 Nov": the day a release request stops working, in UTC. */
 const releaseDay = (at: string): string =>

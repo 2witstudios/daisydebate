@@ -2,7 +2,10 @@
 
 Status: accepted (ISSUE-102; builder decision under the ISSUE-102 prompt,
 pending owner confirmation of the Fly steps it hands over).
-Refines ISSUE-39's owner/runtime split (ADR 0038 consequences).
+Refines ISSUE-39's owner/runtime split (ADR 0038 consequences). §4 and §6
+are amended by [ADR 0940](0940-release-checks-configuration-before-rollout.md):
+every other built app's release command is its configuration check, and it
+never migrates.
 
 ## Context
 
@@ -57,8 +60,9 @@ Options considered:
    web deploy is a later step in the same job. A failed migration, including
    one that hits the migrator's lock bound (ISSUE-112), fails the job
    before the web app changes, as Fly's `release_command` did before.
-4. **The web app has no release command and no owner credential.**
-   `fly.toml` has no `[deploy] release_command`. Production web and
+4. **The web app never migrates and holds no owner credential.**
+   `fly.toml`'s `[deploy] release_command` is its configuration check
+   (ADR 0940), never a migration. Production web and
    realtime startup refuse to run when `MIGRATION_DATABASE_URL` is in their
    environment (`requireDeploymentIdentity` in `packages/config`). A
    misplaced secret therefore fails the release loudly and never serves
@@ -68,8 +72,8 @@ Options considered:
    on the workflow's migrate step (ADR 0040). The web token cannot deploy
    the migrator, and the migrator token cannot deploy the web app.
 6. **`scripts/verify-deploy-config.ts` holds these rules in place.** It
-   requires the release command in `fly.migrate.toml` and forbids it in
-   `fly.toml`. It forbids services and process groups in the migrator
+   requires the migration release command in `fly.migrate.toml` and only
+   the configuration check in `fly.toml`. It forbids services and process groups in the migrator
    config and database URLs in either `[env]`. It also requires the
    workflow to run the migrator deploy, with `--update-only`, before the
    web deploy.

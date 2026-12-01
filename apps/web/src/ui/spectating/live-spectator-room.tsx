@@ -16,6 +16,7 @@ import {
   type ObservedSeat,
 } from '../../features/round-runtime/observed-round';
 import { RoundClock } from '../debate-room/round-clock';
+import { spectatorClockSaid } from '../../features/spectating/clock-said';
 import { ObservedSpeechOrder } from '../round-observed/speech-order';
 import { observedActivityLabel } from '../round-observed/observed-labels';
 import { toneInk } from '../debate-room/side-tone';
@@ -117,8 +118,14 @@ function SpeechOrder({ watched }: { readonly watched: ObservedRound }) {
             label={watched.clock.label}
             remainingMs={watched.clock.remainingMs}
             className="flex flex-col items-end leading-tight"
+            milestones={false}
           />
         ) : null}
+        {/* One marks region while the clock comes and goes (LAUNCH-12.4);
+            the countdown says its speech instead of marks (ISSUE-1581). */}
+        <Announcement as="p" kind="progress" className="sr-only">
+          {spectatorClockSaid(watched)}
+        </Announcement>
       </div>
       <ObservedSpeechOrder
         speeches={watched.speeches}

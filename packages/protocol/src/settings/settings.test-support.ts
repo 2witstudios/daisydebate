@@ -11,7 +11,7 @@ export const formatDefaults: FormatSettingDefaults = {
     countdownMs: 5_000,
   },
   'room.floor': {
-    pointsOfInformation: { enabled: false },
+    interjections: [{ kind: 'poi', enabled: false }],
     yielding: { allowed: false, returnsTime: false },
   },
 };
@@ -146,13 +146,17 @@ export const otherValues: SettingValues = {
     countdownMs: 0,
   },
   'room.floor': {
-    pointsOfInformation: {
-      enabled: true,
-      protectedStartMs: 60_000,
-      protectedEndMs: 60_000,
-      maxDurationMs: 15_000,
-      offerLapseMs: 10_000,
-    },
+    interjections: [
+      {
+        kind: 'poi',
+        enabled: true,
+        maxDurationMs: 15_000,
+        protectedStartMs: 60_000,
+        protectedEndMs: 60_000,
+        requestLapseMs: 10_000,
+        requestCooldownMs: 5_000,
+      },
+    ],
     yielding: { allowed: true, returnsTime: true },
   },
   'staff.minimum_band': { value: '16-17' },

@@ -11,6 +11,10 @@ Amended by [ADR 0148](0148-club-seats.md): Club seats grant the same
 Premium, from source `organization_seat`, under the same renewal grace.
 Amended by [ADR 0933](0933-premium-mark-and-upgrade-moments.md): the
 Premium mark, one panel a screen, and two more upgrade moments.
+Amended by [ADR 0941](0941-premium-launch-offer.md): a new Checkout sells
+the USD 10 launch offer from one offer catalog, every offer stays
+subscribable, the free trial is one value per kind, and the free AI judge
+is no longer bound to a bot Round (`with-bot` is gone).
 
 ## Context
 

@@ -1,3 +1,4 @@
+import { parseConfiguration } from '@daisy/config';
 import { z } from 'zod';
 
 /** Every field is required: absence refuses start, so nothing runs half configured. */
@@ -14,4 +15,4 @@ const schema = z.object({
 });
 
 export const readPublisherConfig = (env: Record<string, string | undefined>) =>
-  schema.parse(env);
+  parseConfiguration('audience publisher', schema, env);

@@ -1,6 +1,10 @@
 import Link from 'next/link';
 import { destinationHref } from '../../features/destinations/destinations';
 import { cn } from '../cn';
+import type { AcceptFormState } from '../../features/member-invitations/accept-form';
+import type { FormAction } from '../form-action/form-action';
+import { AcceptInvitation } from '../invitations/accept-invitation';
+import { InvitationEndedNotice } from './invitation-ended-notice';
 import { OnboardingFrame } from '../onboarding/frame/frame';
 import {
   AccountExit,
@@ -18,6 +22,26 @@ export type BetaWaitingProps = {
   readonly ageHref: string;
   /** Back from a sign-out that did not happen (ISSUE-691). */
   readonly signOutFailed?: boolean;
+  /** A member's invitation this waiting account can accept (LAUNCH-13.3). */
+  readonly invitation?: {
+    readonly invitationId: string;
+    readonly inviter: string;
+  } | null;
+  readonly acceptAction?: FormAction<AcceptFormState>;
+  /** Clubs are released to this account: a coach can start one and be let in by paying (ADR 0974). */
+  readonly clubs?: boolean;
+  /** The page's validated `next`, kept through an Accept that is refused. */
+  readonly destination?: string;
+  /**
+   * An Accept here was refused and nothing else is offered: the card went
+   * away, so the page says why, naming no one (ISSUE-1585).
+   */
+  readonly invitationEnded?: boolean;
+  /**
+   * This account signed up from a club seat invitation: the page leads it on
+   * to the invitation, whose paid seat lets it in (LAUNCH-19.9).
+   */
+  readonly clubInvitation?: string | null;
 };
 
 const marker =
@@ -39,8 +63,15 @@ const whileYouWait = [
   ],
 ] as const;
 
+/** A team's organizer waiting here can start a club; its paid seats let them in (ADR 0974). */
+const yourClubs = [
+  'Running a team?',
+  'Start a club. Paying for its seats lets you in.',
+  '/clubs',
+] as const;
+
 /** The pending account's status: a three-step line and things to do meanwhile. */
-function WaitingStatus() {
+function WaitingStatus({ clubs }: { readonly clubs: boolean }) {
   return (
     <>
       <ol className="grid grid-cols-3 gap-4 rounded-lg bg-surface-sunken px-5 py-4 max-narrow:grid-cols-1">
@@ -73,16 +104,18 @@ function WaitingStatus() {
           While you wait
         </h2>
         <div className="grid grid-cols-2 gap-3 max-narrow:grid-cols-1">
-          {whileYouWait.map(([title, detail, href]) => (
-            <Link
-              key={title}
-              href={href}
-              className="flex flex-col gap-1 rounded-lg border border-border px-4 py-3 no-underline hover:bg-surface-sunken hover:no-underline"
-            >
-              <span className="text-md font-strong text-ink">{title}</span>
-              <span className="text-sm text-ink-muted">{detail}</span>
-            </Link>
-          ))}
+          {[...whileYouWait, ...(clubs ? [yourClubs] : [])].map(
+            ([title, detail, href]) => (
+              <Link
+                key={title}
+                href={href}
+                className="flex flex-col gap-1 rounded-lg border border-border px-4 py-3 no-underline hover:bg-surface-sunken hover:no-underline"
+              >
+                <span className="text-md font-strong text-ink">{title}</span>
+                <span className="text-sm text-ink-muted">{detail}</span>
+              </Link>
+            ),
+          )}
         </div>
       </div>
     </>
@@ -100,6 +133,12 @@ export function BetaWaiting({
   reason,
   ageHref,
   signOutFailed = false,
+  invitation = null,
+  acceptAction,
+  clubs = false,
+  invitationEnded = false,
+  clubInvitation = null,
+  destination = '/lobby',
 }: BetaWaitingProps) {
   const paused = reason === 'revoked';
   if (reason === 'age-required')
@@ -141,12 +180,28 @@ export function BetaWaiting({
             : 'Daisy is in a private beta. Your account is set up, and we will email you as soon as you are in.'}
         </p>
       </div>
+      {invitation && acceptAction ? (
+        <AcceptInvitation
+          // A new offer starts afresh: an earlier refusal never sits under it.
+          key={invitation.invitationId}
+          invitation={invitation}
+          destination={destination}
+          action={acceptAction}
+        />
+      ) : invitationEnded ? (
+        <InvitationEndedNotice />
+      ) : null}
+      {clubInvitation && !paused ? (
+        <Link className={`${link} self-start`} href={clubInvitation}>
+          Open your club invitation
+        </Link>
+      ) : null}
       {paused ? (
         <Link className={`${link} self-start`} href="/leaderboard">
           See the leaderboard
         </Link>
       ) : (
-        <WaitingStatus />
+        <WaitingStatus clubs={clubs} />
       )}
       <div className="mt-auto border-t border-border pt-4">
         <AccountExit failed={signOutFailed} returnTo="/beta">

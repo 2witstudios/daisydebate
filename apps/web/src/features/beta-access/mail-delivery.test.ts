@@ -29,13 +29,15 @@ const invitationRead = (
 
 const scripted = (input: {
   delivery: Delivery;
-  purpose?: 'beta-approved' | 'beta-invitation';
+  purpose?: 'beta-approved' | 'beta-invitation' | 'member-invitation';
   attempts?: number;
   deliver?: (message: EmailMessage) => Promise<'sent' | 'suppressed'>;
   ownerAddress?: string;
+  now?: () => string;
 }) => {
   const sent: EmailMessage[] = [];
   const settled: Settled[] = [];
+  const postponed: unknown[] = [];
   const delivery = createMailIntentDelivery({
     store: {
       claimMailIntents: async () => [
@@ -51,6 +53,10 @@ const scripted = (input: {
         settled.push(settle);
         return true;
       },
+      postponeMailIntent: async (postpone) => {
+        postponed.push(postpone);
+        return true;
+      },
     },
     deliver:
       input.deliver ??
@@ -61,10 +67,10 @@ const scripted = (input: {
     ownerAddress: input.ownerAddress,
     appUrl: 'https://daisy.example.com',
     nextToken: () => 'tok',
-    now: () => '2026-10-26T00:00:00.000Z',
+    now: input.now ?? (() => '2026-10-26T00:00:00.000Z'),
     failed: () => {},
   });
-  return { delivery, sent, settled };
+  return { delivery, sent, settled, postponed };
 };
 
 describe('mail intent delivery (ADR 0075)', () => {
@@ -311,6 +317,7 @@ test('an intent whose read fails never aborts the batch, and stops at the attemp
         settled.push(settle);
         return true;
       },
+      postponeMailIntent: async () => true,
     },
     deliver: async (message) => {
       sent.push(message.idempotencyKey ?? '');
@@ -404,5 +411,109 @@ test('an invitation outside its provider idempotency window stays unknown withou
       'make no provider call and retain unknown delivery while leaving preapproval alone',
     actual: [sent.length, settled.map(({ outcome }) => outcome)],
     expected: [0, [{ kind: 'failed', errorCode: 'delivery-unknown' }]],
+  });
+});
+
+test('a member invitation waits behind one claimed first, and an untried one at its deadline is plainly unsent (LAUNCH-13.2)', async () => {
+  const read = (sendBefore: string, addressBusy: boolean): Delivery => ({
+    kind: 'member-invitation',
+    sendBefore,
+    open: true,
+    to: 'friend@example.test',
+    inviter: 'ana',
+    inviterAccount: {
+      userId: 'u'.repeat(24),
+      actorId: 'a'.repeat(24),
+      member: true,
+      erased: false,
+      revision: 1,
+      beta: { state: 'approved', revision: 2 },
+      ageBand: 'adult',
+      restricted: false,
+    },
+    inviterAdult: true,
+    addressAccounts: [],
+    addressMailedRecently: false,
+    addressBusy,
+  });
+  const waiting = scripted({
+    purpose: 'member-invitation',
+    delivery: read('2026-10-27T00:00:00.000Z', true),
+  });
+  await waiting.delivery.run(10);
+  const lateFirst = scripted({
+    purpose: 'member-invitation',
+    attempts: 1,
+    delivery: read('2026-10-25T00:00:00.000Z', false),
+  });
+  await lateFirst.delivery.run(10);
+  const lateRetry = scripted({
+    purpose: 'member-invitation',
+    attempts: 2,
+    delivery: read('2026-10-25T00:00:00.000Z', false),
+  });
+  await lateRetry.delivery.run(10);
+  assert({
+    given:
+      'an invitation behind an earlier claim to its address, one past its deadline never tried, and one past it after an attempt',
+    should:
+      'put the first back unspent for a minute, cancel the untried one as not owed, and mark the retried one perhaps sent',
+    actual: {
+      waiting: { postponed: waiting.postponed, settled: waiting.settled },
+      lateFirst: lateFirst.settled.map(({ outcome }) => outcome),
+      lateRetry: lateRetry.settled.map(({ outcome }) => outcome),
+      sent: [waiting, lateFirst, lateRetry].map(({ sent }) => sent.length),
+    },
+    expected: {
+      waiting: {
+        postponed: [
+          { id: 'intent-1', token: 'tok', until: '2026-10-26T00:01:00.000Z' },
+        ],
+        settled: [],
+      },
+      lateFirst: [{ kind: 'cancelled', errorCode: 'not-owed' }],
+      lateRetry: [{ kind: 'failed', errorCode: 'delivery-unknown' }],
+      sent: [0, 0, 0],
+    },
+  });
+});
+
+test('a member invitation reads the clock once at its deadline, so an untried one is never perhaps sent (ISSUE-1592)', async () => {
+  const deadline = '2026-10-26T00:00:00.000Z';
+  // The first reading falls just before the deadline, every later one at it.
+  const readings = ['2026-10-25T23:59:59.999Z'];
+  const firstTry = scripted({
+    purpose: 'member-invitation',
+    attempts: 1,
+    now: () => readings.shift() ?? deadline,
+    delivery: {
+      kind: 'member-invitation',
+      sendBefore: deadline,
+      open: true,
+      to: 'friend@example.test',
+      inviter: 'ana',
+      inviterAccount: {
+        userId: 'u'.repeat(24),
+        actorId: 'a'.repeat(24),
+        member: true,
+        erased: false,
+        revision: 1,
+        beta: { state: 'approved', revision: 2 },
+        ageBand: 'adult',
+        restricted: false,
+      },
+      inviterAdult: true,
+      addressAccounts: [],
+      addressMailedRecently: false,
+      addressBusy: false,
+    },
+  });
+  await firstTry.delivery.run(10);
+  assert({
+    given:
+      'a first attempt whose clock reads just before its deadline, then at it',
+    should: 'decide on one reading and send it, never mark it perhaps sent',
+    actual: firstTry.settled.map(({ outcome }) => outcome),
+    expected: [{ kind: 'sent' }],
   });
 });

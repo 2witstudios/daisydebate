@@ -1,5 +1,9 @@
 import { catalogFormats } from '@daisy/db/catalog-formats';
 import {
+  defaultOfferOf,
+  defaultSettingFor,
+} from '@daisy/protocol/interjection';
+import {
   foundationDefinition,
   foundationSettings,
   oneOnOneDefinition,
@@ -22,10 +26,7 @@ import {
 import { everySeatOf, leadSeatOf } from '@daisy/protocol/format-seating';
 import { isJudgeSeat, sameSeat } from '@daisy/protocol/seats';
 import { type FormatDefinition, type RoundRules } from '@daisy/protocol/format';
-import {
-  parliamentaryPointsOfInformation,
-  type FormatSettings,
-} from '@daisy/protocol/format-settings';
+import { type FormatSettings } from '@daisy/protocol/format-settings';
 import {
   type HydratedSegment,
   type RoundParticipantSeat,
@@ -59,7 +60,7 @@ const withSettings = (
     'points of information',
     {
       ...base,
-      pointsOfInformation: parliamentaryPointsOfInformation,
+      interjections: [defaultSettingFor(defaultOfferOf('poi', { sides: [] }))],
       yielding: { allowed: true, returnsTime: true },
     },
   ],
@@ -168,6 +169,9 @@ export const hydrate = (
       id: 'round00000000000000000000',
       ...rows.lifecycle,
       currentStage: rows.currentStage,
+      botInterjections: false,
+      // Web governs throughout: no outage holds the Round (ADR 0968).
+      control: { lapses: [] },
     },
     rules,
     participants,
@@ -218,18 +222,25 @@ export const scheduledSeatOf = (
     : (participants.find((seat) => sameSeat(seat.seat, lead)) ?? null);
 };
 
-/** Whether a segment takes points of information: a one-speaker speech under a rule that allows them. */
+/** Whether a segment takes points of information: a one-speaker speech, not excluded, under a policy for them. */
 export const takesPointsOfInformation = (
   rules: RoundRules,
   sequence: number,
 ): boolean => {
   const segment = rules.segments[sequence];
+  const policy = pointsPolicyOf(rules);
   return (
-    rules.interaction.pointsOfInformation.allowed &&
+    policy !== null &&
     segment?.type === 'speech' &&
-    segment.speak.rights === 'one'
+    segment.speak.rights === 'one' &&
+    !policy.except.includes(segment.key)
   );
 };
+
+/** The rules' point-of-information policy, or null when they take none. */
+export const pointsPolicyOf = (rules: RoundRules) =>
+  rules.interaction.interjections.find((policy) => policy.kind === 'poi') ??
+  null;
 
 /** Completion facts with no ballots and a ballot deadline long past. */
 export const panelCompletion = (

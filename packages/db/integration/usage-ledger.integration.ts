@@ -4,7 +4,6 @@ import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { createId } from '@paralleldrive/cuid2';
 import { requireTestServices } from '@daisy/config';
 import { assertRejects } from '@daisy/errors/testing';
-import { canReleaseFreeJudgeBinding } from '@daisy/auth/authorization';
 import { withBoundedRound } from './bounded-transaction.test-support';
 import {
   admissionSponsor,
@@ -65,7 +64,7 @@ test('the final beta bot use admits one racing Round and same-attempt recovery n
   });
 });
 
-test('abandoned undispatched free bundle releases together and stale original identity cannot dispatch or rebind', async () => {
+test('abandoned undispatched free bundle releases together and the stale original identity cannot dispatch', async () => {
   await withBoundedRound(async (f, run, roundId) => {
     const replacement = await judgedRound(f);
     const actorId = await admissionSponsor(f, [roundId, replacement]);
@@ -77,34 +76,26 @@ test('abandoned undispatched free bundle releases together and stale original id
     const admission = testBotAdmission(run);
     await admission.reserve({ actorId, roundId });
     await f.sql`update rounds set status='abandoned',completed_at=clock_timestamp() where id=${roundId}`;
-    const release = createUsageRelease({
-      run,
-      releaseBinding: canReleaseFreeJudgeBinding,
-    });
+    const release = createUsageRelease({ run });
     const released = await release({ actorId, roundId });
     const next = await admission.reserve({ actorId, roundId: replacement });
-    const rows =
-      await f.sql`select kind,state->>'kind' as state,binds_free_judge,binding_released_at is not null as retired
+    const rows = await f.sql`select kind,state->>'kind' as state
       from usage_reservations where actor_id=${actorId} and round_id=${roundId} order by kind`;
     assert({
       given:
         'the selected free bot/judge bundle, abandoned with no model dispatch',
       should:
-        'release both old reservations and binding atomically, allowing a fresh bundle on a fresh Round',
+        'release both old reservations together, allowing a fresh bundle on a fresh Round',
       actual: [
-        released.bindingReleased,
-        rows.map((r: { kind: string; state: string; retired: boolean }) => [
-          r.kind,
-          r.state,
-          r.retired,
-        ]),
+        released.released,
+        rows.map((r: { kind: string; state: string }) => [r.kind, r.state]),
         next.roundId === replacement,
       ],
       expected: [
-        true,
+        2,
         [
-          ['ai_round', 'released', true],
-          ['casual_ai_judge', 'released', false],
+          ['ai_round', 'released'],
+          ['casual_ai_judge', 'released'],
         ],
         true,
       ],

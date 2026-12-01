@@ -5,6 +5,10 @@ import { createPhraseSource } from './phrase-source';
 import { createBotPublisher, type BotSpeechJob } from './publication';
 import { createBotSpeaker } from './speaker';
 import { scope } from './bot-scope.test-support';
+import type { SaidLine } from './rebuilt-duty';
+import type { FloorView } from './model/floor-view';
+import type { PointRules } from './model/point-part';
+import { createSeatPoints } from './seat-points';
 
 /**
  * The bot corpus (R4.3 net first): a scripted round drives the real speaker
@@ -34,6 +38,8 @@ export type Answer = {
   readonly gapMs?: number;
   readonly fail?: Fault;
   readonly cut?: boolean;
+  /** The answer is a pass: no phrase, and no failure. */
+  readonly pass?: true;
   readonly settle?: readonly Reply[];
 };
 type Store = {
@@ -57,12 +63,54 @@ export type SpeakerStep =
   | { readonly wake: true }
   | { readonly advance: number }
   | {
-      readonly peer: 'speech-start' | 'barge-in' | 'end-of-turn';
+      readonly peer: 'speech-start' | 'barge-in' | 'sustained' | 'end-of-turn';
       readonly who?: string;
       /** The hearing reports the last turn's end again, as a replay. */
       readonly replay?: true;
+      /** How long the ended turn's speech lasted; a turn's worth when absent. */
+      readonly spokeForMs?: number;
+      /** The ended turn left no words in the transcript: it was only a sound. */
+      readonly wordless?: true;
     }
-  | { readonly stop: true };
+  | { readonly stop: true }
+  /** The stored Round's points change, as the seat's next read will find them (BOTI-7). */
+  | { readonly floor: FloorChange };
+/** A change to the stored points, in virtual ms (the database clock is the virtual one, offset). */
+type FloorChange = {
+  readonly interjection?:
+    | { readonly phase: 'none' }
+    | {
+        readonly phase: 'requested';
+        readonly requests: readonly {
+          readonly who: string;
+          readonly atMs: number;
+        }[];
+      }
+    | {
+        readonly phase: 'speaking';
+        readonly who: string;
+        readonly atMs: number;
+      };
+  readonly commands?: readonly {
+    readonly type: string;
+    readonly atMs: number;
+  }[];
+  readonly points?: readonly {
+    readonly who: string;
+    readonly fromMs: number;
+    readonly toMs: number | null;
+  }[];
+};
+/** A seat's part in its speech's points (BOTI-7): its role and what its lines take. */
+type CorpusPoints = {
+  readonly role: 'owner' | 'opponent';
+  /** The stored points when the claim starts. */
+  readonly floor?: FloorChange;
+  /** Each press's answer in turn. */
+  readonly presses?: readonly Reply[];
+  /** Each point line's preparation in turn: generated, trimmed and voiced. */
+  readonly lines?: readonly Reply[];
+};
 export type PublisherStep =
   | { readonly advance: number }
   | { readonly start: true }
@@ -90,6 +138,13 @@ export type CorpusScript =
       readonly kind: 'speaker';
       readonly segment: 'speech' | 'cross_ex';
       readonly opensExchange?: boolean;
+      /**
+       * The segment's lines already stored when the claim starts, by `seat`
+       * (the bot) or a peer: the claim is a restart (INTX-20).
+       */
+      readonly resumed?: readonly SaidLine[];
+      /** The seat takes part in its speech's points (BOTI-7). */
+      readonly points?: CorpusPoints;
       readonly answers?: readonly Answer[];
       /** Per phrase text, each synthesis call's answer in turn. */
       readonly voices?: Readonly<Record<string, readonly Reply[]>>;
@@ -168,7 +223,7 @@ type FactBody =
   | {
       readonly kind: 'peer';
       readonly peer: string;
-      readonly event: 'speech-start' | 'barge-in' | 'end-of-turn';
+      readonly event: 'speech-start' | 'barge-in' | 'sustained' | 'end-of-turn';
       /** An end the hearing reported again: it belongs to an earlier turn. */
       readonly replay: boolean;
     }
@@ -188,10 +243,13 @@ export async function traceCorpus(script: CorpusScript): Promise<{
   readonly facts: readonly Fact[];
   /** Waits still armed once the claim ended and every timer ran out. */
   readonly sleepers: number;
+  /** The speaker's own timing trace, as `operation:milliseconds@instant`. */
+  readonly traces: readonly string[];
 }> {
   const clock: Clock = Object.assign(virtualClock(), { stubbed: 0 });
   const lines: Line[] = [];
   const facts: Fact[] = [];
+  const traces: string[] = [];
   const note: Note = (body) => facts.push({ ...body, at: clock.nowMs() });
   let playing: string | null = null;
   const log = (text: string) => {
@@ -378,11 +436,14 @@ export async function traceCorpus(script: CorpusScript): Promise<{
           note,
           reply,
           () => `id${++ids}`,
+          (operation, durationMs) =>
+            traces.push(`${operation}:${durationMs}@${clock.nowMs()}`),
         );
   return {
     log: logText(lines),
     facts,
     sleepers: left,
+    traces,
   };
 }
 
@@ -554,7 +615,7 @@ async function runPublisher(
         `query audible=${claim.audible()} ${[...seen]
           .map(
             (id) =>
-              `${id}:${claim.lineClosed(id) ? 'closed' : 'open'}${claim.tailCut(id) ? '/tail-cut' : ''}`,
+              `${id}:${claim.lineClosed(id) ? 'closed' : 'open'}${claim.tailCut(id) === null ? '' : '/tail-cut'}`,
           )
           .join(' ')}`,
       );
@@ -574,23 +635,59 @@ async function runSpeaker(
   note: Note,
   reply: (key: string, replies: readonly Reply[] | undefined) => Promise<void>,
   nextId: () => string,
+  observed: (operation: string, durationMs: number) => void,
 ) {
   let bought = 0;
   let spokeUntilMs = 0;
+  const points = script.points
+    ? corpusPoints(
+        script.points,
+        (script.resumed ?? []).flatMap((line) =>
+          line.participantId === scope.roundParticipantId
+            ? [line.endedAtMs]
+            : [],
+        ),
+        claim,
+        clock,
+        log,
+        reply,
+        nextId,
+      )
+    : null;
+  /** The ended turns, by the instant their peer last spoke, that held no words. */
+  const wordless = new Set<number>();
   const speaker = createBotSpeaker({
+    ...(points && script.points?.role === 'owner'
+      ? { points: points.seat }
+      : {}),
     claim: {
       scope: scopeOf(),
       token: 't',
       segmentType: script.segment,
       opensExchange: script.opensExchange ?? true,
     },
+    resumed: {
+      self: scope.roundParticipantId,
+      peers: [
+        ...new Set(
+          (script.resumed ?? [])
+            .map((line) => line.participantId)
+            .filter((seat) => seat !== scope.roundParticipantId),
+        ),
+      ],
+      lines: script.resumed ?? [],
+    },
     generate: async (_scope, _token, signal, to) => {
       const answer = script.answers?.[bought] ?? script.answers?.at(-1);
       bought += 1;
       const turn =
-        to.kind === 'peer-turn' ? `${to.peer}@${to.spokeUntilMs}` : to.kind;
+        to.kind === 'peer-turn'
+          ? `${to.peer}@${to.spokeUntilMs}`
+          : to.kind === 'unanswered' && to.again
+            ? 'unanswered-again'
+            : to.kind;
       log(
-        `generate ${to.kind}${to.kind === 'peer-turn' ? ` ${to.peer}@${to.spokeUntilMs}` : ''}`,
+        `generate ${to.kind}${to.kind === 'peer-turn' ? ` ${to.peer}@${to.spokeUntilMs}` : ''}${to.kind === 'unanswered' && to.again ? ' again' : ''}`,
       );
       if (answer?.delayMs)
         await stubWait(clock, clock.sleep(answer.delayMs, signal));
@@ -618,7 +715,7 @@ async function runSpeaker(
       })();
       await producer.source.at(0);
       return {
-        value: { phrases: producer.source },
+        value: { phrases: producer.source, pass: answer?.pass ?? false },
         settle: async () => {
           log(`settle answer ${call}`);
           await reply(`settle:${call}`, answer?.settle).catch((error) => {
@@ -635,8 +732,13 @@ async function runSpeaker(
         },
       };
     },
-    heard: async (peer, until) => {
-      log(`heard ${peer}@${until}`);
+    heard: async ({ peer, spokeUntilMs: until, brief }) => {
+      const words = wordless.has(until) ? 'unheard' : 'heard';
+      // A turn's worth of speech logs as it always did.
+      log(
+        `heard ${peer}@${until}${brief ? ' brief' : ''}${words === 'unheard' ? ' -> unheard' : ''}`,
+      );
+      return words;
     },
     waits: clock,
     synthesize: async (_scope, _token, phraseId, text, signal) => {
@@ -673,9 +775,12 @@ async function runSpeaker(
     failed: (error, stage) => {
       log(`failed ${stage} ${describeError(error)}`);
     },
+    observed,
   });
+  points?.seat.start();
   for (const step of script.steps) {
-    if ('wake' in step) speaker.wake();
+    if ('floor' in step) points?.change(step.floor);
+    else if ('wake' in step) speaker.wake();
     else if ('advance' in step) await clock.advance(step.advance);
     else if ('stop' in step) {
       note({ kind: 'stop' });
@@ -685,23 +790,168 @@ async function runSpeaker(
       const peer = step.who ?? 'peer';
       log(`peer ${step.peer} ${peer}${step.replay ? ' again' : ''}`);
       note({ kind: 'peer', peer, event: step.peer, replay: !!step.replay });
-      speaker.peer(
-        step.peer === 'end-of-turn'
-          ? {
-              kind: step.peer,
-              peer,
-              spokeUntilMs: step.replay ? spokeUntilMs : (spokeUntilMs += 1000),
-              spokeForMs: 800,
-            }
-          : { kind: step.peer, peer },
-      );
+      if (step.peer !== 'end-of-turn') speaker.peer({ kind: step.peer, peer });
+      else {
+        if (!step.replay) spokeUntilMs += 1000;
+        if (step.wordless) wordless.add(spokeUntilMs);
+        const spokeForMs = step.spokeForMs ?? 800;
+        speaker.peer({
+          kind: step.peer,
+          peer,
+          spokeUntilMs,
+          spokeForMs,
+          // As the hearing ends a turn: sooner after a brief sound.
+          silentForMs: spokeForMs < 700 ? 500 : 900,
+        });
+      }
     }
     await clock.settle();
   }
   note({ kind: 'stop' });
   await clock.run(speaker.stop());
+  if (points) await clock.run(points.seat.stop());
   await closeClaim(claim, clock, log, false);
   const left = clock.sleepers() - clock.stubbed;
   await clock.advance(DRAIN_MS);
   return left;
+}
+
+/** The corpus's speech: 60 s, due at 60 s, taking points from 10 s to 50 s. */
+const POINT_SPEECH = { durationMs: 60_000, dueAtMs: 60_000 };
+const POINT_POLICY = {
+  maxDurationMs: 5_000,
+  protectedStartMs: 10_000,
+  protectedEndMs: 10_000,
+  requestLapseMs: 5_000,
+};
+/**
+ * The seat's points over a stub store (BOTI-7): the stored Round is what
+ * the script last set, read on the seat's cadence against the database
+ * clock (the virtual one, offset as the publisher's is); each press and each
+ * line prepared is logged with its virtual instant.
+ */
+function corpusPoints(
+  points: CorpusPoints,
+  ownLinesEndedAtMs: readonly number[],
+  claim: Claim,
+  clock: Clock,
+  log: Log,
+  reply: (key: string, replies: readonly Reply[] | undefined) => Promise<void>,
+  nextId: () => string,
+) {
+  const db = (ms: number) => DB_BASE_MS + ms;
+  let version = 1;
+  let stored: Omit<FloorView, 'nowMs'> = {
+    version,
+    segment: {
+      durationMs: POINT_SPEECH.durationMs,
+      dueAtMs: db(POINT_SPEECH.dueAtMs),
+    },
+    interjection: { phase: 'none' },
+    cooldowns: [],
+    commands: [],
+    points: [],
+  };
+  const change = (to: FloorChange) => {
+    version += 1;
+    const { interjection } = to;
+    stored = {
+      ...stored,
+      version,
+      ...(interjection === undefined
+        ? {}
+        : {
+            interjection:
+              interjection.phase === 'none'
+                ? { phase: 'none' }
+                : interjection.phase === 'requested'
+                  ? {
+                      phase: 'requested',
+                      requests: interjection.requests.map((one) => ({
+                        participantId: one.who,
+                        requestedAtMs: db(one.atMs),
+                      })),
+                    }
+                  : {
+                      phase: 'speaking',
+                      holderParticipantId: interjection.who,
+                      grantedAtMs: db(interjection.atMs),
+                      point: true,
+                    },
+          }),
+      ...(to.commands === undefined
+        ? {}
+        : {
+            commands: to.commands.map((one) => ({
+              type: one.type,
+              atMs: db(one.atMs),
+            })),
+          }),
+      ...(to.points === undefined
+        ? {}
+        : {
+            points: to.points.map((one) => ({
+              participantId: one.who,
+              startedAtMs: db(one.fromMs),
+              endedAtMs: one.toMs === null ? null : db(one.toMs),
+            })),
+          }),
+    };
+  };
+  if (points.floor) change(points.floor);
+  const self = scope.roundParticipantId;
+  const rules: PointRules = {
+    roundId: scope.roundId,
+    sequence: 1,
+    self,
+    role: points.role,
+    allies: [],
+    seatOrder: ['speaker', self, 'peer'],
+    policy: POINT_POLICY,
+    speechMs: POINT_SPEECH.durationMs,
+    ownLinesEndedAtMs,
+  };
+  let lines = 0;
+  const seat = createSeatPoints({
+    rules,
+    readFloor: async () => ({ ...stored, nowMs: db(clock.nowMs()) }),
+    press: async (envelope) => {
+      const { command } = envelope;
+      log(
+        `press ${command.type}${command.type === 'grant_floor' ? ` ${command.requesterParticipantId}` : ''} v${envelope.expectedVersion}`,
+      );
+      await reply('press', points.presses).catch((error: unknown) => {
+        log(`press ${command.type} -> ${describeError(error)}`);
+        throw error;
+      });
+    },
+    prepareLine: async (line) => {
+      const call = lines++;
+      log(`prepare ${line.kind}`);
+      await reply('line', points.lines);
+      const text =
+        line.kind === 'point-question' ? 'Is that not so?' : 'It is.';
+      log(`prepared ${line.kind} #${call}`);
+      return jobOf(nextId(), text, 600);
+    },
+    thanks: async () => jobOf(nextId(), 'Thank you.', 300),
+    ask: (job, signal, stopAtMs) => {
+      log(`ask "${job.text}" until ${stopAtMs}`);
+      return claim.publish(job, signal, stopAtMs);
+    },
+    audible: claim.audible,
+    maxDurationMs: POINT_POLICY.maxDurationMs,
+    nextId,
+    waits: clock,
+    pollMs: 250,
+    failed: (error, stage) =>
+      log(`failed points.${stage} ${describeError(error)}`),
+  });
+  return {
+    seat,
+    change: (to: FloorChange) => {
+      log(`floor ${to.interjection?.phase ?? 'unchanged'}`);
+      change(to);
+    },
+  };
 }

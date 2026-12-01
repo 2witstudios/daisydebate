@@ -49,6 +49,10 @@ function composeRoomRoutes(app: App) {
           'bot-debates',
           releaseFlagDefault(app.config),
         ),
+        botInterjectionRelease: releaseAdmission(
+          'bot-interjections',
+          releaseFlagDefault(app.config),
+        ),
         betaGrantsPremium: app.config.PREMIUM_BETA_GRANT,
         entropy: drawEntropy,
         linkedAdults: liveLinkedAdults(app),

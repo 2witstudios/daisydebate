@@ -36,13 +36,17 @@ export function RoundResult({
               human judge or the AI judge.
             </p>
           </div>
-          {ballots.map((entry) => (
-            <section
+          {ballots.map((entry, index) => (
+            // One group per ballot, named by its eyebrow, so its report and
+            // scores say which ballot they belong to. Not a region: the
+            // ballot inside is the region by its name (#919).
+            <div
               key={entry.title}
-              aria-label={entry.title}
+              role="group"
+              aria-labelledby={`result-ballot-${index}`}
               className="flex min-w-0 flex-col gap-4"
             >
-              <p className={ballotEyebrowClass}>
+              <p id={`result-ballot-${index}`} className={ballotEyebrowClass}>
                 Official decision · {entry.author}
               </p>
               <BallotSummary
@@ -64,7 +68,7 @@ export function RoundResult({
                 ballot={entry.ballot}
                 plan={ballotPlanOf(view)}
               />
-            </section>
+            </div>
           ))}
         </section>
       ) : null}

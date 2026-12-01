@@ -10,6 +10,7 @@ import {
   hostRosterPath,
 } from '../src/features/tab/host-roster-route';
 import { readHostRoster } from '../src/features/tab/reads/host-roster';
+import { readParticipantTournament } from '../src/features/tab/reads/participant-tournament';
 import { hostEntriesOf, hostJudgesOf } from '../src/features/tab/entries';
 import { organizationCommand } from '../src/features/tab/operations/organization';
 import {
@@ -99,6 +100,21 @@ export async function proveRosterArea(world: World) {
     ],
     expected: ['accepted', false],
   });
+  const [shownEvent] =
+    await sql`select entries_version from events where id=${view.entries.eventId}`;
+  assert({
+    given: 'that pending invitation and the event the roster shows',
+    should:
+      'list the invitation by name as unanswered, apart from the pool, and carry the event’s entries version for its commands',
+    actual: [
+      view.judges.invitations.map(({ name, status }) => ({ name, status })),
+      view.entries.entriesVersion,
+    ],
+    expected: [
+      [{ name: `bot-${pendingJudge.userId}`, status: 'invited' }],
+      Number(shownEvent!.entries_version),
+    ],
+  });
   const source = await store.hostRoster(
     { viewerUserId: viewer.userId, lobbyId },
     async (f) => f,
@@ -170,6 +186,111 @@ export async function proveRosterArea(world: World) {
     actual: await read(as(viewer), { lobbyId, eventId: createId() }),
     expected: null,
   });
+  const [stored] =
+    await sql`select id from tournament_judges where lobby_id=${lobbyId} and actor_id=${pendingJudge.actorId}`;
+  const invited = await readParticipantTournament(
+    store,
+    as(pendingJudge),
+    lobbyId,
+    null,
+  );
+  const answered = await judgeRegistrationCommand({
+    store,
+    authorize,
+    now: world.clock.now,
+    newId: createId,
+    minorsReleased: async () => false,
+  })(as(pendingJudge), lobbyId, {
+    version: 1,
+    commandId: createId(),
+    expected: {},
+    command: {
+      type: 'decline-judge-invitation',
+      tournamentJudgeId: String(stored!.id),
+    },
+  });
+  assert({
+    given: 'the invited judge opening the tournament, then declining',
+    should:
+      'show them their own invitation, then ask them nothing more and show the host a declined invitation',
+    actual: [
+      invited?.judgeInvitation,
+      answered.kind,
+      (await readParticipantTournament(store, as(pendingJudge), lobbyId, null))
+        ?.judgeInvitation ?? null,
+      (await read(as(viewer), { lobbyId }))?.judges.invitations,
+    ],
+    expected: [
+      { tournamentJudgeId: String(stored!.id) },
+      'accepted',
+      null,
+      [
+        {
+          id: String(stored!.id),
+          name: `bot-${pendingJudge.userId}`,
+          status: 'declined',
+        },
+      ],
+    ],
+  });
+  const invitedNotices = () => sql<
+    { id: string; read_at: Date | null; emails: number }[]
+  >`select n.id,n.read_at,
+      (select count(*)::int from notification_emails e where e.notification_id=n.id) emails
+    from notifications n where n.user_id=${pendingJudge.userId}
+      and n.kind='tournament_judge_invited' and n.tournament_judge_id=${String(stored!.id)}
+      and n.notification_lobby_id=${lobbyId}`;
+  const [firstNotice] = await invitedNotices();
+  await sql`update notifications set read_at=now() where id=${firstNotice!.id}`;
+  const reinvited = await judgeRegistrationCommand({
+    store,
+    authorize,
+    now: world.clock.now,
+    newId: createId,
+    minorsReleased: async () => false,
+  })(as(world.bots.Director!), lobbyId, {
+    version: 1,
+    commandId: createId(),
+    expected: {},
+    command: {
+      type: 'invite-judge',
+      actorId: pendingJudge.actorId,
+      schoolOrganizationId: null,
+      chairQualified: false,
+      eventIds: [world.made.get('event')!],
+    },
+  });
+  const afterReinvite = await invitedNotices();
+  assert({
+    given:
+      'a member invited to judge, who read the notice and declined, then was invited again (INTAKE-8)',
+    should:
+      'have owed one notice with one email at the first invitation, and bring that same notice back unread rather than write a second',
+    actual: [
+      firstNotice?.emails,
+      reinvited.kind,
+      afterReinvite.map((row) => row.id),
+      afterReinvite[0]?.read_at ?? null,
+    ],
+    expected: [1, 'accepted', [firstNotice!.id], null],
+  });
+  const declinedAgain = await judgeRegistrationCommand({
+    store,
+    authorize,
+    now: world.clock.now,
+    newId: createId,
+    minorsReleased: async () => false,
+  })(as(pendingJudge), lobbyId, {
+    version: 1,
+    commandId: createId(),
+    expected: {},
+    command: {
+      type: 'decline-judge-invitation',
+      tournamentJudgeId: String(stored!.id),
+    },
+  });
+  if (declinedAgain.kind !== 'accepted')
+    throw new Error('The re-invited judge could not decline');
   const [grant] =
     await sql`select id from grants where lobby_id=${lobbyId} and user_id=${viewer.userId} and revoked_at is null`;
   const [current] = await sql`select version from lobbies where id=${lobbyId}`;

@@ -6,13 +6,17 @@ import {
   findHistoryProblems,
   migrationFolders,
   parseLsTree,
+  parseSanctionedRestamps,
   parseSnapshotLink,
   readMigrations,
+  restampedHistory,
+  restampsPath,
 } from './check-migrations';
 import { pendingMigrationPlan } from './pending-migration-stamps';
 import { landedAdrFiles, pendingAdrProblems } from './pr-decision-numbers';
 import { pendingMigrationReferences } from './pending-migration-references';
 import { applyPendingPreparation } from './pending-preparation-writes';
+import { utcToday } from './review-date';
 
 /** Prepare pending names only. No DDL, snapshot rewriting or Git commits. */
 export function preparePendingPr(
@@ -74,6 +78,12 @@ export function preparePendingPr(
       currentFiles,
     ),
   );
+  const restamps = existsSync(join(cwd, restampsPath))
+    ? parseSanctionedRestamps(
+        JSON.parse(readFileSync(join(cwd, restampsPath), 'utf8')),
+      )
+    : [];
+  const today = utcToday();
   for (const folder of migrationFolders) {
     const base = readMigrations(
       parseLsTree(
@@ -99,6 +109,14 @@ export function preparePendingPr(
       })),
       folder,
     );
+    // A sanctioned restamp moves one unapplied landed folder forward; the
+    // history it leaves is what this branch must keep and append to.
+    const restamped = restampedHistory(
+      base.migrations,
+      current.migrations,
+      restamps,
+      today,
+    );
     problems.push(
       ...base.problems.map((problem) => problem.detail),
       ...current.problems
@@ -111,7 +129,8 @@ export function preparePendingPr(
     migrationIdentities.push(
       ...current.migrations.map(({ tag }) => `${folder}/${tag}`),
     );
-    for (const landed of base.migrations) {
+    problems.push(...restamped.problems.map((problem) => problem.detail));
+    for (const landed of restamped.shared) {
       const present = byTag.get(landed.tag);
       if (
         !present ||
@@ -123,7 +142,7 @@ export function preparePendingPr(
         );
     }
     const baseTags = new Set(base.migrations.map((migration) => migration.tag));
-    const baseLinks = base.migrations.map((migration) =>
+    const baseLinks = restamped.shared.map((migration) =>
       parseSnapshotLink(
         migration.tag,
         run([
@@ -215,6 +234,17 @@ export function committedPreparationProblems(
     [...list(baseRef), ...landedAdrFiles(cwd, list(headRef), headRef)],
     list(headRef),
   );
+  const restampsAtHead = git([
+    'ls-tree',
+    '--name-only',
+    headRef,
+    '--',
+    restampsPath,
+  ])
+    ? parseSanctionedRestamps(
+        JSON.parse(git(['show', `${headRef}:${restampsPath}`])),
+      )
+    : [];
   for (const folder of migrationFolders) {
     const base = readMigrations(
       parseLsTree(git(['ls-tree', '-r', baseRef, '--', folder]), folder),
@@ -224,10 +254,17 @@ export function committedPreparationProblems(
       parseLsTree(git(['ls-tree', '-r', headRef, '--', folder]), folder),
       folder,
     );
+    const restamped = restampedHistory(
+      base.migrations,
+      head.migrations,
+      restampsAtHead,
+      utcToday(),
+    );
     problems.push(
       ...base.problems.map(({ detail }) => detail),
       ...head.problems.map(({ detail }) => detail),
-      ...findHistoryProblems(base.migrations, head.migrations).map(
+      ...restamped.problems.map(({ detail }) => detail),
+      ...findHistoryProblems(restamped.shared, head.migrations).map(
         ({ detail }) => detail,
       ),
     );

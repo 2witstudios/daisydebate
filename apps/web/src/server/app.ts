@@ -41,7 +41,11 @@ import { createDrainState } from '@daisy/observability';
 import { createSentryErrorReporter } from '../features/telemetry/sentry-reporter';
 import { createRedis } from '@daisy/redis';
 import { createResendSender, type Fetch } from '../features/mail/resend-sender';
-import { createRateLimiter } from './rate-limit';
+import {
+  createProcessLimiter,
+  createRateLimiter,
+  withProcessFallback,
+} from './rate-limit';
 import { createAuthServer, type AuthServer } from '../features/auth/server';
 import { resolveSession } from '../features/auth/identity';
 import type { AfterResponseLimits } from '../features/auth/after-response';
@@ -153,6 +157,7 @@ export function createApp({
     url: config.REDIS_URL,
     namespace: config.REDIS_NAMESPACE,
     eventSink: baseLogger.log,
+    waits,
     ...(redisClient ? { client: redisClient } : {}),
   });
   const alertRecorder = createAlertRecorder({ redis, clock });
@@ -211,6 +216,25 @@ export function createApp({
   // The application's one rate limiter: auth's gates and every feature that
   // throttles share it (ISSUE-766), never reaching it through auth.
   const limiter = createRateLimiter(redis);
+  // The Round's member budget (LAUNCH-8.8b, ADR 0973): the shared limiter, or this
+  // process's own count while Redis cannot answer, said once per outage.
+  const roundLimiter = withProcessFallback({
+    shared: limiter,
+    local: createProcessLimiter({ nowMs: waits.nowMs }),
+    degraded: (degraded) =>
+      degraded
+        ? baseLogger.log(
+            'round.budget.degraded',
+            {},
+            'Redis cannot answer: the Round routes count their budget in this process',
+          )
+        : baseLogger.log(
+            'round.budget.restored',
+            {},
+            'Redis answers again: the Round routes share their budget',
+          ),
+  });
+
   const composeAuth = (): AuthServer => {
     const authConfig = readAuth();
     return createAuthServer({
@@ -393,6 +417,8 @@ export function createApp({
     },
     /** The shared atomic rate limiter (Redis-backed, fails closed). */
     limiter,
+    /** The Round routes' budget: shared, or counted in-process while Redis is down. */
+    roundLimiter,
     /** The composed auth server, validated and built on first use. */
     auth: (): AuthServer => (auth ??= composeAuth()),
     /** This request's session and identity, resolved through auth (its Cookie only). */

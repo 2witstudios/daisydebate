@@ -4,13 +4,11 @@ import {
   type CatalogFormat,
 } from '@daisy/db/catalog-formats';
 import { resolveRoomConfiguration } from '@daisy/debate-engine';
-import {
-  parliamentaryPointsOfInformation,
-  type FormatSettings,
-} from '@daisy/protocol/format-settings';
+import type { FormatSettings } from '@daisy/protocol/format-settings';
+import { defaultSettingFor } from '@daisy/protocol/interjection';
 import type { RoundRules } from '@daisy/protocol/format';
 
-/** One catalog format with points of information off, or on at the parliamentary defaults. */
+/** One catalog format with points of information off, or on at Daisy's defaults. */
 export type FormatVariant = {
   readonly format: CatalogFormat;
   /** `off`, `poi`, or `preset` when the format takes no points of information. */
@@ -18,16 +16,27 @@ export type FormatVariant = {
   readonly settings: FormatSettings;
 };
 
-const withPoints = (format: CatalogFormat, on: boolean): FormatVariant => ({
+const withPoints = (
+  format: CatalogFormat,
+  offer: CatalogFormat['definition']['configurable']['interaction']['interjections'][number],
+  on: boolean,
+): FormatVariant => ({
   format,
   mode: on ? 'poi' : 'off',
   settings: {
     ...format.preset,
-    pointsOfInformation: on
-      ? parliamentaryPointsOfInformation
-      : { enabled: false },
+    interjections: [
+      ...format.preset.interjections.filter((one) => one.kind !== 'poi'),
+      on ? defaultSettingFor(offer) : { kind: 'poi', enabled: false },
+    ],
   },
 });
+
+/** The format's offer of points of information, if it makes one. */
+const pointsOffer = (format: CatalogFormat) =>
+  format.definition.configurable.interaction.interjections.find(
+    (offer) => offer.kind === 'poi',
+  );
 
 /**
  * The catalog the two-sided corpus captured (TAB-6.1): every format but
@@ -40,11 +49,12 @@ export const corpusFormats: readonly CatalogFormat[] = catalogFormats.filter(
 
 /** Every corpus format with points of information off and on where it takes them, in catalog order. */
 export const formatVariants = (): readonly FormatVariant[] =>
-  corpusFormats.flatMap((format) =>
-    format.definition.configurable.interaction.pointsOfInformation
-      ? [withPoints(format, false), withPoints(format, true)]
-      : [{ format, mode: 'preset', settings: format.preset }],
-  );
+  corpusFormats.flatMap((format) => {
+    const offer = pointsOffer(format);
+    return offer
+      ? [withPoints(format, offer, false), withPoints(format, offer, true)]
+      : [{ format, mode: 'preset', settings: format.preset }];
+  });
 
 /** The compiled rules for a variant; throws when the compiler refuses it. */
 export const rulesOf = (variant: FormatVariant): RoundRules => {

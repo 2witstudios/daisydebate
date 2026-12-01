@@ -5,12 +5,30 @@ import { tournamentEventSettingsPath } from '../../../../../../features/tab/tour
 import { resolvedEntry } from '../../../../../../features/tab/reads/resolved-settings';
 import { JudgeObligationForm } from '../../../../../../ui/tab/host-entries/judge-obligation-form';
 import { GET as settingsGET } from '../../../../../api/tab/tournament-event-settings/route';
-import { judgeObligationAction } from './actions';
+import {
+  entryDecisionAction,
+  judgeObligationAction,
+  registrationAction,
+} from './actions';
+import { inviteJudgeAction } from '../judges/actions';
+import {
+  registrationChoiceLabels,
+  registrationChoices,
+  registrationWords,
+} from '../../../../../../features/tab/registration-form';
+import { entryDecisionLabels } from '../../../../../../features/tab/entry-decision-form';
+import { CommandControl } from '../../../../../../ui/tab/action-control/command-control';
+import { JudgeInvitationFields } from '../../../../../../ui/tab/host-entries/judge-invitation-fields';
+import {
+  ListCard,
+  ListHeading,
+} from '../../../../../../ui/tab/list-card/list-card';
 import { notFound } from 'next/navigation';
 import { hostRosterViewSchema } from '@daisy/protocol/lobby/entry-read';
 import { readOwnRoute } from '../../../../../../server/render-read';
-import { linkTo } from '../../../../../../features/tab/action';
+import { commandAction, linkTo } from '../../../../../../features/tab/action';
 import {
+  entryStatusOf,
   hostEntriesOf,
   hostJudgesOf,
 } from '../../../../../../features/tab/entries';
@@ -52,13 +70,44 @@ export async function StoredRoster({
   const entriesHref = hostRoutes.entries(handle),
     judgesHref = hostRoutes.judges(handle);
   if (kind === 'judges') {
-    const judges = hostJudgesOf(view.judges);
+    const schoolNames = new Map<string, string>();
+    for (const { responsible } of [
+      ...view.entries.groups,
+      ...view.judges.groups,
+    ])
+      if (responsible.kind === 'school')
+        schoolNames.set(responsible.organizationId, responsible.name);
+    const schools = [...schoolNames].map(([id, name]) => ({ id, name }));
     return (
       <HostJudges
         rail={rail}
-        judges={{ ...judges, add: null }}
+        judges={hostJudgesOf(view.judges)}
         entriesHref={entriesHref}
         judgesHref={judgesHref}
+        invite={
+          view.judges.capabilities.manageJudges ? (
+            <ListCard label="Invite a judge">
+              <ListHeading>Invite a judge</ListHeading>
+              <div className="p-4">
+                <CommandControl
+                  action={commandAction(
+                    'Invite judge',
+                    {
+                      lobbyId: navigation.id,
+                      handle,
+                      commandId: createId(),
+                      schools: schools.map((school) => school.id),
+                    },
+                    true,
+                  )}
+                  bind={(command) => inviteJudgeAction.bind(null, command)}
+                >
+                  <JudgeInvitationFields schools={schools} />
+                </CommandControl>
+              </div>
+            </ListCard>
+          ) : null
+        }
       />
     );
   }
@@ -92,6 +141,50 @@ export async function StoredRoster({
   const policy = obligation
     ? settingValueSchemas['entry.judge_obligation'].parse(obligation.value)
     : null;
+  const manage = view.entries.capabilities.manageEntries;
+  const { eventId: shownEventId, entriesVersion } = view.entries;
+  const registrationEntry = settings
+    ? resolvedEntry(settings, 'entry.registration')
+    : null;
+  const registration = registrationEntry
+    ? settingValueSchemas['entry.registration'].parse(registrationEntry.value)
+    : null;
+  const decisions =
+    manage && shownEventId && entriesVersion
+      ? Object.fromEntries(
+          view.entries.groups
+            .flatMap((group) => group.entries)
+            // Only an entry waiting on the host gets its answer here: one
+            // waiting on a guardian is not the host's to answer yet.
+            .filter((entry) => entryStatusOf(entry) === 'not_answered')
+            .map((entry) => [
+              entry.id,
+              <div key={entry.id} className="flex flex-wrap gap-2">
+                {(['accept', 'decline'] as const).map((decision) => (
+                  <CommandControl
+                    key={decision}
+                    action={commandAction(
+                      `${entryDecisionLabels[decision]} ${entry.name}`,
+                      {
+                        lobbyId: navigation.id,
+                        handle,
+                        eventId: shownEventId,
+                        entryId: entry.id,
+                        entriesVersion,
+                        commandId: createId(),
+                        decision,
+                      },
+                      decision === 'accept',
+                    )}
+                    bind={(command) => entryDecisionAction.bind(null, command)}
+                  >
+                    {null}
+                  </CommandControl>
+                ))}
+              </div>,
+            ]),
+        )
+      : {};
   const hosting = (await hostTiersReleased())
     ? await readOwnRoute(
         hostingGET,
@@ -110,9 +203,47 @@ export async function StoredRoster({
           />
         ) : null
       }
+      decisions={decisions}
+      registration={
+        settings && registration && registrationEntry && shownEventId ? (
+          <ListCard label="Registration">
+            <ListHeading>Registration</ListHeading>
+            <div className="flex flex-col gap-4 p-4">
+              <p>{registrationWords(registration)}</p>
+              {manage && registrationEntry.locked === null ? (
+                <div className="flex flex-wrap gap-2">
+                  {registrationChoices(registration).map((state) => (
+                    <CommandControl
+                      key={state}
+                      action={commandAction(
+                        registrationChoiceLabels[state],
+                        {
+                          eventId: shownEventId,
+                          settingsVersion: settings.settingsVersion,
+                          commandId: createId(),
+                          handle,
+                          state,
+                        },
+                        state === 'open',
+                      )}
+                      bind={(command) => registrationAction.bind(null, command)}
+                    >
+                      {null}
+                    </CommandControl>
+                  ))}
+                </div>
+              ) : registrationEntry.locked === null ? null : (
+                <p className="text-sm text-ink-muted">
+                  Registration is set above this event and cannot be changed
+                  here.
+                </p>
+              )}
+            </div>
+          </ListCard>
+        ) : null
+      }
       entries={{
         ...entries,
-        actions: [],
         note:
           policy?.kind !== 'ratio'
             ? 'Judge obligations are unconfigured. Judge school groups show affiliation; they do not establish who furnished a judge.'

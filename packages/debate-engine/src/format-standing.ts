@@ -1,4 +1,5 @@
 import { canonicalJson } from '@daisy/seeded-random';
+import { interjectionKinds, policyOfKind } from '@daisy/protocol/interjection';
 import type {
   FormatChange,
   FormatStanding,
@@ -155,11 +156,12 @@ function changesBetween(from: Compiled, to: Compiled): FormatChange[] {
       fromMs: preRoundMs(from.plan),
       toMs: preRoundMs(to.plan),
     },
-    {
-      kind: 'points-of-information',
-      from: from.rules.interaction.pointsOfInformation,
-      to: to.rules.interaction.pointsOfInformation,
-    },
+    ...interjectionKinds.map((interjection) => ({
+      kind: 'interjection' as const,
+      interjection,
+      from: policyOfKind(from.rules.interaction.interjections, interjection),
+      to: policyOfKind(to.rules.interaction.interjections, interjection),
+    })),
     {
       kind: 'yield',
       from: from.rules.interaction.yield,

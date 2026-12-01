@@ -12,7 +12,8 @@ import { noPostRoundCall } from '@daisy/protocol/post-round-call';
 import { roundStartPolicy } from '@daisy/protocol/round-start-policy';
 import { broadcastPhase } from './broadcast-phase';
 import { mediaWindowClosed } from './media-window';
-import { speakingParticipants } from './round-speaking';
+import { microphoneHolders, speakingParticipants } from './round-speaking';
+import { policyIn } from '@daisy/protocol/interjection-coverage';
 import { phasePrivateAt } from './stage-capture';
 
 export type RoundMediaGrants = {
@@ -70,28 +71,45 @@ const speakingNow = (input: MediaGrantInput) => {
   return (
     now >= instantMs(open.startedAt) &&
     now < instantMs(open.endsAt) &&
-    input.rules.segments[open.sequence]?.key === open.key &&
-    speakingParticipants(
-      input.rules,
-      input.participants,
-      open.sequence,
-      input.position.pointOfInformation?.holder?.participantId ?? null,
-    ).includes(input.participantId)
+    holdsTheFloor(input)
   );
 };
-/** Who speaks in the open segment, with any point of information's holder, whatever the clock says. */
+/** Whose microphone the open segment opens, with any interjection's holder, whatever the clock says. */
 const holdsTheFloor = (input: MediaGrantInput) => {
   const open = input.position.openSegment;
   return (
     open !== null &&
     input.rules.segments[open.sequence]?.key === open.key &&
-    speakingParticipants(
+    microphoneHolders(
       input.rules,
       input.participants,
       open.sequence,
-      input.position.pointOfInformation?.holder?.participantId ?? null,
+      input.position.interjection?.holder?.participantId ?? null,
     ).includes(input.participantId)
   );
+};
+/**
+ * A judge on a bench (INTJ-9, DEC-506): in a format whose rules freeze a
+ * bench policy, seated judges are seen through every segment it covers and
+ * heard only while their own interjection speaks. A judge holding a raised
+ * hand is heard, and seen, for as long as they hold it (DEC-507). Everywhere
+ * else a judge stays hidden and subscribe-only (DEC-98).
+ */
+const judgeGrants = (input: MediaGrantInput): RoundMediaGrants => {
+  const open = input.position.openSegment;
+  const onBench =
+    open !== null &&
+    input.position.incident.phase === 'none' &&
+    input.rules.segments[open.sequence]?.key === open.key &&
+    policyIn(input.rules, open.sequence, 'bench') !== null;
+  const holding =
+    input.position.incident.phase === 'none' && speakingNow(input);
+  return {
+    publish: publishSources((onBench || holding) && cameraOpen(input), holding),
+    subscribe: true,
+    hidden: !(onBench || holding),
+    capture: false,
+  };
 };
 /** Closed only while a private phase's video could still reach a Broadcast. */
 const cameraOpen = (input: MediaGrantInput) =>
@@ -158,8 +176,11 @@ export function mediaGrants(input: MediaGrantInput): RoundMediaGrants {
     !withinMediaWindow(input)
   )
     return denied(seat !== undefined && isJudgeSeat(seat.seat));
-  if (isJudgeSeat(seat.seat))
-    return { publish: [], subscribe: true, hidden: true, capture: false };
+  if (isJudgeSeat(seat.seat)) {
+    if (seat.kind !== 'human' || input.inPreRoundPrep)
+      return { publish: [], subscribe: true, hidden: true, capture: false };
+    return judgeGrants(input);
+  }
   if (input.inPreRoundPrep)
     return {
       publish: [],

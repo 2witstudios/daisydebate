@@ -175,6 +175,8 @@ export function createMediaWorld(
         status,
         // No segment has opened: an active Round here is in its countdown.
         currentStage: status === 'active' ? 'countdown' : null,
+        botInterjections: false,
+        control: { lapses: [] },
         startedAt:
           status === 'opening'
             ? null
@@ -189,7 +191,8 @@ export function createMediaWorld(
           version: 2,
           prep_consumed_ms: { affirmative: 0, negative: 0 },
           prep: { phase: 'idle' },
-          point_of_information: { phase: 'none' },
+          interjection: { phase: 'none' },
+          request_cooldowns: [],
           incident: { phase: 'none' },
           start_gate: null,
           clock_stops: [],
@@ -435,6 +438,7 @@ export function createMediaWorld(
     observeIncident: async () => undefined,
     awaitCapture: async () => undefined,
     recoveryHeartbeatMs: 0,
+    governs: () => true,
     priority,
     store,
     media,

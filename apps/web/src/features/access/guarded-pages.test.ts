@@ -71,6 +71,19 @@ mock.module(join(import.meta.dir, '../../lib/page-reads.ts'), () => ({
     clear: () => {},
   }),
 }));
+mock.module(join(import.meta.dir, '../home/page-reads.ts'), () => ({
+  requestHomeLead: async () => ({
+    step: { kind: 'lobby' },
+    trial: { kind: 'none' },
+  }),
+}));
+mock.module(
+  join(import.meta.dir, '../member-invitations/page-reads.ts'),
+  () => ({
+    requestOwnInvitations: async () => null,
+    requestInvitationEmailOffered: async () => false,
+  }),
+);
 mock.module(join(import.meta.dir, '../flags/page-reads.ts'), () => ({
   // The event Room pages reach the release reader through their form action.
   requestReleaseEnabled: async () => false,
@@ -147,7 +160,9 @@ mock.module(join(import.meta.dir, '../watch/page-reads.ts'), () => ({
 mock.module(join(import.meta.dir, '../notifications/page-reads.ts'), () => ({
   requestNotifications: async () => ({ items: [], unread: 0 }),
   requestAudienceSettings: async () => ({
-    preferences: { followed_debater_live: true, recording_ready: true },
+    notifications: {
+      preferences: { followed_debater_live: true, recording_ready: true },
+    },
     history: [],
     messageRequestSetting: { setting: 'everyone', locked: false },
   }),
@@ -257,6 +272,8 @@ const rendered: Readonly<Record<string, () => Promise<{ default: unknown }>>> =
     '(shell)/notifications/page.tsx': () =>
       import('../../app/(shell)/notifications/page'),
     '(shell)/friends/page.tsx': () => import('../../app/(shell)/friends/page'),
+    '(shell)/invitations/page.tsx': () =>
+      import('../../app/(shell)/invitations/page'),
     '(shell)/judge/page.tsx': () => import('../../app/(shell)/judge/page'),
     '(shell)/judge/ballot/[roundId]/page.tsx': () =>
       import('../../app/(shell)/judge/ballot/[roundId]/page'),
@@ -291,6 +308,7 @@ const rendered: Readonly<Record<string, () => Promise<{ default: unknown }>>> =
       import('../../app/(shell)/messages/groups/invitations/[channelId]/page'),
     '(shell)/clubs/new/page.tsx': () =>
       import('../../app/(shell)/clubs/new/page'),
+    '(shell)/clubs/page.tsx': () => import('../../app/(shell)/clubs/page'),
     '(shell)/clubs/[club]/seats/page.tsx': () =>
       import('../../app/(shell)/clubs/[club]/seats/page'),
     '(shell)/clubs/[club]/releases/page.tsx': () =>
@@ -413,6 +431,7 @@ describe('guarded pages', () => {
         '/clubs',
         '/friends',
         '/host/leagues',
+        '/invitations',
         '/judge',
         '/leagues',
         '/lobby',

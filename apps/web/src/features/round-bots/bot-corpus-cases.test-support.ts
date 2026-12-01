@@ -23,6 +23,14 @@ const advance = (ms: number) => ({ advance: ms });
 const ended: SpeakerStep = { peer: 'end-of-turn' };
 const spoke: SpeakerStep = { peer: 'speech-start' };
 const bargeIn: SpeakerStep = { peer: 'barge-in' };
+/** The peer's speech has gone on past an interjection's length. */
+const spokeOn: SpeakerStep = { peer: 'sustained' };
+/** A sound that ends under a turn's worth of speech: an interjection, a one-word reply, a cough. */
+const brief = (spokeForMs: number, wordless = false): SpeakerStep => ({
+  peer: 'end-of-turn',
+  spokeForMs,
+  ...(wordless ? { wordless: true as const } : {}),
+});
 const two = say('One.', 'Two.');
 const four = say('One.', 'Two.', 'Three.', 'Four.');
 
@@ -416,7 +424,7 @@ const speakerCases: readonly CorpusScript[] = [
     { opensExchange: false, answers: [{ phrases: two }] },
   ),
   speaker(
-    'cross-ex answers each turn once and barge-in cancels',
+    'cross-ex answers each turn once and a talk-over turn replaces the answer',
     'cross_ex',
     [
       wake,
@@ -489,6 +497,26 @@ const speakerCases: readonly CorpusScript[] = [
     { opensExchange: false, answers: [{ phrases: two }] },
   ),
   speaker(
+    // The hard stop is read before the floor (Codex on #944): a peer who
+    // begins while the read is pending holds every phrase until they stop.
+    'a peer who starts during the deadline read is waited out',
+    'cross_ex',
+    [
+      ended,
+      wake,
+      advance(100),
+      spoke,
+      advance(500),
+      { peer: 'end-of-turn', spokeForMs: 300 },
+      advance(3000),
+    ],
+    {
+      opensExchange: false,
+      answers: [{ phrases: two }],
+      store: { verify: [{ delayMs: 300 }] },
+    },
+  ),
+  speaker(
     'errors in one turn never mute a later one',
     'cross_ex',
     [wake, advance(3000), wake, advance(3000), ended, wake, advance(3000)],
@@ -501,7 +529,7 @@ const speakerCases: readonly CorpusScript[] = [
     },
   ),
   speaker(
-    'the asking seat presses an unanswered question once',
+    'the asking seat presses an unanswered question then moves on',
     'cross_ex',
     [wake, advance(2000), advance(9000), advance(9000), wake, advance(3000)],
     {
@@ -716,6 +744,145 @@ const speakerCases: readonly CorpusScript[] = [
     [wake, advance(100), ended, wake, advance(3000)],
     { answers: [{ phrases: two, fail: 'capacity' }, { phrases: two }] },
   ),
+  speaker(
+    'a cross-examination turn starts with its first phrase and holds nothing',
+    'cross_ex',
+    [wake, advance(3000)],
+    {
+      answers: [{ phrases: four }],
+      voices: { 'Two.': [slow(400)], 'Three.': [slow(400)] },
+    },
+  ),
+  speaker(
+    'an interjection hushes the phrase in play and the answer goes on',
+    'cross_ex',
+    [wake, advance(200), bargeIn, advance(300), brief(300), advance(3000)],
+    { answers: [{ phrases: four }] },
+  ),
+  speaker(
+    'an interjection before a phrase is heard plays nothing twice',
+    'cross_ex',
+    [wake, bargeIn, advance(300), brief(300), advance(3000)],
+    { answers: [{ phrases: two }], store: { begin: [slow(50)] } },
+  ),
+  speaker(
+    'a third interjection in a row is talked through',
+    'cross_ex',
+    [
+      wake,
+      advance(300),
+      bargeIn,
+      advance(200),
+      brief(250),
+      advance(300),
+      bargeIn,
+      advance(200),
+      brief(250),
+      advance(300),
+      bargeIn,
+      advance(300),
+      brief(250),
+      advance(3000),
+    ],
+    { answers: [{ phrases: [{ text: 'One long sentence said.', ms: 2000 }] }] },
+  ),
+  speaker(
+    'a peer who keeps talking takes the floor even after two interjections',
+    'cross_ex',
+    [
+      wake,
+      advance(300),
+      bargeIn,
+      advance(200),
+      brief(250),
+      advance(300),
+      bargeIn,
+      advance(200),
+      brief(250),
+      advance(300),
+      bargeIn,
+      advance(500),
+      spokeOn,
+      advance(800),
+      ended,
+      advance(4000),
+    ],
+    {
+      answers: [
+        { phrases: [{ text: 'One long sentence said.', ms: 2000 }] },
+        { phrases: two },
+      ],
+    },
+  ),
+  speaker(
+    'a phrase mostly heard when hushed is not said again',
+    'cross_ex',
+    [wake, advance(850), bargeIn, advance(200), brief(250), advance(3000)],
+    {
+      answers: [
+        {
+          phrases: [
+            { text: 'First one.', ms: 1000 },
+            { text: 'Second one.', ms: 1000 },
+          ],
+        },
+      ],
+    },
+  ),
+  speaker(
+    'a tail silenced between phrases is said again once the floor is free',
+    'cross_ex',
+    [wake, advance(50), spoke, advance(200), brief(300), advance(3000)],
+    { answers: [{ phrases: two, gapMs: 400 }] },
+  ),
+  speaker(
+    'a one-word reply is answered once its words are heard',
+    'cross_ex',
+    [wake, advance(1000), spoke, advance(350), brief(350), advance(3000)],
+    { answers: [{ phrases: say('Question?') }, { phrases: say('And why?') }] },
+  ),
+  speaker(
+    'a sound with no words is owed nothing and the question is pressed',
+    'cross_ex',
+    [wake, advance(1000), spoke, advance(350), brief(350, true), advance(9000)],
+    { answers: [{ phrases: say('Question?') }, { phrases: say('Well?') }] },
+  ),
+  speaker(
+    'a respondent passes on words that ask nothing and answers the next question',
+    'cross_ex',
+    [ended, advance(3000), ended, advance(3000)],
+    {
+      opensExchange: false,
+      answers: [{ phrases: [], pass: true }, { phrases: two }],
+    },
+  ),
+  speaker(
+    'an asking seat that passes keeps its question open and presses it',
+    'cross_ex',
+    [wake, advance(1000), ended, advance(9000)],
+    {
+      answers: [
+        { phrases: say('Question?') },
+        { phrases: [], pass: true },
+        { phrases: say('Well?') },
+      ],
+    },
+  ),
+  speaker(
+    'a respondent answers a one-word question and ignores a cough',
+    'cross_ex',
+    [
+      spoke,
+      advance(300),
+      brief(300, true),
+      advance(3000),
+      spoke,
+      advance(300),
+      brief(300),
+      advance(3000),
+    ],
+    { opensExchange: false, answers: [{ phrases: two }] },
+  ),
 ];
 
 /** A small seeded generator, so generated cases never change. */
@@ -835,16 +1002,287 @@ export function generatedSpeaker(
   });
 }
 
+/**
+ * A cross-examination built from draws, with what an exchange between
+ * people holds: turns of every length, sounds with no words, talk-overs and
+ * replies that pass.
+ */
+export function generatedExchange(name: string, draw: Draw): CorpusScript {
+  const texts = ['One.', 'Two.', 'Three.', 'Four.', 'Five.'].slice(
+    0,
+    1 + draw(4),
+  );
+  const phrases = texts.map((text) => ({ text, ms: (10 + draw(140)) * 10 }));
+  const answers: Answer[] = Array.from({ length: 4 }, () =>
+    draw(5) === 0
+      ? { phrases: [], pass: true as const }
+      : {
+          phrases,
+          ...(draw(4) === 0 ? { delayMs: draw(600) } : {}),
+          ...(draw(3) === 0 ? { gapMs: draw(400) } : {}),
+        },
+  );
+  const steps: SpeakerStep[] = [];
+  const moves: readonly (() => SpeakerStep)[] = [
+    () => wake,
+    () => advance(draw(2500)),
+    () => ended,
+    () => brief(150 + draw(650), draw(2) === 0),
+    () => spoke,
+    () => bargeIn,
+    () => spokeOn,
+  ];
+  // The hearing reports speech going on only for a peer already mid-turn.
+  let midTurn = false;
+  for (let index = 0; index < 8 + draw(12); index++) {
+    const drawn = moves[draw(moves.length)]!();
+    const step: SpeakerStep = drawn === spokeOn && !midTurn ? spoke : drawn;
+    if ('peer' in step) midTurn = step.peer !== 'end-of-turn';
+    steps.push(step);
+  }
+  // Whoever was mid-turn finishes, and what that owes is left to play out.
+  steps.push(ended, advance(6000));
+  return speaker(name, 'cross_ex', steps, {
+    opensExchange: draw(2) === 0,
+    answers,
+  });
+}
+
 /** The corpus seeds: fixed, so the corpus is the same on every run. */
 const SEEDS = Array.from({ length: 40 }, (_, index) => index + 1);
+const EXCHANGE_SEEDS = Array.from({ length: 20 }, (_, index) => index + 1);
+
+/**
+ * Points of information (BOTI-7), on the harness's 60 s speech taking
+ * offers from 10 s to 50 s (a 5 s point, a 5 s lapse). Its six-second
+ * sentences end at 6, 12, 18 and 24 s; the opponent's seeded instants for
+ * this Round, segment and seat fall at 22,976 and 35,110 ms.
+ */
+const long = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    text: `Sentence ${index + 1}.`,
+    ms: 6000,
+  }));
+const offerAt = (atMs: number): SpeakerStep => ({
+  floor: {
+    interjection: { phase: 'requested', requests: [{ who: 'peer', atMs }] },
+  },
+});
+const heldBy = (who: string, atMs: number): SpeakerStep => ({
+  floor: { interjection: { phase: 'speaking', who, atMs } },
+});
+const pointEnded = (
+  who: string,
+  fromMs: number,
+  toMs: number,
+): SpeakerStep => ({
+  floor: {
+    interjection: { phase: 'none' },
+    points: [{ who, fromMs, toMs }],
+  },
+});
+const pointCases: readonly CorpusScript[] = [
+  speaker(
+    'a bot speaker accepts a point at its sentence boundary',
+    'speech',
+    [
+      wake,
+      advance(11_000),
+      offerAt(11_000),
+      advance(800),
+      heldBy('peer', 11_700),
+      advance(1_200),
+    ],
+    { answers: [{ phrases: long(4) }], points: { role: 'owner' } },
+  ),
+  speaker(
+    'a bot speaker over its quota declines every offer',
+    'speech',
+    [
+      wake,
+      advance(21_000),
+      offerAt(21_000),
+      advance(2_800),
+      { floor: { interjection: { phase: 'none' } } },
+      advance(1_200),
+    ],
+    {
+      answers: [{ phrases: long(5) }],
+      points: {
+        role: 'owner',
+        floor: { points: [{ who: 'other', fromMs: 10_500, toMs: 15_500 }] },
+      },
+    },
+  ),
+  speaker(
+    'a bot speaker answers a second before an offer lapses',
+    'speech',
+    [
+      wake,
+      advance(12_500),
+      offerAt(12_500),
+      advance(4_200),
+      heldBy('peer', 16_600),
+      advance(1_300),
+    ],
+    { answers: [{ phrases: long(4) }], points: { role: 'owner' } },
+  ),
+  speaker(
+    'a bot speaker holds for a point, replies and resumes',
+    'speech',
+    [
+      wake,
+      advance(11_000),
+      offerAt(11_000),
+      advance(1_300),
+      heldBy('peer', 12_100),
+      advance(5_000),
+      pointEnded('peer', 12_100, 17_100),
+      advance(14_000),
+    ],
+    {
+      answers: [{ phrases: long(4) }],
+      points: { role: 'owner', lines: [slow(400)] },
+    },
+  ),
+  speaker(
+    'a bot speaker says thank you when its reply is late',
+    'speech',
+    [
+      wake,
+      advance(11_000),
+      offerAt(11_000),
+      advance(1_300),
+      heldBy('peer', 12_100),
+      advance(5_000),
+      pointEnded('peer', 12_100, 17_100),
+      advance(14_000),
+    ],
+    {
+      answers: [{ phrases: long(4) }],
+      points: { role: 'owner', lines: [slow(30_000)] },
+    },
+  ),
+  speaker(
+    'a bot speaker answers a point granted during its last phrase',
+    'speech',
+    [
+      wake,
+      advance(6_500),
+      offerAt(6_500),
+      advance(4_200),
+      heldBy('peer', 10_600),
+      advance(5_000),
+      pointEnded('peer', 10_600, 15_600),
+      advance(3_000),
+    ],
+    {
+      answers: [{ phrases: long(2) }],
+      points: { role: 'owner', lines: [slow(400)] },
+    },
+  ),
+  speaker(
+    'a bot speaker declines an offer made after its last phrase',
+    'speech',
+    [wake, advance(12_500), offerAt(12_500), advance(1_000)],
+    { answers: [{ phrases: long(2) }], points: { role: 'owner' } },
+  ),
+  speaker(
+    'a bot opponent offers a voiced question at its instant',
+    'speech',
+    [
+      advance(23_500),
+      heldBy('seat', 23_200),
+      advance(2_000),
+      { floor: { interjection: { phase: 'none' } } },
+      advance(1_000),
+    ],
+    {
+      opensExchange: false,
+      points: { role: 'opponent', lines: [slow(2_000)] },
+    },
+  ),
+  speaker(
+    'a bot opponent skips an instant its question is not ready for',
+    'speech',
+    [advance(36_000)],
+    {
+      opensExchange: false,
+      points: { role: 'opponent', lines: [slow(15_000)] },
+    },
+  ),
+  speaker(
+    'a bot restarted mid cross-examination answers the line it owes',
+    'cross_ex',
+    [wake, advance(3_000)],
+    {
+      answers: [{ phrases: two }],
+      resumed: [
+        { participantId: 'seat', endedAtMs: 1_000 },
+        { participantId: 'peer', endedAtMs: 3_000 },
+      ],
+    },
+  ),
+  speaker(
+    'a bot restarted mid cross-examination never asks its question again',
+    'cross_ex',
+    [wake, advance(3_000)],
+    {
+      answers: [{ phrases: two }],
+      resumed: [
+        { participantId: 'peer', endedAtMs: 1_000 },
+        { participantId: 'seat', endedAtMs: 3_000 },
+      ],
+    },
+  ),
+  speaker(
+    'a restarted speaker continues after its last whole phrase',
+    'speech',
+    [wake, advance(3_000)],
+    {
+      answers: [{ phrases: say('Three.', 'Four.') }],
+      resumed: [{ participantId: 'seat', endedAtMs: 2_000 }],
+    },
+  ),
+  speaker(
+    'a speaker restarted mid point replies then continues',
+    'speech',
+    [wake, advance(2_000), pointEnded('peer', 0, 2_000), advance(14_000)],
+    {
+      answers: [{ phrases: long(2) }],
+      resumed: [{ participantId: 'seat', endedAtMs: 0 }],
+      points: {
+        role: 'owner',
+        floor: { interjection: { phase: 'speaking', who: 'peer', atMs: 0 } },
+        lines: [slow(400)],
+      },
+    },
+  ),
+  speaker(
+    'a bot restarted holding its point says its question and ends it',
+    'speech',
+    [advance(3_000)],
+    {
+      opensExchange: false,
+      points: {
+        role: 'opponent',
+        floor: { interjection: { phase: 'speaking', who: 'seat', atMs: 0 } },
+      },
+    },
+  ),
+];
 
 export const corpusScripts = (): readonly CorpusScript[] => [
   ...publisherCases,
   ...speakerCases,
+  ...pointCases,
   ...SEEDS.map((seed) =>
     generatedPublisher(`generated publisher ${seed}`, drawsFrom(seed)),
   ),
   ...SEEDS.map((seed) =>
     generatedSpeaker(`generated speaker ${seed}`, drawsFrom(seed * 7919)),
+  ),
+  ...EXCHANGE_SEEDS.map((seed) =>
+    generatedExchange(`generated exchange ${seed}`, drawsFrom(seed * 104729)),
   ),
 ];

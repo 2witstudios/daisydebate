@@ -92,6 +92,12 @@ export const roundAnalysisViewSchema = z.discriminatedUnion('status', [
   z.strictObject({
     status: z.literal('ready'),
     report: roundAnalysisReportSchema,
+    /**
+     * `trial-used`: this viewer holds no Premium analysis and has spent the
+     * free one (DEC-515), so the page offers Premium under the report. Null
+     * on a Youth Round, for a Premium holder, or when the read cannot tell.
+     */
+    premiumOffer: z.literal('trial-used').nullable(),
   }),
   z.strictObject({
     status: z.literal('requestable'),

@@ -4,9 +4,14 @@ import { assert, setupRitewayBun, test } from 'riteway/bun';
 import {
   claimOwnership,
   heartbeatOwnership,
+  isLateDisplacedWrite,
   readOwnership,
+  readTakeover,
+  recordTakeover,
   releaseOwnership,
+  resumeOwnershipHeartbeatMs,
   resumeOwnershipKey,
+  resumeTakeoverKey,
   sweepExpiredClaims,
 } from './resume-ownership';
 
@@ -174,5 +179,86 @@ test('the sweep removes only stale or unreadable claims', () => {
       storage.getItem('daisy:unrelated'),
     ],
     expected: [null, true, null, 'keep'],
+  });
+});
+
+test('a claim with a field this deploy does not know still reads as owned', () => {
+  const storage = new MemoryStorage();
+  storage.setItem(
+    resumeOwnershipKey(actor, round),
+    JSON.stringify({ owner: 'later', claimedAtMs: 5_000, added: 1 }),
+  );
+  assert({
+    given: 'a claim written with a key a later deploy added',
+    should: 'read its owner and time, dropping the unknown key',
+    actual: readOwnership(storage, actor, round),
+    expected: { owner: 'later', claimedAtMs: 5_000 },
+  });
+});
+
+test('only the displaced holder’s own write within a heartbeat gives way to a takeover', () => {
+  const takeover = { owner: 'mine', displaced: 'old', atMs: 10_000 };
+  const claim = (owner: string, claimedAtMs: number) => ({
+    owner,
+    claimedAtMs,
+  });
+  assert({
+    given:
+      'my takeover of old at 10 s, then claims by old just after and a heartbeat later, by a third tab, by me, and with no takeover',
+    should: 'treat only old’s claim inside the heartbeat as a late write',
+    actual: [
+      isLateDisplacedWrite(takeover, 'mine', claim('old', 9_000)),
+      isLateDisplacedWrite(takeover, 'mine', claim('old', 12_000)),
+      isLateDisplacedWrite(
+        takeover,
+        'mine',
+        claim('old', 10_000 + resumeOwnershipHeartbeatMs),
+      ),
+      isLateDisplacedWrite(takeover, 'mine', claim('third', 10_100)),
+      isLateDisplacedWrite(takeover, 'mine', claim('mine', 10_100)),
+      isLateDisplacedWrite(
+        { ...takeover, owner: 'third' },
+        'mine',
+        claim('old', 10_100),
+      ),
+      isLateDisplacedWrite(null, 'mine', claim('old', 10_100)),
+    ],
+    expected: [true, true, false, false, false, false, false],
+  });
+});
+
+test('a takeover record goes with its claim, on release and on sweep', () => {
+  const storage = new MemoryStorage();
+  const take = (roundId: string) => {
+    claimOwnership({
+      storage,
+      actorId: actor,
+      roundId,
+      tabId: 'ski',
+      nowMs: 5_000,
+    });
+    recordTakeover({
+      storage,
+      actorId: actor,
+      roundId,
+      tabId: 'ski',
+      displaced: null,
+      nowMs: 5_000,
+    });
+  };
+  take(round);
+  take('round-2');
+  const recorded = readTakeover(storage, actor, round);
+  releaseOwnership({ storage, actorId: actor, roundId: round, tabId: 'ski' });
+  sweepExpiredClaims(storage, 5_000 + resumeOwnershipStaleMs);
+  assert({
+    given: 'two takeovers, one released by its owner, the other left to expire',
+    should: 'read the takeover back, then leave neither record behind',
+    actual: [
+      recorded,
+      storage.getItem(resumeTakeoverKey(actor, round)),
+      storage.getItem(resumeTakeoverKey(actor, 'round-2')),
+    ],
+    expected: [{ owner: 'ski', displaced: null, atMs: 5_000 }, null, null],
   });
 });

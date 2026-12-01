@@ -10,7 +10,12 @@ setupRitewayBun();
 
 const read = {
   round: view,
-  own: { participantId: judge.id, ballot: null, freezeRevision: null },
+  own: {
+    participantId: judge.id,
+    ballot: null,
+    freezeRevision: null,
+    pointsOfInformation: [],
+  },
 } as unknown as RoundBallotRead;
 const key = ballotDraftKey(sampleBallotPlan, view.id, judge.id);
 const kept = { winner: 'negative', reason: 'Clearer weighing.' };

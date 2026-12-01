@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { idSchema } from '@daisy/protocol/primitives';
 import { settingCommandEnvelopeSchema } from '@daisy/protocol/lobby/setting-command';
 import { singleFormField } from '../forms/form-state';
+import { hostHandleSchema } from './host-handle';
 import {
   field,
   idle,
@@ -17,10 +18,7 @@ const judgeObligationContextSchema = z.strictObject({
   eventId: idSchema,
   settingsVersion: z.int().positive(),
   commandId: idSchema,
-  handle: z
-    .string()
-    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
-    .max(64),
+  handle: hostHandleSchema,
 });
 export type JudgeObligationContext = z.infer<
   typeof judgeObligationContextSchema

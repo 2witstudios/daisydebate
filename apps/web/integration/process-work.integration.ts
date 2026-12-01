@@ -127,7 +127,7 @@ test('the background work a production process runs, by configuration', async ()
     actual: variants,
     expected: {
       unconfigured: plus(),
-      media: plus('mediaRecovery', 'mediaRuntime'),
+      media: plus('floorGovernance', 'mediaRecovery', 'mediaRuntime'),
       billing: plus(
         'billingPurchases',
         'billingRefunds',
@@ -136,6 +136,7 @@ test('the background work a production process runs, by configuration', async ()
       files: plus('fileMaintenance'),
       broadcast: plus(
         'broadcastSweep',
+        'floorGovernance',
         'mediaRecovery',
         'mediaRuntime',
         'strayEgressSweep',

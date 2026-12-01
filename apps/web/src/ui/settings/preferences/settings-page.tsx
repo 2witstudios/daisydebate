@@ -108,10 +108,14 @@ export function SettingsPage({
   const hasMediaRelease = mediaRelease !== undefined && mediaRelease !== null;
   const hasMessageRequests =
     messageRequests !== undefined && messageRequests !== null;
+  // The rail and the jump list name only the sections this render shows: a
+  // section whose read was refused is absent (ISSUE-1587).
   const sections = nav.filter(
     ([id]) =>
       (id !== 'media-release' || hasMediaRelease) &&
-      (id !== 'messages' || hasMessageRequests),
+      (id !== 'messages' || hasMessageRequests) &&
+      (id !== 'notifications' || Boolean(notifications)) &&
+      (id !== 'watch-history' || Boolean(watchHistory)),
   );
   const familyLinks: (readonly [string, string])[] = [];
   if (familySettings === 'adult')

@@ -127,8 +127,12 @@ in a listed Room nobody else can take the judge seat first; it ends when they
 take a seat of that kind (accepted), decline, the host withdraws it, 24 hours
 pass, or the Room starts or closes. The invitee is told in the app and, unless
 they turned it off, by email. Holds are per seat kind: a challenge's arrival
-hold is a debater hold (ADR 0103). Only existing members can be invited; an
-address with no account is preapproved by the owner first.
+hold is a debater hold (ADR 0103). A Room invitation names an existing
+member. Someone not on Daisy yet is invited from the same dialog with a
+**member invitation** (ADR 0962): by email, or with a one-person link. It
+admits them through the invite gate when they accept it on `/beta`, then the
+host's Room invitation for the chosen seat is issued and they land in the
+Room. Their seat is not held before they join.
 
 Start round is one atomic operation. When every required seat is filled and
 every human is Ready, the host's click freezes the seats and rules into one
@@ -217,12 +221,21 @@ and from Watch's "Your students, live". The spectator view is the seed of
 spectating: `SpectatorKind` names why a viewer watches (`host`,
 `linked-adult`), and later kinds join that union without a second view. Everyone else gets the Round's public page.
 
-Unranked Custom rules can take points of information (POI, ADR 0936). During
-a one-speaker speech, outside its protected start and end, a debater of another
-side offers; the speaker accepts one offer or declines. While a point is given
-both the speaker's and the holder's microphones are live, and the floor returns
-when either ends it or its limit runs out. Offers lapse unanswered. Bots never
-offer, and no one offers to a bot speaker. Ranked presets take none.
+Unranked rules can take interjections (ADR 0939): points of information, a
+moot bench's questions and raised hands, one policy per kind. During a
+one-speaker speech, outside its protected start and end, a debater of another
+side (or bench, in British Parliamentary) offers a point; the speaker accepts
+one or declines. A bench format's judges are on camera and ask at once; a
+raised hand is a seated judge's, given the floor by the moderator. While an
+interjection speaks, both the floor's owner and the holder are heard, and the
+floor returns when either ends it or its maximum runs out. Requests lapse
+unanswered, and a declined, withdrawn or lapsed seat waits out a cooldown.
+Bots take part only where the Round's Start round froze bot interjections on
+(`rounds.bot_interjections`, from the `bot-interjections` release decided for
+the charged host, BOTI-6): a bot debater then offers points like a person and
+a bot speaker accepts or declines them. Elsewhere bots never ask and no one
+offers to a bot speaker. A bot never asks a bench question or raises a hand,
+and an AI judge never asks. Ranked presets take none.
 
 Media is a scoped LiveKit session. The capture worker turns each person's
 published audio into the transcript. A bot's transcript is authored from its

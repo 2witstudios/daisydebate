@@ -109,6 +109,7 @@ export function createRoomRuntimeOperations({
   aiSeats,
   botDebatesReleased,
   botRelease,
+  botInterjectionRelease,
   betaGrantsPremium,
   entropy,
   linkedAdults,
@@ -122,6 +123,10 @@ export function createRoomRuntimeOperations({
   readonly botDebatesReleased: BotDebatesReleased;
   /** The trusted `bot-debates` closure the Round freeze requires (ADR 0921). */
   readonly botRelease: Parameters<Store['executeRoomCommand']>[0]['botRelease'];
+  /** The trusted `bot-interjections` closure the Round freeze records (BOTI-6). */
+  readonly botInterjectionRelease: Parameters<
+    Store['executeRoomCommand']
+  >[0]['botInterjectionRelease'];
   /** Whether a beta-sourced premium grant counts (`PREMIUM_BETA_GRANT`). */
   readonly betaGrantsPremium: boolean;
   /** 32 CSPRNG bytes as hex, for a draw's seed and salt; fixed in tests. */
@@ -281,12 +286,7 @@ export function createRoomRuntimeOperations({
         facts.ratingPool,
       )),
       aiJudgeSeating: await roomAiJudgeSeating(state, caller.actorId, () =>
-        store.readOwnCasualJudgeAllowance(
-          caller,
-          state.participants.some(
-            (seat) => seat.kind === 'bot' && isDebatingSeat(seat.seat),
-          ),
-        ),
+        store.readOwnCasualJudgeAllowance(caller),
       ),
       viewerMayDebate: facts.viewerMayDebate,
       ...(await viewerContentWaiver(
@@ -351,11 +351,17 @@ export function createRoomRuntimeOperations({
         rankedEligible: source.preset.rankedEligible,
       },
     }));
+    // Practice seats an AI judge only when the account includes AI judging:
+    // the free trial's judge is the member's to choose (DEC-515), never spent
+    // by a practice Round without asking.
+    const judging = await store.readOwnCasualJudgeAllowance(caller);
     return {
       choices,
       botDebateAiJudge:
-        (await store.readOwnCasualJudgeAllowance(caller, true)).kind ===
-        'admit',
+        judging.kind === 'admit' &&
+        judging.reservations.every(
+          (reservation) => reservation.source.kind !== 'lifetime',
+        ),
     };
   };
   const create = async (
@@ -669,6 +675,7 @@ export function createRoomRuntimeOperations({
       aiSeats,
       botDebatesReleased,
       botRelease,
+      botInterjectionRelease,
       betaGrantsPremium,
       consentTtlMs,
       eligible,
