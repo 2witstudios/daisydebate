@@ -433,3 +433,51 @@ describe('runTurn', () => {
     });
   });
 });
+
+describe('a conversation a dead turn left behind', () => {
+  test('calls with no result', async () => {
+    const turn = await turnOver({
+      steps: [{ text: 'Carrying on.' }],
+      tools: [fakeTool.read('read')],
+      conversation: {
+        messages: [
+          { role: 'member', text: 'Read both' },
+          {
+            role: 'assistant',
+            text: '',
+            calls: [call('c1', 'read'), call('c2', 'read')],
+          },
+          {
+            role: 'tool',
+            callId: 'c1',
+            tool: 'read',
+            summary: 'Read',
+            outcome: 'done',
+            text: 'r',
+          },
+        ],
+        clips: [],
+        fetched: [],
+        seenUrls: [],
+        pending: [],
+      },
+      input: message('And now?'),
+    });
+    assert({
+      given:
+        'a saved step whose second call was never answered, because the process died',
+      should:
+        'answer it as held right after its step’s results, so the model is sent a whole exchange',
+      actual: turn.requests[0]?.messages.map((m) =>
+        m.role === 'tool' ? `tool:${m.callId}:${m.outcome}` : m.role,
+      ),
+      expected: [
+        'member',
+        'assistant',
+        'tool:c1:done',
+        'tool:c2:refused',
+        'member',
+      ],
+    });
+  });
+});
