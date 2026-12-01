@@ -19,7 +19,7 @@ export type RoundFacts = {
 };
 
 /** One spoken line of a Round, labelled by speech and seat. */
-export type TranscriptLine = {
+type TranscriptLine = {
   readonly speech: string;
   readonly speaker: string;
   readonly text: string;

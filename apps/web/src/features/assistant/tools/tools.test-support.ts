@@ -47,7 +47,7 @@ export const facts: RoundFacts = {
   ],
   prepLeft: [{ side: 'Negative', seconds: 180 }],
 };
-export const transcript: RoundTranscript = {
+const transcript: RoundTranscript = {
   lines: [
     {
       speech: 'AC',
@@ -76,7 +76,7 @@ const round: RoundReader = {
     roundId === ROUND ? transcript : null,
 };
 
-export const webPage = {
+const webPage = {
   title: 'Transit report',
   html: '<h1>Transit report</h1><p>Ridership fell 12%.</p>',
   site: 'news.example',
@@ -84,7 +84,7 @@ export const webPage = {
   publishedOn: '2026-09-01',
   truncated: false,
 };
-export const web: WebPorts = {
+const web: WebPorts = {
   search: async () => [
     {
       title: 'Transit report',

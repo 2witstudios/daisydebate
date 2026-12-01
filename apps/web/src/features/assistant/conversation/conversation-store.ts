@@ -9,7 +9,7 @@ import { compact } from './compaction';
 import { emptyConversation, type Conversation } from './conversation';
 
 /** Whose conversation, and where: a member has one per place. */
-export type ConversationKey = {
+type ConversationKey = {
   readonly actorId: string;
   readonly place: AssistantPlace;
 };

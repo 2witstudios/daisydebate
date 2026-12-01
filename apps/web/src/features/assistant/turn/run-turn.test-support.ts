@@ -15,7 +15,7 @@ import type { ToolPorts } from '../tools/ports';
 import type { AnyTool, Tool, ToolResult } from '../tools/tool';
 import { runTurn, type TurnLimits, type TurnRun } from './run-turn';
 
-export const NOW = '2026-10-05T18:00:00.000Z';
+const NOW = '2026-10-05T18:00:00.000Z';
 
 /** One scripted model answer: text and calls, or a failure. */
 export type ScriptedStep =
@@ -84,7 +84,7 @@ export const fakeTool = {
     }),
 };
 
-export const limits: TurnLimits = {
+const limits: TurnLimits = {
   maxSteps: 4,
   maxCallsPerStep: 4,
   externalCalls: 2,

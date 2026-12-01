@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** The longest value each fact about a saved page's source holds. */
-export const documentSourceLimits = {
+const documentSourceLimits = {
   url: 2048,
   site: 253,
   author: 200,

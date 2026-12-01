@@ -32,7 +32,7 @@ const call = (
  *   line at its top quoting the line count it read, then reports what the
  *   member decided.
  */
-export function assistantFixtureAnswer(
+function assistantFixtureAnswer(
   messages: readonly WireMessage[],
 ): ScriptedAnswer {
   const asked = messages.map((message) => message.role).lastIndexOf('user');

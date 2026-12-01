@@ -1,7 +1,7 @@
 import type { Message, ToolCall } from '../conversation/conversation';
 
 /** A tool as the model is told about it. */
-export type ModelTool = {
+type ModelTool = {
   readonly name: string;
   readonly description: string;
   readonly inputSchema: Readonly<Record<string, unknown>>;

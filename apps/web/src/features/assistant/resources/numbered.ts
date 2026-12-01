@@ -1,7 +1,7 @@
 /** The most one read returns. */
 export const READ_LIMITS = { lines: 400, chars: 24_000 } as const;
 /** The most one find returns. */
-export const FIND_LIMIT = 50;
+const FIND_LIMIT = 50;
 
 export type NumberedRead =
   | {

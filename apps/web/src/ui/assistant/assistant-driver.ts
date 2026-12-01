@@ -195,4 +195,4 @@ export function createAssistantDriver({
   };
 }
 
-export type AssistantDriver = ReturnType<typeof createAssistantDriver>;
+type AssistantDriver = ReturnType<typeof createAssistantDriver>;

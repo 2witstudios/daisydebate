@@ -11,7 +11,7 @@ export type GuardedFetchLimits = {
   readonly maxRedirects: number;
 };
 
-export const guardedFetchLimits: GuardedFetchLimits = {
+const guardedFetchLimits: GuardedFetchLimits = {
   timeoutMs: 15_000,
   maxBytes: 2_000_000,
   maxRedirects: 3,

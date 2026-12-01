@@ -84,12 +84,3 @@ export function AssistantPanel({ place, desk }: Props) {
     </>
   );
 }
-
-/** What a place shows where the Assistant is not released to this member. */
-export function AssistantComingSoon() {
-  return (
-    <p className="flex-1 p-4 text-sm text-ink-muted">
-      The Assistant is coming soon.
-    </p>
-  );
-}

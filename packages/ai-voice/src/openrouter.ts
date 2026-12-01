@@ -44,7 +44,7 @@ export type CompletionRequest = {
 };
 
 /** A tool offered to the model: its input is described as a JSON Schema object. */
-export type ToolDefinition = {
+type ToolDefinition = {
   readonly name: string;
   readonly description: string;
   readonly inputSchema: Readonly<Record<string, unknown>>;

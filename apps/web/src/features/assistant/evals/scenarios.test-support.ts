@@ -5,7 +5,7 @@ import type { FetchedDocument, WebSearchResult } from '../web/web';
 import type { Check } from './grade.test-support';
 
 /** A document a scenario's drive starts with. */
-export type SeedDocument = {
+type SeedDocument = {
   readonly id: string;
   readonly title: string;
   readonly html: string;

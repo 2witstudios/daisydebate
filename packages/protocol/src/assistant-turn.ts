@@ -28,7 +28,7 @@ export const assistantLimits = {
  * What the member decided about a pending action. `stale` is a proposal the
  * browser could not apply because the document's lines had changed.
  */
-export const assistantDecisions = ['accepted', 'declined', 'stale'] as const;
+const assistantDecisions = ['accepted', 'declined', 'stale'] as const;
 export type AssistantDecision = (typeof assistantDecisions)[number];
 
 /**
@@ -36,7 +36,7 @@ export type AssistantDecision = (typeof assistantDecisions)[number];
  * last turn left pending, or a reset that forgets the conversation. A message
  * sent while actions are pending declines them.
  */
-export const assistantTurnInputSchema = z.discriminatedUnion('kind', [
+const assistantTurnInputSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('message'),
     text: z.string().trim().min(1).max(assistantLimits.message),
@@ -68,7 +68,7 @@ export const assistantTurnRequestSchema = z.strictObject({
   place: assistantPlaceSchema,
   input: assistantTurnInputSchema,
 });
-export type AssistantTurnRequest = z.infer<typeof assistantTurnRequestSchema>;
+type AssistantTurnRequest = z.infer<typeof assistantTurnRequestSchema>;
 
 /**
  * Why a tool refused. A refusal is a result the model reads and can correct,
@@ -91,7 +91,7 @@ export const assistantRefusals = [
 export type AssistantRefusal = (typeof assistantRefusals)[number];
 
 /** How a turn ended. */
-export const assistantTurnEnds = [
+const assistantTurnEnds = [
   'answered',
   'awaiting-member',
   'budget',
@@ -101,7 +101,7 @@ export const assistantTurnEnds = [
 export type AssistantTurnEnd = (typeof assistantTurnEnds)[number];
 
 /** What a tool did to the member's drive, so the panel can refresh what it shows. */
-export const assistantDriveChanges = [
+const assistantDriveChanges = [
   'created',
   'saved',
   'renamed',
@@ -114,7 +114,7 @@ export const assistantDriveChanges = [
  * that come and the line just before them. The browser applies it to the
  * editor's own text, or reports it stale.
  */
-export const assistantProposalSchema = z.strictObject({
+const assistantProposalSchema = z.strictObject({
   start: z.number().int().positive(),
   removed: z.array(z.string()),
   added: z.array(z.string()),
@@ -129,14 +129,14 @@ const activityFields = {
   summary: z.string().max(240),
 };
 
-export const assistantProposalActionSchema = z.strictObject({
+const assistantProposalActionSchema = z.strictObject({
   kind: z.literal('proposal'),
   actionId: idSchema,
   documentId: idSchema,
   title: z.string(),
   proposal: assistantProposalSchema,
 });
-export const assistantConfirmationActionSchema = z.strictObject({
+const assistantConfirmationActionSchema = z.strictObject({
   kind: z.literal('confirmation'),
   actionId: idSchema,
   /** What will happen if the member confirms, in one line. */
@@ -184,7 +184,7 @@ export type AssistantTurnEvent = z.infer<typeof assistantTurnEventSchema>;
  * One part of an answer, in the order it happened: words the Assistant wrote,
  * or one tool it used. Words written after a tool come after it.
  */
-export const assistantPartSchema = z.discriminatedUnion('kind', [
+const assistantPartSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('text'), text: z.string() }),
   z.strictObject({
     kind: z.literal('tool'),
@@ -195,7 +195,7 @@ export const assistantPartSchema = z.discriminatedUnion('kind', [
 export type AssistantPart = z.infer<typeof assistantPartSchema>;
 
 /** One entry of a conversation as the panel shows it after a reload. */
-export const assistantEntrySchema = z.discriminatedUnion('from', [
+const assistantEntrySchema = z.discriminatedUnion('from', [
   z.strictObject({ from: z.literal('member'), text: z.string() }),
   z.strictObject({
     from: z.literal('assistant'),

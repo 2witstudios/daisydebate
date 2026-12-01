@@ -8,7 +8,7 @@ import type { Conversation, Remembered } from '../conversation/conversation';
 import type { ToolPorts } from './ports';
 
 /** What a tool changed in the member's drive, so the panel can refresh. */
-export type DriveChange = {
+type DriveChange = {
   readonly change: 'created' | 'saved' | 'renamed' | 'moved' | 'deleted';
   readonly documentId: string | null;
 };
@@ -20,7 +20,7 @@ export type ToolRefused = {
   readonly text: string;
 };
 
-export type ToolDone = {
+type ToolDone = {
   readonly outcome: 'done';
   /** What the model reads. */
   readonly text: string;

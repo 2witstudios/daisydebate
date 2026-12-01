@@ -49,7 +49,7 @@ export type Clip = {
 };
 
 /** A page fetched in this conversation and not yet saved. */
-export type FetchedPage = {
+type FetchedPage = {
   readonly id: string;
   readonly title: string;
   readonly html: string;

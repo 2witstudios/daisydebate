@@ -11,9 +11,7 @@ export {
   type ChatMessage,
   type OpenRouter,
   type ToolChatMessage,
-  type ToolDefinition,
 } from './openrouter';
-export type { ToolCall } from './completion-stream';
 export { aiJudgeFor, type AiJudge } from './ai-judge';
 export { parseRoundAnalysis, roundAnalysisMessages } from './round-analysis';
 export {

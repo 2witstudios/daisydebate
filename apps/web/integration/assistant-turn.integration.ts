@@ -95,6 +95,7 @@ const withAssistant = async (
     url: testRedisUrl,
     namespace: testNamespace(createId()),
     client: createBoundedTestClient(testRedisUrl),
+    waits: hostWaits,
   });
   const { fetch, requests } = scriptedOpenRouter(script);
   const openRouter = createOpenRouter({ apiKey: 'k', fetch, waits: hostWaits });

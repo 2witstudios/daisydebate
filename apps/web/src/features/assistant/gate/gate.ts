@@ -11,7 +11,7 @@ export const toolEffects = [
   'destructive',
   'external',
 ] as const;
-export type ToolEffect = (typeof toolEffects)[number];
+type ToolEffect = (typeof toolEffects)[number];
 
 /** What the gate knows about one call, gathered by the runner. */
 export type GateInput = {
