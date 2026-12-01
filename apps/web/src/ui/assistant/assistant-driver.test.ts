@@ -250,3 +250,72 @@ describe('the assistant driver', () => {
     });
   });
 });
+
+describe('a decision made while the turn is closing', () => {
+  test('waits for the turn to end, then goes', async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const sent: unknown[] = [];
+    let turns = 0;
+    const transport = (async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/assistant/conversation'))
+        return Response.json(empty);
+      sent.push((JSON.parse(init?.body as string) as { input: unknown }).input);
+      turns += 1;
+      if (turns > 1)
+        return new Response(line({ type: 'turn-ended', reason: 'answered' }));
+      // The action arrives, then the stream stays open until released.
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          async start(controller) {
+            controller.enqueue(
+              new TextEncoder().encode(
+                line({ type: 'action', action: proposal }),
+              ),
+            );
+            await held;
+            controller.enqueue(
+              new TextEncoder().encode(
+                line({ type: 'turn-ended', reason: 'awaiting-member' }),
+              ),
+            );
+            controller.close();
+          },
+        }),
+      );
+    }) as BrowserTransport;
+    const driver = createAssistantDriver({
+      place: { kind: 'prep' },
+      transport,
+      desk: () => ({
+        openIds: () => [],
+        settle: async () => undefined,
+        apply: () => true,
+        driveChanged: () => undefined,
+      }),
+    });
+    await settle();
+    const asking = driver.send('Fix the intro');
+    await settle();
+    await driver.decide(id(1), 'accepted');
+    const beforeEnd = sent.length;
+    release();
+    await asking;
+    assert({
+      given:
+        'Apply clicked after the proposal arrives but before the turn ends',
+      should: 'hold the decision until the turn ends, then send it',
+      actual: [beforeEnd, sent[1]],
+      expected: [
+        1,
+        {
+          kind: 'decisions',
+          decisions: [{ actionId: id(1), decision: 'accepted' }],
+          openDocumentIds: [],
+        },
+      ],
+    });
+  });
+});

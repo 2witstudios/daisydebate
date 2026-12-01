@@ -44,6 +44,8 @@ export function createAssistantDriver({
   let state = seed;
   let stopped = false;
   let running: AbortController | null = null;
+  /** What runs once a turn ends; set below, once decisions can be sent. */
+  let afterTurn: () => Promise<void> = async () => undefined;
 
   const dispatch = (event: PanelEvent) => {
     if (stopped) return;
@@ -107,6 +109,8 @@ export function createAssistantDriver({
       if (running === abort) running = null;
       if (!ended) dispatch({ type: 'stream-broke' });
     }
+    // Decisions made while this turn was closing go now that it has ended.
+    if (!stopped) await afterTurn();
   };
 
   /** What is typed is saved first, so the Assistant reads the text on screen. */
@@ -118,6 +122,23 @@ export function createAssistantDriver({
     }
     return [...(desk()?.openIds() ?? [])];
   };
+
+  /**
+   * Sends the member's decisions once every pending action has one and no
+   * turn runs. A decision made while the turn that asked is still closing
+   * waits for that turn to end, then goes.
+   */
+  const sendDecisions = async (): Promise<void> => {
+    const decisions = decisionsReady(state);
+    if (!decisions) return;
+    dispatch({ type: 'decisions-sent' });
+    await turn({
+      kind: 'decisions',
+      decisions: [...decisions],
+      openDocumentIds: await settled(),
+    });
+  };
+  afterTurn = sendDecisions;
 
   void load();
 
@@ -165,14 +186,7 @@ export function createAssistantDriver({
         actionId,
         decision: applied ? decision : 'stale',
       });
-      const decisions = decisionsReady(state);
-      if (!decisions) return;
-      dispatch({ type: 'decisions-sent' });
-      await turn({
-        kind: 'decisions',
-        decisions: [...decisions],
-        openDocumentIds: await settled(),
-      });
+      await sendDecisions();
     },
     /** Stops the turn that is running. */
     stop() {
@@ -194,5 +208,3 @@ export function createAssistantDriver({
     },
   };
 }
-
-type AssistantDriver = ReturnType<typeof createAssistantDriver>;
