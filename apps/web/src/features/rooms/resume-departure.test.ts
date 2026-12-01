@@ -6,7 +6,12 @@ import {
   departedInSession,
   markDeparture,
 } from './resume-departure';
-import { claimOwnership, resumeOwnershipKey } from './resume-ownership';
+import {
+  claimOwnership,
+  recordTakeover,
+  resumeOwnershipKey,
+  resumeTakeoverKey,
+} from './resume-ownership';
 
 setupRitewayBun();
 
@@ -56,18 +61,28 @@ test('an account ending removes departures and advisory claims a crash left behi
     tabId: 'dead-tab',
     nowMs: 1,
   });
+  recordTakeover({
+    storage: local,
+    actorId: 'actor-a',
+    roundId: 'round-1',
+    tabId: 'dead-tab',
+    displaced: 'older-tab',
+    nowMs: 1,
+  });
   local.setItem('daisy:unrelated', 'keep');
   clearAccountResumeRecords(session, local);
   assert({
-    given: 'a departure, a crashed tab claim and unrelated keys',
-    should: 'erase both resume records and nothing else',
+    given:
+      'a departure, a crashed tab claim and its takeover, and unrelated keys',
+    should: 'erase every resume record and nothing else',
     actual: [
       departedInSession('actor-a', 'round-1', session),
       local.getItem(resumeOwnershipKey('actor-a', 'round-1')),
+      local.getItem(resumeTakeoverKey('actor-a', 'round-1')),
       session.getItem('daisy:unrelated'),
       local.getItem('daisy:unrelated'),
     ],
-    expected: [false, null, 'keep', 'keep'],
+    expected: [false, null, null, 'keep', 'keep'],
   });
 });
 

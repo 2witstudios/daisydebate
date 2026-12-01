@@ -30,6 +30,14 @@ export const refusalCopy: Readonly<Record<ClubRefusal, string>> = {
   'seat-count-out-of-range': 'Choose between 1 and 200 seats.',
   'choose-released-seats':
     'Choose exactly which seats and invitations to give up before lowering your seats.',
+  'seat-admissions-spent':
+    'This club has let in as many new members as the seats it pays for. Your invitation stays open: you can accept once the club adds seats.',
+  'seat-not-paid-yet':
+    'This club’s seats are not paid yet. Your invitation stays open: you can accept once they are.',
+  'seat-cannot-admit':
+    'This seat cannot let your account into Daisy. You stay on the beta list.',
+  'manager-cannot-leave':
+    'You manage this club, so you cannot leave it. Free your own seat on the Seats page.',
   'unexpected-release':
     'You only give up seats when going below the seats in use.',
   'payment-failed':

@@ -65,23 +65,19 @@ describe('BetaWaiting (ADR 0075)', () => {
     });
   });
 
-  test('an account sent here from a club invitation is told it can accept only once admitted, while the invitation is open (ISSUE-1580)', () => {
-    const fromClub = render({ clubInvitationWaiting: true });
-    const plain = render();
+  test('an account that signed up from a club invitation is led on to it (LAUNCH-19.9)', () => {
+    const path = `/clubs/invitations/${'c'.repeat(24)}.${'i'.repeat(24)}`;
+    const fromClub = render({ clubInvitation: path });
     assert({
-      given: 'a waiting account that followed a club seat invitation’s link',
+      given:
+        'a waiting account whose destination is a club seat invitation, and one without',
       should:
-        'say plainly the club seat cannot admit it, and that it can be accepted only once let in while still open; say nothing of it otherwise',
+        'link to the invitation, whose paid seat lets it in, and say nothing of it otherwise',
       actual: [
-        fromClub
-          .textContent()
-          .includes('A club seat cannot let an account into the beta'),
-        fromClub
-          .textContent()
-          .includes('only while the invitation is still open'),
-        plain.textContent().includes('club invitation'),
+        fromClub.attribute('link', 'Open your club invitation', 'href'),
+        render().has('link', 'Open your club invitation'),
       ],
-      expected: [true, true, false],
+      expected: [path, false],
     });
   });
 

@@ -40,7 +40,16 @@ import {
 import { readDatabaseTime } from './database-clock';
 import { normalizedEmailSql } from './email-identity';
 import { scopeTransaction } from './tenant-scope';
-import { activateSeatMembership } from './tab/seat-membership';
+import {
+  activateSeatMembership,
+  endSeatMembership,
+} from './tab/seat-membership';
+import {
+  admitThroughGate,
+  readClubAdmissionAccount,
+  readSeatAdmissions,
+  type ClubAdmissionAccount,
+} from './club-admission';
 import type { Tx } from './tx';
 import { run as runStatement, query } from './raw-rows';
 import { z } from 'zod';
@@ -96,11 +105,31 @@ export type ClubInvitationResendFacts = {
 };
 
 type ClubInviteeAnswer = Exclude<ClubSeatAnswer, { kind: 'seat-count-ready' }>;
+type ClubLeaveLoad = {
+  readonly before: ClubSeating;
+  readonly now: string;
+  /** The club's owner, who cannot leave it. */
+  readonly managerUserId: string;
+  readonly apply: (after: ClubSeating) => Promise<void>;
+};
 type ClubInviteeLoad = {
   readonly before: ClubSeating;
   readonly now: string;
   readonly elsewhere: boolean;
-  readonly apply: (after: ClubSeating) => Promise<void>;
+  /** The club plan's verified facts, for whether the seat may admit (ADR 0974). */
+  readonly evidence: SubscriptionEvidence | null;
+  /** The invitee's own facts, read under their fence. */
+  readonly account: ClubAdmissionAccount;
+  /** Members this club has already let in through its seats (ADR 0977). */
+  readonly admittedBySeats: number;
+  /**
+   * Writes the decided seating; an accepted seat of a paid club may also
+   * admit its waiting holder through the gate (`admit`, LAUNCH-19.9).
+   */
+  readonly apply: (
+    after: ClubSeating,
+    admission?: { readonly admit: boolean },
+  ) => Promise<void>;
 };
 
 type ClubManagerLoad = {
@@ -605,6 +634,87 @@ export function createClubSeats(input: {
         });
     },
 
+    /**
+     * A seat holder leaves the club (LAUNCH-19.12), in the club order: the
+     * holders' account fences, then the club row, then its billing rows. The
+     * application decides the leave on the fresh seating; applying it frees
+     * the seat (Premium to the end of the UTC day, as a removal), rewrites
+     * the grants, and ends the membership through Tab's writes.
+     */
+    leaveCommand(
+      subject: ClubSeatSubject,
+      organizationId: string,
+      work: (session: {
+        readonly load: () => Promise<ClubLeaveLoad>;
+      }) => Promise<ClubInviteeAnswer>,
+    ): Promise<ClubInviteeAnswer> {
+      if (!idSchema.safeParse(organizationId).success)
+        throw createAppError('VALIDATION');
+      return input
+        .run(async (tx): Promise<ClubInviteeAnswer> => {
+          const lifecycle: { phase: 'new' | 'fresh' | 'applied' | 'closed' } = {
+            phase: 'new',
+          };
+          const load = async (): Promise<ClubLeaveLoad> => {
+            if (lifecycle.phase !== 'new') throw createAppError('INVARIANT');
+            const { club, seats } = await fenced(
+              tx,
+              subject,
+              organizationId,
+              [],
+            );
+            const plan = await readPlan(tx, club.id);
+            const now = await readDatabaseTime(tx);
+            const before: ClubSeating = {
+              seatCount: plan.seatCount,
+              seats,
+              invitations: await readInvitations(tx, club.id),
+            };
+            lifecycle.phase = 'fresh';
+            return {
+              before,
+              now: now.toISOString(),
+              managerUserId: club.ownerUserId,
+              apply: async (after) => {
+                if (lifecycle.phase !== 'fresh')
+                  throw createAppError('INVARIANT');
+                await writeSeating(tx, {
+                  club,
+                  before,
+                  after,
+                  invitedBy: subject.userId,
+                  now,
+                  nextId: input.nextId,
+                });
+                await project(tx, club, after.seats);
+                await endSeatMembership(tx, {
+                  organizationId: club.id,
+                  userId: subject.userId,
+                  now: now.toISOString(),
+                });
+                lifecycle.phase = 'applied';
+              },
+            };
+          };
+          try {
+            const result = await work({ load });
+            if (
+              result.kind === 'refused'
+                ? lifecycle.phase !== 'fresh'
+                : lifecycle.phase !== 'applied'
+            )
+              throw createAppError('INVARIANT');
+            return result;
+          } finally {
+            lifecycle.phase = 'closed';
+          }
+        })
+        .catch((error: unknown) => {
+          if (error instanceof Refused) return refused(error.reason);
+          throw error;
+        });
+    },
+
     /** Addressed invitee facts and their atomic seat/mail/membership/grant application. */
     answerCommand(
       subject: ClubSeatSubject,
@@ -650,13 +760,18 @@ export function createClubSeats(input: {
               organizationId: club.id,
               subjectUserId: subject.userId,
             });
+            const account = await readClubAdmissionAccount(tx, subject.userId);
+            const admittedBySeats = await readSeatAdmissions(tx, club);
             if (phase() !== 'loading') throw createAppError('INVARIANT');
             lifecycle.phase = 'fresh';
             return {
               before,
               now: now.toISOString(),
               elsewhere,
-              apply: async (after) => {
+              evidence: plan.evidence,
+              account,
+              admittedBySeats,
+              apply: async (after, admission) => {
                 if (phase() !== 'fresh') throw createAppError('INVARIANT');
                 lifecycle.phase = 'applying';
                 await writeSeating(tx, {
@@ -674,6 +789,14 @@ export function createClubSeats(input: {
                     now: now.toISOString(),
                   });
                   await project(tx, club, after.seats);
+                  // The holder's account fence is held (`fenced`, accounts
+                  // first), so the gate's writer runs in the same order.
+                  if (admission?.admit)
+                    await admitThroughGate(tx, {
+                      userId: subject.userId,
+                      organizationId: club.id,
+                      eventId: input.nextId(),
+                    });
                 }
                 if (phase() !== 'applying') throw createAppError('INVARIANT');
                 lifecycle.phase = 'applied';

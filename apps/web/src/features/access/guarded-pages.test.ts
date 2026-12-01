@@ -429,7 +429,6 @@ describe('guarded pages', () => {
       ].sort(),
       expected: [
         '/clubs',
-        '/clubs/invitations',
         '/friends',
         '/host/leagues',
         '/invitations',

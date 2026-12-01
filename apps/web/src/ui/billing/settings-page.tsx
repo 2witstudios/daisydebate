@@ -187,6 +187,9 @@ function PlanPanel({ settings }: { readonly settings: BillingSettings }) {
               Your club pays for your seat, so there is nothing to manage here.
               Ask your coach if you want to change it.
             </p>
+            <Link href="/clubs" className={secondary}>
+              Leave the club
+            </Link>
             <Link href="/messages" className={secondary}>
               Message your coach
             </Link>

@@ -121,7 +121,7 @@ describe('decideAccess for an organizer (ADR 0974)', () => {
       given:
         'a waiting account at Start a club, a club billing page and a seat invitation; a restricted one at Start a club; a paused one at its seats; an age-unknown one at Start a club',
       should:
-        'let the account awaiting approval start and pay for a club, keep invitations behind the gate, send a restricted account to its page, and keep paused and age-unknown accounts on /beta',
+        'let the account awaiting approval start and pay for a club and answer a seat invitation (a paid seat lets it in, LAUNCH-19.9), send a restricted account to its page, and keep paused and age-unknown accounts on /beta',
       actual: [
         requirementFor('/clubs/new'),
         requirementFor('/clubs/invitations/x.y'),
@@ -136,11 +136,11 @@ describe('decideAccess for an organizer (ADR 0974)', () => {
         decide({ ...waitlisted, reason: 'age-required' }, '/clubs/new'),
       ],
       expected: [
-        'organizer',
-        'participant',
+        'club',
+        'club',
         { kind: 'allow' },
         { kind: 'allow' },
-        { kind: 'redirect', to: '/beta?next=%2Fclubs%2Finvitations%2Fx.y' },
+        { kind: 'allow' },
         { kind: 'redirect', to: '/restricted' },
         {
           kind: 'redirect',

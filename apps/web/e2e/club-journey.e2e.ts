@@ -1,8 +1,10 @@
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { expect, test } from './support/fixtures';
-import { freshEmail, signUpWaitlisted } from './support/accounts';
+import { expect, openPage, test } from './support/fixtures';
+import type { Page } from '@playwright/test';
+import { signUpWaitlisted } from './support/accounts';
+import { resolveE2EPorts } from '../playwright.config';
 import { hydrated } from './support/hydration';
 import {
   followToHostedPage,
@@ -39,6 +41,26 @@ const setFlag = (key: string, state: 'enabled' | 'default') =>
     { timeout: 20000, maxBuffer: 4096 },
   );
 
+const mailBase = `http://127.0.0.1:${resolveE2EPorts(process.env).mail}`;
+
+/** The path of the newest seat invitation mailed to this address. */
+async function invitationLink(page: Page, email: string): Promise<string> {
+  let link: string | undefined;
+  await expect(async () => {
+    const response = await page.request.get(`${mailBase}/mails?to=${email}`);
+    const mails = (await response.json()) as { text: string }[];
+    link = mails
+      .map(
+        (mail) =>
+          mail.text.match(/https:\/\/\S+\/clubs\/invitations\/\S+/)?.[0],
+      )
+      .filter(Boolean)
+      .at(-1);
+    expect(link).toBeTruthy();
+  }).toPass({ timeout: 20_000 });
+  return new URL(link!).pathname;
+}
+
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(async () => {
   await setFlag('club-seats', 'enabled');
@@ -47,10 +69,11 @@ test.afterAll(async () => {
   await setFlag('club-seats', 'default');
 });
 
-test('a new organizer waiting at the invite gate starts a club, pays for three seats in hosted Checkout, sees the plan confirmed, lets themselves in and sends an invitation (ADR 0974)', async ({
+test('a new organizer waiting at the invite gate starts a club, pays for three seats in hosted Checkout, sees the plan confirmed, lets themselves in, and a waiting student accepts a seat and is let in by it (ADR 0974, ADR 0977)', async ({
   page,
+  browser,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(150_000);
   // No operator step: the organizer is still on the beta list (LAUNCH-19.7).
   await signUpWaitlisted(page.request);
 
@@ -126,12 +149,28 @@ test('a new organizer waiting at the invite gate starts a club, pays for three s
     0,
   );
 
-  // The paid seats: invite a student by email.
-  const student = freshEmail();
-  await page.getByLabel('Email').fill(student);
-  await page.getByRole('button', { name: 'Send invitation' }).click();
-  await expect(page.getByRole('status')).toContainText('Invitation sent');
-  await expect(page.getByText(student)).toBeVisible();
+  // The paid seats: invite a student who is still on the beta list too.
+  const studentContext = await browser.newContext({ ignoreHTTPSErrors: true });
+  try {
+    const student = await openPage(studentContext, 'seat invitee');
+    const studentAccount = await signUpWaitlisted(student.request);
+    await page.getByLabel('Email').fill(studentAccount.email);
+    await page.getByRole('button', { name: 'Send invitation' }).click();
+    await expect(page.getByRole('status')).toContainText('Invitation sent');
+    await expect(page.getByText(studentAccount.email)).toBeVisible();
+
+    // The student opens the emailed link while waiting, accepts the paid
+    // seat, and is let in by it (LAUNCH-19.9): no operator step either.
+    await student.goto(await invitationLink(student, studentAccount.email));
+    await expect(student.getByText('Riverside Debate').first()).toBeVisible();
+    await student.getByRole('button', { name: 'Accept the seat' }).click();
+    await expect(async () => {
+      await student.goto('/lobby');
+      await expect(student).not.toHaveURL(/\/beta/, { timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
+  } finally {
+    await studentContext.close();
+  }
 
   // Every vendor call was the server's, through the real SDK.
   expect(await stripeWorldCalls(page)).toContain('POST /v1/checkout/sessions');

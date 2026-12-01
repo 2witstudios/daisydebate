@@ -820,7 +820,11 @@ invitation stores the invitee's normalised email, the inviting manager and its
 expiry; it is a new data class about a person who may have no account. It is
 used only to send one invitation mail (the existing suppression-aware mail
 transport, no new processor) and to let a signed-in account with that verified
-address accept. The link carries no credential and confers no authority. An
+address accept. Accepting a seat of a paid club also lets a waiting account in
+through the gate's own writer (ADR 0974, ADR 0977): an access-change event under
+the principal `club:<organisation id>`, kept as the gate's audit like any other.
+The link carries no credential and confers no authority. A seat holder may leave
+the club, which frees the seat and ends the membership. An
 invitation is deleted when answered or cancelled, and a lapsed one 30 days
 after it lapses; its unsent mail is cancelled first. Account erasure gives up
 the subject's seat and deletes invitations addressed to their email; export

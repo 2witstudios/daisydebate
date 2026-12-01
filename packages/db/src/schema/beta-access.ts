@@ -89,5 +89,7 @@ export const accountAccessEvents = pgTable(
       sql`${table.principal} ~ '^(signup|migration:[a-z0-9_]+|operator:[a-z0-9-]+/[a-z0-9]{24}|invitation:[a-z0-9]{24}|club:[a-z0-9]{24})$'`,
     ),
     index('account_access_events_user_idx').on(table.userId, table.createdAt),
+    // A club's seat admissions are counted by principal under its lock (ADR 0977).
+    index('account_access_events_principal_idx').on(table.principal),
   ],
 );

@@ -66,8 +66,8 @@ in at all.
 - An organizer goes from sign-up to a paid club and into Daisy with no
   operator step. The owner still sees every admission in
   `account_access_events`, by its principal.
-- Club seat invitations still do not admit their invitees (ISSUE-1580,
-  leaf LAUNCH-19.9).
+- Seat holders are let in by their accepted seat since
+  [ADR 0977](0977-a-club-seat-lets-its-member-in.md).
 - An owner overrule is three small changes: drop `organization.create` from
   `organizerCapabilities`, narrow `canPurchaseClub` back to participants, and
   have `decideClubManagerAdmission` refuse every case (or drop the admission
