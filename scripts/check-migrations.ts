@@ -85,6 +85,22 @@ export type SanctionedBaseline = {
   readonly reviewBy?: unknown;
 };
 
+/**
+ * A merged folder that applied nowhere, moved to a later stamp with its SQL
+ * unchanged: the one forward fix for a folder stamped before migrations a
+ * database already applied (the migrator would skip it) or chained on a
+ * parent another merged folder already claimed. It excuses only `from`
+ * missing from the branch, and only while the branch holds `to` as a new
+ * folder with the same `migration.sql` blob; inert once `from` leaves the base.
+ */
+type SanctionedRestamp = {
+  readonly from: string;
+  readonly to: string;
+  readonly adr: string;
+  /** Untrusted policy-file value; only a valid, unexpired ISO date excuses. */
+  readonly reviewBy?: unknown;
+};
+
 export type MigrationCheckReport = {
   readonly ok: boolean;
   readonly sanctioned: boolean;
@@ -254,23 +270,63 @@ export const migrationsFingerprint = (files: readonly TreeFile[]): string => {
 };
 
 export const baselinesPath = 'policy/migration-baselines.json';
+export const restampsPath = 'policy/migration-restamps.json';
 
 /** Same rule as `bun policy`: a sanction is live through its reviewBy day. */
 const sanctionProblem = (
-  { adr, reviewBy }: SanctionedBaseline,
+  { adr, reviewBy }: Pick<SanctionedBaseline, 'adr' | 'reviewBy'>,
   today: string,
+  path: string = baselinesPath,
 ): MigrationProblem | null => {
   if (!isIsoDate(reviewBy))
     return {
       code: 'INVALID_SANCTION',
-      detail: `${baselinesPath} sanction for this base needs an ISO reviewBy date (YYYY-MM-DD); an undated sanction never excuses a rewrite`,
+      detail: `${path} sanction for this base needs an ISO reviewBy date (YYYY-MM-DD); an undated sanction never excuses a rewrite`,
     };
   if (reviewDateStatus(reviewBy, today) === 'expired')
     return {
       code: 'EXPIRED_SANCTION',
-      detail: `${baselinesPath} sanction for this base expired on ${reviewBy} (today is ${today}); renew it through ${adr} or drop the rewrite`,
+      detail: `${path} sanction for this base expired on ${reviewBy} (today is ${today}); renew it through ${adr} or drop the rewrite`,
     };
   return null;
+};
+
+/**
+ * The base history a live restamp leaves shared: every base folder but the
+ * `from` of a sanction the branch carries out (`from` gone, `to` new with
+ * the same SQL blob). A matching sanction that is not live is reported.
+ */
+export const restampedHistory = (
+  base: readonly Migration[],
+  head: readonly Migration[],
+  restamps: readonly SanctionedRestamp[],
+  today: string,
+): {
+  readonly shared: readonly Migration[];
+  readonly problems: readonly MigrationProblem[];
+} => {
+  const baseTags = new Set(base.map(({ tag }) => tag));
+  const headByTag = new Map(
+    head.map((migration) => [migration.tag, migration]),
+  );
+  const carried = restamps.filter(({ from, to }) => {
+    const moved = base.find(({ tag }) => tag === from);
+    return (
+      moved !== undefined &&
+      !headByTag.has(from) &&
+      !baseTags.has(to) &&
+      headByTag.get(to)?.sql === moved.sql
+    );
+  });
+  const problems = carried
+    .map((restamp) => sanctionProblem(restamp, today, restampsPath))
+    .filter((problem) => problem !== null);
+  const excused = new Set(
+    carried
+      .filter((restamp) => sanctionProblem(restamp, today) === null)
+      .map(({ from }) => from),
+  );
+  return { shared: base.filter(({ tag }) => !excused.has(tag)), problems };
 };
 
 /** The base folders a baseline replaces: up to its cut-off, but itself. */
@@ -296,6 +352,7 @@ export function evaluateMigrations(options: {
   readonly headFiles: readonly TreeFile[];
   readonly headLinks: readonly SnapshotLink[];
   readonly baselines: readonly SanctionedBaseline[];
+  readonly restamps?: readonly SanctionedRestamp[];
   readonly words: GeneratedNameWords;
   /** UTC calendar day (YYYY-MM-DD), injected by the caller. */
   readonly today: string;
@@ -349,11 +406,18 @@ export function evaluateMigrations(options: {
   const live = matching.find(
     (baseline) => sanctionProblem(baseline, options.today) === null,
   );
+  const restamped = restampedHistory(
+    base.migrations,
+    head.migrations,
+    options.restamps ?? [],
+    options.today,
+  );
   if (live === undefined)
     return {
       problems: [
         ...own,
-        ...findHistoryProblems(base.migrations, head.migrations),
+        ...restamped.problems,
+        ...findHistoryProblems(restamped.shared, head.migrations),
         ...matching
           .map((baseline) => sanctionProblem(baseline, options.today))
           .filter((problem) => problem !== null),
@@ -361,10 +425,11 @@ export function evaluateMigrations(options: {
       sanctioned: false,
       ...counts,
     };
-  const shared = base.migrations.filter(({ tag }) => tag > live.cutoff);
+  const shared = restamped.shared.filter(({ tag }) => tag > live.cutoff);
   return {
     problems: [
       ...own,
+      ...restamped.problems,
       ...(head.migrations[0]?.tag === live.tag
         ? findHistoryProblems(shared, head.migrations.slice(1))
         : [
@@ -456,6 +521,7 @@ export async function runMigrationCheck(
     headFiles,
     headLinks,
     baselines,
+    restamps: await readSanctionedRestamps(),
     words: await readGeneratedNameWords(),
     today,
     dir,
@@ -487,6 +553,31 @@ export async function runMigrationCheck(
     problems,
   };
 }
+
+/** The restamps a parsed `policy/migration-restamps.json` holds; malformed entries excuse nothing. */
+export const parseSanctionedRestamps = (
+  parsed: unknown,
+): readonly SanctionedRestamp[] => {
+  const restamps = (parsed as { restamps?: unknown } | null)?.restamps;
+  if (!Array.isArray(restamps)) return [];
+  return restamps.filter(
+    (entry): entry is SanctionedRestamp =>
+      typeof entry === 'object' &&
+      entry !== null &&
+      typeof (entry as SanctionedRestamp).from === 'string' &&
+      typeof (entry as SanctionedRestamp).to === 'string' &&
+      typeof (entry as SanctionedRestamp).adr === 'string',
+  );
+};
+
+const readSanctionedRestamps = async (): Promise<
+  readonly SanctionedRestamp[]
+> => {
+  const file = Bun.file(resolve(root, restampsPath));
+  return (await file.exists())
+    ? parseSanctionedRestamps(await file.json())
+    : [];
+};
 
 /** A seeded proof names the migration it applies (ISSUE-788). */
 const namedByIntegrationTests = async (tag: string) =>
