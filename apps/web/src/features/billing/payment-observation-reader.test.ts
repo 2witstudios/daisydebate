@@ -147,3 +147,29 @@ test('foreign/malformed replies and read failures cannot become absence, payment
     ],
   });
 });
+
+test('a payment still open on a void invoice reads canceled; one open on an open invoice reads open (ISSUE-1588)', async () => {
+  const unpaid = {
+    ...payment,
+    status: 'open',
+    amount_paid: null,
+    status_transitions: { paid_at: null, canceled_at: null },
+    payment: { type: 'payment_intent', payment_intent: 'pi_original' },
+  };
+  const statusOf = async (invoiceStatus: string) => {
+    const read = await reader({
+      ...unpaid,
+      invoice: { ...facts.invoice, status: invoiceStatus, amount_paid: 0 },
+    })(request);
+    return read.kind === 'read' && read.read.evidence.kind === 'partial'
+      ? read.read.evidence.facts.status
+      : read.kind;
+  };
+  assert({
+    given: 'an unpaid default payment on a void invoice and on an open one',
+    should:
+      'read the one on the void invoice as canceled, since it can never be credited, and the other as open',
+    actual: [await statusOf('void'), await statusOf('open')],
+    expected: ['canceled', 'open'],
+  });
+});

@@ -140,12 +140,21 @@ const paymentObservationStateSchema = z.discriminatedUnion('kind', [
   }),
   z.strictObject({
     kind: z.literal('resolved'),
-    basis: z.literal('pre_closure'),
+    /**
+     * `pre_closure`: paid before closure, by chronology or verified payment.
+     * `canceled`: Stripe ended the payment canceled with no money moved
+     * (ISSUE-1588), as a voided invoice's default payment does.
+     */
+    basis: z.enum(['pre_closure', 'canceled']),
     evidence: z.discriminatedUnion('kind', [
       chronologyEvidence,
       z.strictObject({
         kind: z.literal('verified'),
         payment: observedClosurePaymentSchema,
+      }),
+      z.strictObject({
+        kind: z.literal('partial'),
+        facts: partialPaymentFactsSchema,
       }),
     ]),
   }),
@@ -245,18 +254,38 @@ function chronologyMatches(
     }) === 'pre-closure'
   );
 }
-function resolvedChronology(
+/**
+ * A payment Stripe ended canceled that moved no money: canceled is
+ * terminal (the store refuses to change it), and nothing was paid, captured
+ * or timed as paid (ISSUE-1588).
+ */
+export function canceledWithoutMoney(facts: PartialPaymentFacts): boolean {
+  return (
+    facts.status === 'canceled' &&
+    facts.paidAtSeconds === null &&
+    (facts.amountPaidMinor === null || facts.amountPaidMinor === 0) &&
+    (facts.charge.kind === 'unresolved' ||
+      (facts.charge.paid !== true &&
+        (facts.charge.capturedMinor === null ||
+          facts.charge.capturedMinor === 0)))
+  );
+}
+function validResolution(
   value: Extract<BillingPaymentObservation, { kind: 'payment' }>,
 ) {
   if (value.state.kind !== 'resolved') return false;
-  const evidence = value.state.evidence;
-  return evidence.kind === 'chronology'
-    ? chronologyMatches(value, evidence)
-    : closurePaymentDisposition({
-        closedAt: value.closedAt,
-        now: value.observedAt,
-        paidAtSeconds: evidence.payment.paidAtSeconds,
-      }) === 'pre-closure';
+  const { basis, evidence } = value.state;
+  if (basis === 'canceled')
+    return evidence.kind === 'partial' && canceledWithoutMoney(evidence.facts);
+  if (evidence.kind === 'chronology') return chronologyMatches(value, evidence);
+  if (evidence.kind === 'partial') return false;
+  return (
+    closurePaymentDisposition({
+      closedAt: value.closedAt,
+      now: value.observedAt,
+      paidAtSeconds: evidence.payment.paidAtSeconds,
+    }) === 'pre-closure'
+  );
 }
 function validOwnedEvidence(
   value: Extract<BillingPaymentObservation, { kind: 'payment' }>,
@@ -272,7 +301,7 @@ function validPaymentObservation(
   value: Extract<BillingPaymentObservation, { kind: 'payment' }>,
 ) {
   if (!validMoneyBinding(value) || !validOwnedEvidence(value)) return false;
-  if (value.state.kind === 'resolved') return resolvedChronology(value);
+  if (value.state.kind === 'resolved') return validResolution(value);
   const payment = paymentOf(value);
   if (payment === null || value.state.kind === 'owed') return true;
   return payment.paidAtSeconds * 1000 <= instantMs(value.observedAt);

@@ -83,6 +83,14 @@ export type StripeTestWorld = {
   readonly keep: (customerId: string) => Events;
   readonly endPeriod: (customerId: string) => Events;
   readonly collectOpenInvoice: (customerId: string) => Events;
+  /** A retry of the open renewal goes in flight: until it lands, the invoice cannot be voided. */
+  readonly beginCollection: (customerId: string) => void;
+  /** Whether the invoice was voided. */
+  readonly invoiceVoided: (invoiceId: string) => boolean;
+  /** The customer's invoices, newest first, with their status. */
+  readonly invoicesOf: (
+    customerId: string,
+  ) => readonly { readonly id: string; readonly status: string }[];
 };
 
 type WorldInput = {
@@ -165,19 +173,31 @@ type Invoice = {
   readonly periodStart: number;
   readonly periodEnd: number;
   readonly amount: number;
-  status: 'draft' | 'open' | 'paid';
+  status: 'draft' | 'open' | 'paid' | 'uncollectible' | 'void';
   paidAt: number | null;
   attemptCount: number;
+  /** Stripe's automatic collection; cancelling the subscription turns it off. */
+  autoAdvance: boolean;
+  voidedAt: number | null;
 };
+/**
+ * An InvoicePayment. Finalizing an invoice creates its default payment,
+ * `open` until paid; voiding the invoice cancels it (ISSUE-1588).
+ */
 type Payment = {
   readonly id: string;
   readonly seq: number;
   readonly invoice: Invoice;
   readonly intent: string;
-  readonly charge: string;
   readonly customer: string;
   readonly amount: number;
-  readonly paidAt: number;
+  readonly created: number;
+  status: 'open' | 'paid' | 'canceled';
+  charge: string | null;
+  paidAt: number | null;
+  canceledAt: number | null;
+  /** A charge in flight (a retry processing): Stripe will not void its invoice. */
+  processing: boolean;
 };
 type Refund = {
   readonly id: string;
@@ -517,9 +537,13 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
       amount_overpaid: 0,
       amount_paid: paid,
       amount_remaining: invoice.amount - paid,
+      starting_balance: 0,
       attempt_count: invoice.attemptCount,
       attempted: invoice.attemptCount > 0,
-      auto_advance: invoice.status !== 'paid',
+      auto_advance:
+        invoice.status === 'draft' || invoice.status === 'open'
+          ? invoice.autoAdvance
+          : false,
       billing_reason: invoice.billingReason,
       collection_method: 'charge_automatically',
       created: invoice.created,
@@ -540,7 +564,7 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
         finalized_at: invoice.status === 'draft' ? null : invoice.created,
         marked_uncollectible_at: null,
         paid_at: invoice.paidAt,
-        voided_at: null,
+        voided_at: invoice.voidedAt,
       },
       subtotal: invoice.amount,
       total: invoice.amount,
@@ -590,9 +614,10 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
       .filter((refund) => refund.charge === charge)
       .reduce((sum, refund) => sum + refund.amount, 0);
   const renderCharge = (payment: Payment) => {
-    const refunded = chargeRefunded(payment.charge);
+    const charge = payment.charge ?? '';
+    const refunded = chargeRefunded(charge);
     return {
-      id: payment.charge,
+      id: charge,
       object: 'charge',
       amount: payment.amount,
       amount_captured: payment.amount,
@@ -608,17 +633,30 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
       status: 'succeeded',
     };
   };
+  const intentStatus = (payment: Payment) =>
+    payment.status === 'paid'
+      ? 'succeeded'
+      : payment.status === 'canceled'
+        ? 'canceled'
+        : payment.processing
+          ? 'processing'
+          : 'requires_payment_method';
   const renderIntent = (payment: Payment, latestCharge: boolean) => ({
     id: payment.intent,
     object: 'payment_intent',
     amount: payment.amount,
-    amount_received: payment.amount,
-    created: payment.paidAt,
+    amount_received: payment.status === 'paid' ? payment.amount : 0,
+    created: payment.created,
     currency: 'usd',
     customer: payment.customer,
-    latest_charge: latestCharge ? renderCharge(payment) : payment.charge,
+    latest_charge:
+      payment.charge === null
+        ? null
+        : latestCharge
+          ? renderCharge(payment)
+          : payment.charge,
     livemode: false,
-    status: 'succeeded',
+    status: intentStatus(payment),
   });
   const renderPayment = (payment: Payment, expand: ReadonlySet<string>) => {
     const { invoice } = payment;
@@ -628,9 +666,9 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
     return {
       id: payment.id,
       object: 'invoice_payment',
-      amount_paid: payment.amount,
+      amount_paid: payment.status === 'paid' ? payment.amount : null,
       amount_requested: payment.amount,
-      created: payment.paidAt,
+      created: payment.created,
       currency: 'usd',
       invoice: expand.has('invoice') ? renderInvoice(invoice) : invoice.id,
       is_default: true,
@@ -644,8 +682,11 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
             )
           : payment.intent,
       },
-      status: 'paid',
-      status_transitions: { canceled_at: null, paid_at: payment.paidAt },
+      status: payment.status,
+      status_transitions: {
+        canceled_at: payment.canceledAt,
+        paid_at: payment.paidAt,
+      },
     };
   };
   const renderRefund = (refund: Refund) => ({
@@ -752,18 +793,38 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
     if (now() < sub.periodEnd)
       throw new Error(`Stripe world: ${verb} before ${sub.id}'s period ends`);
   };
-  const createPayment = (invoice: Invoice) => {
+  /** The invoice's default payment, which finalizing it creates. */
+  const defaultPayment = (invoice: Invoice) =>
+    [...payments.values()].find((payment) => payment.invoice === invoice);
+  /** Finalizes: the invoice opens with its default payment, open until paid. */
+  const finalize = (invoice: Invoice) => {
+    invoice.status = 'open';
+    const existing = defaultPayment(invoice);
+    if (existing) return existing;
     const payment: Payment = {
       id: id('inpay'),
       seq: seq(),
       invoice,
       intent: id('pi'),
-      charge: id('ch'),
       customer: invoice.customer,
       amount: invoice.amount,
-      paidAt: now(),
+      created: now(),
+      status: 'open',
+      charge: null,
+      paidAt: null,
+      canceledAt: null,
+      processing: false,
     };
     payments.set(payment.id, payment);
+    return payment;
+  };
+  /** Collects the invoice through its default payment. */
+  const createPayment = (invoice: Invoice) => {
+    const payment = finalize(invoice);
+    payment.status = 'paid';
+    payment.charge = id('ch');
+    payment.paidAt = now();
+    payment.processing = false;
     invoice.status = 'paid';
     invoice.paidAt = payment.paidAt;
     invoice.attemptCount += 1;
@@ -788,12 +849,24 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
       status: 'open',
       paidAt: null,
       attemptCount: 0,
+      autoAdvance: true,
+      voidedAt: null,
     };
     invoices.set(invoice.id, invoice);
     sub.latestInvoice = invoice.id;
     return invoice;
   };
+  /**
+   * Cancelling stops collection of the subscription's open and draft
+   * invoices without ending them, as Stripe documents (ISSUE-1588).
+   */
   const cancelNow = (sub: Subscription) => {
+    for (const invoice of invoices.values())
+      if (
+        invoice.subscription === sub.id &&
+        (invoice.status === 'open' || invoice.status === 'draft')
+      )
+        invoice.autoAdvance = false;
     const at = now();
     sub.status = 'canceled';
     sub.canceledAt = at;
@@ -973,6 +1046,52 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
     deliverLater([event('customer.subscription.deleted', body)]);
     return ok(body);
   }
+  /** Finalizes a draft; `auto_advance=false` leaves collection off. */
+  function finalizeInvoice(call: Call, invoiceId: string): Reply {
+    const invoice = invoices.get(invoiceId);
+    if (!invoice) return missing('invoice', invoiceId);
+    if (invoice.status !== 'draft')
+      return stripeError(
+        400,
+        'This invoice is already finalized, you can’t re-finalize a non-draft invoice.',
+      );
+    if (text(call.params, 'auto_advance') === 'false')
+      invoice.autoAdvance = false;
+    finalize(invoice);
+    const body = renderInvoice(invoice);
+    deliverLater([event('invoice.finalized', body)]);
+    return ok(body);
+  }
+  /**
+   * Voids an open invoice and cancels its default payment. Stripe will not
+   * void an invoice with a payment applied or in flight.
+   */
+  function voidInvoice(_call: Call, invoiceId: string): Reply {
+    const invoice = invoices.get(invoiceId);
+    if (!invoice) return missing('invoice', invoiceId);
+    if (invoice.status !== 'open' && invoice.status !== 'uncollectible')
+      return stripeError(
+        400,
+        'You can only void an invoice in open or uncollectible status.',
+      );
+    const payment = defaultPayment(invoice);
+    if (payment && (payment.status === 'paid' || payment.processing))
+      return stripeError(
+        400,
+        'This invoice has a payment applied or in progress and can’t be voided.',
+      );
+    const at = now();
+    invoice.status = 'void';
+    invoice.voidedAt = at;
+    invoice.autoAdvance = false;
+    if (payment) {
+      payment.status = 'canceled';
+      payment.canceledAt = at;
+    }
+    const body = renderInvoice(invoice);
+    deliverLater([event('invoice.voided', body)]);
+    return ok(body);
+  }
   function retrieveInvoice(_call: Call, invoiceId: string): Reply {
     const invoice = invoices.get(invoiceId);
     return invoice ? ok(renderInvoice(invoice)) : missing('invoice', invoiceId);
@@ -1080,6 +1199,8 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
     ['DELETE', /^\/v1\/subscriptions\/([^/]+)$/, cancelSubscription],
     ['GET', /^\/v1\/invoices$/, listInvoices],
     ['GET', /^\/v1\/invoices\/([^/]+)$/, retrieveInvoice],
+    ['POST', /^\/v1\/invoices\/([^/]+)\/finalize$/, finalizeInvoice],
+    ['POST', /^\/v1\/invoices\/([^/]+)\/void$/, voidInvoice],
     ['GET', /^\/v1\/invoice_payments$/, listPayments],
     ['GET', /^\/v1\/invoice_payments\/([^/]+)$/, retrievePayment],
     ['POST', /^\/v1\/refunds$/, createRefund],
@@ -1246,7 +1367,7 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
     const sub = requireSubscription(customerId);
     const { change, value: invoice } = updated(sub, () => {
       const renewal = renewalOf(sub, 'fail a renewal');
-      renewal.status = 'open';
+      finalize(renewal);
       renewal.attemptCount = 1;
       sub.status = 'past_due';
       return renewal;
@@ -1313,6 +1434,19 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
     return deliverAll([
       event('customer.subscription.deleted', renderSubscription(sub)),
     ]);
+  }
+
+  /**
+   * A retry of the open renewal is in flight (processing): its invoice
+   * cannot be voided until it lands, as collectOpenInvoice then does.
+   */
+  function beginCollection(customerId: string) {
+    const invoice = newestFirst(invoices.values()).find(
+      (row) => row.customer === customerId && row.status === 'open',
+    );
+    if (!invoice)
+      throw new Error(`Stripe world: ${customerId} has no open invoice`);
+    finalize(invoice).processing = true;
   }
 
   async function collectOpenInvoice(customerId: string): Events {
@@ -1388,6 +1522,12 @@ export function createStripeTestWorld(input: WorldInput): StripeTestWorld {
     keep,
     endPeriod,
     collectOpenInvoice,
+    beginCollection,
+    invoiceVoided: (invoiceId) => invoices.get(invoiceId)?.status === 'void',
+    invoicesOf: (customerId) =>
+      newestFirst(invoices.values())
+        .filter((invoice) => invoice.customer === customerId)
+        .map(({ id, status }) => ({ id, status })),
   };
 }
 

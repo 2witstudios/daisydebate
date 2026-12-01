@@ -105,9 +105,19 @@ export function paymentObservationStateCheck(table: ObservationColumns) {
         and ${paymentEvidence(table, evidence)} and (${table.refundActionId} is null or
           (${state}->>'reason'='conflicting_evidence' and (${evidence})->>'kind'='verified'))
       when 'resolved' then ${table.refundActionId} is null and ${state}-array['kind','basis','evidence']::text[]='{}'::jsonb
-        and ${state}->>'basis'='pre_closure' and ${paymentEvidence(table, evidence)}
-        and case (${evidence})->>'kind' when 'chronology' then true
-          when 'verified' then ${preClosure(table, sql`(${evidence})->'payment'`)} else false end
+        and ${paymentEvidence(table, evidence)}
+        and case ${state}->>'basis'
+          when 'pre_closure' then case (${evidence})->>'kind' when 'chronology' then true
+            when 'verified' then ${preClosure(table, sql`(${evidence})->'payment'`)} else false end
+          -- Stripe ended the payment canceled with no money moved (ISSUE-1588).
+          when 'canceled' then (${evidence})->>'kind'='partial'
+            and (${evidence})->'facts'->>'status'='canceled'
+            and (${evidence})->'facts'->'paidAtSeconds'='null'::jsonb
+            and coalesce((${evidence})->'facts'->>'amountPaidMinor','0')='0'
+            and ((${evidence})->'facts'->'charge'->>'kind'='unresolved'
+              or ((${evidence})->'facts'->'charge'->'paid' is distinct from 'true'::jsonb
+                and coalesce((${evidence})->'facts'->'charge'->>'capturedMinor','0')='0'))
+          else false end
       when 'refund-linked' then ${table.refundActionId} is not null and ${state}-array['kind','payment']::text[]='{}'::jsonb
         and ${completePayment(table, sql`${state}->'payment'`)}
         and to_timestamp((${state}->'payment'->>'paidAtSeconds')::double precision)<=${table.observedAt}
