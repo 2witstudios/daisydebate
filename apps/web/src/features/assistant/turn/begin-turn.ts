@@ -82,7 +82,7 @@ const ORPHANED =
  * refuses a conversation like that. Each such call is answered here as held,
  * in the place its result belongs: after the results its step did get.
  */
-export function settleOrphans(conversation: Conversation): Conversation {
+function settleOrphans(conversation: Conversation): Conversation {
   const answered = new Set(
     conversation.messages.flatMap((message) =>
       message.role === 'tool' ? [message.callId] : [],
