@@ -30,9 +30,18 @@ export type CrossExTurn = 'open' | 'reply' | 'press' | 'move-on';
  * after "okay" or "thank you".
  */
 const PASS = 'PASS';
-/** Whether a phrase is the pass, whatever its case or punctuation. */
-export const isPass = (phrase: string) =>
-  phrase.replace(/[^a-z]/gi, '').toUpperCase() === PASS;
+/**
+ * Whether a reply's first phrase passes: it opens with the token itself, in
+ * capitals as asked ("PASS", "PASS - they only said okay"), or is the word
+ * alone in any case ("Pass."), which counts only when nothing follows it.
+ * "Pass. The bill should pass because..." is an answer.
+ */
+export const isPass = (phrase: string): 'pass' | 'alone' | false => {
+  if (/^\W*PASS\b/.test(phrase)) return 'pass';
+  return phrase.replace(/[\s\p{P}]/gu, '').toUpperCase() === PASS
+    ? 'alone'
+    : false;
+};
 
 /** The most a question or an answer runs: cross-examination is an exchange, not two speeches. */
 const QUESTION_WORDS = 25;

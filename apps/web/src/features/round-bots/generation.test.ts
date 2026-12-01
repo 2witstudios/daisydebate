@@ -113,7 +113,7 @@ function streamedGeneration(
   let hear: (text: string) => void = () => undefined;
   const answer = Promise.withResolvers<{
     text: string;
-    finish: 'stop';
+    finish: 'stop' | 'length';
     refused: boolean;
     promptTokens: number;
     completionTokens: number;
@@ -423,7 +423,7 @@ const peerTurn = {
 } as const;
 const stopped = (text: string) => ({
   text,
-  finish: 'stop' as const,
+  finish: 'stop' as 'stop' | 'length',
   refused: false,
   promptTokens: 7,
   completionTokens: 1,
@@ -457,8 +457,8 @@ test('an answer to a peer may be a pass: no phrase, no failure, and its usage re
   const chatty = streamedGeneration();
   const second = chatty.generate(peerTurn, 'cross_ex');
   await chatty.settle();
-  chatty.hear('Pass. They asked nothing. ');
-  chatty.answer.resolve(stopped('Pass. They asked nothing.'));
+  chatty.hear('PASS. They asked nothing. ');
+  chatty.answer.resolve(stopped('PASS. They asked nothing.'));
   assert({
     given: 'a pass followed by words the model should not have added',
     should: 'still be a pass, and say none of them',
@@ -467,6 +467,29 @@ test('an answer to a peer may be a pass: no phrase, no failure, and its usage re
       value.phrases.ready(0),
     ]),
     expected: [true, undefined],
+  });
+  const answering = streamedGeneration();
+  const third = answering.generate(peerTurn, 'cross_ex');
+  await answering.settle();
+  answering.hear('Pass. The bill should pass. ');
+  answering.answer.resolve(stopped('Pass. The bill should pass.'));
+  const alone = streamedGeneration();
+  const fourth = alone.generate(peerTurn, 'cross_ex');
+  await alone.settle();
+  alone.hear('Pass.');
+  alone.answer.resolve(stopped('Pass.'));
+  assert({
+    given:
+      'a reply that opens with the word "Pass" in a sentence of its own and goes on, and one that is that word alone',
+    should: 'say the first whole, and take the second as a pass',
+    actual: [
+      await third.then(({ value }) => [value.pass, value.phrases.ready(0)]),
+      await fourth.then(({ value }) => [value.pass, value.phrases.ready(0)]),
+    ],
+    expected: [
+      [false, 'Pass.'],
+      [true, undefined],
+    ],
   });
 });
 
@@ -497,6 +520,30 @@ test('only a peer’s turn can be passed; an answer that opens with words is sai
       [false, 'Pass.'],
       [false, 'No.', 'Pass.'],
     ],
+  });
+});
+
+test('an answer that ran into its token bound drops its unfinished sentence', async () => {
+  const bounded = streamedGeneration();
+  const opening = bounded.generate(peerTurn, 'cross_ex');
+  await bounded.settle();
+  bounded.hear('No, it does not. Fares are a small share of the');
+  bounded.answer.resolve({
+    ...stopped('No, it does not. Fares are a small share of the'),
+    finish: 'length',
+  });
+  const opened = await opening;
+  await bounded.settle();
+  assert({
+    given:
+      'a reply that stopped at its token bound in the middle of a sentence',
+    should: 'say its whole sentences only',
+    actual: [
+      opened.value.phrases.ready(0),
+      opened.value.phrases.ready(1),
+      opened.value.phrases.ended(),
+    ],
+    expected: ['No, it does not.', undefined, true],
   });
 });
 

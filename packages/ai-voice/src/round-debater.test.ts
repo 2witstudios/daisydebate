@@ -178,11 +178,19 @@ test('a reply may pass, and says so only where passing is allowed', () => {
   });
   assert({
     given: 'the pass in any case or punctuation, and replies that are not it',
-    should: 'recognise only a reply that is the pass alone',
-    actual: ['PASS', 'Pass.', ' pass! ', 'I pass.', 'Passing.', 'No.'].map(
-      isPass,
-    ),
-    expected: [true, true, true, false, false, false],
+    should:
+      'pass on the capital token wherever it opens the reply, take the word alone in any case only if nothing follows, and say anything else',
+    actual: [
+      'PASS',
+      'PASS - they only said okay.',
+      'Pass.',
+      ' pass! ',
+      'I pass.',
+      'Passing.',
+      'Passé.',
+      'No.',
+    ].map(isPass),
+    expected: ['pass', 'pass', 'alone', 'alone', false, false, false, false],
   });
 });
 

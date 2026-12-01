@@ -1,6 +1,6 @@
 # 0944: Cross-examination with a bot is an exchange
 
-Status: proposed with slice cross-ex-exchange (tasks CXC-1 to CXC-12), under
+Status: proposed with slice cross-ex-exchange (tasks CXC-1 to CXC-13), under
 the owner's instruction of 2026-11-29 to make cross-examination against a
 bot real enough to practise. The rulings marked "for the owner" below were
 made on the owner's behalf by the builder and stay open until the owner
@@ -45,8 +45,17 @@ before, and its line closes cut at the words that played. Nothing bought is
 released. That peer is mid-turn, so the floor wait the speaker already had
 holds every further phrase until their turn ends. Then:
 
-- under 700 ms of speech it was an interjection: the phrase is said again as
-  a new line, from its own voice (nothing is bought), and the answer goes on;
+- under 700 ms of speech it was an interjection, and its words decide
+  (CXC-13). The bot stays quiet until capture says what it was. With a line
+  in the transcript ("thank you", "yes") it was that peer's turn, however
+  short: it is owed a reply, which may be a pass, and replaces the
+  interrupted answer. With none (a cough, "mm-hm" below capture's bar) the
+  phrase is said again as a new line, from its own voice (nothing is
+  bought), and the answer goes on. Capture records every stretch of a seat's
+  audio it heard through (`transcript_observations`), so the bot reads "no
+  words" as soon as capture is done with the sound, not at the wait's cap.
+  A sound of this length heard in a silent beat between two phrases counts
+  the same, though it silenced nothing;
 - longer, and it was a turn of their own: it is owed an answer, which
   replaces the interrupted one, as a newer peer turn always has.
 
@@ -103,7 +112,10 @@ you" from "why?" without hearing words in the bot's own ear.
 A question that meets 8 s of silence is pressed, as DEC-397 ruled. If the
 pressed question meets 8 s of silence too, the seat asks a different one,
 once, and then only waits. A sound with no words, or a pass, leaves the
-question open and counts its silence afresh.
+question open and counts its silence afresh, from where the asking stood: a
+cough never starts the pressing over. Silence is counted from when the
+question finished playing. A run of brief sounds (a cough, then "yes") is
+owed as one: the words of any of them answer for it.
 
 ### First audio is sooner (CXC-8)
 
@@ -113,7 +125,8 @@ question open and counts its silence afresh.
 - A turn starts when the one before it ends, and a turn that replaces
   another starts when that one has stopped, without waiting for a pulse.
 - The deadline read runs beside the first voice; only the first phrase's
-  start waits on it.
+  start waits on it, and it is awaited before the floor check, so nothing
+  is awaited between the floor being free and the audio being asked for.
 - Settling a language answer or a voice records usage and reads no authority
   of its own. The deadline read and each phrase's authorization already
   verify the claim, so two of the seven transactions were repeats.
@@ -161,20 +174,42 @@ character keeps its initials; none is invented.
   questioner who interrupts a long answer, and a signal to the browser that
   the bot is thinking.
 
+### Fixes from the independent review
+
+An independent review reproduced six defects in this slice before it
+merged; each is now pinned by a corpus round or a duty test:
+
+- the deadline read sat between the floor check and the audio request, so
+  a peer who began in between was talked over;
+- a one-word reply right after a cough was lost behind it;
+- a 400 to 699 ms sound in a silent beat replaced the answer;
+- a pass re-armed the press, so a cough every few seconds re-asked the same
+  question without end;
+- an answer's last phrase, talked over after its frames were handed over,
+  was lost: a cross-examination turn now ends once its audio has played
+  out, and says that phrase again;
+- a hush that landed while a line was still being written repeated a phrase
+  mostly heard; it now counts what played.
+
 ## Consequences
 
-- Of the corpus's 170 logs, 17 changed (two of them renamed for what they
-  now show) and 31 were added. A talk-over's log now shows the answer kept
-  until the peer's turn ends; a replaced turn starts when the old one has
+- Of the corpus's 170 logs, 28 changed (one renamed for what it now shows,
+  one replaced by a log under a new name) and 39 were added. A talk-over's
+  log now shows the answer kept until the peer's turn ends and capture has
+  said whether it held words; a replaced turn starts when the old one has
   stopped rather than at the next scripted wake; the pressed question is
-  followed by a second. The added logs are 11 named rounds and a generated
-  family of 20 cross-examinations with brief sounds, wordless sounds,
-  talk-overs and passes.
+  followed by a second; a cross-examination turn ends once its audio has
+  played out. The added logs are named rounds and a generated family of 20
+  cross-examinations with brief sounds, wordless sounds, talk-overs and
+  passes.
 - Two walk properties are new: an exchange of any shape buys each phrase
   once, says lines in order and starts nothing over a peer; and a
   respondent's answer interrupted by up to two interjections goes quiet at
   once for each, is bought once, said once, and has every phrase heard.
-- `bun bots:sabotage` gains seven mutations, one for each rule above.
+- `bun bots:sabotage` gains twelve mutations, one for each rule above.
+- The peer-line read returns `line`, `none` or `pending` and takes where a
+  run of brief sounds began; it reads `transcript_observations`, which
+  capture already writes.
 - No schema, migration or stored contract changes. No new data class,
   purpose or processor: the pass and the briefing send the same transcript
   to the same model under the same zero-retention routing.

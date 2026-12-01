@@ -320,10 +320,15 @@ name the effects the speaker runs. In cross-examination:
 - A peer who talks over the bot (a barge-in) hushes the phrase in play
   within about 300 ms, and nothing bought is thrown away: the turn keeps its
   answer and its voices and waits for that peer's turn to end.
-  - Under 700 ms of speech it was an interjection ("mm-hm", a cough). The
-    phrase is said again, as a new line, and the answer goes on; one that
-    was three quarters heard is not repeated, and the answer goes on from
-    the next. Its cut line keeps only the words that played.
+  - Under 700 ms of speech it was an interjection, and its words decide.
+    The bot stays quiet until capture says what it was: a line in the
+    transcript ("thank you", "yes") makes it that peer's turn, owed a reply
+    that replaces the interrupted answer; capture having heard it through
+    with no line (a cough) lets the answer go on. The phrase is then said
+    again, as a new line; one that was three quarters heard is not
+    repeated, and the answer goes on from the next. Its cut line keeps only
+    the words that played. A sound of this length in a silent beat between
+    phrases counts the same.
   - Longer, and the peer took the floor: their turn is owed an answer, which
     replaces the one that was interrupted.
   - After two interjections in a row over one phrase, a further sound no

@@ -203,16 +203,35 @@ export function createBotGeneration(input: {
     const mayPass = to.kind === 'peer-turn';
     let passed = false;
     let said = false;
+    /** A first phrase that is the word "pass" alone: a pass only if nothing follows. */
+    let held: string | null = null;
     /** Hands on the phrases written, unless the answer opened by passing. */
-    const produce = (phrases: readonly string[]) => {
+    const produce = (written: readonly string[]) => {
+      const phrases = held === null ? written : [held, ...written];
       const [first] = phrases;
       if (passed || first === undefined) return;
-      if (!said && mayPass && isPass(first)) {
-        passed = true;
-        return;
+      if (!said && mayPass) {
+        const pass = isPass(first);
+        if (pass === 'pass') {
+          passed = true;
+          return;
+        }
+        if (pass === 'alone' && phrases.length === 1) {
+          held = first;
+          return;
+        }
       }
+      held = null;
       said = true;
       producer.push(phrases);
+    };
+    /** The answer ended: a held "pass" with nothing after it was the pass. */
+    const endProducing = (last: readonly string[]) => {
+      produce(last);
+      if (held !== null) {
+        held = null;
+        passed = true;
+      }
     };
     // The answer outlives the turn that opened it (a deferred turn resumes
     // it), so it has its own stop for when it is dropped instead.
@@ -261,8 +280,14 @@ export function createBotGeneration(input: {
     })
       .then(({ finish, answer }) => {
         if (answer.ok) {
-          const { promptTokens, completionTokens } = answer.value;
-          produce(stream.end());
+          const {
+            promptTokens,
+            completionTokens,
+            finish: endedBy,
+          } = answer.value;
+          // An answer that ran into its token bound stopped mid-sentence:
+          // that sentence is dropped, never said as if it were whole.
+          endProducing(endedBy === 'length' ? stream.cut() : stream.end());
           record = () =>
             finish('received', {
               inputTokens: promptTokens,
@@ -273,7 +298,7 @@ export function createBotGeneration(input: {
         }
         record = () => finish(answer.outcome, NO_USAGE);
         // The whole sentences already written are still said.
-        produce(stream.cut());
+        endProducing(stream.cut());
         producer.cut(
           // A stall is the provider failing, not the claim's authority
           // changing: it reads as cancelled only because the watch stopped it.

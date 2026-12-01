@@ -175,8 +175,8 @@ const mutations: readonly Mutation[] = [
   {
     name: 'a pass is spoken',
     file: `${bots}/generation.ts`,
-    find: '      if (!said && mayPass && isPass(first)) {',
-    replace: '      if (false) {',
+    find: "        if (pass === 'pass') {",
+    replace: '        if (false) {',
   },
 ];
 
