@@ -7,6 +7,7 @@ import { ClubsIndexPage } from '../../../ui/clubs/clubs-index-page';
 import { readOwnRoute } from '../../../server/render-read';
 import { GET } from '../../api/clubs/route';
 import { requireClubRelease } from './release';
+import { clubLeaveAction } from './actions';
 
 export const metadata: Metadata = { title: 'Your clubs' };
 
@@ -20,5 +21,10 @@ export default async function Clubs({
   await requireClubRelease(identity);
   const view = await readOwnRoute(GET, '/api/clubs', clubsIndexViewSchema);
   if (!view) notFound();
-  return <ClubsIndexPage view={view} />;
+  // A seat holder who manages that same club frees it on Seats instead.
+  const leaving =
+    view.seat !== null && !view.clubs.some((club) => club.id === view.seat?.id)
+      ? clubLeaveAction.bind(null, view.seat.id)
+      : null;
+  return <ClubsIndexPage view={view} leaveAction={leaving} />;
 }

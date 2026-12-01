@@ -23,7 +23,7 @@ import { stripePortalPort } from '../billing/portal-session';
 import { createClubBilling, stripeClubPlanPort } from '../billing/club-billing';
 import { createClubSeatCommands } from './invitation-resend';
 import { composeClubRoutes, type StartClub } from './routes';
-import { decideClubManagerAdmission } from '@daisy/protocol/club-manager-admission';
+import { decideClubManagerAdmission } from '@daisy/protocol/club-admission';
 
 /**
  * The clubs integration root: billing's Club runtime, Tab's organisation

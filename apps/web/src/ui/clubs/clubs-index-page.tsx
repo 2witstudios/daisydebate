@@ -3,13 +3,23 @@ import type { ClubsIndexView } from '../../features/clubs/views';
 import { buttonClass } from '../components/button/button-class';
 import { PageHeader } from '../components/page-header/page-header';
 import { clubKindLabel, clubNotSoldText } from './club-copy';
+import type { FormAction } from '../form-action/form-action';
+import type { ClubFormState } from './club-form-state';
+import { LeaveClubForm } from './leave-club-form';
 
 /**
  * Your clubs (LAUNCH-19.6): the clubs you manage, each leading to its seats,
  * and the club whose seat gives you Premium. Starting a club is offered only
  * where it can be paid for.
  */
-export function ClubsIndexPage({ view }: { readonly view: ClubsIndexView }) {
+export function ClubsIndexPage({
+  view,
+  leaveAction = null,
+}: {
+  readonly view: ClubsIndexView;
+  /** Leaving the club whose seat this is (LAUNCH-19.12); null where it is not offered. */
+  readonly leaveAction?: FormAction<ClubFormState> | null;
+}) {
   const start = view.startable ? (
     <Link href="/clubs/new" className={buttonClass('primary')}>
       Start a club
@@ -58,13 +68,25 @@ export function ClubsIndexPage({ view }: { readonly view: ClubsIndexView }) {
         </section>
       )}
       {view.seat ? (
-        <p className="text-ink-muted">
-          Your Premium is a seat from {view.seat.club}, managed by{' '}
-          {view.seat.manager}.{' '}
-          <Link href="/settings/billing" className="font-strong underline">
-            See your billing
-          </Link>
-        </p>
+        <section className="flex flex-col gap-3">
+          <p className="text-ink-muted">
+            Your Premium is a seat from {view.seat.club}, managed by{' '}
+            {view.seat.manager}.{' '}
+            <Link href="/settings/billing" className="font-strong underline">
+              See your billing
+            </Link>
+          </p>
+          {leaveAction ? (
+            <LeaveClubForm club={view.seat.club} action={leaveAction} />
+          ) : view.clubs.some((club) => club.id === view.seat?.id) ? (
+            <Link
+              href={`/clubs/${view.seat.id}/seats`}
+              className="self-start font-strong underline"
+            >
+              Free your seat on Seats
+            </Link>
+          ) : null}
+        </section>
       ) : null}
     </div>
   );

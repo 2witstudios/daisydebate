@@ -9,6 +9,7 @@ import { PageHeader } from '../components/page-header/page-header';
 import { TabLinks } from '../components/tab-links/tab-links';
 import { ClubFrame, type ClubReleaseTabs } from './club-frame';
 import { ClubAdmission } from './club-admission';
+import { HoldARound, type RoundLadder } from './hold-a-round';
 import { dollars, seatTally, shortDay } from './club-copy';
 import type { ClubFormState } from './club-form-state';
 import {
@@ -194,7 +195,13 @@ export function ClubSeatsPage({
   action,
   releases = null,
   waiting = false,
+  rounds = [],
 }: {
+  /**
+   * The official lobby that fits each ladder the club's seat holders debate
+   * on, for Hold a Round (LAUNCH-19.10); empty where none is open.
+   */
+  readonly rounds?: readonly Omit<RoundLadder, 'holders'>[];
   /** The media release tabs, while releases are open (ADR 0151). */
   readonly releases?: ClubReleaseTabs | null;
   /** The manager still waits at the invite gate, which a paid club opens (ADR 0974). */
@@ -384,6 +391,19 @@ export function ClubSeatsPage({
         </section>
       ) : null}
       {seatsOpen ? (
+        <HoldARound
+          ladders={rounds.flatMap((round) => {
+            const holders = view.seats.filter(
+              (seat) =>
+                seat.funded &&
+                seat.ladder !== null &&
+                round.ladders.includes(seat.ladder),
+            );
+            return holders.length > 0 ? [{ ...round, holders }] : [];
+          })}
+        />
+      ) : null}
+      {seatsOpen ? (
         <section
           id="invite"
           aria-labelledby="invite-heading"
@@ -393,10 +413,8 @@ export function ClubSeatsPage({
             Invite a student
           </h2>
           <p className="text-sm leading-normal text-ink-muted">
-            Someone new to Daisy waits for beta access after they sign up. A
-            club seat does not let them in, so they can accept it only once
-            Daisy lets them in, while the invitation is still open. If it runs
-            out first, invite them again.
+            Someone new to Daisy signs up from the email, and accepting the seat
+            lets them in.
           </p>
           <InviteForm action={action} />
         </section>

@@ -122,6 +122,7 @@ export const clubsIndexViewSchema = z.strictObject({
   clubs: z.array(club.pick({ id: true, name: true, kind: true })).max(50),
   seat: z
     .strictObject({
+      id,
       club: z.string().min(1).max(120),
       manager: z.string().min(1).max(200),
     })
@@ -139,6 +140,8 @@ export const clubInvitationViewSchema = z.discriminatedUnion('kind', [
     expiresAt: z.iso.datetime(),
     /** The invitee pays for Premium themselves; that subscription stays until they cancel it. */
     ownPremium: z.boolean(),
+    /** The invitee debates on the Youth ladder: the media-release step follows (LAUNCH-19.11). */
+    youth: z.boolean(),
   }),
   z.strictObject({
     kind: z.enum(['expired', 'seated-here', 'seated-elsewhere']),

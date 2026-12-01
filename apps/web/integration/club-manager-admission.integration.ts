@@ -1,6 +1,6 @@
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { subscriptionAccess } from '@daisy/auth/authorization';
-import { decideClubManagerAdmission } from '@daisy/protocol/club-manager-admission';
+import { decideClubManagerAdmission } from '@daisy/protocol/club-admission';
 import { withClub } from './club-manager.test-support';
 
 setupRitewayBun();

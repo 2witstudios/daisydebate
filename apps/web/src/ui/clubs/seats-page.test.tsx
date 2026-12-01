@@ -105,11 +105,11 @@ test('empty seats get their band, and the invite form posts an email', () => {
   assert({
     given: 'the invite section',
     should:
-      'tell the manager plainly that someone new waits for beta access before they can accept (ISSUE-1580)',
+      'tell the manager that someone new signs up from the email and the seat lets them in (LAUNCH-19.9)',
     actual: view
       .within('region', 'Invite a student')
       .textContent()
-      .includes('A club seat does not let them in'),
+      .includes('accepting the seat lets them in'),
     expected: true,
   });
 });
@@ -215,5 +215,81 @@ test('a waiting manager of a paid club lets themselves in before giving seats (A
       view.has('form', 'Resend to rosa.j@lakeside.edu'),
     ],
     expected: [true, false, false, false, false, false],
+  });
+});
+
+test('a paid club holds a Round in the official lobby that fits each ladder (LAUNCH-19.10)', () => {
+  const rounds = [
+    {
+      ladders: ['youth' as const],
+      lobby: { id: 'y'.repeat(24), name: 'Youth' },
+    },
+    { ladders: ['open' as const], lobby: { id: 'o'.repeat(24), name: 'Open' } },
+  ];
+  const paid = renderAccessible(
+    <ClubSeatsPage
+      view={seatsView}
+      filter="everyone"
+      action={noAction}
+      rounds={rounds}
+    />,
+  );
+  const waiting = renderAccessible(
+    <ClubSeatsPage
+      view={seatsView}
+      filter="everyone"
+      action={noAction}
+      rounds={rounds}
+      waiting
+    />,
+  );
+  const panel = paid.within('region', 'Hold a Round');
+  assert({
+    given:
+      'a paid club with Youth and Open seat holders, then its manager still waiting',
+    should:
+      'link each ladder to a Room in its official lobby, naming its holders, and offer nothing before admission',
+    actual: [
+      panel.attribute('link', 'Open a Youth Room', 'href'),
+      panel.attribute('link', 'Open an Open Room', 'href'),
+      panel.textContent().includes('@sam'),
+      panel.textContent().includes('@leo'),
+      waiting.has('region', 'Hold a Round'),
+    ],
+    expected: [
+      `/play/room?lobby=${'y'.repeat(24)}`,
+      `/play/room?lobby=${'o'.repeat(24)}`,
+      true,
+      true,
+      false,
+    ],
+  });
+});
+
+test('one lobby admitting anyone holds the whole squad in one Room (LAUNCH-19.10)', () => {
+  const view = renderAccessible(
+    <ClubSeatsPage
+      view={seatsView}
+      filter="everyone"
+      action={noAction}
+      rounds={[
+        {
+          ladders: ['youth', 'open'],
+          lobby: { id: 'a'.repeat(24), name: 'Daisy' },
+        },
+      ]}
+    />,
+  );
+  const panel = view.within('region', 'Hold a Round');
+  assert({
+    given: 'Youth and Open both resolving to one lobby',
+    should: 'offer one Room naming every holder',
+    actual: [
+      panel.all('link').length,
+      panel.attribute('link', 'Open a Room', 'href'),
+      panel.textContent().includes('@sam') &&
+        panel.textContent().includes('@leo'),
+    ],
+    expected: [1, `/play/room?lobby=${'a'.repeat(24)}`, true],
   });
 });
