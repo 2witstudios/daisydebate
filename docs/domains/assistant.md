@@ -2,7 +2,7 @@
 
 The Assistant is the member's own helper in Prep and in a Round: it reads,
 searches, writes and organises the documents in their drive, reads the Round they
-are in, and researches the web. [ADR 0940](../decisions/0940-the-assistant.md) is
+are in, and researches the web. [ADR 0979](../decisions/0979-the-assistant.md) is
 the decision; this page is the map for working on it.
 
 ## Words

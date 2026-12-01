@@ -63,7 +63,7 @@ never ticket contents, cookies or raw exceptions.
 
 One response is streamed: an Assistant turn answers `POST /api/assistant/turns`
 with one JSON event per line as the turn produces them
-([ADR 0940](../decisions/0940-the-assistant.md)). It is that request's own answer,
+([ADR 0979](../decisions/0979-the-assistant.md)). It is that request's own answer,
 not a signal to other viewers, so it does not go through the socket.
 
 ## Verification

@@ -347,7 +347,7 @@ export const documentManagerIssue = (
 };
 
 /**
- * The Assistant's parts (ADR 0940) meet only through their contracts, so each
+ * The Assistant's parts (ADR 0979) meet only through their contracts, so each
  * can change alone. Checked here so the shape cannot erode quietly:
  *
  * - The turn and the gate decide; they know the tool contract and the model
@@ -382,18 +382,18 @@ export const assistantPartsIssue = (
     path.startsWith(ASSISTANT) ? path.slice(ASSISTANT.length) : null;
   const [from, to] = [inside(importer), inside(target)];
   if (from !== null && NOT_THE_ASSISTANT.test(target))
-    return `${importer}: the Assistant imports ${specifier}, another AI feature (ADR 0940)`;
+    return `${importer}: the Assistant imports ${specifier}, another AI feature (ADR 0979)`;
   if (from === null)
     return to !== null &&
       !ASSISTANT_PUBLIC.test(to) &&
       !/^apps\/web\/(integration|e2e)\//.test(importer)
-      ? `${importer}: imports the Assistant's ${to}; only its panel state, page read and composition are public (ADR 0940)`
+      ? `${importer}: imports the Assistant's ${to}; only its panel state, page read and composition are public (ADR 0979)`
       : null;
   if (to === null) return null;
   if (DECIDERS.test(from) && DECIDERS_MAY_NOT.test(to))
-    return `${importer}: the turn and the gate import ${specifier}; they know no tool, skill, profile, prompt or vendor (ADR 0940)`;
+    return `${importer}: the turn and the gate import ${specifier}; they know no tool, skill, profile, prompt or vendor (ADR 0979)`;
   if (TOOLS.test(from) && TOOLS_MAY_NOT.test(to))
-    return `${importer}: a tool imports ${specifier}; it knows nothing of the loop, the registry, a profile or a skill (ADR 0940)`;
+    return `${importer}: a tool imports ${specifier}; it knows nothing of the loop, the registry, a profile or a skill (ADR 0979)`;
   return null;
 };
 

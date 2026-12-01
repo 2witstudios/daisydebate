@@ -1,4 +1,4 @@
-# 0940: The Assistant: one agent that Prep and a Round open
+# 0979: The Assistant: one agent that Prep and a Round open
 
 Status: accepted (owner, 2026-11-29, in the planning conversation recorded in
 "Plan — Prep assistant"; the owner then asked for the whole agent to be built and
@@ -10,8 +10,7 @@ composer, and it belongs to the Assistant, not to the room. Amends
 the manager offers a document desk. Adds a delivery kind beside
 [realtime delivery](../development/realtime-delivery.md): a streamed response.
 
-This record's number is provisional. A decision is numbered by its owning pull
-request (`bun adr:new`), and none was open when it was written.
+Numbered by its owning pull request, #979.
 
 ## Context
 

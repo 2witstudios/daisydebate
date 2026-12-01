@@ -1,4 +1,4 @@
--- ADR 0940: assistant.turn.ended and assistant.turn.failed carry `steps`, the
+-- ADR 0979: assistant.turn.ended and assistant.turn.failed carry `steps`, the
 -- model calls a turn made, and `toolCalls`, the tool calls it ran. Logger
 -- `count` fields, privacy category `none`. Nullable and idempotent like the
 -- existing event-field columns.

@@ -7,7 +7,7 @@ Status: accepted (owner, 2026-11-03; point guard confirmation on Delivery,
 
 Amended by [ADR 0113](0113-document-without-page-layout.md): the manager fills its frame and its editor has no page layout.
 
-Amended by [ADR 0940](0940-the-assistant.md): a document may be a saved web page, and the manager offers a document desk.
+Amended by [ADR 0979](0979-the-assistant.md): a document may be a saved web page, and the manager offers a document desk.
 
 ## Context
 
