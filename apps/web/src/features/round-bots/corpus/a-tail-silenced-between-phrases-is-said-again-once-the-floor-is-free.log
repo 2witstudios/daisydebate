@@ -15,14 +15,15 @@
 250 peer end-of-turn peer
 400 tts "Two."
 400 settle tts "Two."
-400 begin id6 120ms in=0 at=2027-01-15T08:00:00.400Z room
-400 begin id4 260ms in=120 at=2027-01-15T08:00:00.520Z room
-400 reveal id6 room at=2027-01-15T08:00:00.400Z
-400 frames TR_0 x31
-410..470 frames TR_0 x7 every 10ms
-520 close answer 1
-520 abandon answer 1
-520 end id6 whole
-520 reveal id4 room at=2027-01-15T08:00:00.520Z
-780 end id4 whole
+400 heard peer@1000 brief -> unheard
+1300 begin id6 120ms in=0 at=2027-01-15T08:00:01.300Z room
+1300 begin id4 260ms in=120 at=2027-01-15T08:00:01.420Z room
+1300 reveal id6 room at=2027-01-15T08:00:01.300Z
+1300 frames TR_0 x31
+1310..1370 frames TR_0 x7 every 10ms
+1420 end id6 whole
+1420 reveal id4 room at=2027-01-15T08:00:01.420Z
+1680 close answer 1
+1680 abandon answer 1
+1680 end id4 whole
 3250 close TR_0

@@ -22,16 +22,16 @@
 850 frames TR_0 x1
 1000 end id1 cut 850ms "First"
 1050 peer end-of-turn peer
-1050 begin id3 1000ms in=0 at=2027-01-15T08:00:01.050Z room
-1050 reveal id3 room at=2027-01-15T08:00:01.050Z
-1050 frames TR_0 x31
-1060..1290 frames TR_0 x24 every 10ms
-1300 floor room
-1300..1540 frames TR_0 x25 every 10ms
-1550 floor room
-1550..1730 frames TR_0 x19 every 10ms
-1740 close answer 1
-1740 abandon answer 1
-1740 frames TR_0 x1
-2050 end id3 whole
+1050 heard peer@1000 brief -> unheard
+1950 begin id3 1000ms in=0 at=2027-01-15T08:00:01.950Z room
+1950 reveal id3 room at=2027-01-15T08:00:01.950Z
+1950 frames TR_0 x31
+1960..2190 frames TR_0 x24 every 10ms
+2200 floor room
+2200..2440 frames TR_0 x25 every 10ms
+2450 floor room
+2450..2640 frames TR_0 x20 every 10ms
+2950 close answer 1
+2950 abandon answer 1
+2950 end id3 whole
 4050 close TR_0

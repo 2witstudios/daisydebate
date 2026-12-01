@@ -39,7 +39,7 @@ import {
   type BotPhrase,
   type BotPhraseEnd,
 } from './bot-phrases';
-import { peerLineCovers } from './bot-peer-line';
+import { peerWordsAt } from './bot-peer-line';
 import { agentRuns } from './schema/agent-runs';
 import { scanBotWorkers } from './bot-worker-discovery';
 import { roundBotPublications } from './schema/round-bot-publications';
@@ -269,19 +269,28 @@ export function createBotPublicationOperations(input: {
         await requireBotSpeakingWindow(tx, scope);
       }),
     /**
-     * Whether the line holding what a peer said at `at` is in the transcript,
-     * read without a lock under the claim's own token and live lease. It
-     * grants nothing: a cross-examination answer waits on it, briefly.
+     * What capture has made of what a peer said at `at` (`peerWordsAt`): its
+     * line, no words, or nothing yet. Read without a lock under the claim's
+     * own token and live lease. It grants nothing: a cross-examination
+     * answer waits on it, briefly.
      */
     readPeerLine: (
       scope: BotPublicationScope,
       token: string,
       peers: readonly string[],
       at: string,
+      /** Where a run of brief sounds began that `at` closes; `at` itself when omitted. */
+      since: string = at,
     ) =>
       input.run(async (tx) => {
         const atMs = tryInstantMs(at);
-        if (atMs === undefined || peers.length > 255)
+        const sinceMs = tryInstantMs(since);
+        if (
+          atMs === undefined ||
+          sinceMs === undefined ||
+          sinceMs > atMs ||
+          peers.length > 255
+        )
           throw createAppError('VALIDATION');
         const [claim] = await tx
           .select()
@@ -292,7 +301,7 @@ export function createBotPublicationOperations(input: {
         const now = await readDatabaseTime(tx);
         if (claim.leaseExpiresAt.getTime() <= now.getTime())
           throw createAppError('CONFLICT', 'Publication lease expired');
-        return peerLineCovers(tx, scope, peers, new Date(atMs));
+        return peerWordsAt(tx, scope, peers, new Date(atMs), new Date(sinceMs));
       }),
     /** Writes a phrase's line as its audio starts, and rings the doorbell. */
     revealBotPhrase: (

@@ -58,9 +58,8 @@
 2365 reveal id8 room at=2027-01-15T08:00:02.365Z
 2365..2545 frames TR_0 x19 every 10ms
 2555 floor room
-2555..2755 frames TR_0 x21 every 10ms
-2765 close answer 3
-2765 abandon answer 3
-2765 frames TR_0 x1
+2555..2765 frames TR_0 x22 every 10ms
+3075 close answer 3
+3075 abandon answer 3
 3075 end id8 whole
 7355 close TR_0

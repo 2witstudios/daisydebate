@@ -17,51 +17,53 @@
 300 end id1 cut 300ms ""
 300 frames TR_0 x1
 500 peer end-of-turn peer
-500 begin id4 2000ms in=0 at=2027-01-15T08:00:00.500Z room
-500 reveal id4 room at=2027-01-15T08:00:00.500Z
-500 frames TR_0 x31
-510..740 frames TR_0 x24 every 10ms
-750 floor room
-750..790 frames TR_0 x5 every 10ms
-800 peer barge-in peer
-800 clear TR_0 queued=310
-800 end id4 cut 300ms ""
-800 frames TR_0 x1
-1000 peer end-of-turn peer
-1000 begin id5 2000ms in=0 at=2027-01-15T08:00:01.000Z room
-1000 reveal id5 room at=2027-01-15T08:00:01.000Z
-1000 frames TR_0 x31
-1010..1240 frames TR_0 x24 every 10ms
-1250 floor room
-1250..1290 frames TR_0 x5 every 10ms
-1300 peer barge-in peer
-1300..1490 frames TR_0 x20 every 10ms
-1500 floor room
-1500..1740 frames TR_0 x25 every 10ms
-1750 floor room
-1750..1790 frames TR_0 x5 every 10ms
-1800 peer sustained peer
-1800 clear TR_0 queued=310
-1800 end id5 cut 800ms "One"
-1800 frames TR_0 x1
-2600 peer end-of-turn peer
-2600 abandon answer 1
-2600 heard peer@3000
-2600 generate peer-turn peer@3000
-2600 settle answer 2
-2600 tts "One."
-2600 tts "Two."
-2600 settle tts "One."
-2600 settle tts "Two."
-2600 verify
-2600 begin id6 120ms in=0 at=2027-01-15T08:00:02.600Z room
-2600 begin id8 260ms in=120 at=2027-01-15T08:00:02.720Z room
-2600 reveal id6 room at=2027-01-15T08:00:02.600Z
-2600 frames TR_0 x31
-2610..2670 frames TR_0 x7 every 10ms
-2720 close answer 2
-2720 abandon answer 2
-2720 end id6 whole
-2720 reveal id8 room at=2027-01-15T08:00:02.720Z
-2980 end id8 whole
-6600 close TR_0
+500 heard peer@1000 brief -> unheard
+1400 begin id4 2000ms in=0 at=2027-01-15T08:00:01.400Z room
+1400 reveal id4 room at=2027-01-15T08:00:01.400Z
+1400 frames TR_0 x31
+1410..1640 frames TR_0 x24 every 10ms
+1650 floor room
+1650..1690 frames TR_0 x5 every 10ms
+1700 peer barge-in peer
+1700 clear TR_0 queued=310
+1700 end id4 cut 300ms ""
+1700 frames TR_0 x1
+1900 peer end-of-turn peer
+1900 heard peer@2000 brief -> unheard
+2800 begin id5 2000ms in=0 at=2027-01-15T08:00:02.800Z room
+2800 reveal id5 room at=2027-01-15T08:00:02.800Z
+2800 frames TR_0 x31
+2810..3040 frames TR_0 x24 every 10ms
+3050 floor room
+3050..3090 frames TR_0 x5 every 10ms
+3100 peer barge-in peer
+3100..3290 frames TR_0 x20 every 10ms
+3300 floor room
+3300..3540 frames TR_0 x25 every 10ms
+3550 floor room
+3550..3590 frames TR_0 x5 every 10ms
+3600 peer sustained peer
+3600 clear TR_0 queued=310
+3600 end id5 cut 800ms "One"
+3600 frames TR_0 x1
+4400 peer end-of-turn peer
+4400 abandon answer 1
+4400 heard peer@3000
+4400 generate peer-turn peer@3000
+4400 settle answer 2
+4400 tts "One."
+4400 tts "Two."
+4400 settle tts "One."
+4400 settle tts "Two."
+4400 verify
+4400 begin id6 120ms in=0 at=2027-01-15T08:00:04.400Z room
+4400 begin id8 260ms in=120 at=2027-01-15T08:00:04.520Z room
+4400 reveal id6 room at=2027-01-15T08:00:04.400Z
+4400 frames TR_0 x31
+4410..4470 frames TR_0 x7 every 10ms
+4520 end id6 whole
+4520 reveal id8 room at=2027-01-15T08:00:04.520Z
+4780 close answer 2
+4780 abandon answer 2
+4780 end id8 whole
+8400 close TR_0

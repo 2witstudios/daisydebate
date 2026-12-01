@@ -10,6 +10,7 @@ import {
 } from 'drizzle-orm';
 import type { BotPublicationScope } from './bot-publication-context';
 import { roundSegments } from './schema/round-segments';
+import { transcriptObservations } from './schema/transcript-segments';
 import { utterances } from './schema/utterances';
 import type { Tx } from './tx';
 
@@ -37,18 +38,23 @@ const AUTHORED_END_ALLOWANCE_MS = 500;
  * once they are in the transcript; it reads them, and never writes or
  * transcribes them.
  */
-export async function peerLineCovers(
+async function peerLineCovers(
   tx: Tx,
   scope: Pick<BotPublicationScope, 'roundId' | 'segmentId'>,
   peers: readonly string[],
   at: Date,
+  since: Date,
 ): Promise<boolean> {
   if (peers.length === 0) return false;
   const instant = sql`${at.toISOString()}::timestamptz`;
+  const first = sql`${since.toISOString()}::timestamptz`;
   const skew = sql`${CLOCK_SKEW_MS} * interval '1 millisecond'`;
-  /** A stretch from `start` lasting `durationMs` that holds the instant. */
+  /**
+   * A stretch from `start` lasting `durationMs` that holds the instant, or
+   * any of the run of sounds from `since` that the instant closes.
+   */
   const covers = (start: SQL, durationMs: AnyColumn, endAllowanceMs: number) =>
-    sql`${start} <= ${instant} + ${skew} and ${start} + (${durationMs} + ${endAllowanceMs}) * interval '1 millisecond' >= ${instant}`;
+    sql`${start} <= ${instant} + ${skew} and ${start} + (${durationMs} + ${endAllowanceMs}) * interval '1 millisecond' >= ${first}`;
   // A bot peer's phrase still on air at the instant has not been written as
   // said yet: the line before it, closed, must not stand in for its words.
   const [onAir] = await tx
@@ -105,4 +111,50 @@ export async function peerLineCovers(
     )
     .limit(1);
   return line !== undefined;
+}
+
+/** What capture has made of a peer's sound at an instant. */
+type PeerWords = 'line' | 'none' | 'pending';
+
+/**
+ * What capture has made of what a peer said at `at`: `line` once the line
+ * holding it is in the transcript (`peerLineCovers`); `none` once capture
+ * has heard that stretch of the peer's audio through and written no line
+ * for it, so it held no words (a cough, a breath); `pending` until one or
+ * the other. The heard stretch must hold the instant with the clocks'
+ * allowance to spare, so the stretch before a sound, which ends where the
+ * sound's own begins, never stands in for it.
+ *
+ * `since` is where a run of brief sounds began that the instant closes (a
+ * cough, then "yes"): the line of any of them answers for the run, and the
+ * run held no words once capture has heard its last sound through with no
+ * line for any.
+ *
+ * Capture writes a clip's line before it records the clip as heard, so the
+ * heard stretch is read first: a line read after it cannot be missed.
+ */
+export async function peerWordsAt(
+  tx: Tx,
+  scope: Pick<BotPublicationScope, 'roundId' | 'segmentId'>,
+  peers: readonly string[],
+  at: Date,
+  since: Date = at,
+): Promise<PeerWords> {
+  if (peers.length === 0) return 'pending';
+  const within = sql`${at.toISOString()}::timestamptz + ${CLOCK_SKEW_MS} * interval '1 millisecond'`;
+  const [heard] = await tx
+    .select({ id: transcriptObservations.id })
+    .from(transcriptObservations)
+    .where(
+      and(
+        eq(transcriptObservations.segmentId, scope.segmentId),
+        inArray(transcriptObservations.roundParticipantId, [...peers]),
+        eq(transcriptObservations.roundId, scope.roundId),
+        sql`${transcriptObservations.observedFrom} <= ${within}`,
+        sql`${transcriptObservations.observedUntil} >= ${within}`,
+      ),
+    )
+    .limit(1);
+  if (await peerLineCovers(tx, scope, peers, at, since)) return 'line';
+  return heard ? 'none' : 'pending';
 }

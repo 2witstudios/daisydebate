@@ -65,9 +65,8 @@
 750 floor room
 750..990 frames TR_0 x25 every 10ms
 1000 floor room
-1000..1020 frames TR_0 x3 every 10ms
-1030 close answer 6
-1030 abandon answer 6
-1030 frames TR_0 x1
+1000..1030 frames TR_0 x4 every 10ms
+1340 close answer 6
+1340 abandon answer 6
 1340 end id10 whole
 6000 close TR_0

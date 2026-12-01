@@ -166,6 +166,21 @@ export const tailWasCut = (
   const played = cut(lineId);
   return played !== null && !saidEnough(rules, played);
 };
+/**
+ * The same, for an answer's last phrase once nothing follows it: it is said
+ * again if a talk-over cut its queued tail before enough of it was heard.
+ */
+export const lastTailWasCut = (
+  state: SpeechState,
+  rules: DutyRules,
+  cut: (lineId: string) => number | null,
+) => {
+  const before = state.turn.previous;
+  if (before === null || !hasVoice(state, before)) return false;
+  const lineId = phraseAt(state, before)?.lineId;
+  const played = lineId ? cut(lineId) : null;
+  return played !== null && !saidEnough(rules, played);
+};
 /** The speech's hard stop, once read for the turn in play. */
 export const stopAt = (state: SpeechState) =>
   state.run.status === 'idle' ? null : state.run.stopAtMs;
@@ -262,6 +277,12 @@ export const openingToHold = (state: SpeechState, rules: DutyRules) => {
 /** Whether the next phrase must wait for a peer mid-turn to finish (cross-examination). */
 export const awaitsFloor = (state: SpeechState, rules: DutyRules) =>
   rules.crossEx && state.midTurn.length > 0;
+/**
+ * The interjection whose words the next phrase waits on, or null: with
+ * words it was that peer's turn, and replaces this one.
+ */
+export const interjectionToHear = (state: SpeechState) =>
+  state.duty.status === 'speaking' ? state.duty.interjection : null;
 /** Whether any of a stopped phrase's audio was heard. */
 export const heardSome = (outcome: PhraseOutcome) =>
   !outcome.complete && !outcome.segmentEnded && outcome.played > 0;

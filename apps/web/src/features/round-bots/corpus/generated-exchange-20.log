@@ -47,9 +47,8 @@
 8801 floor room
 8801..9041 frames TR_0 x25 every 10ms
 9051 floor room
-9051..9111 frames TR_0 x7 every 10ms
-9121 close answer 1
-9121 abandon answer 1
-9121 frames TR_0 x1
+9051..9121 frames TR_0 x8 every 10ms
+9431 close answer 1
+9431 abandon answer 1
 9431 end id6 whole
 12811 close TR_0

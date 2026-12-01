@@ -22,9 +22,9 @@
 3000 reveal id1 room at=2027-01-15T08:00:03.000Z
 3000 frames TR_0 x31
 3010..3070 frames TR_0 x7 every 10ms
-3120 close answer 2
-3120 abandon answer 2
 3120 end id1 whole
 3120 reveal id3 room at=2027-01-15T08:00:03.120Z
+3380 close answer 2
+3380 abandon answer 2
 3380 end id3 whole
 6000 close TR_0

@@ -43,35 +43,35 @@
 3137 settle tts "Three."
 3137 begin id12 80ms in=138 at=2027-01-15T08:00:03.275Z room
 3165 frames TR_0 x8
-3275 failed generate Error
-3275 close answer 3
-3275 abandon answer 3
 3275 end id10 whole
 3275 end -> CONFLICT/bot-room-changed
 3275 reveal id12 room at=2027-01-15T08:00:03.275Z
+3355 failed generate Error
+3355 close answer 3
+3355 abandon answer 3
 3355 end id12 whole
-11275 generate unanswered
-11275 settle answer 4
-11375 tts "One."
-11375 settle tts "One."
-11375 verify
-11375 begin id14 120ms in=0 at=2027-01-15T08:00:11.375Z room
-11375 reveal id14 room at=2027-01-15T08:00:11.375Z
-11375 frames TR_0 x12
-11495 end id14 whole
-11536 tts "Two."
-11536 settle tts "Two."
-11536 begin id16 260ms in=0 at=2027-01-15T08:00:11.536Z room
-11536 reveal id16 room at=2027-01-15T08:00:11.536Z
-11536 frames TR_0 x26
-11796 end id16 whole
-11797 tts "Three."
-11797 settle tts "Three."
-11797 failed generate Error
-11797 close answer 4
-11797 abandon answer 4
-11797 begin id18 80ms in=0 at=2027-01-15T08:00:11.797Z room
-11797 reveal id18 room at=2027-01-15T08:00:11.797Z
-11797 frames TR_0 x8
-11877 end id18 whole
+11355 generate unanswered
+11355 settle answer 4
+11455 tts "One."
+11455 settle tts "One."
+11455 verify
+11455 begin id14 120ms in=0 at=2027-01-15T08:00:11.455Z room
+11455 reveal id14 room at=2027-01-15T08:00:11.455Z
+11455 frames TR_0 x12
+11575 end id14 whole
+11616 tts "Two."
+11616 settle tts "Two."
+11616 begin id16 260ms in=0 at=2027-01-15T08:00:11.616Z room
+11616 reveal id16 room at=2027-01-15T08:00:11.616Z
+11616 frames TR_0 x26
+11876 end id16 whole
+11877 tts "Three."
+11877 settle tts "Three."
+11877 begin id18 80ms in=0 at=2027-01-15T08:00:11.877Z room
+11877 reveal id18 room at=2027-01-15T08:00:11.877Z
+11877 frames TR_0 x8
+11957 failed generate Error
+11957 close answer 4
+11957 abandon answer 4
+11957 end id18 whole
 12415 close TR_0

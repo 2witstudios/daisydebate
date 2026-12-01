@@ -1,0 +1,27 @@
+0 peer end-of-turn peer
+0 heard peer@1000
+0 generate peer-turn peer@1000
+0 settle answer 1
+0 tts "No it does not."
+0 settle tts "No it does not."
+0 verify
+0 verify
+0 token
+0 join TR_0
+0 begin id1 400ms in=0 at=2027-01-15T08:00:00.000Z room
+0 reveal id1 room at=2027-01-15T08:00:00.000Z
+0 frames TR_0 x31
+10..90 frames TR_0 x9 every 10ms
+150 peer speech-start peer
+150 clear TR_0 queued=250
+400 peer end-of-turn peer
+400 heard peer@2000 brief -> unheard
+400 end id1 cut 150ms "No"
+1300 begin id4 400ms in=0 at=2027-01-15T08:00:01.300Z room
+1300 reveal id4 room at=2027-01-15T08:00:01.300Z
+1300 frames TR_0 x31
+1310..1390 frames TR_0 x9 every 10ms
+1700 close answer 1
+1700 abandon answer 1
+1700 end id4 whole
+3400 close TR_0

@@ -477,6 +477,9 @@ function logText(lines: readonly Line[]): string {
   return `${out.join('\n')}\n`;
 }
 
+/** How long after a brief sound's turn ends capture's line for it lands, and its account of no words. */
+const HEARD_AFTER_MS = 600;
+const NO_WORDS_AFTER_MS = 900;
 type Claim = ReturnType<ReturnType<typeof createBotPublisher>>;
 /** The virtual clock, counting the waits the stubs and the script arm: not the bot's. */
 type Clock = ReturnType<typeof virtualClock> & { stubbed: number };
@@ -592,6 +595,8 @@ async function runSpeaker(
   let spokeUntilMs = 0;
   /** The ended turns, by the instant their peer last spoke, that held no words. */
   const wordless = new Set<number>();
+  /** When capture's account of each brief sound lands, once it was first asked for. */
+  const accounted = new Map<number, number>();
   const speaker = createBotSpeaker({
     claim: {
       scope: scopeOf(),
@@ -654,12 +659,23 @@ async function runSpeaker(
         },
       };
     },
-    heard: async ({ peer, spokeUntilMs: until, brief }) => {
+    heard: async ({ peer, spokeUntilMs: until, brief }, signal) => {
       const words = wordless.has(until) ? 'unheard' : 'heard';
       // A turn's worth of speech logs as it always did.
       log(
         `heard ${peer}@${until}${brief ? ' brief' : ''}${words === 'unheard' ? ' -> unheard' : ''}`,
       );
+      if (!brief) return words;
+      // Capture takes a moment over a brief sound: its line lands sooner
+      // than its account of a sound that held no words. Asked again later,
+      // the answer is already there.
+      const landsAt =
+        accounted.get(until) ??
+        clock.nowMs() +
+          (words === 'heard' ? HEARD_AFTER_MS : NO_WORDS_AFTER_MS);
+      accounted.set(until, landsAt);
+      if (landsAt > clock.nowMs())
+        await stubWait(clock, clock.sleep(landsAt - clock.nowMs(), signal));
       return words;
     },
     waits: clock,

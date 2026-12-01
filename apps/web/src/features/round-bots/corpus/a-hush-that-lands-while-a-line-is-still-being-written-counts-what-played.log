@@ -1,0 +1,29 @@
+0 peer end-of-turn peer
+0 heard peer@1000
+0 generate peer-turn peer@1000
+0 settle answer 1
+0 tts "Mostly heard."
+0 tts "Then this."
+0 settle tts "Mostly heard."
+0 settle tts "Then this."
+0 verify
+0 verify
+0 token
+0 join TR_0
+0 begin id1 400ms in=0 at=2027-01-15T08:00:00.000Z room
+0 begin id3 300ms in=400 at=2027-01-15T08:00:00.400Z room
+0 reveal id1 room at=2027-01-15T08:00:00.000Z
+0 frames TR_0 x31
+10..90 frames TR_0 x9 every 10ms
+350 peer barge-in peer
+350 clear TR_0 queued=50
+400 end id1 cut 350ms "Mostly"
+600 peer end-of-turn peer
+600 heard peer@2000 brief -> unheard
+1500 begin id3 300ms in=0 at=2027-01-15T08:00:01.500Z room
+1500 reveal id3 room at=2027-01-15T08:00:01.500Z
+1500 frames TR_0 x30
+1800 close answer 1
+1800 abandon answer 1
+1800 end id3 whole
+3600 close TR_0

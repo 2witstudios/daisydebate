@@ -6,21 +6,28 @@ import { scope } from './bot-scope.test-support';
 
 setupRitewayBun();
 
-/** A wait over a transcript in which the peer's line appears at `landsAtMs`. */
+/**
+ * A wait over a transcript in which the peer's line appears at `landsAtMs`,
+ * or in which capture says at `noneAtMs` that the sound held no words.
+ */
 function waiting(
   landsAtMs: number,
   mode: 'reads' | 'fails' | 'hangs' = 'reads',
+  noneAtMs = Infinity,
 ) {
   const clock = virtualClock();
   const reads: string[] = [];
   const outcomes: string[] = [];
   const wait = createPeerLineWait({
     claim: { scope, token: 'memory-only' },
-    readPeerLine: async (_scope, _token, peers, since) => {
-      reads.push(`${peers.join()}@${instantMs(since)}`);
+    readPeerLine: async (_scope, _token, peers, at, since) => {
+      reads.push(
+        `${peers.join()}@${instantMs(at)}${since === undefined ? '' : ` since ${instantMs(since)}`}`,
+      );
       if (mode === 'fails') throw new Error('pool refused');
       if (mode === 'hangs') await new Promise(() => undefined);
-      return clock.nowMs() >= landsAtMs;
+      if (clock.nowMs() >= landsAtMs) return 'line';
+      return clock.nowMs() >= noneAtMs ? 'none' : 'pending';
     },
     sleep: clock.sleep,
     monotonicNowMs: clock.nowMs,
@@ -28,8 +35,22 @@ function waiting(
       outcomes.push(`${operation}:${fields.durationMs}:${fields.roundId}`),
   });
   return {
-    wait: (signal = new AbortController().signal, brief = false) =>
-      clock.run(wait({ peer: 'peer', spokeUntilMs: 100_000, brief }, signal)),
+    wait: (
+      signal = new AbortController().signal,
+      brief = false,
+      sinceMs?: number,
+    ) =>
+      clock.run(
+        wait(
+          {
+            peer: 'peer',
+            spokeUntilMs: 100_000,
+            brief,
+            ...(sinceMs === undefined ? {} : { sinceMs }),
+          },
+          signal,
+        ),
+      ),
     reads,
     outcomes,
   };
@@ -96,6 +117,45 @@ test('a brief turn is waited for less: it may be only a sound', async () => {
   });
 });
 
+test('a sound capture heard through and wrote no line for is unheard at once', async () => {
+  const cough = waiting(Infinity, 'reads', 700);
+  const late = waiting(400, 'reads', 700);
+  assert({
+    given:
+      'a brief sound that capture says held no words 700 ms after it ended, and one whose line landed first',
+    should:
+      'call the first unheard as soon as capture says so, without waiting out the cap, and hear the second',
+    actual: [
+      await cough.wait(undefined, true),
+      cough.outcomes,
+      await late.wait(undefined, true),
+      late.outcomes,
+    ],
+    expected: [
+      'unheard',
+      ['line.none:700:round'],
+      'heard',
+      ['line.line:400:round'],
+    ],
+  });
+  const run = waiting(300);
+  assert({
+    given:
+      'a brief sound that closes a run of them begun at an earlier instant',
+    should: 'read for words from the first of the run on',
+    actual: [await run.wait(undefined, true, 98_000), run.reads[0]],
+    expected: ['heard', 'peer@100000 since 98000'],
+  });
+  const turn = waiting(Infinity, 'reads', 1200);
+  assert({
+    given: 'a whole turn whose last clip held no words',
+    should:
+      'let the answer go ahead unheard then, rather than at the four-second cap',
+    actual: [await turn.wait(), turn.outcomes],
+    expected: ['unheard', ['line.none:1200:round']],
+  });
+});
+
 test('a failing read is asked again; a dropped turn or a failing trace fails nothing', async () => {
   const unread = waiting(Infinity, 'fails');
   await unread.wait();
@@ -111,7 +171,7 @@ test('a failing read is asked again; a dropped turn or a failing trace fails not
   const clock = virtualClock();
   const wait = createPeerLineWait({
     claim: { scope, token: 'memory-only' },
-    readPeerLine: async () => true,
+    readPeerLine: async () => 'line',
     sleep: clock.sleep,
     monotonicNowMs: clock.nowMs,
     observed: () => {

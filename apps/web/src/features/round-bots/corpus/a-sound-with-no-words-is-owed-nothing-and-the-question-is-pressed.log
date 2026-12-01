@@ -2,8 +2,6 @@
 0 settle answer 1
 0 tts "Question?"
 0 settle tts "Question?"
-0 close answer 1
-0 abandon answer 1
 0 verify
 0 verify
 0 token
@@ -11,19 +9,21 @@
 0 begin id1 120ms in=0 at=2027-01-15T08:00:00.000Z room
 0 reveal id1 room at=2027-01-15T08:00:00.000Z
 0 frames TR_0 x12
+120 close answer 1
+120 abandon answer 1
 120 end id1 whole
 1000 peer speech-start peer
 1350 peer end-of-turn peer
 1350 heard peer@1000 brief -> unheard
-9350 generate unanswered
-9350 settle answer 2
-9350 tts "Well?"
-9350 settle tts "Well?"
-9350 close answer 2
-9350 abandon answer 2
-9350 verify
-9350 begin id4 120ms in=0 at=2027-01-15T08:00:09.350Z room
-9350 reveal id4 room at=2027-01-15T08:00:09.350Z
-9350 frames TR_0 x12
-9470 end id4 whole
+10250 generate unanswered
+10250 settle answer 2
+10250 tts "Well?"
+10250 settle tts "Well?"
+10250 verify
+10250 begin id4 120ms in=0 at=2027-01-15T08:00:10.250Z room
+10250 reveal id4 room at=2027-01-15T08:00:10.250Z
+10250 frames TR_0 x12
+10350 abandon answer 2
+10350 clear TR_0 queued=20
+10350 end id4 cut 100ms ""
 10350 close TR_0

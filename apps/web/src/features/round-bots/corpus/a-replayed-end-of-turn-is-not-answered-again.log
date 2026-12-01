@@ -15,10 +15,10 @@
 0 reveal id1 room at=2027-01-15T08:00:00.000Z
 0 frames TR_0 x31
 10..70 frames TR_0 x7 every 10ms
-120 close answer 1
-120 abandon answer 1
 120 end id1 whole
 120 reveal id3 room at=2027-01-15T08:00:00.120Z
+380 close answer 1
+380 abandon answer 1
 380 end id3 whole
 3000 peer end-of-turn peer again
 6000 peer end-of-turn peer
@@ -35,9 +35,9 @@
 6000 reveal id6 room at=2027-01-15T08:00:06.000Z
 6000 frames TR_0 x31
 6010..6070 frames TR_0 x7 every 10ms
-6120 close answer 2
-6120 abandon answer 2
 6120 end id6 whole
 6120 reveal id8 room at=2027-01-15T08:00:06.120Z
+6380 close answer 2
+6380 abandon answer 2
 6380 end id8 whole
 9000 close TR_0

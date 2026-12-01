@@ -32,9 +32,9 @@
 505 reveal id6 room at=2027-01-15T08:00:00.505Z
 505 frames TR_0 x31
 515..575 frames TR_0 x7 every 10ms
-625 close answer 2
-625 abandon answer 2
 625 end id6 whole
 625 reveal id8 room at=2027-01-15T08:00:00.625Z
+885 close answer 2
+885 abandon answer 2
 885 end id8 whole
 3505 close TR_0

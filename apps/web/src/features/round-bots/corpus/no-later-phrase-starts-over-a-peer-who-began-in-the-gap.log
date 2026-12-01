@@ -52,9 +52,8 @@
 1005..1065 frames TR_0 x7 every 10ms
 1075 end id14 whole
 1075 reveal id16 room at=2027-01-15T08:00:01.075Z
-1075..1155 frames TR_0 x9 every 10ms
-1165 close answer 2
-1165 abandon answer 2
-1165 frames TR_0 x1
+1075..1165 frames TR_0 x10 every 10ms
+1475 close answer 2
+1475 abandon answer 2
 1475 end id16 whole
 3615 close TR_0

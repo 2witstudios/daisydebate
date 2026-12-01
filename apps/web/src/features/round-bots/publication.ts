@@ -1,7 +1,7 @@
 import { instantMs } from '@daisy/clock';
 import type { BotPublicationScope } from '@daisy/db/bot-publication';
 import { createAppError } from '@daisy/errors';
-import { lineClosed, lineTailCut } from './model/line-ledger';
+import { lineClosed, lineCredit, lineTailCut } from './model/line-ledger';
 import {
   emptyPublisher,
   localInstant,
@@ -231,8 +231,15 @@ export function createBotPublisher(input: Input) {
        * queued tail was cut since (0 to 1), or null when it was not cut.
        */
       tailCut: (phraseId: string) => lineTailCut(shell.state.lines, phraseId),
+      /**
+       * How much of a phrase's audio played, 0 to 1: what was handed over,
+       * less what a clear dropped from the queue.
+       */
+      played: (phraseId: string) => lineCredit(shell.state.lines, phraseId),
       /** Whether audio handed over is still playing out of the queue. */
       audible: () => (native(shell)?.queuedMs() ?? 0) > 0,
+      /** How long the audio handed over still takes to play out. */
+      queuedMs: () => native(shell)?.queuedMs() ?? 0,
       /** Drops whatever is still queued: a barge-in on a tail is silent at once. */
       silence: on({ type: 'silence' }),
       /** Ends the claim: silences it, closes every played line, then leaves. */

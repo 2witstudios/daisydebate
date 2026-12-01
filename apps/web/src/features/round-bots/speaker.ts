@@ -1,5 +1,5 @@
 import type { BotPublicationScope } from '@daisy/db/bot-publication';
-import { createAppError } from '@daisy/errors';
+import { createAppError, isAppError } from '@daisy/errors';
 import type { Waits } from '@daisy/clock';
 import { retryPauseMs, type DutyEvent, type Owed } from './duty';
 import {
@@ -13,6 +13,8 @@ import {
   needsLine,
   openingToHold,
   awaitsFloor,
+  interjectionToHear,
+  lastTailWasCut,
   phraseVerdict,
   heardSome,
   reportsCut,
@@ -54,8 +56,6 @@ type Generated = Answer<{
   readonly abandon: () => void;
 };
 const STOPPED = 'Bot publication stopped before the phrase was sent';
-/** A publish that a peer's talk-over silenced: the turn goes on from that phrase. */
-const HUSHED: unique symbol = Symbol('hushed');
 /** How many ended peer turns the timing trace remembers. */
 const TRACED_TURNS = 8;
 /** What the seat's hearing reports about one peer. */
@@ -118,8 +118,9 @@ export function createBotSpeaker(input: {
   ) => Promise<Generated>;
   /**
    * Resolves `heard` once that peer's own words up to `spokeUntilMs` are in
-   * the transcript, or `unheard` once it has waited long enough (sooner for
-   * a `brief` turn, which may hold none); it never rejects.
+   * the transcript, or `unheard` once capture says the sound held none or
+   * the wait has run long enough (sooner for a `brief` sound, which may
+   * hold none); it never rejects.
    */
   readonly heard: (
     turn: Extract<Owed, { kind: 'peer-turn' }>,
@@ -143,7 +144,9 @@ export function createBotSpeaker(input: {
     | 'deadline'
     | 'lineClosed'
     | 'tailCut'
+    | 'played'
     | 'audible'
+    | 'queuedMs'
     | 'silence'
     | 'writeAhead'
     | 'discard'
@@ -351,14 +354,31 @@ export function createBotSpeaker(input: {
       signal.removeEventListener('abort', stop);
     }
   };
-  /** Waits while the state says a peer holds the floor. */
+  /**
+   * Waits while the state says a peer holds the floor, and then for the
+   * words of an interjection: with words it was that peer's turn, and the
+   * duty stops this one.
+   */
   const floorClear = async (signal: AbortSignal) => {
-    while (awaitsFloor(state, rules))
-      await unlessStopped(
-        new Promise<void>((resolve) => floorWaiters.push(resolve)),
+    for (;;) {
+      while (awaitsFloor(state, rules))
+        await unlessStopped(
+          new Promise<void>((resolve) => floorWaiters.push(resolve)),
+          signal,
+        );
+      if (signal.aborted) throw createAppError('CONFLICT', STOPPED);
+      const cutIn = interjectionToHear(state);
+      if (cutIn === null) return;
+      const words = await unlessStopped(
+        input.heard({ kind: 'peer-turn', ...cutIn, brief: true }, signal),
         signal,
       );
-    if (signal.aborted) throw createAppError('CONFLICT', STOPPED);
+      apply({
+        type: 'interjection-heard',
+        spokeUntilMs: cutIn.spokeUntilMs,
+        worded: words === 'heard',
+      });
+    }
   };
   const speak = async (signal: AbortSignal) => {
     const index = state.turn.cursor;
@@ -385,6 +405,21 @@ export function createBotSpeaker(input: {
     } finally {
       record({ type: 'publishing', active: false });
     }
+  };
+  /**
+   * Waits until the audio handed over has played out. A turn's last phrase
+   * is handed over before it is heard: a talk-over in that last moment is a
+   * talk-over like any other, so the turn is not over until then.
+   */
+  const playedOut = async (signal: AbortSignal) => {
+    for (
+      let ms = input.publication.queuedMs();
+      ms > 0 && !signal.aborted;
+      ms = input.publication.queuedMs()
+    )
+      // At least one frame: the queue drains a frame at a time.
+      await unlessStopped(input.waits.sleep(Math.max(10, ms), signal), signal);
+    if (signal.aborted) throw createAppError('CONFLICT', STOPPED);
   };
   /** Steps back to a phrase whose queued tail was cut, to say it again; whether it did. */
   const stepBackIfTailCut = () => {
@@ -454,6 +489,14 @@ export function createBotSpeaker(input: {
         case 'settle-language':
           throw createAppError('CONFLICT', STOPPED);
         case 'finish': {
+          if (crossEx) {
+            await playedOut(signal);
+            // Its last phrase was talked over before it was heard.
+            if (lastTailWasCut(state, rules, input.publication.tailCut)) {
+              record({ type: 'tail-cut', generation });
+              continue;
+            }
+          }
           dropAhead();
           const cut = phrases.cutBy();
           if (cut && reportsCut(state)) {
@@ -485,11 +528,14 @@ export function createBotSpeaker(input: {
           work('synthesize');
           voiceAhead(phrases, signal);
           await holdOpening(signal);
+          await due;
+          // Nothing is awaited between the floor being free and the audio
+          // being asked for: a peer who starts in between is never talked
+          // over.
           await floorClear(signal);
           // A tail silenced while the turn waited is said again first.
           if (stepBackIfTailCut()) continue;
           work('publish');
-          await due;
           // From the peer's last word, or from the start of a turn the seat
           // opened itself, to this request for audio.
           const waitedMs = since(
@@ -507,16 +553,23 @@ export function createBotSpeaker(input: {
           const speaking = speak(AbortSignal.any([signal, hush.signal]));
           prepareAhead(state.turn.cursor + 1);
           const outcome = await speaking
-            .catch((error: unknown): typeof HUSHED => {
+            .catch((error: unknown) => {
+              // A hush can land before the publish has an outcome to give
+              // (its line still being written): what played of it then is
+              // the publisher's own account. Any other failure is a failure.
+              const lineId = phraseAt(state, state.turn.cursor)?.lineId;
+              if (hushed() && isAppError(error) && error.code === 'CONFLICT')
+                return {
+                  complete: false as const,
+                  segmentEnded: false as const,
+                  played: lineId ? input.publication.played(lineId) : 0,
+                };
               stepBackIfTailCut();
-              if (hushed()) return HUSHED;
               throw error;
             })
             .finally(() => {
               if (phraseStop === hush) phraseStop = null;
             });
-          // Hushed before a frame of it played: it waits for the floor.
-          if (outcome === HUSHED) continue;
           if (!current.started && (outcome.complete || heardSome(outcome))) {
             current.started = true;
             observe('answer.started', waitedMs);

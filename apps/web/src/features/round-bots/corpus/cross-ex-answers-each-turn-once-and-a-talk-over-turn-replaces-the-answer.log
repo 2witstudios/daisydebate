@@ -52,10 +52,9 @@
 1490..1550 frames TR_0 x7 every 10ms
 1560 end id14 whole
 1560 reveal id16 room at=2027-01-15T08:00:01.560Z
-1560..1640 frames TR_0 x9 every 10ms
-1650 close answer 2
-1650 abandon answer 2
-1650 frames TR_0 x1
+1560..1650 frames TR_0 x10 every 10ms
+1960 close answer 2
+1960 abandon answer 2
 1960 end id16 whole
 4100 peer end-of-turn peer
 4100 heard peer@2000
@@ -87,9 +86,8 @@
 4490..4550 frames TR_0 x7 every 10ms
 4560 end id22 whole
 4560 reveal id24 room at=2027-01-15T08:00:04.560Z
-4560..4640 frames TR_0 x9 every 10ms
-4650 close answer 3
-4650 abandon answer 3
-4650 frames TR_0 x1
+4560..4650 frames TR_0 x10 every 10ms
+4960 close answer 3
+4960 abandon answer 3
 4960 end id24 whole
 7100 close TR_0

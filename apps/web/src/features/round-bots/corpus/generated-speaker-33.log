@@ -116,9 +116,9 @@
 4099 begin id35 120ms in=214 at=2027-01-15T08:00:04.313Z room
 4099 frames TR_1 x9
 4103..4123 frames TR_1 x3 every 10ms
-4313 close answer 4
-4313 abandon answer 4
 4313 end id33 whole
 4313 reveal id35 room at=2027-01-15T08:00:04.313Z
+4433 close answer 4
+4433 abandon answer 4
 4433 end id35 whole
 11857 close TR_1

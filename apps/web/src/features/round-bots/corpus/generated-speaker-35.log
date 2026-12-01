@@ -20,8 +20,6 @@
 428 settle answer 3
 678 tts "One."
 678 settle tts "One."
-678 close answer 3
-678 abandon answer 3
 678 verify
 678 verify
 678 token
@@ -29,23 +27,25 @@
 678 begin id1 120ms in=0 at=2027-01-15T08:00:00.678Z room
 678 reveal id1 room at=2027-01-15T08:00:00.678Z
 678 frames TR_0 x12
+798 close answer 3
+798 abandon answer 3
 798 end id1 whole
-8678 generate unanswered
-8678 settle answer 4
-8718 settle answer 4 -> Error
-8718 failed generate Error
-8918 settle answer 4
-9168 tts "One."
-9168 settle tts "One."
-9168 verify
-9168 begin id4 120ms in=0 at=2027-01-15T08:00:09.168Z room
-9168 begin -> Error
-9268 begin id4 120ms in=0 at=2027-01-15T08:00:09.168Z room
-9268 reveal id4 room at=2027-01-15T08:00:09.268Z
-9268 frames TR_0 x12
-9308 reveal -> Error
-9408 reveal id4 room at=2027-01-15T08:00:09.268Z
-9508 close answer 4
-9508 abandon answer 4
-9508 end id4 whole
+8798 generate unanswered
+8798 settle answer 4
+8838 settle answer 4 -> Error
+8838 failed generate Error
+9038 settle answer 4
+9288 tts "One."
+9288 settle tts "One."
+9288 verify
+9288 begin id4 120ms in=0 at=2027-01-15T08:00:09.288Z room
+9288 begin -> Error
+9388 begin id4 120ms in=0 at=2027-01-15T08:00:09.288Z room
+9388 reveal id4 room at=2027-01-15T08:00:09.388Z
+9388 frames TR_0 x12
+9428 reveal -> Error
+9528 reveal id4 room at=2027-01-15T08:00:09.388Z
+9628 close answer 4
+9628 abandon answer 4
+9628 end id4 whole
 11007 close TR_0

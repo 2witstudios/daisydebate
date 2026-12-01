@@ -30,10 +30,10 @@
 2807..3187 frames TR_0 x39 every 10ms
 3197 floor room
 3197..3207 frames TR_0 x2 every 10ms
-3257 close answer 2
-3257 abandon answer 2
 3257 end id4 whole
 3257 reveal id6 room at=2027-01-15T08:00:03.257Z
+3517 close answer 2
+3517 abandon answer 2
 3517 end id6 whole
 6603 peer speech-start peer
 6603 peer end-of-turn peer

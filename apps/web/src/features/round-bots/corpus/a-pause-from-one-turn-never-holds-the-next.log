@@ -18,9 +18,9 @@
 100 reveal id1 room at=2027-01-15T08:00:00.100Z
 100 frames TR_0 x31
 110..170 frames TR_0 x7 every 10ms
-220 close answer 2
-220 abandon answer 2
 220 end id1 whole
 220 reveal id3 room at=2027-01-15T08:00:00.220Z
+480 close answer 2
+480 abandon answer 2
 480 end id3 whole
 3100 close TR_0

@@ -2,8 +2,6 @@
 0 settle answer 1
 0 tts "Question?"
 0 settle tts "Question?"
-0 close answer 1
-0 abandon answer 1
 0 verify
 0 verify
 0 token
@@ -11,6 +9,8 @@
 0 begin id1 120ms in=0 at=2027-01-15T08:00:00.000Z room
 0 reveal id1 room at=2027-01-15T08:00:00.000Z
 0 frames TR_0 x12
+120 close answer 1
+120 abandon answer 1
 120 end id1 whole
 1000 peer end-of-turn peer
 1000 heard peer@1000
@@ -23,11 +23,11 @@
 9000 settle answer 3
 9000 tts "Well?"
 9000 settle tts "Well?"
-9000 close answer 3
-9000 abandon answer 3
 9000 verify
 9000 begin id4 120ms in=0 at=2027-01-15T08:00:09.000Z room
 9000 reveal id4 room at=2027-01-15T08:00:09.000Z
 9000 frames TR_0 x12
+9120 close answer 3
+9120 abandon answer 3
 9120 end id4 whole
 10000 close TR_0

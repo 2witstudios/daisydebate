@@ -89,9 +89,9 @@
 3031..3381 frames TR_0 x36 every 10ms
 3391 floor room
 3391 frames TR_0 x1
-3451 close answer 6
-3451 abandon answer 6
 3451 end id12 whole
 3451 reveal id14 room at=2027-01-15T08:00:03.451Z
+3701 close answer 6
+3701 abandon answer 6
 3701 end id14 whole
 6210 close TR_0

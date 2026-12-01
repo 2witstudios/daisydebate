@@ -1,0 +1,32 @@
+0 peer end-of-turn peer
+0 heard peer@1000
+0 generate peer-turn peer@1000
+0 settle answer 1
+0 tts "One long sentence said."
+0 settle tts "One long sentence said."
+0 verify
+10 peer speech-start peer
+910 peer end-of-turn peer
+910 abandon answer 1
+910 heard peer@2000
+910 generate peer-turn peer@2000
+910 settle answer 2
+910 tts "One."
+910 tts "Two."
+910 settle tts "One."
+910 settle tts "Two."
+910 verify
+940 verify
+940 token
+940 join TR_0
+940 begin id3 120ms in=0 at=2027-01-15T08:00:00.970Z room
+940 begin id5 260ms in=120 at=2027-01-15T08:00:01.090Z room
+940 reveal id3 room at=2027-01-15T08:00:00.970Z
+940 frames TR_0 x31
+950..1010 frames TR_0 x7 every 10ms
+1060 end id3 whole
+1060 reveal id5 room at=2027-01-15T08:00:01.090Z
+1320 close answer 2
+1320 abandon answer 2
+1320 end id5 whole
+3910 close TR_0

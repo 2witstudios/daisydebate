@@ -21,9 +21,9 @@
 6000 reveal id1 room at=2027-01-15T08:00:06.000Z
 6000 frames TR_0 x31
 6010..6070 frames TR_0 x7 every 10ms
-6120 close answer 3
-6120 abandon answer 3
 6120 end id1 whole
 6120 reveal id3 room at=2027-01-15T08:00:06.120Z
+6380 close answer 3
+6380 abandon answer 3
 6380 end id3 whole
 9000 close TR_0

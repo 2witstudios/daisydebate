@@ -44,9 +44,9 @@
 6307..6547 frames TR_0 x25 every 10ms
 6557 floor room
 6557..6797 frames TR_0 x25 every 10ms
-6807 close answer 2
-6807 abandon answer 2
 6807 floor room
 6807 frames TR_0 x1
+7117 close answer 2
+7117 abandon answer 2
 7117 end id5 whole
 11397 close TR_0

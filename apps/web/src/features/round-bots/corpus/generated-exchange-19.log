@@ -81,9 +81,8 @@
 4681 reveal id14 room at=2027-01-15T08:00:04.681Z
 4681..4861 frames TR_0 x19 every 10ms
 4871 floor room
-4871..4961 frames TR_0 x10 every 10ms
-4971 close answer 2
-4971 abandon answer 2
-4971 frames TR_0 x1
+4871..4971 frames TR_0 x11 every 10ms
+5281 close answer 2
+5281 abandon answer 2
 5281 end id14 whole
 7381 close TR_0

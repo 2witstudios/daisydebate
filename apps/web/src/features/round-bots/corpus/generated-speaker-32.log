@@ -40,35 +40,35 @@
 1090 reveal id11 room at=2027-01-15T08:00:01.090Z
 1090 frames TR_0 x31
 1100..1120 frames TR_0 x3 every 10ms
-1350 failed generate Error
-1350 close answer 3
-1350 abandon answer 3
 1350 end id11 whole
 1350 reveal id13 room at=2027-01-15T08:00:01.350Z
+1430 failed generate Error
+1430 close answer 3
+1430 abandon answer 3
 1430 end id13 whole
-9350 generate unanswered
-9350 settle answer 4
-9350 tts "One."
-9350 tts "Two."
-9350 tts "Three."
-9350 settle tts "One."
-9350 settle tts "Two."
-9350 settle tts "Three."
-9350 verify
-9350 begin id16 120ms in=0 at=2027-01-15T08:00:09.350Z room
-9350 begin id18 260ms in=120 at=2027-01-15T08:00:09.470Z room
-9350 reveal id16 room at=2027-01-15T08:00:09.350Z
-9350 begin id20 80ms in=380 at=2027-01-15T08:00:09.730Z room
-9350 frames TR_0 x31
-9360..9420 frames TR_0 x7 every 10ms
-9470 end id16 whole
-9470 reveal id18 room at=2027-01-15T08:00:09.470Z
-9470 frames TR_0 x5
-9480..9500 frames TR_0 x3 every 10ms
-9730 failed generate Error
-9730 close answer 4
-9730 abandon answer 4
-9730 end id18 whole
-9730 reveal id20 room at=2027-01-15T08:00:09.730Z
-9810 end id20 whole
+9430 generate unanswered
+9430 settle answer 4
+9430 tts "One."
+9430 tts "Two."
+9430 tts "Three."
+9430 settle tts "One."
+9430 settle tts "Two."
+9430 settle tts "Three."
+9430 verify
+9430 begin id16 120ms in=0 at=2027-01-15T08:00:09.430Z room
+9430 begin id18 260ms in=120 at=2027-01-15T08:00:09.550Z room
+9430 reveal id16 room at=2027-01-15T08:00:09.430Z
+9430 begin id20 80ms in=380 at=2027-01-15T08:00:09.810Z room
+9430 frames TR_0 x31
+9440..9500 frames TR_0 x7 every 10ms
+9550 end id16 whole
+9550 reveal id18 room at=2027-01-15T08:00:09.550Z
+9550 frames TR_0 x5
+9560..9580 frames TR_0 x3 every 10ms
+9810 end id18 whole
+9810 reveal id20 room at=2027-01-15T08:00:09.810Z
+9890 failed generate Error
+9890 close answer 4
+9890 abandon answer 4
+9890 end id20 whole
 11873 close TR_0

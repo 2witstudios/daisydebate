@@ -16,9 +16,9 @@
 200 reveal id5 room at=2027-01-15T08:00:00.200Z
 200 frames TR_0 x31
 210..270 frames TR_0 x7 every 10ms
-320 close answer 1
-320 abandon answer 1
 320 end id5 whole
 320 reveal id3 room at=2027-01-15T08:00:00.320Z
+580 close answer 1
+580 abandon answer 1
 580 end id3 whole
 6500 close TR_0

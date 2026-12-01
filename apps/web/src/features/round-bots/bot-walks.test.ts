@@ -385,7 +385,7 @@ function interjections(draw: Draw): CorpusScript {
       { advance: 100 + draw(400) },
       { peer: 'end-of-turn', spokeForMs: 150 + draw(540), wordless: true },
     );
-  steps.push({ advance: totalMs * 3 + 2000 });
+  steps.push({ advance: totalMs * 3 + 5000 });
   return {
     kind: 'speaker',
     name: 'interjections',
@@ -571,9 +571,9 @@ describe('the bot’s generated walks (R4.3)', () => {
       given:
         'an asking seat whose question meets a minute of silence and no pulse',
       should:
-        'press it once when the silence timer runs out, ask another once when that meets silence too, and then only wait',
+        'press it once when the silence timer runs out, counted from when each question finished playing, ask another once when that meets silence too, and then only wait',
       actual: of(facts, 'generate').map((fact) => `${fact.to}@${fact.at}`),
-      expected: ['opening@0', 'unanswered@8000', 'unanswered-again@16000'],
+      expected: ['opening@0', 'unanswered@8200', 'unanswered-again@16400'],
     });
   });
 });

@@ -82,20 +82,20 @@
 1070 settle tts "Five."
 1070 begin id28 120ms in=180 at=2027-01-15T08:00:01.250Z room
 1150 frames TR_0 x12
-1250 failed generate Error
-1250 close answer 4
-1250 abandon answer 4
 1250 end id26 whole
 1250 reveal id28 room at=2027-01-15T08:00:01.250Z
+1370 failed generate Error
+1370 close answer 4
+1370 abandon answer 4
 1370 end id28 whole
-9250 generate unanswered
-9250 settle answer 5
-9400 tts "One."
-9400 tts "Two."
-9400 tts "Three."
-9400 settle tts "One."
-9400 settle tts "Two."
-9400 settle tts "Three."
-9400 abandon answer 5
-9400 verify
+9370 generate unanswered
+9370 settle answer 5
+9520 tts "One."
+9520 tts "Two."
+9520 tts "Three."
+9520 settle tts "One."
+9520 settle tts "Two."
+9520 settle tts "Three."
+9520 abandon answer 5
+9520 verify
 10000 close TR_0

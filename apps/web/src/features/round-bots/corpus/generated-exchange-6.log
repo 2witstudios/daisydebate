@@ -33,8 +33,6 @@
 0 peer end-of-turn peer
 0 heard peer@4000 brief -> unheard
 0 peer end-of-turn peer
-0 heard peer@5000 -> unheard
-0 generate peer-turn peer@5000
 0 verify
 0 verify
 0 token
@@ -50,19 +48,10 @@
 0 frames TR_0 x62
 476 peer end-of-turn peer
 476 peer speech-start peer
-599 settle answer 4
-599 tts "One."
-599 tts "Two."
-599 tts "Three."
-599 settle tts "One."
-599 settle tts "Two."
-599 settle tts "Three."
-599 verify
 2235 peer end-of-turn peer
-2235 abandon answer 4
 2235 heard peer@7000
 2235 generate peer-turn peer@7000
-2834 settle answer 5
+2834 settle answer 4
 2834 tts "One."
 2834 tts "Two."
 2834 tts "Three."
@@ -70,35 +59,34 @@
 2834 settle tts "Two."
 2834 settle tts "Three."
 2834 verify
-2834 begin id20 1040ms in=0 at=2027-01-15T08:00:02.834Z room
-2834 begin id22 570ms in=1040 at=2027-01-15T08:00:03.874Z room
-2834 reveal id20 room at=2027-01-15T08:00:02.834Z
+2834 begin id14 1040ms in=0 at=2027-01-15T08:00:02.834Z room
+2834 begin id16 570ms in=1040 at=2027-01-15T08:00:03.874Z room
+2834 reveal id14 room at=2027-01-15T08:00:02.834Z
 2834 frames TR_0 x31
 2844..3074 frames TR_0 x24 every 10ms
 3084 floor room
 3084..3324 frames TR_0 x25 every 10ms
 3334 floor room
 3334..3554 frames TR_0 x23 every 10ms
-3564 begin id24 760ms in=880 at=2027-01-15T08:00:04.444Z room
+3564 begin id18 760ms in=880 at=2027-01-15T08:00:04.444Z room
 3564..3804 frames TR_0 x25 every 10ms
 3814 floor room
 3814..3864 frames TR_0 x6 every 10ms
-3874 end id20 whole
-3874 reveal id22 room at=2027-01-15T08:00:03.874Z
+3874 end id14 whole
+3874 reveal id16 room at=2027-01-15T08:00:03.874Z
 3874..4054 frames TR_0 x19 every 10ms
 4064 floor room
 4064..4374 frames TR_0 x32 every 10ms
 4384 floor room
 4384..4434 frames TR_0 x6 every 10ms
-4444 end id22 whole
-4444 reveal id24 room at=2027-01-15T08:00:04.444Z
+4444 end id16 whole
+4444 reveal id18 room at=2027-01-15T08:00:04.444Z
 4444..4624 frames TR_0 x19 every 10ms
 4634 floor room
 4634..4874 frames TR_0 x25 every 10ms
 4884 floor room
-4884 frames TR_0 x1
-4894 close answer 5
-4894 abandon answer 5
-4894 frames TR_0 x1
-5204 end id24 whole
+4884..4894 frames TR_0 x2 every 10ms
+5204 close answer 4
+5204 abandon answer 4
+5204 end id18 whole
 8235 close TR_0

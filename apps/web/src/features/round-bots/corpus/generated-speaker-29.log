@@ -21,9 +21,9 @@
 350 reveal id3 room at=2027-01-15T08:00:00.350Z
 350 frames TR_0 x26
 390 reveal -> Error
-490 close answer 1
-490 abandon answer 1
 490 reveal id3 room at=2027-01-15T08:00:00.350Z
+610 close answer 1
+610 abandon answer 1
 610 end id3 whole
 912 peer speech-start peer
 2220 peer end-of-turn peer
@@ -49,29 +49,29 @@
 2520 reveal id8 room at=2027-01-15T08:00:02.520Z
 2520 frames TR_0 x31
 2530..2590 frames TR_0 x7 every 10ms
-2640 failed generate Error
-2640 close answer 3
-2640 abandon answer 3
 2640 end id8 whole
 2640 reveal id10 room at=2027-01-15T08:00:02.640Z
 2720 end -> CONFLICT/bot-room-changed
+2900 failed generate Error
+2900 close answer 3
+2900 abandon answer 3
 2900 end id10 whole
-10640 generate unanswered
-10640 settle answer 4
-10640 tts "One."
-10640 tts "Two."
-10640 settle tts "One."
-10640 settle tts "Two."
-10640 verify
-10640 begin id12 120ms in=0 at=2027-01-15T08:00:10.640Z room
-10640 begin id14 260ms in=120 at=2027-01-15T08:00:10.760Z room
-10640 reveal id12 room at=2027-01-15T08:00:10.640Z
-10640 frames TR_0 x31
-10650..10710 frames TR_0 x7 every 10ms
-10760 failed generate Error
-10760 close answer 4
-10760 abandon answer 4
-10760 end id12 whole
-10760 reveal id14 room at=2027-01-15T08:00:10.760Z
-11020 end id14 whole
+10900 generate unanswered
+10900 settle answer 4
+10900 tts "One."
+10900 tts "Two."
+10900 settle tts "One."
+10900 settle tts "Two."
+10900 verify
+10900 begin id12 120ms in=0 at=2027-01-15T08:00:10.900Z room
+10900 begin id14 260ms in=120 at=2027-01-15T08:00:11.020Z room
+10900 reveal id12 room at=2027-01-15T08:00:10.900Z
+10900 frames TR_0 x31
+10910..10970 frames TR_0 x7 every 10ms
+11020 end id12 whole
+11020 reveal id14 room at=2027-01-15T08:00:11.020Z
+11280 failed generate Error
+11280 close answer 4
+11280 abandon answer 4
+11280 end id14 whole
 12220 close TR_0

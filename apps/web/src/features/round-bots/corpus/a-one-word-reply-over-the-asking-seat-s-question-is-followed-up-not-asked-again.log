@@ -1,0 +1,36 @@
+0 generate opening
+0 settle answer 1
+0 tts "A long first question?"
+0 settle tts "A long first question?"
+0 verify
+0 verify
+0 token
+0 join TR_0
+0 begin id1 1500ms in=0 at=2027-01-15T08:00:00.000Z room
+0 reveal id1 room at=2027-01-15T08:00:00.000Z
+0 frames TR_0 x31
+10..240 frames TR_0 x24 every 10ms
+250 floor room
+250..490 frames TR_0 x25 every 10ms
+500 floor room
+500..590 frames TR_0 x10 every 10ms
+600 peer barge-in peer
+600 clear TR_0 queued=310
+600 end id1 cut 600ms "A"
+600 frames TR_0 x1
+850 peer end-of-turn peer
+850 heard peer@1000 brief
+1450 abandon answer 1
+1450 heard peer@1000 brief
+1450 generate peer-turn peer@1000
+1450 settle answer 2
+1450 tts "And why?"
+1450 settle tts "And why?"
+1450 verify
+1450 begin id4 120ms in=0 at=2027-01-15T08:00:01.450Z room
+1450 reveal id4 room at=2027-01-15T08:00:01.450Z
+1450 frames TR_0 x12
+1570 close answer 2
+1570 abandon answer 2
+1570 end id4 whole
+4850 close TR_0

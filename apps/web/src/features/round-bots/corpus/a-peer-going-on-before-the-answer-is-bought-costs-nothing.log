@@ -31,9 +31,9 @@
 3050 reveal id5 room at=2027-01-15T08:00:03.050Z
 3050 frames TR_0 x31
 3060..3120 frames TR_0 x7 every 10ms
-3170 close answer 3
-3170 abandon answer 3
 3170 end id5 whole
 3170 reveal id7 room at=2027-01-15T08:00:03.170Z
+3430 close answer 3
+3430 abandon answer 3
 3430 end id7 whole
 6000 close TR_0

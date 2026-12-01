@@ -34,9 +34,9 @@ test('an answer is traced from the peer’s last word to its first audio', async
 test('a turn the seat opens is traced from when it began, and a talk-over by how long it kept the bot quiet', async () => {
   assert({
     given:
-      'the asking seat’s first question, talked over 200 ms in by a sound that ends 300 ms later',
+      'the asking seat’s first question, talked over 200 ms in by a sound that ends 300 ms later and that capture finds no words in 900 ms after that',
     should:
-      'trace its start from the turn’s own beginning, and the 300 ms it stayed quiet before it went on',
+      'trace its start from the turn’s own beginning, and the 1200 ms it stayed quiet before it went on',
     actual: await tracesOf({
       kind: 'speaker',
       name: 'traced opening',
@@ -55,7 +55,7 @@ test('a turn the seat opens is traced from when it began, and a talk-over by how
         { advance: 200 },
         { peer: 'barge-in' },
         { advance: 300 },
-        { peer: 'end-of-turn', spokeForMs: 300 },
+        { peer: 'end-of-turn', spokeForMs: 300, wordless: true },
         { advance: 3000 },
       ],
     }),
@@ -63,7 +63,7 @@ test('a turn the seat opens is traced from when it began, and a talk-over by how
       'answer.language:0@0',
       'answer.voice:0@0',
       'answer.started:0@0',
-      'answer.resumed:300@500',
+      'answer.resumed:1200@1400',
     ],
   });
 });

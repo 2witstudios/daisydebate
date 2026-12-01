@@ -16,9 +16,9 @@
 800 reveal id1 room at=2027-01-15T08:00:00.800Z
 800 frames TR_0 x31
 810..870 frames TR_0 x7 every 10ms
-920 close answer 1
-920 abandon answer 1
 920 end id1 whole
 920 reveal id3 room at=2027-01-15T08:00:00.920Z
+1180 close answer 1
+1180 abandon answer 1
 1180 end id3 whole
 3800 close TR_0

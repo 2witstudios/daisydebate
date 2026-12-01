@@ -736,13 +736,111 @@ const speakerCases: readonly CorpusScript[] = [
   speaker(
     'an interjection hushes the phrase in play and the answer goes on',
     'cross_ex',
-    [wake, advance(200), bargeIn, advance(300), brief(300), advance(3000)],
+    [
+      wake,
+      advance(200),
+      bargeIn,
+      advance(300),
+      brief(300, true),
+      advance(3000),
+    ],
     { answers: [{ phrases: four }] },
+  ),
+  speaker(
+    'an interjection with words is that peer’s turn and the witness says no more',
+    'cross_ex',
+    [
+      ended,
+      advance(300),
+      bargeIn,
+      advance(300),
+      brief(450),
+      advance(3000),
+      ended,
+      advance(3000),
+    ],
+    {
+      opensExchange: false,
+      answers: [
+        { phrases: four },
+        { phrases: [], pass: true },
+        { phrases: two },
+      ],
+    },
+  ),
+  speaker(
+    'a one-word reply over the asking seat’s question is followed up, not asked again',
+    'cross_ex',
+    [wake, advance(600), bargeIn, advance(250), brief(350), advance(4000)],
+    {
+      answers: [
+        { phrases: [{ text: 'A long first question?', ms: 1500 }] },
+        { phrases: say('And why?') },
+      ],
+    },
+  ),
+  speaker(
+    'an answer that ends while an interjection is unheard owes it as a brief turn',
+    'cross_ex',
+    [ended, advance(900), bargeIn, advance(250), brief(300), advance(4000)],
+    {
+      opensExchange: false,
+      answers: [
+        { phrases: [{ text: 'One whole answer.', ms: 1000 }] },
+        { phrases: two },
+      ],
+    },
+  ),
+  speaker(
+    'a peer who starts while the deadline is read is not talked over',
+    'cross_ex',
+    [ended, advance(10), spoke, advance(900), ended, advance(3000)],
+    {
+      opensExchange: false,
+      answers: [
+        { phrases: [{ text: 'One long sentence said.', ms: 1500 }] },
+        { phrases: two },
+      ],
+      store: { verify: [slow(30), slow(30)] },
+    },
+  ),
+  speaker(
+    'a short answer talked over in its last moments is said again',
+    'cross_ex',
+    [ended, advance(150), spoke, advance(250), brief(250, true), advance(3000)],
+    {
+      opensExchange: false,
+      answers: [{ phrases: [{ text: 'No it does not.', ms: 400 }] }],
+    },
+  ),
+  speaker(
+    'a hush that lands while a line is still being written counts what played',
+    'cross_ex',
+    [
+      ended,
+      advance(350),
+      bargeIn,
+      advance(250),
+      brief(250, true),
+      advance(3000),
+    ],
+    {
+      opensExchange: false,
+      answers: [
+        {
+          phrases: [
+            { text: 'Mostly heard.', ms: 400 },
+            { text: 'Then this.', ms: 300 },
+          ],
+        },
+      ],
+      store: { reveal: [slow(400)] },
+    },
   ),
   speaker(
     'an interjection before a phrase is heard plays nothing twice',
     'cross_ex',
-    [wake, bargeIn, advance(300), brief(300), advance(3000)],
+    [wake, bargeIn, advance(300), brief(300, true), advance(3000)],
     { answers: [{ phrases: two }], store: { begin: [slow(50)] } },
   ),
   speaker(
@@ -753,16 +851,16 @@ const speakerCases: readonly CorpusScript[] = [
       advance(300),
       bargeIn,
       advance(200),
-      brief(250),
-      advance(300),
+      brief(250, true),
+      advance(1200),
       bargeIn,
       advance(200),
-      brief(250),
-      advance(300),
+      brief(250, true),
+      advance(1200),
       bargeIn,
       advance(300),
-      brief(250),
-      advance(3000),
+      brief(250, true),
+      advance(5000),
     ],
     { answers: [{ phrases: [{ text: 'One long sentence said.', ms: 2000 }] }] },
   ),
@@ -774,12 +872,12 @@ const speakerCases: readonly CorpusScript[] = [
       advance(300),
       bargeIn,
       advance(200),
-      brief(250),
-      advance(300),
+      brief(250, true),
+      advance(1200),
       bargeIn,
       advance(200),
-      brief(250),
-      advance(300),
+      brief(250, true),
+      advance(1200),
       bargeIn,
       advance(500),
       spokeOn,
@@ -797,7 +895,14 @@ const speakerCases: readonly CorpusScript[] = [
   speaker(
     'a phrase mostly heard when hushed is not said again',
     'cross_ex',
-    [wake, advance(850), bargeIn, advance(200), brief(250), advance(3000)],
+    [
+      wake,
+      advance(850),
+      bargeIn,
+      advance(200),
+      brief(250, true),
+      advance(3000),
+    ],
     {
       answers: [
         {
@@ -812,7 +917,7 @@ const speakerCases: readonly CorpusScript[] = [
   speaker(
     'a tail silenced between phrases is said again once the floor is free',
     'cross_ex',
-    [wake, advance(50), spoke, advance(200), brief(300), advance(3000)],
+    [wake, advance(50), spoke, advance(200), brief(300, true), advance(3000)],
     { answers: [{ phrases: two, gapMs: 400 }] },
   ),
   speaker(

@@ -58,9 +58,8 @@
 2520 floor room
 2520..2760 frames TR_0 x25 every 10ms
 2770 floor room
-2770..2880 frames TR_0 x12 every 10ms
-2890 close answer 2
-2890 abandon answer 2
-2890 frames TR_0 x1
+2770..2890 frames TR_0 x13 every 10ms
+3200 close answer 2
+3200 abandon answer 2
 3200 end id5 whole
 6000 close TR_0

@@ -46,9 +46,9 @@
 410 frames TR_0 x31
 420 end id6 cut 110ms ""
 420..480 frames TR_0 x7 every 10ms
-530 close answer 3
-530 abandon answer 3
 530 reveal id12 room at=2027-01-15T08:00:00.530Z
 530 end id10 whole
+790 close answer 3
+790 abandon answer 3
 790 end id12 whole
 3410 close TR_0

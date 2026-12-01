@@ -149,6 +149,30 @@ const mutations: readonly Mutation[] = [
     replace: '    run.status',
   },
   {
+    name: 'an interjection with words lets the interrupted answer go on',
+    file: `${bots}/duty.ts`,
+    find: '  if (event.worded)\n',
+    replace: '  if (false)\n',
+  },
+  {
+    name: 'an answer goes on before an interjection’s words are known',
+    file: `${bots}/model/speech-state.ts`,
+    find: "  state.duty.status === 'speaking' ? state.duty.interjection : null;",
+    replace: '  null;',
+  },
+  {
+    name: 'an answer’s last phrase talked over is never said again',
+    file: `${bots}/speaker.ts`,
+    find: '            if (lastTailWasCut(state, rules, input.publication.tailCut)) {',
+    replace: '            if (false) {',
+  },
+  {
+    name: 'a cough after a pressed question starts the asking over',
+    file: `${bots}/duty.ts`,
+    find: '      return awaitingReply(rules, intoSilence);',
+    replace: "      return awaitingReply(rules, 'press');",
+  },
+  {
     name: 'a pass is spoken',
     file: `${bots}/generation.ts`,
     find: '      if (!said && mayPass && isPass(first)) {',

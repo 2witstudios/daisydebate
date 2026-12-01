@@ -27,21 +27,21 @@
 200 clear TR_0 queued=260
 380 end id3 cut 80ms ""
 500 peer end-of-turn peer
-500 begin id10 260ms in=0 at=2027-01-15T08:00:00.500Z room
-500 begin id5 80ms in=260 at=2027-01-15T08:00:00.760Z room
-500 reveal id10 room at=2027-01-15T08:00:00.500Z
-500 begin id8 400ms in=340 at=2027-01-15T08:00:00.840Z room
-500 frames TR_0 x31
-510..530 frames TR_0 x3 every 10ms
-760 end id10 whole
-760 reveal id5 room at=2027-01-15T08:00:00.760Z
-760 frames TR_0 x23
-770..830 frames TR_0 x7 every 10ms
-840 end id5 whole
-840 reveal id8 room at=2027-01-15T08:00:00.840Z
-840..920 frames TR_0 x9 every 10ms
-930 close answer 1
-930 abandon answer 1
-930 frames TR_0 x1
-1240 end id8 whole
+500 heard peer@1000 brief -> unheard
+1400 begin id10 260ms in=0 at=2027-01-15T08:00:01.400Z room
+1400 begin id5 80ms in=260 at=2027-01-15T08:00:01.660Z room
+1400 reveal id10 room at=2027-01-15T08:00:01.400Z
+1400 begin id8 400ms in=340 at=2027-01-15T08:00:01.740Z room
+1400 frames TR_0 x31
+1410..1430 frames TR_0 x3 every 10ms
+1660 end id10 whole
+1660 reveal id5 room at=2027-01-15T08:00:01.660Z
+1660 frames TR_0 x23
+1670..1730 frames TR_0 x7 every 10ms
+1740 end id5 whole
+1740 reveal id8 room at=2027-01-15T08:00:01.740Z
+1740..1830 frames TR_0 x10 every 10ms
+2140 close answer 1
+2140 abandon answer 1
+2140 end id8 whole
 3500 close TR_0
