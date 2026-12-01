@@ -28,7 +28,7 @@ export function DeskHarness({
 }: {
   readonly document: MemberDocument;
   readonly sync: DocumentSync;
-  readonly refresh: () => void;
+  readonly refresh: (folderIds: readonly (string | null)[]) => void;
   readonly onDesk: (desk: DocumentDesk) => void;
   readonly onHtml: (html: string | null) => void;
 }) {
@@ -43,6 +43,7 @@ export function DeskHarness({
     openTabs: state.tabs.open,
     dispatch,
     sync,
+    drive: state.drive,
     refresh,
   });
   onDesk(desk);

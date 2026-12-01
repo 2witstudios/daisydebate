@@ -9,6 +9,7 @@ import {
   withPage,
   type DriveNode,
   type DriveTree,
+  readFolders,
 } from './drive-tree';
 
 setupRitewayBun();
@@ -183,6 +184,57 @@ describe('folderChoices', () => {
       should: 'offer only what is outside it',
       actual: folderChoices(rows, 'a').map((one) => one.id),
       expected: ['c'],
+    });
+  });
+});
+
+describe('readFolders', () => {
+  test('the folders a page shows', () => {
+    const tree: DriveTree = {
+      contents: {
+        state: 'read',
+        next: null,
+        entries: [
+          {
+            kind: 'folder',
+            id: 'cases',
+            name: 'Cases',
+            expanded: true,
+            contents: {
+              state: 'read',
+              next: null,
+              entries: [
+                {
+                  kind: 'folder',
+                  id: 'neg',
+                  name: 'Neg',
+                  expanded: false,
+                  contents: { state: 'read', next: null, entries: [] },
+                },
+                {
+                  kind: 'folder',
+                  id: 'aff',
+                  name: 'Aff',
+                  expanded: false,
+                  contents: { state: 'unread' },
+                },
+              ],
+            },
+          },
+          { kind: 'document', id: 'notes', title: 'Notes' },
+        ],
+      },
+    };
+    assert({
+      given:
+        'a read top, a read folder holding one read and one unread folder, and an unread drive',
+      should:
+        'name the top and every read folder, deepest last, and nothing for an unread drive',
+      actual: [
+        readFolders(tree),
+        readFolders({ contents: { state: 'unread' } }),
+      ],
+      expected: [[null, 'cases', 'neg'], []],
     });
   });
 });

@@ -159,6 +159,7 @@ export function DebateRoom({ round, sync, ...props }: RoomProps) {
     openTabs: state.tabs.open,
     dispatch,
     sync,
+    drive: state.drive,
     refresh: drive.refresh,
   });
   const hydrated = useHydrated();

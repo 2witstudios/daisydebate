@@ -126,6 +126,7 @@ export function ManagerWorkspace({
     openTabs: state.tabs.open,
     dispatch,
     sync,
+    drive: state.drive,
     refresh: drive.refresh,
   });
   usePaletteShortcut(dispatch);

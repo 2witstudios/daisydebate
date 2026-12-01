@@ -9,6 +9,10 @@ import {
   loadedDocuments,
   type OpenDocument,
 } from '../../features/documents/open-documents';
+import {
+  readFolders,
+  type DriveTree,
+} from '../../features/documents/drive-tree';
 import { useLatest } from '../edge/use-latest';
 import type { DocumentDesk } from './document-desk';
 import type { DocumentSync } from './document-sync';
@@ -24,15 +28,18 @@ export function useDocumentDesk({
   openTabs,
   dispatch,
   sync,
+  drive,
   refresh,
 }: {
   readonly opened: readonly OpenDocument[];
   readonly openTabs: readonly string[];
   readonly dispatch: Dispatch<ManagerAction>;
   readonly sync: DocumentSync | undefined;
-  readonly refresh: () => void;
+  /** The drive as the manager shows it, so a refresh reaches every open folder. */
+  readonly drive: DriveTree;
+  readonly refresh: (folderIds: readonly (string | null)[]) => void;
 }): DocumentDesk {
-  const now = useLatest({ opened, openTabs, dispatch, sync, refresh });
+  const now = useLatest({ opened, openTabs, dispatch, sync, drive, refresh });
   return useMemo(
     () => ({
       openIds: () => now().openTabs,
@@ -57,7 +64,10 @@ export function useDocumentDesk({
         held.sync.change(documentId, html);
         return true;
       },
-      driveChanged: () => now().refresh(),
+      driveChanged: () => {
+        const held = now();
+        held.refresh(readFolders(held.drive));
+      },
     }),
     [now],
   );

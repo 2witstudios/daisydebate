@@ -34,7 +34,8 @@ test('the desk applies a proposal as typing does, and refuses one that no longer
       createElement(DeskHarness, {
         document,
         sync,
-        refresh: () => log.push('refresh'),
+        refresh: (folderIds: readonly (string | null)[]) =>
+          log.push(`refresh:${folderIds.map(String).join(',')}`),
         onDesk: (given: DocumentDesk) => {
           desk = given;
         },
@@ -92,7 +93,8 @@ test('the desk applies a proposal as typing does, and refuses one that no longer
       ],
       stale: false,
       unknown: false,
-      log: ['flush', 'refresh'],
+      // The harness's drive is unread, so there is no folder to list again.
+      log: ['flush', 'refresh:'],
     },
   });
   await act(async () => root.unmount());
