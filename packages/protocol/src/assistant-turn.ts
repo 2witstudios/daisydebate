@@ -68,7 +68,6 @@ export const assistantTurnRequestSchema = z.strictObject({
   place: assistantPlaceSchema,
   input: assistantTurnInputSchema,
 });
-type AssistantTurnRequest = z.infer<typeof assistantTurnRequestSchema>;
 
 /**
  * Why a tool refused. A refusal is a result the model reads and can correct,
