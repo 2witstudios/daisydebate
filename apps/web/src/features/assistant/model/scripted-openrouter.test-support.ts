@@ -73,6 +73,19 @@ const chunksOf = (answer: ScriptedAnswer): string[] => {
 };
 
 /** A `fetch` that plays the script and records each request's JSON body. */
+/** One scripted answer as the streamed response the service would send. */
+export const streamedAnswer = (answer: ScriptedAnswer): Response =>
+  new Response(
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of chunksOf(answer))
+          controller.enqueue(new TextEncoder().encode(chunk));
+        controller.close();
+      },
+    }),
+    { headers: { 'content-type': 'text/event-stream' } },
+  );
+
 /** A step known up front, or one decided when the model is asked. */
 export type ScriptedStep = ScriptedAnswer | (() => ScriptedAnswer);
 
@@ -82,15 +95,7 @@ export function scriptedOpenRouter(script: readonly ScriptedStep[]) {
     requests.push(JSON.parse(init.body as string) as Record<string, unknown>);
     const step = script[requests.length - 1] ?? { text: 'Done.' };
     const answer = typeof step === 'function' ? step() : step;
-    return new Response(
-      new ReadableStream<Uint8Array>({
-        start(controller) {
-          for (const chunk of chunksOf(answer))
-            controller.enqueue(new TextEncoder().encode(chunk));
-          controller.close();
-        },
-      }),
-    );
+    return streamedAnswer(answer);
   };
   return { fetch, requests };
 }

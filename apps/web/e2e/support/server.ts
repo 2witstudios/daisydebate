@@ -1,5 +1,6 @@
 import { hostWaits } from '@daisy/worker/host';
 import { withAnalysisFixture } from './analysis-fixture-fetch';
+import { withAssistantFixture } from './assistant-fixture-fetch';
 import { withAnalyticsFixture } from './analytics-fixture-fetch';
 import { messagingBrowserFiles } from './messaging-files-runtime';
 import { messagingBrowserPolicy } from './messaging-policy';
@@ -63,11 +64,14 @@ const app = createApp({
   aiSeats: { debater: true, judge: true },
   // OpenRouter (AI debates) is answered locally; everything else goes
   // through the mail capture.
-  fetch: withAnalysisFixture(
+  fetch: withAssistantFixture(
     process.env.OPENROUTER_API_KEY,
-    withOpenRouterStub(
+    withAnalysisFixture(
       process.env.OPENROUTER_API_KEY,
-      withAnalyticsFixture(mailCapture.captureFetch),
+      withOpenRouterStub(
+        process.env.OPENROUTER_API_KEY,
+        withAnalyticsFixture(mailCapture.captureFetch),
+      ),
     ),
   ),
   clock: systemClock,
