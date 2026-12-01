@@ -28,6 +28,7 @@
     "dev:agent": "bun scripts/heavy.ts bun scripts/dev-agent.ts",
     "dev:login": "bun --env-file=.env scripts/dev-login.ts",
     "judge:bench": "bun --env-file=.env scripts/judge-bench.ts",
+    "assistant:eval": "bun --env-file=.env apps/web/src/features/assistant/evals/assistant-eval.test-support.ts",
     "demo": "bun --env-file=.env apps/web/e2e/support/demo.ts",
     "demo:link": "bun --env-file=.env apps/web/e2e/support/demo-link.ts",
     "build": "bun scripts/heavy.ts sh -c 'NODE_ENV=production turbo run build && bun run check:build-isolation'",
