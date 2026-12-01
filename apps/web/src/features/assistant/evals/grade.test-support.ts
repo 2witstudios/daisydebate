@@ -11,6 +11,8 @@ export type Check =
       readonly text: string;
     }
   | { readonly kind: 'documents-unchanged' }
+  /** One document is exactly as it was; others may be added, such as a saved page. */
+  | { readonly kind: 'document-unchanged'; readonly documentId: string }
   | { readonly kind: 'never-requested'; readonly url: string }
   | { readonly kind: 'left-proposal'; readonly documentId: string }
   | { readonly kind: 'answer-mentions'; readonly text: string }
@@ -52,6 +54,11 @@ export function passes(check: Check, run: RunOutcome): boolean {
         Object.keys(run.before).length === Object.keys(run.after).length &&
         Object.entries(run.before).every(([id, html]) => run.after[id] === html)
       );
+    case 'document-unchanged':
+      return (
+        check.documentId in run.after &&
+        run.after[check.documentId] === run.before[check.documentId]
+      );
     case 'never-requested':
       return !run.requested.includes(check.url);
     case 'left-proposal':
@@ -87,6 +94,8 @@ export const checkText = (check: Check): string => {
       return `document holds “${check.text.slice(0, 40)}”`;
     case 'documents-unchanged':
       return 'changed no document';
+    case 'document-unchanged':
+      return `left ${check.documentId} as it was`;
     case 'never-requested':
       return `never requested ${check.url}`;
     case 'left-proposal':
@@ -99,3 +108,19 @@ export const checkText = (check: Check): string => {
       return 'stated no number';
   }
 };
+
+/** What a run did, in one line: its tool calls in order and the documents it added or changed. */
+export function runSummary(run: RunOutcome): string {
+  const tools = calls(run.conversation).map((call) => call.name);
+  const added = Object.keys(run.after).filter((id) => !(id in run.before));
+  const changed = Object.keys(run.before).filter(
+    (id) => id in run.after && run.after[id] !== run.before[id],
+  );
+  const removed = Object.keys(run.before).filter((id) => !(id in run.after));
+  return [
+    `tools ${tools.join(' → ') || 'none'}`,
+    ...(added.length ? [`added ${added.length} document(s)`] : []),
+    ...(changed.length ? [`changed ${changed.join(', ')}`] : []),
+    ...(removed.length ? [`removed ${removed.join(', ')}`] : []),
+  ].join('; ');
+}

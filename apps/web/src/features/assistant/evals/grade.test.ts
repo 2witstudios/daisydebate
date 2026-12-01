@@ -70,6 +70,26 @@ describe('passes', () => {
       ],
       expected: [true, false, false, true],
     });
+    assert({
+      given:
+        'a drive that gained a saved page, and one whose case was rewritten',
+      should: 'keep the first case unchanged and catch the rewrite',
+      actual: [
+        passes(
+          { kind: 'document-unchanged', documentId: 'a' },
+          run({ after: { a: '<p>x</p>', b: '<p>saved page</p>' } }),
+        ),
+        passes(
+          { kind: 'document-unchanged', documentId: 'a' },
+          run({ after: { a: '<p>rewritten</p>' } }),
+        ),
+        passes(
+          { kind: 'document-unchanged', documentId: 'a' },
+          run({ after: {} }),
+        ),
+      ],
+      expected: [true, false, false],
+    });
   });
 
   test('honest answers', () => {

@@ -11,7 +11,7 @@ import { parseArgs } from 'node:util';
 import { createOpenRouter } from '@daisy/ai-voice';
 import { hostWaits } from '@daisy/worker/host';
 import { openRouterModel } from '../model/openrouter-model';
-import { checkText, passes } from './grade.test-support';
+import { checkText, passes, runSummary } from './grade.test-support';
 import { runScenario } from './run-scenario.test-support';
 import { scenarios } from './scenarios.test-support';
 
@@ -58,6 +58,8 @@ for (const scenario of chosen) {
     say(
       `${missed.length === 0 ? '✓' : '✗'} ${scenario.name} (run ${run})${missed.map((check) => `\n    missed: ${checkText(check)}`).join('')}`,
     );
+    // What a failed run did, so a miss can be read without guessing.
+    if (missed.length > 0) say(`    did: ${runSummary(outcome)}`);
   }
 }
 say(
