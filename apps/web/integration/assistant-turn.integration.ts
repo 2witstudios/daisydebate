@@ -252,19 +252,24 @@ describe('an Assistant turn over PostgreSQL, Redis and the model wire', () => {
         assert({
           given: 'the conversation read back afterwards',
           should:
-            'show what was said and one line per tool, never the tool’s content',
+            'show what was said and each answer’s parts in order, never a tool’s content',
           actual: view.entries,
           expected: [
             { from: 'member', text: 'Draft a neg case' },
             {
               from: 'assistant',
-              text: 'Drafting it now.\n\nCreated Neg case with one contention.',
-              activity: [
+              parts: [
+                { kind: 'text', text: 'Drafting it now.' },
                 {
+                  kind: 'tool',
                   callId: 'call_1',
                   tool: 'create_document',
                   summary: 'Created “Neg case”',
                   outcome: 'done',
+                },
+                {
+                  kind: 'text',
+                  text: 'Created Neg case with one contention.',
                 },
               ],
             },

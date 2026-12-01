@@ -50,28 +50,35 @@ describe('reducePanel', () => {
         summary: 'Reading',
       }),
       turn({ type: 'waiting' }),
-      turn({ type: 'tool-finished', callId: 'c1', outcome: 'done' }),
+      turn({
+        type: 'tool-finished',
+        callId: 'c1',
+        summary: 'Read “Neg case”',
+        outcome: 'done',
+      }),
       turn({ type: 'text', text: 'Found it.' }),
       turn({ type: 'turn-ended', reason: 'answered' }),
     ]);
     assert({
       given: 'a message, streamed words, a tool and more words',
       should:
-        'show one answer whose later words start a new paragraph, with the tool’s line done',
+        'show one answer as its parts in order: the words, the tool with its finished line, then the later words',
       actual: [state.entries, state.turn, state.notice],
       expected: [
         [
           { from: 'member', text: 'Find it' },
           {
             from: 'assistant',
-            text: 'Looking now.\n\nFound it.',
-            activity: [
+            parts: [
+              { kind: 'text', text: 'Looking now.' },
               {
+                kind: 'tool',
                 callId: 'c1',
                 tool: 'read',
-                summary: 'Reading',
+                summary: 'Read “Neg case”',
                 outcome: 'done',
               },
+              { kind: 'text', text: 'Found it.' },
             ],
           },
         ],
@@ -93,6 +100,7 @@ describe('reducePanel', () => {
       turn({
         type: 'tool-finished',
         callId: 'c1',
+        summary: 'Editing',
         outcome: 'refused',
         reason: 'stale',
       }),
@@ -104,9 +112,9 @@ describe('reducePanel', () => {
       expected: [
         {
           from: 'assistant',
-          text: '',
-          activity: [
+          parts: [
             {
+              kind: 'tool',
               callId: 'c1',
               tool: 'replace_lines',
               summary: 'Editing',
@@ -169,15 +177,16 @@ describe('reducePanel', () => {
         pending: ['proposal', 'confirmation'],
         shown: {
           from: 'assistant',
-          text: '',
-          activity: [
+          parts: [
             {
+              kind: 'tool',
               callId: 'c1',
               tool: 'replace_lines',
               summary: 'Editing',
               outcome: 'pending',
             },
             {
+              kind: 'tool',
               callId: 'c2',
               tool: 'delete_document',
               summary: 'Asking',
@@ -226,7 +235,9 @@ describe('reducePanel', () => {
       return [
         state.turn,
         state.notice,
-        last?.from === 'assistant' ? last.activity[0]?.outcome : null,
+        last?.from === 'assistant' && last.parts[0]?.kind === 'tool'
+          ? last.parts[0].outcome
+          : null,
       ];
     };
     assert({

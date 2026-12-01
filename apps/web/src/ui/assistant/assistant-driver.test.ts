@@ -81,7 +81,12 @@ describe('the assistant driver', () => {
           summary: 'Creating “Neg”',
         }),
         line({ type: 'drive-changed', change: 'created', documentId: id(3) }),
-        line({ type: 'tool-finished', callId: 'c1', outcome: 'done' }),
+        line({
+          type: 'tool-finished',
+          callId: 'c1',
+          summary: 'Created “Neg”',
+          outcome: 'done',
+        }),
         '{"v":1,"type":"from-a-newer-server"}\n',
         line({ type: 'text', text: 'Created it.' }),
         line({ type: 'turn-ended', reason: 'answered' }),
@@ -114,14 +119,15 @@ describe('the assistant driver', () => {
           { from: 'member', text: 'Draft a neg case' },
           {
             from: 'assistant',
-            text: 'Created it.',
-            activity: [
+            parts: [
               {
+                kind: 'tool',
                 callId: 'c1',
                 tool: 'create_document',
-                summary: 'Creating “Neg”',
+                summary: 'Created “Neg”',
                 outcome: 'done',
               },
+              { kind: 'text', text: 'Created it.' },
             ],
           },
         ],

@@ -166,6 +166,8 @@ export const assistantTurnEventSchema = z.discriminatedUnion('type', [
   event('tool-started', activityFields),
   event('tool-finished', {
     callId: activityFields.callId,
+    /** The line for the member now the tool is done: what it did, never its content. */
+    summary: activityFields.summary,
     outcome: z.enum(['done', 'refused', 'failed']),
     reason: z.enum(assistantRefusals).optional(),
   }),
@@ -178,18 +180,26 @@ export const assistantTurnEventSchema = z.discriminatedUnion('type', [
 ]);
 export type AssistantTurnEvent = z.infer<typeof assistantTurnEventSchema>;
 
+/**
+ * One part of an answer, in the order it happened: words the Assistant wrote,
+ * or one tool it used. Words written after a tool come after it.
+ */
+export const assistantPartSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('text'), text: z.string() }),
+  z.strictObject({
+    kind: z.literal('tool'),
+    ...activityFields,
+    outcome: z.enum(['done', 'refused', 'failed', 'pending']),
+  }),
+]);
+export type AssistantPart = z.infer<typeof assistantPartSchema>;
+
 /** One entry of a conversation as the panel shows it after a reload. */
 export const assistantEntrySchema = z.discriminatedUnion('from', [
   z.strictObject({ from: z.literal('member'), text: z.string() }),
   z.strictObject({
     from: z.literal('assistant'),
-    text: z.string(),
-    activity: z.array(
-      z.strictObject({
-        ...activityFields,
-        outcome: z.enum(['done', 'refused', 'failed', 'pending']),
-      }),
-    ),
+    parts: z.array(assistantPartSchema),
   }),
 ]);
 export type AssistantEntry = z.infer<typeof assistantEntrySchema>;

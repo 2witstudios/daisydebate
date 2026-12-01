@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import type { Page } from '@playwright/test';
-import { signUpMember } from './support/accounts';
+import { origin, signUpMember } from './support/accounts';
 import { watchCspViolations } from './support/csp';
 import { expect, test } from './support/fixtures';
 
@@ -51,6 +51,7 @@ test('Prep has no Assistant while its release flag is closed', async ({
   await expect(page.getByRole('navigation', { name: 'Files' })).toBeVisible();
   await expect(assistant(page)).toHaveCount(0);
   const refused = await context.request.post('/api/assistant/turns', {
+    headers: { origin },
     data: {
       v: 1,
       place: { kind: 'prep' },

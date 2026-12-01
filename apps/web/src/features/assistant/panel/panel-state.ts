@@ -15,13 +15,16 @@ export type PanelActivity = {
   readonly reason?: AssistantRefusal;
 };
 
+/** One part of an answer, in the order it happened. */
+export type PanelPart =
+  | { readonly kind: 'text'; readonly text: string }
+  | ({ readonly kind: 'tool' } & PanelActivity);
+
 export type PanelEntry =
   | { readonly from: 'member'; readonly text: string }
-  | {
-      readonly from: 'assistant';
-      readonly text: string;
-      readonly activity: readonly PanelActivity[];
-    };
+  | { readonly from: 'assistant'; readonly parts: readonly PanelPart[] };
+
+type Answer = Extract<PanelEntry, { from: 'assistant' }>;
 
 /** What the panel says under the thread when a turn did not simply answer. */
 export type PanelNotice =
@@ -91,32 +94,34 @@ const refusalNotice = (status: number): PanelNotice =>
 /** The entries with the Assistant's answer in progress changed by `change`. */
 const answering = (
   entries: readonly PanelEntry[],
-  change: (
-    entry: Extract<PanelEntry, { from: 'assistant' }>,
-  ) => Extract<PanelEntry, { from: 'assistant' }>,
+  change: (parts: readonly PanelPart[]) => readonly PanelPart[],
 ): readonly PanelEntry[] => {
   const last = entries.at(-1);
-  const open =
-    last?.from === 'assistant'
-      ? last
-      : ({ from: 'assistant', text: '', activity: [] } as const);
+  const open: Answer =
+    last?.from === 'assistant' ? last : { from: 'assistant', parts: [] };
   return [
     ...(last?.from === 'assistant' ? entries.slice(0, -1) : entries),
-    change(open),
+    { from: 'assistant', parts: change(open.parts) },
   ];
 };
+
+/** The tool parts changed by `change`; words are left as they are. */
+const tools = (
+  parts: readonly PanelPart[],
+  change: (part: Extract<PanelPart, { kind: 'tool' }>) => PanelPart,
+) => parts.map((part) => (part.kind === 'tool' ? change(part) : part));
 
 /** A turn that stopped leaves no tool looking as if it were still running. */
 const settled = (entries: readonly PanelEntry[]): readonly PanelEntry[] =>
   entries.map((entry) =>
     entry.from === 'assistant' &&
-    entry.activity.some((one) => one.outcome === 'running')
+    entry.parts.some(
+      (part) => part.kind === 'tool' && part.outcome === 'running',
+    )
       ? {
           ...entry,
-          activity: entry.activity.map((one) =>
-            one.outcome === 'running'
-              ? { ...one, outcome: 'failed' as const }
-              : one,
+          parts: tools(entry.parts, (part) =>
+            part.outcome === 'running' ? { ...part, outcome: 'failed' } : part,
           ),
         }
       : entry,
@@ -131,58 +136,58 @@ function turnEvent(state: PanelState, event: AssistantTurnEvent): PanelState {
     case 'text':
       return {
         ...state,
-        entries: answering(state.entries, (entry) => ({
-          ...entry,
-          text: entry.text + event.text,
-        })),
+        // Words run on in the part they started; after a tool they start a new one.
+        entries: answering(state.entries, (parts) => {
+          const last = parts.at(-1);
+          return last?.kind === 'text'
+            ? [
+                ...parts.slice(0, -1),
+                { kind: 'text', text: last.text + event.text },
+              ]
+            : [...parts, { kind: 'text', text: event.text }];
+        }),
       };
     case 'tool-started':
       return {
         ...state,
-        entries: answering(state.entries, (entry) => ({
-          ...entry,
-          // Words written after this tool start a new paragraph.
-          text:
-            entry.text === '' || entry.text.endsWith('\n\n')
-              ? entry.text
-              : `${entry.text}\n\n`,
-          activity: [
-            ...entry.activity.filter((one) => one.callId !== event.callId),
-            {
-              callId: event.callId,
-              tool: event.tool,
-              summary: event.summary,
-              outcome: 'running',
-            },
-          ],
-        })),
+        entries: answering(state.entries, (parts) => [
+          ...parts.filter(
+            (part) => part.kind !== 'tool' || part.callId !== event.callId,
+          ),
+          {
+            kind: 'tool',
+            callId: event.callId,
+            tool: event.tool,
+            summary: event.summary,
+            outcome: 'running',
+          },
+        ]),
       };
     case 'tool-finished':
       return {
         ...state,
-        entries: answering(state.entries, (entry) => ({
-          ...entry,
-          activity: entry.activity.map((one) =>
-            one.callId === event.callId
+        entries: answering(state.entries, (parts) =>
+          tools(parts, (part) =>
+            part.callId === event.callId
               ? {
-                  ...one,
+                  ...part,
+                  summary: event.summary || part.summary,
                   outcome: event.outcome,
                   ...(event.reason ? { reason: event.reason } : {}),
                 }
-              : one,
+              : part,
           ),
-        })),
+        ),
       };
     case 'action':
       return {
         ...state,
         pending: [...state.pending, event.action],
-        entries: answering(state.entries, (entry) => ({
-          ...entry,
-          activity: entry.activity.map((one) =>
-            one.outcome === 'running' ? { ...one, outcome: 'pending' } : one,
+        entries: answering(state.entries, (parts) =>
+          tools(parts, (part) =>
+            part.outcome === 'running' ? { ...part, outcome: 'pending' } : part,
           ),
-        })),
+        ),
       };
     case 'turn-ended':
       return {

@@ -27,8 +27,7 @@ export function AssistantPanel({ place, desk }: Props) {
   const last = state.entries.at(-1);
   const silent =
     state.turn === 'running' &&
-    (last?.from !== 'assistant' ||
-      (last.text === '' && last.activity.length === 0));
+    (last?.from !== 'assistant' || last.parts.length === 0);
   return (
     <>
       {state.standing === 'ready' && state.entries.length === 0 ? (

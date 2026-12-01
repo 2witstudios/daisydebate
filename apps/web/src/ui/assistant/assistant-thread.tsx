@@ -4,6 +4,7 @@ import type { AssistantRefusal } from '@daisy/protocol/assistant-turn';
 import type {
   PanelActivity,
   PanelEntry,
+  PanelPart,
 } from '../../features/assistant/panel/panel-state';
 import { cn } from '../cn';
 import { Icon } from '../components/icon/icon';
@@ -36,62 +37,58 @@ const outcomeText = (activity: PanelActivity): string | null => {
   }
 };
 
-/** One line per tool the Assistant used: what it did and how it went. */
-function Activity({
-  activity,
-}: {
-  readonly activity: readonly PanelActivity[];
-}) {
-  const shown = activity.filter((one) => one.summary !== '');
-  if (shown.length === 0) return null;
+/** One tool the Assistant used: what it did and how it went, in one line. */
+function ToolLine({ activity }: { readonly activity: PanelActivity }) {
+  if (activity.summary === '') return null;
+  const note = outcomeText(activity);
   return (
-    <ul className="flex flex-col gap-1 text-xs text-ink-muted">
-      {shown.map((one) => {
-        const note = outcomeText(one);
-        return (
-          <li
-            key={one.callId}
-            data-outcome={one.outcome}
-            className={cn(
-              'flex items-baseline gap-2',
-              one.outcome === 'running' && 'text-hue-plum',
-              (one.outcome === 'failed' || one.outcome === 'refused') &&
-                'text-ink-faint',
-            )}
-          >
-            <span aria-hidden="true">
-              {one.outcome === 'done'
-                ? '✓'
-                : one.outcome === 'running'
-                  ? '…'
-                  : '–'}
-            </span>
-            <span>
-              {one.summary}
-              {note ? ` (${note})` : ''}
-            </span>
-          </li>
-        );
-      })}
-    </ul>
+    <p
+      data-outcome={activity.outcome}
+      className={cn(
+        'flex items-baseline gap-2 text-xs text-ink-muted',
+        activity.outcome === 'running' && 'text-hue-plum',
+        (activity.outcome === 'failed' || activity.outcome === 'refused') &&
+          'text-ink-faint',
+      )}
+    >
+      <span aria-hidden="true">
+        {activity.outcome === 'done'
+          ? '✓'
+          : activity.outcome === 'running'
+            ? '…'
+            : '–'}
+      </span>
+      <span>
+        {activity.summary}
+        {note ? ` (${note})` : ''}
+      </span>
+    </p>
   );
 }
 
-/** The Assistant's words, as the paragraphs it wrote. */
+/** Words the Assistant wrote, as the paragraphs it wrote them in. */
 function Words({ text }: { readonly text: string }) {
-  const paragraphs = text.split(/\n{2,}/).filter((part) => part.trim() !== '');
   return (
     <>
-      {paragraphs.map((paragraph, index) => (
-        <p
+      {text
+        .split(/\n{2,}/)
+        .filter((paragraph) => paragraph.trim() !== '')
+        .map((paragraph, index) => (
           // Paragraphs only ever grow at the end while a turn streams.
-          key={index}
-          className="leading-normal whitespace-pre-wrap"
-        >
-          {paragraph}
-        </p>
-      ))}
+          <p key={index} className="leading-normal whitespace-pre-wrap">
+            {paragraph}
+          </p>
+        ))}
     </>
+  );
+}
+
+/** One part of an answer: its words, or the line of one tool. */
+function Part({ part }: { readonly part: PanelPart }) {
+  return part.kind === 'text' ? (
+    <Words text={part.text} />
+  ) : (
+    <ToolLine activity={part} />
   );
 }
 
@@ -124,8 +121,12 @@ export function AssistantThread({
                 <Icon name="sparkle" size={13} />
                 Assistant
               </span>
-              <Words text={entry.text} />
-              <Activity activity={entry.activity} />
+              {entry.parts.map((part, index) => (
+                <Part
+                  key={part.kind === 'tool' ? part.callId : `text-${index}`}
+                  part={part}
+                />
+              ))}
             </li>
           ),
         )}

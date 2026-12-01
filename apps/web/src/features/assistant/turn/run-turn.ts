@@ -141,6 +141,7 @@ export async function runTurn(
       emit(
         event('tool-finished', {
           callId: call.id,
+          summary: result.outcome === 'done' ? result.summary : summary,
           outcome: result.outcome,
           ...(result.outcome === 'refused' ? { reason: result.reason } : {}),
         }),
@@ -303,6 +304,12 @@ export async function runTurn(
     emit(
       event('tool-finished', {
         callId: confirmed.callId,
+        summary:
+          result.outcome === 'done'
+            ? result.summary
+            : confirmed.action.kind === 'confirmation'
+              ? confirmed.action.summary
+              : '',
         outcome: result.outcome,
         ...(result.outcome === 'refused' ? { reason: result.reason } : {}),
       }),

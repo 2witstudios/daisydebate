@@ -69,6 +69,7 @@ describe('assistantTurnEventSchema', () => {
         event({
           type: 'tool-finished',
           callId: 'c1',
+          summary: 'Editing',
           outcome: 'refused',
           reason: 'stale',
         }),
@@ -111,6 +112,7 @@ describe('assistantTurnEventSchema', () => {
         event({
           type: 'tool-finished',
           callId: 'c1',
+          summary: 'Editing',
           outcome: 'refused',
           reason: 'because',
         }),
@@ -124,7 +126,7 @@ describe('assistantConversationSchema', () => {
   test('a conversation read back', () => {
     assert({
       given:
-        'a member entry, an assistant entry with activity and nothing pending',
+        'a member entry, an assistant entry of a tool then words, and nothing pending',
       should: 'be accepted',
       actual: assistantConversationSchema.safeParse({
         v: 1,
@@ -132,14 +134,15 @@ describe('assistantConversationSchema', () => {
           { from: 'member', text: 'Find it' },
           {
             from: 'assistant',
-            text: 'Found.',
-            activity: [
+            parts: [
               {
+                kind: 'tool',
                 callId: 'c1',
                 tool: 'read',
                 summary: 'Read “Neg case”',
                 outcome: 'done',
               },
+              { kind: 'text', text: 'Found.' },
             ],
           },
         ],

@@ -175,7 +175,7 @@ describe('conversationView', () => {
     assert({
       given: 'a turn of two steps with one tool call',
       should:
-        'show one assistant entry with the tool’s line and never its content',
+        'show one answer as its parts in order, with the tool’s line and never its content',
       actual: view,
       expected: {
         v: 1,
@@ -183,14 +183,16 @@ describe('conversationView', () => {
           { from: 'member', text: 'Find it' },
           {
             from: 'assistant',
-            text: 'Looking.\n\nFound it.',
-            activity: [
+            parts: [
+              { kind: 'text', text: 'Looking.' },
               {
+                kind: 'tool',
                 callId: 'c1',
                 tool: 'read',
                 summary: 'Read “Neg case”',
                 outcome: 'done',
               },
+              { kind: 'text', text: 'Found it.' },
             ],
           },
         ],
