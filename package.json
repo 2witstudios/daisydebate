@@ -21,7 +21,8 @@
     },
     "@typescript-eslint/typescript-estree": {
       "minimatch": "11.0.9"
-    }
+    },
+    "cross-spawn": "7.1.2"
   },
   "scripts": {
     "dev": "bun scripts/heavy.ts bun --env-file=.env run turbo run dev",
