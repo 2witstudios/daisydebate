@@ -76,7 +76,8 @@ export function createResumeLifetime(input: {
       input.holderLeft();
       return;
     }
-    if (owns === true && late) {
+    // Only a tab that took over can find a late write over its claim.
+    if (late) {
       claimOwnership({ ...input, nowMs: input.now() });
       return;
     }
