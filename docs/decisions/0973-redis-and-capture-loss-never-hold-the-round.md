@@ -136,7 +136,7 @@ floor; only a web outage at the same time would leave microphones open.
 ## Consequences
 
 - One forward migration, `capture_lapses_are_the_platforms` (restamped
-  `20261201010559` after it merged chained beside #974's, on main's head with
+  `20261201015331` after it merged chained beside #974's, on main's head with
   its SQL unchanged): the table
   `media_capture_lapses` (session id, two instants), erased with its session,
   and the column `media_worker_leases.renewed_at`. A lease live at the

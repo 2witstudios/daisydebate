@@ -1,9 +1,9 @@
 {
   "version": "8",
   "dialect": "postgres",
-  "id": "abaa0bc0-5ef4-484d-925a-22a519fd3801",
+  "id": "bcbb10e8-57d0-47a1-a26d-88c544903d46",
   "prevIds": [
-    "5fd1825f-2d44-43f2-857e-b656b091d700"
+    "77fb8635-7dba-41ed-a705-0a501a0a56bf"
   ],
   "ddl": [
     {
@@ -26590,6 +26590,27 @@
       "method": "btree",
       "concurrently": false,
       "name": "account_access_events_user_idx",
+      "entityType": "indexes",
+      "schema": "public",
+      "table": "account_access_events"
+    },
+    {
+      "nameExplicit": true,
+      "columns": [
+        {
+          "value": "principal",
+          "isExpression": false,
+          "asc": true,
+          "nullsFirst": false,
+          "opclass": null
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "with": "",
+      "method": "btree",
+      "concurrently": false,
+      "name": "account_access_events_principal_idx",
       "entityType": "indexes",
       "schema": "public",
       "table": "account_access_events"
