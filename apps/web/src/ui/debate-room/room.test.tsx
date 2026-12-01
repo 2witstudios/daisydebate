@@ -68,6 +68,34 @@ describe('DebateRoom', () => {
     });
   });
 
+  test('the Assistant’s panel', () => {
+    const handed: string[] = [];
+    const view = renderAccessible(
+      h(DebateRoom, {
+        round: sampleRound('prep', 'ranked'),
+        assistant: (desk) => {
+          handed.push(
+            [desk.openIds, desk.settle, desk.apply, desk.driveChanged]
+              .map((member) => typeof member)
+              .join(),
+          );
+          return h('p', null, 'The Assistant is here.');
+        },
+      }),
+    );
+    assert({
+      given: 'a Round whose page hands the room an Assistant panel',
+      should:
+        'mount it in the sidebar in place of the coming-soon note, handing it a whole document desk',
+      actual: [
+        view.textContent().includes('The Assistant is here.'),
+        view.textContent().includes('The Assistant is coming soon'),
+        handed,
+      ],
+      expected: [true, false, ['function,function,function,function']],
+    });
+  });
+
   test('the round bar', () => {
     const view = render('opponent-speaking', 'casual');
     const bar = view.within('banner');
