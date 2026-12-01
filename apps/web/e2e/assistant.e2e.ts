@@ -24,6 +24,12 @@ const run = (script: string, ...args: string[]) =>
 const setFlag = (state: 'enabled' | 'default') =>
   run('release-flag-process.ts', 'prep-assistant', state);
 
+/** A document's row in My drive (Recent lists it too). */
+const driveRow = (page: Page, title: string) =>
+  page
+    .getByRole('navigation', { name: 'Files' })
+    .getByRole('region', { name: 'My drive' })
+    .getByRole('button', { name: title, exact: true });
 const assistant = (page: Page) =>
   page.getByRole('complementary', { name: 'Assistant' });
 const ask = async (page: Page, text: string) => {
@@ -71,7 +77,6 @@ test('a member drafts a case with the Assistant, applies its edit, and finds bot
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/prep');
   const panel = assistant(page);
-  const files = page.getByRole('navigation', { name: 'Files' });
   await expect(panel).toBeVisible();
 
   // A new document: written and saved by the Assistant, then listed in Files.
@@ -81,7 +86,7 @@ test('a member drafts a case with the Assistant, applies its edit, and finds bot
   await expect(
     panel.getByText('I created Neg case with one contention.'),
   ).toBeVisible();
-  const row = files.getByRole('button', { name: 'Neg case', exact: true });
+  const row = driveRow(page, 'Neg case');
   await expect(row).toBeVisible();
 
   // An open document: the Assistant's edit waits until the member applies it.
@@ -112,10 +117,7 @@ test('a member drafts a case with the Assistant, applies its edit, and finds bot
   await expect(
     assistant(page).getByText('The roadmap is at the top of Neg case.'),
   ).toBeVisible();
-  await page
-    .getByRole('navigation', { name: 'Files' })
-    .getByRole('button', { name: 'Neg case', exact: true })
-    .click();
+  await driveRow(page, 'Neg case').click();
   const reopened = page.getByRole('textbox', { name: 'Neg case', exact: true });
   await expect(reopened).toContainText(
     'Roadmap: one contention, then weighing.',
@@ -149,10 +151,7 @@ test('a member discards an edit and the document is left alone', async ({
   await expect(
     panel.getByText('I created Neg case with one contention.'),
   ).toBeVisible();
-  await page
-    .getByRole('navigation', { name: 'Files' })
-    .getByRole('button', { name: 'Neg case', exact: true })
-    .click();
+  await driveRow(page, 'Neg case').click();
   const editor = page.getByRole('textbox', { name: 'Neg case', exact: true });
   await expect(editor).toContainText('Contention one');
   await ask(page, 'Add a roadmap at the top');
