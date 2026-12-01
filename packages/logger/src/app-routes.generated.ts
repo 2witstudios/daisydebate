@@ -12,6 +12,8 @@ export const appRoutes: readonly string[] = [
   '/api/account/username',
   '/api/agreements/content-waiver',
   '/api/analytics/consent',
+  '/api/assistant/conversation',
+  '/api/assistant/turns',
   '/api/auth/[...all]',
   '/api/billing/checkout',
   '/api/billing/portal',

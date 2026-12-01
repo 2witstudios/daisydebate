@@ -67,6 +67,8 @@ characters. Any other message is replaced with `[REDACTED]`.
 | `path`                       | route |
 | `clientIdHash`               | hash  |
 | `durationMs`                 | count |
+| `steps`                      | count |
+| `toolCalls`                  | count |
 | `status`                     | count |
 | `silentClips`                | count |
 | `audibleClips`               | count |
