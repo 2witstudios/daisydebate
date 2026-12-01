@@ -210,6 +210,14 @@ test('a Round closed on an incomplete transcript says so instead of blaming the 
     ],
     expected: [true, false, false, false],
   });
+  assert({
+    given: 'the same Round (ISSUE-1566)',
+    should: 'say why the AI judge could not rule',
+    actual: text.includes(
+      'too much of the speech went unheard for the AI judge to rule',
+    ),
+    expected: true,
+  });
 });
 
 test('the receipt labels the resolution and never shows a raw setting value', () => {
@@ -366,5 +374,38 @@ test('a Round the platform ended states the cause', () => {
       text.includes('Judges did not rule'),
     ],
     expected: [true, true, false],
+  });
+});
+
+test('a Round the platform ended says why, by its ending (LAUNCH-8.9b)', () => {
+  const ended = (
+    platformEnding: 'recovery_bound' | 'capture_shortfall',
+    status: 'abandoned' | 'completed',
+  ) =>
+    renderAccessible(
+      <RoundReceipt
+        round={{
+          ...judged,
+          status,
+          outcome: null,
+          panelRuling: null,
+          platformEnding,
+        }}
+      />,
+    ).textContent();
+  const lostContact = ended('recovery_bound', 'abandoned');
+  const lostTranscript = ended('capture_shortfall', 'completed');
+  assert({
+    given:
+      'a Round held past the recovery bound, and one whose transcript Daisy lost',
+    should: 'name each cause, and that nothing counts or is charged',
+    actual: [
+      lostContact.includes('Daisy lost contact with this Round for too long'),
+      lostTranscript.includes(
+        'Daisy lost too much of the transcript for the AI judge to rule',
+      ),
+      lostTranscript.includes('No result, no rating and no charge'),
+    ],
+    expected: [true, true, true],
   });
 });

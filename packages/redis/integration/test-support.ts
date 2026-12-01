@@ -1,3 +1,4 @@
+import { hostWaits } from '@daisy/worker/host';
 import { setupRitewayBun } from 'riteway/bun';
 import { requireTestServices } from '@daisy/config';
 import { createId } from '@paralleldrive/cuid2';
@@ -31,7 +32,12 @@ const PAST_MS = '1';
 
 /** Independent transport over a fixture's namespace; the caller closes it. */
 export const createPeer = (url: GuardedTestRedisUrl, namespace: string) =>
-  createRedis({ url, namespace, client: createBoundedTestClient(url) });
+  createRedis({
+    url,
+    namespace,
+    client: createBoundedTestClient(url),
+    waits: hostWaits,
+  });
 
 /**
  * One test's own Redis: a fresh namespace, the package client over it, a raw
@@ -56,6 +62,7 @@ export async function withRedis<T>(
     url,
     namespace,
     client: createBoundedTestClient(url),
+    waits: hostWaits,
   });
   const raw = await rawClient(url);
   try {

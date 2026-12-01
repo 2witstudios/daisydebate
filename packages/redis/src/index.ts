@@ -3,6 +3,11 @@ import { createCaptureHeardOperations } from './capture-heard';
 import { createViewerCountOperations } from './viewer-counts';
 import { createMessagingTypingOperations } from './messaging-typing';
 import { RedisClient } from 'bun';
+import type { Waits } from '@daisy/clock';
+import {
+  REDIS_COMMAND_DEADLINE_MS,
+  withCommandDeadline,
+} from './command-deadline';
 import { createRoomReadinessOperations } from './room-readiness';
 import { createPresenceOperations } from './presence';
 import { createTicketOperations } from './ticket';
@@ -89,13 +94,22 @@ export function createRedis({
   namespace,
   eventSink,
   client: injectedClient,
+  waits,
 }: RedisConfig & {
   readonly eventSink?: RedisEventSink;
   /** Overrides dialing `url`; tests inject a scripted client at this seam. */
   readonly client?: RedisTransport;
+  /** The time every command's deadline runs on (LAUNCH-8.8a, ADR 0915). */
+  readonly waits: Waits;
 }) {
   redisKey(namespace);
-  const client = injectedClient ?? new RedisClient(url, redisClientOptions);
+  const dial = (): RedisTransport =>
+    injectedClient ?? new RedisClient(url, redisClientOptions);
+  const client = withCommandDeadline({
+    dial,
+    waits,
+    deadlineMs: REDIS_COMMAND_DEADLINE_MS,
+  });
   const reportFailure = (operation: string) =>
     eventSink?.('redis.command.failed', { operation }, 'Redis command failed');
   return {

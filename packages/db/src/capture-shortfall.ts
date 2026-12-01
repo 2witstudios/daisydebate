@@ -5,6 +5,7 @@ import {
 import { type FrozenCapture } from '@daisy/protocol/capture-judging-limit';
 import { and, eq, ne, sql } from 'drizzle-orm';
 import { closedStreamGaps, streamKey } from './capture-gaps';
+import { readCaptureLapses } from './capture-lapses';
 import { roundSpeakingIntervals } from './schema/round-speaking-intervals';
 import { transcriptSegments } from './schema/transcript-segments';
 import { z } from 'zod';
@@ -51,17 +52,28 @@ export async function readCaptureShortfall(
       partialReasonsStateLoss(stream.partialReasons) ||
       stream.partialReasons.includes('other-worker-evidence'),
   );
-  const found = await closedStreamGaps(tx, roundId, closed, rule);
+  const found = await closedStreamGaps(
+    tx,
+    roundId,
+    closed,
+    rule,
+    await readCaptureLapses(tx, roundId),
+  );
   const isLost = (stream: (typeof closed)[number]) => lost.includes(stream);
+  // Speech owed while no capture worker held the session is the platform's too (ADR 0973).
+  const platformLost = (
+    stream: (typeof closed)[number],
+    gap: { readonly lapsed: boolean },
+  ) => isLost(stream) || gap.lapsed;
   /** Every gap capture can measure, for the transcript and the judge. */
   const stated = closed.flatMap((stream) =>
-    (found.get(streamKey(stream)) ?? []).map(({ edge, ...gap }) => ({
+    (found.get(streamKey(stream)) ?? []).map(({ edge, lapsed, ...gap }) => ({
       segmentId: stream.segmentId,
       roundParticipantId: stream.roundParticipantId,
       ...gap,
       cause: edge
         ? ('edge' as const)
-        : isLost(stream)
+        : platformLost(stream, { lapsed })
           ? ('platform' as const)
           : ('unattributed' as const),
     })),
@@ -73,11 +85,21 @@ export async function readCaptureShortfall(
         reason === 'invalid-history' || reason === 'no-authority-window',
     );
   // Edges decide nothing, or a Round of short speeches would lose its judge to them.
-  const sum = (of: typeof partial) =>
+  const sum = (
+    of: typeof partial,
+    counted: (
+      stream: (typeof partial)[number],
+      gap: { readonly lapsed: boolean },
+    ) => boolean = () => true,
+  ) =>
     of
-      .flatMap((stream) => found.get(streamKey(stream)) ?? [])
-      .filter(({ edge }) => !edge)
+      .flatMap((stream) =>
+        (found.get(streamKey(stream)) ?? []).filter(
+          (gap) => !gap.edge && counted(stream, gap),
+        ),
+      )
       .reduce((total, gap) => total + gap.untilOffsetMs - gap.fromOffsetMs, 0);
+  const platformLostMs = () => sum(partial, platformLost);
   const frozenCapture = (): FrozenCapture => {
     const expectedMs = expectedSpeechMs;
     if (lost.some(unmeasured))
@@ -85,13 +107,13 @@ export async function readCaptureShortfall(
     return partial.some(unmeasured)
       ? {
           kind: 'unheard-unmeasured',
-          platformLostMs: sum(lost),
+          platformLostMs: platformLostMs(),
           expectedMs,
         }
       : {
           kind: 'measured',
           unheardMs: sum(partial),
-          platformLostMs: sum(lost),
+          platformLostMs: platformLostMs(),
           expectedMs,
         };
   };

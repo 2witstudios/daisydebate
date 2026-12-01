@@ -1,3 +1,4 @@
+import { virtualClock } from '@daisy/clock/testing';
 import { createRedis } from './index';
 
 type RecordedCommand = { command: string; args: string[] };
@@ -86,6 +87,7 @@ export const createOfflineRedis = (
   createRedis({
     url: 'redis://127.0.0.1:1',
     namespace: 'test',
+    waits: virtualClock(),
     eventSink: (event, fields) => events.push({ event, fields }),
     client: {
       async connect() {
@@ -112,6 +114,7 @@ export const createTestRedis = (
   const redis = createRedis({
     url: 'redis://127.0.0.1:1',
     namespace: 'test',
+    waits: virtualClock(),
     eventSink: (event, fields, message) =>
       events.push({ event, fields, message }),
     client: fake.client,

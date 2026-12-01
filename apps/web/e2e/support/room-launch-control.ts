@@ -25,7 +25,13 @@ export type LaunchControlOperation =
   | 'stop-web-peer'
   | 'use-web-peer'
   | 'use-primary-web'
-  | 'restart-web';
+  | 'restart-web'
+  | 'sever-redis'
+  | 'stall-redis'
+  | 'restore-redis'
+  | 'flush-redis'
+  | 'kill-capture'
+  | 'start-capture';
 /** An owner-only Unix capability, never mounted on the app's public HTTP ingress. */
 export async function createLaunchControl(input: {
   readonly path: string;

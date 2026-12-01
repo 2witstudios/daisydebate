@@ -68,11 +68,13 @@ export async function audienceTranscript(
   const closed = frozen.coverage.filter((stream) => stream.state !== 'open');
   const found = await closedStreamGaps(tx, roundId, closed, captureRule);
   const gaps = closed.flatMap((stream) =>
-    (found.get(streamKey(stream)) ?? []).map(({ edge: _edge, ...gap }) => ({
-      segmentId: stream.segmentId,
-      roundParticipantId: stream.roundParticipantId,
-      ...gap,
-    })),
+    (found.get(streamKey(stream)) ?? []).map(
+      ({ edge: _edge, lapsed: _lapsed, ...gap }) => ({
+        segmentId: stream.segmentId,
+        roundParticipantId: stream.roundParticipantId,
+        ...gap,
+      }),
+    ),
   );
   return {
     completeness: frozen.completeness,

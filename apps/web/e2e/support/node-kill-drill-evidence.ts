@@ -37,6 +37,10 @@ const evidenceSchema = z.object({
     }),
   ),
   adjudications: z.array(z.object({ decision: z.string() })),
+  /** Each span no capture worker held the Round's media session (ADR 0973). */
+  captureLapses: z.array(z.object({ from: instant, to: instant })),
+  /** The highest capture lease epoch of the Round's sessions; 0 before any claim. */
+  captureEpoch: z.number().int().nonnegative(),
   incidents: z.number().nullable(),
   /** Each incident's cause, oldest first. */
   causes: z.array(z.string()),

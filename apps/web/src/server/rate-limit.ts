@@ -26,12 +26,123 @@ type ConsumingRedis = {
  * The application's one limiter over the existing @daisy/redis client,
  * composed once in `server/app.ts` for every feature that throttles. Untrusted
  * identifiers (IPs, paths, recipients) are hashed into a valid key segment;
- * a Redis outage rejects so callers fail closed. There is deliberately no
- * local fallback.
+ * a Redis outage rejects so callers fail closed. It has no local fallback;
+ * only the Round's own budget counts in-process while Redis is down
+ * (`withProcessFallback`, ADR 0973).
  */
 export function createRateLimiter(redis: ConsumingRedis): RateLimiter {
   return {
     consume: (key, rule) => redis.consumeRateLimit(sha3Hex(key), rule),
+  };
+}
+
+/** How many windows one process counts by itself at most; past it the oldest is dropped. */
+const PROCESS_WINDOWS = 10_000;
+
+/** A fixed-window rule a limiter can count: whole seconds and requests, at least one each. */
+const countableRule = (rule: RateRule) =>
+  Number.isSafeInteger(rule.windowSeconds) &&
+  rule.windowSeconds >= 1 &&
+  Number.isSafeInteger(rule.max) &&
+  rule.max >= 1;
+
+/**
+ * A limiter that counts in this process alone, on injected time: the same
+ * fixed-window rule as the shared one, never unlimited, and refusing a rule
+ * it cannot count as the shared one does. Memory is bounded by `capacity`
+ * windows; past it the window that started first is dropped, which can only
+ * start that key's count again.
+ */
+export function createProcessLimiter(input: {
+  readonly nowMs: () => number;
+  readonly capacity?: number;
+}): RateLimiter {
+  const capacity = input.capacity ?? PROCESS_WINDOWS;
+  // Insertion order is start order: a window restarts by being deleted and set again.
+  const windows = new Map<string, { startedMs: number; count: number }>();
+  return {
+    consume: async (key, rule) => {
+      if (!countableRule(rule)) throw new Error('Invalid rate limit rule');
+      const windowMs = rule.windowSeconds * 1_000;
+      const now = input.nowMs();
+      const bucket = `${rule.windowSeconds}:${key}`;
+      let window = windows.get(bucket);
+      if (!window || now - window.startedMs >= windowMs) {
+        windows.delete(bucket);
+        if (windows.size >= capacity) {
+          const [oldest] = windows.keys();
+          if (oldest !== undefined) windows.delete(oldest);
+        }
+        window = { startedMs: now, count: 0 };
+        windows.set(bucket, window);
+      }
+      window.count += 1;
+      const allowed = window.count <= rule.max;
+      return {
+        allowed,
+        retryAfterSeconds: allowed
+          ? 0
+          : Math.ceil((window.startedMs + windowMs - now) / 1_000),
+      };
+    },
+  };
+}
+
+/** Shared answers in a row that end an outage, so a flapping Redis is said once. */
+const RESTORED_AFTER_ANSWERS = 3;
+
+/**
+ * The shared limiter, or, while it cannot answer, `local` (LAUNCH-8.8b): a
+ * budget that must keep a live Round's members reading and acting through a
+ * Redis outage. Once the shared limiter fails, requests answer from `local`
+ * at once, never waiting on Redis, while one shared consume at a time runs in
+ * the background to tell when Redis is back; three answers in a row end the
+ * outage. `degraded` hears each change, once. Only the Round's own routes
+ * take it; every other route keeps the shared limiter and fails closed.
+ */
+export function withProcessFallback(input: {
+  readonly shared: RateLimiter;
+  readonly local: RateLimiter;
+  readonly degraded: (degraded: boolean) => void;
+}): RateLimiter {
+  let degraded = false;
+  let answersInARow = 0;
+  let probing = false;
+  const failed = () => {
+    answersInARow = 0;
+    if (degraded) return;
+    degraded = true;
+    input.degraded(true);
+  };
+  const answered = () => {
+    answersInARow += 1;
+    if (!degraded || answersInARow < RESTORED_AFTER_ANSWERS) return;
+    degraded = false;
+    input.degraded(false);
+  };
+  const probe = (key: string, rule: RateRule) => {
+    if (probing) return;
+    probing = true;
+    void input.shared
+      .consume(key, rule)
+      .then(answered, failed)
+      .finally(() => {
+        probing = false;
+      });
+  };
+  return {
+    consume: async (key, rule) => {
+      if (degraded) {
+        probe(key, rule);
+        return input.local.consume(key, rule);
+      }
+      try {
+        return await input.shared.consume(key, rule);
+      } catch {
+        failed();
+        return input.local.consume(key, rule);
+      }
+    },
   };
 }
 

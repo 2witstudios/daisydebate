@@ -1,5 +1,9 @@
 import { assert, setupRitewayBun, test } from 'riteway/bun';
-import { createCaptureRule, decideStreamCapture } from './capture-verdict';
+import {
+  createCaptureRule,
+  decideStreamCapture,
+  splitAtLapses,
+} from './capture-verdict';
 import type {
   CaptureInterval,
   CoverageEdges,
@@ -267,6 +271,84 @@ test('edges state what the tolerances forgave, and nothing else', () => {
       ],
       [],
       [],
+    ],
+  });
+});
+
+test('a gap split at capture lapses (LAUNCH-8.9a, ADR 0973)', () => {
+  const gap = { start: 1_000, end: 9_000 };
+  assert({
+    given: 'a gap with two touching lapses inside it and one past its end',
+    should:
+      'mark the part they cover lapsed, and the rest not, in order, within the gap',
+    actual: splitAtLapses(gap, [
+      { start: 3_000, end: 5_000 },
+      { start: 5_000, end: 6_000 },
+      { start: 8_500, end: 20_000 },
+    ]),
+    expected: [
+      { gap: { start: 1_000, end: 3_000 }, lapsed: false },
+      { gap: { start: 3_000, end: 6_000 }, lapsed: true },
+      { gap: { start: 6_000, end: 8_500 }, lapsed: false },
+      { gap: { start: 8_500, end: 9_000 }, lapsed: true },
+    ],
+  });
+  assert({
+    given: 'no lapse, an open-ended lapse, or one wholly covering the gap',
+    should: 'leave it whole, ignore the malformed one, or lapse all of it',
+    actual: [
+      splitAtLapses(gap, []),
+      splitAtLapses(gap, [{ start: 2_000, end: null }]),
+      splitAtLapses(gap, [{ start: 0, end: 10_000 }]),
+    ],
+    expected: [
+      [{ gap, lapsed: false }],
+      [{ gap, lapsed: false }],
+      [{ gap, lapsed: true }],
+    ],
+  });
+});
+
+test('a split states no sliver of its own (ADR 0973)', () => {
+  assert({
+    given: 'a lapse ending 10 ms before the gap does, and one starting 5 ms in',
+    should: 'give each sliver to its longer neighbour',
+    actual: [
+      splitAtLapses({ start: 1_000, end: 9_000 }, [
+        { start: 3_000, end: 8_990 },
+      ]),
+      splitAtLapses({ start: 1_000, end: 9_000 }, [
+        { start: 1_005, end: 4_000 },
+      ]),
+    ],
+    expected: [
+      [
+        { gap: { start: 1_000, end: 3_000 }, lapsed: false },
+        { gap: { start: 3_000, end: 9_000 }, lapsed: true },
+      ],
+      [
+        { gap: { start: 1_000, end: 4_000 }, lapsed: true },
+        { gap: { start: 4_000, end: 9_000 }, lapsed: false },
+      ],
+    ],
+  });
+});
+
+test('a sliver joins its neighbour as that neighbour now stands (ADR 0973)', () => {
+  assert({
+    given:
+      'a 10 ms head before a 10 ms lapse, and a 5 ms lapse between 10 ms and 15 ms parts',
+    should: 'leave no part under 20 ms: join each to its longer neighbour',
+    actual: [
+      splitAtLapses({ start: 0, end: 120 }, [{ start: 10, end: 20 }]),
+      splitAtLapses({ start: 0, end: 30 }, [{ start: 10, end: 15 }]),
+    ],
+    expected: [
+      [
+        { gap: { start: 0, end: 20 }, lapsed: true },
+        { gap: { start: 20, end: 120 }, lapsed: false },
+      ],
+      [{ gap: { start: 0, end: 30 }, lapsed: false }],
     ],
   });
 });

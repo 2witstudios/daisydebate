@@ -28,7 +28,14 @@ if (import.meta.main) {
               ${at('observed_from')} as "from",${at('observed_until')} as "until"
             from transcript_observations where round_id=r.id) x) as observations,
           (select coalesce(json_agg(x),'[]'::json) from (
-            select decision from round_attendance_adjudications where round_id=r.id) x) as adjudications
+            select decision from round_attendance_adjudications where round_id=r.id) x) as adjudications,
+          (select coalesce(json_agg(x order by x."from"),'[]'::json) from (
+            select ${at('cl.lapsed_from')} as "from",${at('cl.lapsed_to')} as "to"
+            from media_capture_lapses cl join media_sessions s on s.id=cl.session_id
+            where s.round_id=r.id) x) as "captureLapses",
+          (select coalesce(max(l.epoch),0) from media_worker_leases l
+            join media_sessions s on s.id=l.session_id
+            where s.round_id=r.id) as "captureEpoch"
         from rounds r where r.id=$1`,
         [roundId],
       );

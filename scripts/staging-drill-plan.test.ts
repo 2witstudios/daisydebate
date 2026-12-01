@@ -2,13 +2,14 @@ import { assert, setupRitewayBun, test } from 'riteway/bun';
 import {
   DEFAULT_HOLD_MS,
   drillChecklist,
-  drillComponents,
   drillOutcome,
   drillTargets,
   flyCommand,
   machineStarted,
   onlyMachine,
+  machineComponents,
   parseDrill,
+  redisDrill,
 } from './staging-drill-plan';
 setupRitewayBun();
 
@@ -29,25 +30,36 @@ test('the owner names one component and, at most, a hold (LAUNCH-8.6)', () => {
     expected: { ok: true, drill: { component: 'database', holdMs: 95_000 } },
   });
   assert({
+    given: 'the media worker with a hold, and Redis alone (LAUNCH-8.8e)',
+    should: 'drill the worker like any machine, and Redis with no hold',
+    actual: [
+      parseDrill(['media-worker', '--hold', '45']),
+      parseDrill(['redis']),
+    ],
+    expected: [
+      { ok: true, drill: { component: 'media-worker', holdMs: 45_000 } },
+      { ok: true, drill: { component: 'redis' } },
+    ],
+  });
+  assert({
     given:
-      'Redis, the media worker, LiveKit, no component, a hold past five minutes, a fraction, or a stray flag',
+      'Redis with a hold, LiveKit, no component, a hold past five minutes, a fraction, or a stray flag',
     should: 'refuse each one',
     actual: [
-      ['redis'],
-      ['media-worker'],
+      ['redis', '--hold', '30'],
       ['livekit'],
       [],
       ['web', '--hold', '301'],
       ['web', '--hold', '1.5'],
       ['web', '--hold', '30', '--yes'],
     ].map((argv) => parseDrill(argv).ok),
-    expected: [false, false, false, false, false, false, false],
+    expected: [false, false, false, false, false, false],
   });
 });
 
 test('a drill runs only list, stop with SIGKILL and start, on its own staging app', () => {
   const machine = '148e272a65d389';
-  const commands = drillComponents.flatMap((component) => {
+  const commands = machineComponents.flatMap((component) => {
     const drill = { component, holdMs: DEFAULT_HOLD_MS };
     return [
       flyCommand(drill, { kind: 'list' }),
@@ -181,5 +193,29 @@ test('the checklist states the promise and the bound for each drill', () => {
       'either',
       'ends',
     ],
+  });
+});
+
+test('the media worker and Redis drills state their promise (LAUNCH-8.8e)', () => {
+  const worker = drillChecklist({
+    component: 'media-worker',
+    holdMs: 30_000,
+  }).join('\n');
+  const redis = drillChecklist({ component: 'redis' }).join('\n');
+  assert({
+    given: 'the capture worker killed, and Redis emptied, mid-speech',
+    should:
+      'promise the Round untouched in both, the lease and the platform rule for the transcript, and web ready throughout',
+    actual: [
+      worker.includes('The Round is untouched'),
+      worker.includes('15 s after its last renewal'),
+      worker.includes('over 5% of the Round'),
+      drillTargets['media-worker'].ready,
+      redis.includes('The Round is untouched'),
+      redis.includes('FLUSHDB'),
+      redis.includes('Web stays ready throughout'),
+      redisDrill.ready === drillTargets.web.ready,
+    ],
+    expected: [true, true, true, null, true, true, true, true],
   });
 });

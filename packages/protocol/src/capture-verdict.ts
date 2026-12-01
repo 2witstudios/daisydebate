@@ -97,6 +97,15 @@ export type CaptureRule = {
     coverage: StreamCoverage,
     observed: readonly CaptureInterval[],
   ) => readonly CaptureGap[];
+  /**
+   * A gap split at the spans in which no capture worker held the session
+   * (LAUNCH-8.9a, ADR 0973), in order: a part inside one was lost by the
+   * platform, whatever the seat did.
+   */
+  readonly lapsed: (
+    gap: CaptureGap,
+    lapses: readonly CaptureGap[],
+  ) => readonly { readonly gap: CaptureGap; readonly lapsed: boolean }[];
   /** Where a closed stream's required speech has no capture. */
   readonly gaps: (
     coverage: StreamCoverage,
