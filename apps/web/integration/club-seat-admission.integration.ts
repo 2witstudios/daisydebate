@@ -87,10 +87,10 @@ test('a waiting member cannot take a seat of an unpaid club: the invitation stay
 
 test('recycling a freed seat never lets in more members than the seats paid for (ADR 0977)', async () => {
   await withClub(async ({ sql, organizationId, post, person, answerPost }) => {
-    const states: unknown[] = [];
-    // The fixture's club pays for 2 seats: three members in turn take one,
-    // each removed before the next is invited.
-    for (let turn = 0; turn < 3; turn += 1) {
+    const admitted: unknown[] = [];
+    // The fixture's club pays for 2 seats: two members in turn take one and
+    // are removed, then a third is offered the freed seat.
+    for (let turn = 0; turn < 2; turn += 1) {
       const member = await person();
       await waiting(sql, member.userId, '1990-01');
       await post({ kind: 'invite', email: member.email });
@@ -99,16 +99,28 @@ test('recycling a freed seat never lets in more members than the seats paid for 
       await answerPost(member, invitation!.id as string, 'accept');
       const [access] =
         await sql`select state from account_beta_access where user_id=${member.userId}`;
-      states.push(access!.state);
+      admitted.push(access!.state);
       await post({ kind: 'remove', userId: member.userId });
     }
+    const third = await person();
+    await waiting(sql, third.userId, '1990-01');
+    await post({ kind: 'invite', email: third.email });
+    const [invitation] =
+      await sql`select id from club_seat_invitations where organization_id=${organizationId}`;
+    const answer = await answerPost(third, invitation!.id as string, 'accept');
+    const [facts] =
+      await sql`select (select state from account_beta_access where user_id=${third.userId}) as state,(select count(*)::int from club_seats where organization_id=${organizationId} and user_id=${third.userId}) as seats,(select count(*)::int from club_seat_invitations where organization_id=${organizationId}) as invitations`;
     assert({
       given:
-        'a 2-seat paid club whose freed seat is offered to a third waiting member',
+        'a 2-seat paid club that has let two members in, then offers the freed seat to a third waiting member',
       should:
-        'let the first two in and refuse the third its seat: admissions never exceed the paid seats',
-      actual: states,
-      expected: ['approved', 'approved', 'pending'],
+        'refuse the third its seat by name, take no seat and leave the invitation open: admissions never exceed the paid seats',
+      actual: [admitted, await answer.json(), { ...facts }],
+      expected: [
+        ['approved', 'approved'],
+        { kind: 'refused', reason: 'seat-admissions-spent' },
+        { state: 'pending', seats: 0, invitations: 1 },
+      ],
     });
   });
 });

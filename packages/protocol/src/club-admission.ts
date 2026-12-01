@@ -51,7 +51,7 @@ type AdmissionAccount = Parameters<
   typeof decideClubManagerAdmission
 >[0]['account'];
 
-/** Why a seat acceptance admits no one: the seat itself is still taken. */
+/** Why a seat acceptance admits no one. */
 type SeatAdmissionSkip =
   /** Already admitted, paused or erased: the gate is not this seat's to open. */
   | 'not-waiting'
@@ -75,7 +75,8 @@ export type SeatAdmission =
  * rule, with its age floor, decides who may come in. A club lets in at most
  * as many members, over its life, as the seats it pays for now: removing a
  * seat holder and inviting someone else never opens the gate again for free.
- * Accepting still takes the seat when this skips; the account then waits.
+ * A skip for a waiting account refuses the accept (`seatAcceptRefusal`) and
+ * leaves the invitation open; an admitted account still takes the seat.
  */
 export function decideSeatAdmission(input: {
   readonly paid: boolean;

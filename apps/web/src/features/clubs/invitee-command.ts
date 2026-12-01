@@ -12,7 +12,8 @@ type Store = Pick<ReturnType<BillingStore['clubSeats']>, 'answerCommand'>;
 /**
  * Invitation policy is evaluated on the addressed invitee's fresh fenced
  * seating. Accepting a seat of a paid club also admits a waiting invitee
- * through the gate (ADR 0974, LAUNCH-19.9); the seat is taken either way.
+ * through the gate (ADR 0974, LAUNCH-19.9); a waiting invitee the seat
+ * cannot admit is refused and the invitation stays open (ADR 0977).
  */
 export function runClubInviteeCommand(
   store: Store,

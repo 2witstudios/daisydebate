@@ -99,7 +99,7 @@ test('decideSeatAdmission (LAUNCH-19.9)', () => {
   assert({
     given:
       'an unpaid club, an admitted, paused or erased account, and an unverified, restricted or age-unknown one',
-    should: 'admit no one, saying why, while the seat is still taken',
+    should: 'admit no one, saying why',
     actual: [
       seat(false),
       seat(true, { state: 'approved' }),
