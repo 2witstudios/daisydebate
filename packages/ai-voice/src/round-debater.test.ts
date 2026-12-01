@@ -261,3 +261,85 @@ test('shared constructive and final speech prompts preserve canonical speech goa
     expected: [true, true, false],
   });
 });
+
+test('a point of information asks or answers in one bounded sentence (BOTI-3, BOTI-4)', () => {
+  const prompt = (
+    side: 'affirmative' | 'negative',
+    point: Parameters<typeof roundDebaterMessages>[0]['point'],
+  ) =>
+    roundDebaterMessages({
+      resolution: 'Resolved: libraries matter',
+      side,
+      slot: 0,
+      persona: 'Speak clearly.',
+      difficulty: null,
+      segment: {
+        name: 'AC',
+        label: 'Affirmative constructive',
+        type: 'speech',
+        side: 'affirmative',
+        durationMs: 300000,
+      },
+      ...(point === undefined ? {} : { point }),
+      transcript: [],
+    })[1]!.content;
+  const question = prompt('negative', { line: 'question', maxWords: 15 });
+  const reply = prompt('affirmative', {
+    line: 'reply',
+    maxWords: 20,
+    holder: { side: 'negative', slot: 1 },
+  });
+  assert({
+    given: 'an opponent offering a point, and the speaker replying to one',
+    should:
+      'ask one question of at most 15 words, or answer the holder in one sentence of at most 20, instead of the speech',
+    actual: [
+      question.includes('one pointed question'),
+      question.includes('at most 15 words'),
+      reply.includes('from negative seat 1'),
+      reply.includes('at most 20 words'),
+      reply.includes('Deliver the'),
+    ],
+    expected: [true, true, true, true, false],
+  });
+});
+
+test('a restarted speech continues from after its last complete sentence (BOTI-5)', () => {
+  const prompt = (continuation: boolean) =>
+    roundDebaterMessages({
+      resolution: 'Resolved: libraries matter',
+      side: 'affirmative',
+      slot: 0,
+      persona: 'Speak clearly.',
+      difficulty: null,
+      segment: {
+        name: 'AC',
+        label: 'Affirmative constructive',
+        type: 'speech',
+        side: 'affirmative',
+        durationMs: 120000,
+      },
+      continuation,
+      transcript: [
+        {
+          side: 'affirmative',
+          slot: 0,
+          segment: 'AC',
+          text: 'Libraries serve night workers.',
+          complete: true,
+        },
+      ],
+    })[1]!.content;
+  assert({
+    given: 'a speech restarted after its first lines, and one never begun',
+    should:
+      'ask to continue without repeating, fitting the time left, only for the restarted one',
+    actual: [
+      prompt(true).includes('Continue the same speech'),
+      prompt(true).includes('without repeating any of it'),
+      prompt(true).includes('remaining 120000 milliseconds'),
+      prompt(false).includes('Continue the same speech'),
+    ],
+    expected: [true, true, true, false],
+  });
+});

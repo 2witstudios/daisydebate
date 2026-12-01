@@ -7,6 +7,7 @@ import {
   type AccessibleView,
 } from '../../test-support/rendered/accessible';
 import { DebateRoom } from './room';
+import { actionsPlacement, PhoneActions, RoundControls } from './controls';
 import { liveRoundOf } from './live-round';
 import {
   aff,
@@ -117,5 +118,82 @@ test('a released connection speaks only to the seat with the floor', () => {
       'Mic closed',
       'Mic closed',
     ],
+  });
+});
+
+describe('where the room’s actions render (ISSUE-979)', () => {
+  test('one copy once script runs', () => {
+    assert({
+      given: 'before hydration, then a hydrated desktop and a hydrated phone',
+      should: 'render both copies for CSS to choose, then only the shown one',
+      actual: [
+        actionsPlacement(false, false),
+        actionsPlacement(false, true),
+        actionsPlacement(true, false),
+        actionsPlacement(true, true),
+      ],
+      expected: ['both', 'both', 'bar', 'phone'],
+    });
+  });
+
+  test('a phone renders its actions only in the phone row', () => {
+    const round = sampleRound('own-speech', 'casual');
+    const bar = renderAccessible(
+      h(RoundControls, { round, placement: 'phone' }),
+    );
+    const row = renderAccessible(
+      h(PhoneActions, { round, placement: 'phone' }),
+    );
+    assert({
+      given: 'a hydrated phone',
+      should: 'offer End speech once, in the phone row, and none in the bar',
+      actual: [
+        bar.count('button', 'End speech'),
+        row.count('button', 'End speech'),
+      ],
+      expected: [0, 1],
+    });
+  });
+
+  test('a desktop renders its actions only in the controls', () => {
+    const round = sampleRound('own-speech', 'casual');
+    const bar = renderAccessible(h(RoundControls, { round, placement: 'bar' }));
+    const row = renderAccessible(h(PhoneActions, { round, placement: 'bar' }));
+    assert({
+      given: 'a hydrated desktop',
+      should: 'offer End speech once, in the controls, and render no phone row',
+      actual: [
+        bar.count('button', 'End speech'),
+        row.count('button', 'End speech'),
+      ],
+      expected: [1, 0],
+    });
+  });
+
+  test('an answered command’s focus target is the control a phone shows', () => {
+    // answerFocusTarget names `${control}-${key}`: one element must carry it,
+    // and on a phone it must be the phone row's.
+    const round = sampleRound('own-speech', 'casual');
+    const actions = h('button', { id: 'r1-end', type: 'submit' }, 'End speech');
+    const view = renderAccessible(
+      h(
+        'div',
+        null,
+        h(RoundControls, { round, actions, placement: 'phone' }),
+        h(PhoneActions, { round, actions, placement: 'phone' }),
+      ),
+    );
+    const targets = view
+      .all('button', 'End speech')
+      .filter((button) => button.id === 'r1-end');
+    assert({
+      given: 'a hydrated phone with a command answered',
+      should: 'carry the focus target once, outside the Round controls',
+      actual: [
+        targets.length,
+        targets[0]?.closest('nav[aria-label="Round controls"]') ?? null,
+      ],
+      expected: [1, null],
+    });
   });
 });

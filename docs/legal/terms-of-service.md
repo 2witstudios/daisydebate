@@ -1,85 +1,73 @@
-# Terms of Service — draft for counsel
+# Terms of service
 
-**DRAFT, not in force.** Version `draft-2`. This file is the source of truth for the draft (WAIT-6.1); the PageSpace page of the same name mirrors it. It is not served by the app: `/privacy` and `/terms` keep their current text, apart from ADR 0097's change on outside help and WATCH-15's change on content (served version `draft-0.2`), until WAIT-6.2 (owner and counsel) approves this draft and WAIT-6.3 publishes it, together with the clickwrap version.
+Version `draft-0.7`. Rendered from `apps/web/src/features/legal/documents.ts`, which the app serves; edit that, then run `bun run apps/web/scripts/legal-docs.ts`. A **[COUNSEL: …]** mark is a question for counsel and an **[OWNER: …]** mark a fact only the owner holds. Neither is served, and the counsel brief lists every one.
 
-Placeholders: **[OWNER: …]** is a business fact the owner supplies; **[COUNSEL: …]** is a legal judgment for counsel. Neither may remain in a published version.
-
-The rules for using Daisy Debate during its beta: who may join, how we expect people to debate, and what each side can count on.
-
-## These terms
-
-These terms are an agreement between you and [OWNER: legal entity name] ("Daisy", "we"). You accept them when you tick the box at sign-up, and we record the version you accepted and when.
-
-Our privacy policy explains what we collect and why; it is part of how the service works but is not a contract you sign.
+The rules for using Daisy Debate: who may join, how we expect people to debate, what you pay for, and what each side can count on.
 
 ## Who can join
 
-You must be 13 or older to use Daisy.
+You must be 13 or older to make an account, and you must give your true birth month and year. [COUNSEL: Is a self-declared birth month defensible for the 13+ floor and for keeping minors out of adult lobbies, and do any state laws (NY SAFE for Kids, TX SCOPE, FL HB 3, UT, and the age-appropriate design codes) require parental consent or age assurance for 13 to 15 (YLS-9)?]
 
-You must give your true birth month and year. An account created with a false age may be closed.
-
-One person holds one account. You sign in with an emailed link or a passkey, and you must keep your email account and devices secure.
-
-## The beta and the waiting list
-
-Daisy is in a closed beta. When you finish sign-up you join the waiting list, and you can use the full service only once we approve your access. Joining the list does not guarantee that you will be approved, or when.
-
-We may withdraw beta access at any time, for example to manage capacity or because of a breach of these terms. While your access is pending or withdrawn you can still use your settings, leave a room and forfeit a round.
-
-Beta features can change, break or be removed without notice, and data may be reset where we tell you so in advance. [COUNSEL: confirm the beta disclaimer and any data-reset notice wording.]
-
-## Usernames
-
-Your username is 3 to 32 characters long, made of letters, digits, underscores and hyphens, and is stored in lower case. It is public, and you cannot change it once chosen.
-
-You may not choose a username that impersonates another person, an organisation or Daisy, that is offensive, or that infringes someone else’s rights. We may reserve names, and we may reclaim or change a username that breaks these rules or that a person or organisation can show belongs to them, telling you why. [COUNSEL: confirm the reclaiming and notice wording.]
+One person holds one account. You sign in with an email link or a passkey, and you keep the sign-in methods you use private.
 
 ## How we expect you to debate
 
-Argue the resolution, not the person. Harassment, threats, hate speech, sexual content, doxxing, spam and impersonation are not allowed.
+Argue the resolution, not the person. You may use any help you like during a round, including notes, other people and AI. Harassment, threats, hate speech, doxxing, and cheating (a second account or arranged results) end a round and can end an account.
 
-You may use any help you like during a round, including notes, other people and AI. Do not cheat in other ways: no second account and no arranged results.
+Judges decide on what was said in the round. A judge may give a written reason, and both debaters can see it.
 
-Do not misuse the service: no attempts to break or overload it, to get around its limits or the age requirement, to access other people’s accounts or data, or to scrape it.
+## AI judging and Round analysis
 
-Some rounds are judged by AI, and some opponents are AI debaters. AI judging and feedback are automated and can be wrong. An AI result counts like any other result, including for ratings in a ranked round. [OWNER: state how to ask for an AI result to be reviewed by a person.]
+Some rounds are judged by AI. An AI ballot counts like a person’s, including for ratings in a ranked round. [OWNER: How a member asks for a person to review an AI result, and whether ratings can be corrected after that review.] AI judging is free on ranked rounds; on casual rounds, an account’s first is free and the rest are part of Premium.
+
+Round analysis is an AI review of your own debating after a round. AI judging and Round analysis are automated and can be wrong. [COUNSEL: Is AI judging that changes a rating automated decision-making (GDPR and UK GDPR Art. 22, state AI and profiling laws) that needs more disclosure, a right to human review, or an opt-out?]
+
+## Ratings and results
+
+Ranked results change your rating. Casual, practice and unrated tournament rounds never do, and the room says which kind it is before you start.
+
+We may correct a result or a rating when a round was disrupted by a technical fault or by a rule breach. We record the correction and show it as an amended result.
 
 ## What you post
 
-Who holds what you say depends on the kind of round.
+In a ranked round, Daisy owns what adult debaters say and show, under the ranked content waiver you sign once per season. [COUNSEL: The legal form of that holding (assignment, exclusive licence or other), and whether it is enforceable as a condition of ranked play.] Ranked rounds are always public, and they are broadcast and recorded. If every capture machine is busy, a round can run without a broadcast or recording; the debate and its result are not affected. A moment after a speech may be included in the broadcast and recording. Their video and transcript stay after you close your account. Anyone may stream and post them under the ranked content policy.
 
-**Ranked rounds.** Competing in a ranked round is the deal: Daisy holds what is said and shown in the round, under the [ranked content waiver](ranked-content-waiver.md) you sign once per season before your first ranked round. Ranked rounds are always public, and they are broadcast and recorded. If every capture machine is busy, a round can run without a broadcast or recording; the debate and its result are not affected. A moment after a speech may be included in the broadcast and recording. Their video stays after you close your account. The waiver is separate from these terms. [COUNSEL: the legal form of that holding: assignment, exclusive licence or other.]
+If you are under 18, Daisy takes no ownership of what you say or show, whichever waiver covers you, and nobody downloads, clips or streams on a round you debate in until a media release covers every debater under 18 in it. [COUNSEL: Can a minor, or a parent for them, give a valid media release for reuse (NY Civ. Rights §§50-51, Cal. Civ. §3344), and can the minor disaffirm it? Does the Youth waiver itself need a parent’s assent (PYL-20)?] Members under 18 sign the Youth ranked content waiver; in an adult lobby, a linked parent or guardian signs that lobby’s waiver for them.
 
-**Everything else.** On a non-ranked round your content stays with you and the other participants. You give Daisy a non-exclusive, worldwide, royalty-free licence to store, process, transcribe and show it only as needed to run the service: to the people in the round, to the audience where the room is public or unlisted and the host opted in, and on your public profile. This licence ends when your content is deleted, except for results, rounds and your username kept on the public record so other members’ records stay correct.
+A judge’s camera and voice are never broadcast or recorded.
 
-**Your prep.** Your prep material and drives stay yours, on every kind of round, ranked included.
+In any other round, your content stays with you and the other participants. You give Daisy Debate permission to store it, show it to the people in the round and to the audience where the room allows, and keep a recording when the host opted in and the room says so. [COUNSEL: The scope of this licence for non-ranked content, and any notice-and-takedown process it needs.]
 
-**Streaming and posting ranked rounds.** Anyone may stream and post ranked rounds under our [ranked content policy](ranked-content-policy.md), with no royalty. Daisy may restrict or take down ranked content.
+Your profile’s display name, bio and photo are public. Prep material and drives stay yours on every kind of round, and are private to you until you share them with a person or a team you choose.
 
-You are responsible for what you post and confirm you have the right to post it. We may remove content that breaks these terms. [COUNSEL: confirm the licence scope and any notice-and-takedown process.]
+## Premium and other paid plans
 
-Tournaments may add their own per-event terms, shown to you before you enter.
+Playing other people is free. Premium costs $10/month, and Stripe charges it every month until you cancel. [COUNSEL: Automatic-renewal disclosure and cancellation requirements (California ARL, FTC Negative Option Rule, EU and UK consumer cancellation rights), and whether a minor can hold a paid subscription.] Launch price, yours for as long as you stay subscribed. It adds recording your casual rounds, Round analysis whenever you ask, AI judging on casual rounds and downloading Recordings you are allowed to watch.
 
-## Results and records
+Every account can try one AI-judged casual Round and one Round analysis free, once each, without Premium.
 
-Your profile shows your public debates and your record to anyone. We may correct a result when a round was disrupted by a technical fault or a breach of these terms.
+You can cancel in Settings at any time. Premium stays on until the end of the month you paid for. Cancelling stops the next renewal; it does not refund the month you already paid for. [OWNER: The refund policy: whether any refund is given (a failed Round, a mistaken charge, a cancellation in the first days), and how to ask for one.] A Round analysis you already have stays readable while Daisy keeps it.
+
+Clubs and tournament hosts buy their own plans where they are offered, at the price shown before you pay, and a league agrees its plan with us. Stripe takes every payment; Daisy never sees your card.
+
+## Tournaments
+
+An organizer runs a tournament under these terms and the rules they publish on its page. Daisy assigns judges, and organizers cannot choose them.
+
+Honours and certificates are recognition only and never change a rating.
 
 ## Leaving, and being removed
 
-You can stop using Daisy at any time and ask us to delete your account by writing to [OWNER: contact email]. Your username stays on your past results, marked closed, so other people’s results remain accurate, and nobody else can take it. Ranked rounds, their video included, stay too.
+You can close your account at any time. Your username stays on the results you took part in, marked closed, so other people’s results remain accurate, and nobody else can take it. [OWNER: Whether the terms should reserve names and reclaim or change a username that impersonates or infringes; no mechanism exists yet, so the served terms promise none.] Ranked video and transcripts stay too, as the ladder’s record.
 
-We may suspend or close an account that breaks these terms or puts others at risk. Unless the law or safety prevents it, we tell you why, and you can answer.
+We may suspend or remove an account that breaks these terms. We tell you why, and you can answer.
 
 ## What we do not promise
 
-Daisy is a beta service provided as it is and as available. We work to keep rounds running and fair, but we do not promise that the service will be uninterrupted, error-free or kept in its current form.
+Daisy Debate is provided as it is. [COUNSEL: Limitation of liability, indemnity, consumer-law carve-outs, governing law, venue and dispute resolution; and the contracting entity, which the owner names.] We work to keep rounds running and fair, but we cannot promise the service will never be interrupted, and we are not liable for losses that follow an interruption. [COUNSEL: Daisy runs as an invite-only early release: does it need a beta or early-access disclaimer, and notice wording for any data reset?]
 
-[COUNSEL: limitation of liability, indemnity, consumer-law carve-outs, governing law, venue and any dispute-resolution terms.]
+If Daisy’s web service stops during a round, every microphone and camera in it is switched off within 11 seconds, and the round resumes or ends by its own rules once the service is back.
 
 ## Changes to these terms
 
-When a change is material we show the new version and ask you to accept it before you continue. The version at the top of this page changes with it.
-
-## Contact
-
-Questions about these terms: [OWNER: contact email], [OWNER: registered postal address].
+When these terms change, the version number at the top of this page changes with them. [COUNSEL: Is a changed version number enough notice of a material change, or must members accept the new terms before they continue (ISSUE-720 builds that re-acceptance)?]

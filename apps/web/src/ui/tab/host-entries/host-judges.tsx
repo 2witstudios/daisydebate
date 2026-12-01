@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '../../components/button/button';
-import { Fragment, useState } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import {
   judgeSearchOf,
   type JudgeFilter,
@@ -44,11 +44,14 @@ export function HostJudges({
   judges,
   entriesHref,
   judgesHref,
+  invite,
 }: {
   readonly rail: TimelineRail;
   readonly judges: Read;
   readonly entriesHref: string;
   readonly judgesHref: string;
+  /** The form that invites an account to judge. */
+  readonly invite?: ReactNode;
 }) {
   const [filter, setFilter] = useState<JudgeFilter>({
     query: '',
@@ -68,13 +71,7 @@ export function HostJudges({
       : groups.length;
   return (
     <HostShell rail={rail} current="entries">
-      <PageHeader
-        title="Entries"
-        lede={judges.lede}
-        actions={
-          judges.add === null ? null : <ActionButton action={judges.add} />
-        }
-      />
+      <PageHeader title="Entries" lede={judges.lede} />
       <EntriesTabs
         counts={judges.tabs}
         selected="judges"
@@ -187,6 +184,25 @@ export function HostJudges({
           </div>
         </>
       ) : null}
+      {(
+        [
+          ['unanswered', 'Invited, not answered'],
+          ['declined', 'Declined'],
+        ] as const
+      ).map(([state, heading]) =>
+        judges.invitations[state].length === 0 ? null : (
+          <ListCard key={state} label={`Judge invitations: ${heading}`}>
+            <ListHeading>
+              {heading} · {judges.invitations[state].length}
+            </ListHeading>
+            <ul>
+              {judges.invitations[state].map((invitation) => (
+                <ListRow key={invitation.id} title={invitation.name} />
+              ))}
+            </ul>
+          </ListCard>
+        ),
+      )}
       <JudgeTable judges={judges} groups={groups.slice(0, groupLimit)} />
       {groups.length > groupLimit ? (
         <details>
@@ -197,6 +213,7 @@ export function HostJudges({
           <JudgeTable judges={judges} groups={groups.slice(groupLimit)} />
         </details>
       ) : null}
+      {invite}
     </HostShell>
   );
 }

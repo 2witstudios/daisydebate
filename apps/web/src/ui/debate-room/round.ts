@@ -1,4 +1,5 @@
 import type { CompetitionType } from '@daisy/protocol/round';
+import type { InterjectionKind } from '@daisy/protocol/interjection';
 import type { SeatRef, SideKey } from '@daisy/protocol/seats';
 import type { ChatMessage } from '../../features/debate-room/chat';
 import type { SideTone, SpeechSlot } from '../../features/debate-room/speeches';
@@ -63,6 +64,9 @@ export type AgentTurn = {
   };
 };
 
+type RoundClockKind =
+  'speech' | 'prep' | 'countdown' | 'preview' | 'judging' | 'call';
+
 /** What the room renders: one debater's view of one round. */
 export type RoundSnapshot = {
   readonly id: string;
@@ -88,6 +92,12 @@ export type RoundSnapshot = {
   readonly liveIndex: number;
   /** The main clock; null when the room cannot read the running round. */
   readonly clock: {
+    /**
+     * What the clock counts: a speech or cross-examination, prep, the
+     * countdown to the next speech, the first speech's length before the
+     * Round starts (nothing runs), the judging window, or a post-round call.
+     */
+    readonly kind: RoundClockKind;
     readonly label: string;
     readonly remainingMs: number;
     /** Something the seat should know while this clock runs. */
@@ -97,24 +107,34 @@ export type RoundSnapshot = {
   readonly prep: readonly SidePrep[] | null;
   /** This exact seat's microphone is granted now (INTX-12). */
   readonly micLive: boolean;
-  /** The open speech's points of information as this seat sees them; null when it takes none. */
-  readonly point: {
-    /** The speaker answers offers; the holder gives the point; an offerer stands. */
-    readonly role: 'speaker' | 'holder' | 'offering' | 'audience';
-    readonly window: 'protected-start' | 'open' | 'protected-end';
-    /** Until offers open; zero once they have. */
+  /** The open segment's interjections as this seat sees them; null when it takes none. */
+  readonly interjection: {
+    /**
+     * The floor's owner answers its points; a granter answers its kinds; the
+     * holder shares the floor; a requester stands; everyone else watches.
+     */
+    readonly role: 'owner' | 'granter' | 'holder' | 'requesting' | 'audience';
+    /** The kind this seat would ask for, or sees asked: its words come from it. */
+    readonly kind: InterjectionKind;
+    /** This seat's own request window, when it may ask; null when it never may. */
+    readonly window: 'protected-start' | 'open' | 'protected-end' | null;
+    /** Until requests open; zero once they have. */
     readonly opensInMs: number;
-    readonly offers: readonly {
+    readonly requests: readonly {
       readonly participantId: string;
       readonly name: string;
-      readonly lapsesInMs: number;
+      readonly kind: InterjectionKind;
+      /** Null where nobody answers it: it never lapses. */
+      readonly lapsesInMs: number | null;
     }[];
-    /** Until this seat's own standing offer sits down; null when it has none. */
-    readonly ownOfferLapsesInMs: number | null;
+    /** Until this seat's own standing request sits down; null when it has none or it never lapses. */
+    readonly ownRequestLapsesInMs: number | null;
     readonly holder: {
       readonly participantId: string;
       readonly name: string;
+      readonly kind: InterjectionKind;
       readonly remainingMs: number;
+      readonly clockStopped: boolean;
     } | null;
   } | null;
   /** Prep a side called while this segment runs; it starts when the segment ends. */

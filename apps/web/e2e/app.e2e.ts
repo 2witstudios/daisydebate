@@ -81,12 +81,15 @@ test('a profile shows the real member, their record and history', async ({
   await page.goto(`/profile/${username.toUpperCase()}`);
   await expect(page.locator('main h1')).toHaveText(`@${username}`);
   await expect(page.getByText(/^Member since /)).toBeVisible();
-  const record = page.getByRole('region', { name: 'Record' });
-  await expect(record.getByText('Wins')).toBeVisible();
-  await expect(record.getByText('Losses')).toBeVisible();
+  // A newcomer has no Record to show yet, only the way to a first Round
+  // (LAUNCH-14.7).
+  await expect(page.getByRole('region', { name: 'Record' })).toHaveCount(0);
   await expect(
     page.getByText('You have no completed rounds yet.'),
   ).toBeVisible();
+  await expect(
+    page.locator('main').getByRole('link', { name: 'Find a round' }),
+  ).toHaveAttribute('href', /^\/lobby/);
   // The owner edits their profile in Settings' Profile section (PROF-9).
   await expect(
     page

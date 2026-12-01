@@ -85,7 +85,8 @@ export const emptyCheckpoint = {
   version: 2,
   prep_consumed_ms: { affirmative: 0, negative: 0 },
   prep: { phase: 'idle' },
-  point_of_information: { phase: 'none' },
+  interjection: { phase: 'none' },
+  request_cooldowns: [],
   incident: { phase: 'none' },
   start_gate: null,
   clock_stops: [],
@@ -98,6 +99,8 @@ export type RuntimeWorldOptions = {
   readonly checkpoint?: unknown;
   readonly rules?: RoundRules;
   readonly participants?: readonly RoundParticipantSeat[];
+  /** Whether the Round's bots interject (BOTI-6); off unless a test says so. */
+  readonly botInterjections?: boolean;
 };
 
 /** The lifecycle a Round in `status` holds, started and ended at the round's first instant. */
@@ -119,6 +122,9 @@ export const lifecycleIn = (status: RoundStatus): RoundLifecycle => {
   }
 };
 
+/** Web governed the Round throughout: no outage holds it (LAUNCH-8.1). */
+export const governedThroughout: HydratedRound['control'] = { lapses: [] };
+
 /** The Round row a clock hydrates from: its lifecycle with the stage its clock derives. */
 export const hydratedRound = (
   lifecycle: RoundLifecycle,
@@ -127,9 +133,13 @@ export const hydratedRound = (
     readonly checkpoint: unknown;
     readonly segments: readonly HydratedSegment[];
   },
+  botInterjections = false,
+  control: HydratedRound['control'] = governedThroughout,
 ): HydratedRound => ({
   id: 'round-1',
   ...lifecycle,
+  botInterjections,
+  control,
   currentStage: stageOf(
     normalizeRoundClock({ round: lifecycle, ...clock }),
     clock.rules.segments.length,
@@ -143,9 +153,14 @@ export const runtimeWorld = ({
   checkpoint = emptyCheckpoint,
   rules = oneOnOneRules(),
   participants = oneOnOneSeats,
+  botInterjections = false,
 }: RuntimeWorldOptions = {}) =>
   createRoundRuntime({
-    round: hydratedRound(lifecycleIn(status), { rules, checkpoint, segments }),
+    round: hydratedRound(
+      lifecycleIn(status),
+      { rules, checkpoint, segments },
+      botInterjections,
+    ),
     rules,
     participants: [...participants],
     checkpoint,

@@ -44,6 +44,7 @@ const speechFacts = (
   participants: oneOnOneSeats,
   seat: respondent,
   nowMs: instantMs(at(1_000)),
+  botInterjections: false,
   state: normalizeRoundClock({
     round: {
       status: 'active',
@@ -114,22 +115,22 @@ const pressed = (facts: RoundCommandFacts) =>
     option.legal,
   ]);
 
-test('a speech without points of information offers no POI command', async () => {
+test('a speech without interjections offers no interjection command', async () => {
   const world = runtimeWorld();
   world.activate({ at: at(0), now: at(0) });
   world.tick(at(20_000));
   const before = world.checkpoint();
   await assertRejects({
     given: 'an opponent offering under rules that take no POIs',
-    should: 'refuse with the POI-rule invariant',
+    should: 'refuse with the interjection-policy invariant',
     actual: () =>
       world.execute({
-        command: { type: 'offer_poi', sequence: 0 },
+        command: { type: 'request_floor', sequence: 0, kind: 'poi' },
         actorId: opponent,
         now: at(21_000),
       }),
     code: 'INVARIANT',
-    invariantId: 'round.poi.requires-rule',
+    invariantId: 'round.interjection.requires-policy',
   });
   assert({
     given: 'the refused offer',
@@ -152,7 +153,7 @@ test('every seat gets its options from one derivation (ISSUE-1013, INTX-13)', ()
     actual: pressed(teamFacts('neg1', 100_000)),
     expected: [
       ['start_prep', true],
-      ['offer_poi', true],
+      ['request_floor', true],
       ['forfeit', true],
     ],
   });
@@ -160,7 +161,7 @@ test('every seat gets its options from one derivation (ISSUE-1013, INTX-13)', ()
     given: 'the same opponent inside the protected start',
     should: 'keep the POI offered and mark it illegal',
     actual: pressed(teamFacts('neg1', 30_000))[1],
-    expected: ['offer_poi', false],
+    expected: ['request_floor', false],
   });
   assert({
     given: 'the speaker’s partner',
@@ -185,9 +186,15 @@ test('every seat gets its options from one derivation (ISSUE-1013, INTX-13)', ()
   });
   const offered: RuntimeCheckpoint = {
     ...emptyRuntimeCheckpointFor(teamRules()),
-    point_of_information: {
-      phase: 'offered',
-      offers: [{ participant_id: teamSeatIds.neg1, offered_at: at(99_000) }],
+    interjection: {
+      phase: 'requested',
+      requests: [
+        {
+          participant_id: teamSeatIds.neg1,
+          kind: 'poi',
+          requested_at: at(99_000),
+        },
+      ],
     },
   };
   assert({
@@ -203,14 +210,14 @@ test('every seat gets its options from one derivation (ISSUE-1013, INTX-13)', ()
       [
         { type: 'yield', sequence: 0 },
         {
-          type: 'accept_poi',
+          type: 'grant_floor',
           sequence: 0,
-          offererParticipantId: teamSeatIds.neg1,
+          requesterParticipantId: teamSeatIds.neg1,
         },
-        { type: 'decline_poi', sequence: 0 },
+        { type: 'decline_requests', sequence: 0 },
         { type: 'forfeit' },
       ],
-      ['withdraw_poi', true],
+      ['withdraw_request', true],
     ],
   });
 });
@@ -368,4 +375,89 @@ test('hydrating lifecycle columns (ISSUE-1014)', async () => {
       code: 'INVARIANT',
       invariantId: 'round.lifecycle.matches-status',
     });
+});
+
+test('a bot seat is offered points only where the Round froze bot interjections on (BOTI-6)', () => {
+  /** `name`'s facts in the first speech with `bots` seated as bots. */
+  const botFacts = (
+    name: keyof typeof teamActors,
+    bots: readonly (keyof typeof teamActors)[],
+    botInterjections: boolean,
+    checkpoint?: RuntimeCheckpoint,
+  ): RoundCommandFacts => {
+    const participants = teamSeats(bots);
+    return {
+      ...teamFacts(name, 100_000, checkpoint),
+      participants,
+      seat: participants.find((seat) => seat.actorId === teamActors[name])!,
+      botInterjections,
+    };
+  };
+  const offered: RuntimeCheckpoint = {
+    ...emptyRuntimeCheckpointFor(teamRules()),
+    interjection: {
+      phase: 'requested',
+      requests: [
+        {
+          participant_id: teamSeatIds.neg1,
+          kind: 'poi',
+          requested_at: at(99_000),
+        },
+      ],
+    },
+  };
+  assert({
+    given:
+      'a bot opponent in unprotected time, off and on, and a person offering to a bot speaker, off and on',
+    should:
+      'offer the bot a legal POI only when on, and the person one only when on',
+    actual: {
+      botOff: pressed(botFacts('neg1', ['neg1'], false)),
+      botOn: pressed(botFacts('neg1', ['neg1'], true)),
+      toBotOff: pressed(botFacts('neg1', ['aff1'], false)),
+      toBotOn: pressed(botFacts('neg1', ['aff1'], true)),
+    },
+    expected: {
+      botOff: [
+        ['start_prep', true],
+        ['forfeit', true],
+      ],
+      botOn: [
+        ['start_prep', true],
+        ['request_floor', true],
+        ['forfeit', true],
+      ],
+      toBotOff: [
+        ['start_prep', true],
+        ['forfeit', true],
+      ],
+      toBotOn: [
+        ['start_prep', true],
+        ['request_floor', true],
+        ['forfeit', true],
+      ],
+    },
+  });
+  assert({
+    given: 'a bot speaker with an offer standing, off and on',
+    should: 'offer it accept and decline only when on',
+    actual: {
+      off: roundCommandOptions(botFacts('aff1', ['aff1'], false, offered)).map(
+        (option) => option.command.type,
+      ),
+      on: roundCommandOptions(botFacts('aff1', ['aff1'], true, offered)).map(
+        (option) => option.command.type,
+      ),
+    },
+    expected: {
+      off: ['yield', 'forfeit'],
+      on: ['yield', 'grant_floor', 'decline_requests', 'forfeit'],
+    },
+  });
+  assert({
+    given: 'an AI judge under the team Round’s points, on',
+    should: 'offer it nothing',
+    actual: pressed(botFacts('judge', ['judge'], true)),
+    expected: [],
+  });
 });

@@ -2,8 +2,9 @@ import type { BotPublicationScope } from '@daisy/db/bot-publication';
 import { createAppError, isAppError } from '@daisy/errors';
 import type { Waits } from '@daisy/clock';
 import { retryPauseMs, type DutyEvent, type Owed } from './duty';
+import { rebuiltSpeakerState, type SegmentRecord } from './rebuilt-duty';
 import {
-  initialSpeechState,
+  speechStateFrom,
   nextSpeechState,
   nextSpeechWork,
   phraseAt,
@@ -85,8 +86,9 @@ export type PeerActivity =
  * them. A speech buys one provider answer and keeps it through every failure
  * until it is delivered, so a retry resumes at the failed phrase and no answer
  * is bought twice; a phrase cut by a failure is said again whole, as a new
- * line. An answer that stops short is spoken to its last whole phrase and
- * ends there. Refused authority and refused pool admission wait without
+ * line. A claim that starts over a speech its seat has already begun buys
+ * one continuation instead, which never repeats a line said (ADR 0950). An
+ * answer that stops short is spoken to its last whole phrase and ends there. Refused authority and refused pool admission wait without
  * spending an attempt, and the speaker wakes itself again shortly; a final
  * refusal ends the speech. The speaker never issues floor commands or touches
  * control receipts.
@@ -104,6 +106,11 @@ export function createBotSpeaker(input: {
     /** The scheduled seat asks first; every other cross-examination seat waits. */
     readonly opensExchange: boolean;
   };
+  /**
+   * What the stored Round held for this segment when the claim started: a
+   * restarted seat resumes its duty from it (INTX-20).
+   */
+  readonly resumed: SegmentRecord;
   /**
    * Opens the answer to `to`; resolves once its first phrase exists, or it
    * ended. `heard` is false when a peer's latest words had not reached the
@@ -152,6 +159,23 @@ export function createBotSpeaker(input: {
     | 'discard'
     | 'publish'
   >;
+  /**
+   * The seat's points of information, when its Round takes bot points and
+   * it owns this speech (BOTI-3): asked at each sentence boundary, it holds
+   * the speech while a point holds the floor and hands back the reply to
+   * say before the speech resumes from its cursor. The plan, the voices in
+   * hand and the cursor are kept through the hold.
+   */
+  readonly points?: {
+    readonly boundary: (signal: AbortSignal) => Promise<BotSpeechJob | null>;
+    /**
+     * After the speech's last phrase: a point it granted is let finish and
+     * its reply handed back; from then on it declines every offer.
+     */
+    readonly finished: (signal: AbortSignal) => Promise<BotSpeechJob | null>;
+    /** The speech ended with nothing more to say, however it ended. */
+    readonly over: () => void;
+  };
   readonly nextId: () => string;
   readonly maxAttempts: number;
   /**
@@ -178,7 +202,7 @@ export function createBotSpeaker(input: {
     asks: opensExchange,
     maxAttempts: input.maxAttempts,
   };
-  let state = initialSpeechState(rules);
+  let state = speechStateFrom(rebuiltSpeakerState(rules, input.resumed));
   // Paid answers and pending I/O are resources keyed by the pure receipt ledger.
   const freshGoods = () => ({
     generated: null as Generated | null,
@@ -370,7 +394,10 @@ export function createBotSpeaker(input: {
       const cutIn = interjectionToHear(state);
       if (cutIn === null) return;
       const words = await unlessStopped(
-        input.heard({ kind: 'peer-turn', ...cutIn, brief: true }, signal),
+        input.heard(
+          { kind: 'peer-turn', ...cutIn, brief: true, onSilence: null },
+          signal,
+        ),
         signal,
       );
       apply({
@@ -420,6 +447,17 @@ export function createBotSpeaker(input: {
       // At least one frame: the queue drains a frame at a time.
       await unlessStopped(input.waits.sleep(Math.max(10, ms), signal), signal);
     if (signal.aborted) throw createAppError('CONFLICT', STOPPED);
+  };
+  /** Says a point's reply between two phrases of the speech, under its hard stop. */
+  const sayReply = async (job: BotSpeechJob, signal: AbortSignal) => {
+    const stopAtMs = stopAt(state);
+    if (stopAtMs === null) throw createAppError('CONFLICT', STOPPED);
+    record({ type: 'publishing', active: true });
+    try {
+      return await input.publication.publish(job, signal, stopAtMs);
+    } finally {
+      record({ type: 'publishing', active: false });
+    }
   };
   /** Steps back to a phrase whose queued tail was cut, to say it again; whether it did. */
   const stepBackIfTailCut = () => {
@@ -475,8 +513,11 @@ export function createBotSpeaker(input: {
     work('publish');
     // The speech's hard stop is read beside its first voice: only the first
     // phrase's start waits on the read, and it verifies the claim as it goes.
+    // A read that lands after its turn was stopped or replaced records
+    // nothing, so it never overwrites the stop the newer turn read.
     const due = input.publication.deadline().then((atMs) => {
-      record({ type: 'deadline', atMs });
+      if (!signal.aborted && state.generation === generation)
+        record({ type: 'deadline', atMs });
     });
     due.catch(() => undefined);
     for (;;) {
@@ -498,6 +539,16 @@ export function createBotSpeaker(input: {
             }
           }
           dropAhead();
+          // A point granted during the last phrase is still answered.
+          if (input.points) {
+            work('publish');
+            await due;
+            const reply = await unlessStopped(
+              input.points.finished(signal),
+              signal,
+            );
+            if (reply !== null) await sayReply(reply, signal);
+          }
           const cut = phrases.cutBy();
           if (cut && reportsCut(state)) {
             record({ type: 'cut-reported', generation });
@@ -527,15 +578,28 @@ export function createBotSpeaker(input: {
         case 'publish': {
           work('synthesize');
           voiceAhead(phrases, signal);
-          await holdOpening(signal);
+          // The hard stop is read before the floor is: a peer who began
+          // while the read was pending is waited out, never started over.
           await due;
-          // Nothing is awaited between the floor being free and the audio
-          // being asked for: a peer who starts in between is never talked
-          // over.
+          await holdOpening(signal);
           await floorClear(signal);
           // A tail silenced while the turn waited is said again first.
           if (stepBackIfTailCut()) continue;
           work('publish');
+          if (input.points) {
+            const reply = await unlessStopped(
+              input.points.boundary(signal),
+              signal,
+            );
+            if (
+              reply !== null &&
+              phraseVerdict(await sayReply(reply, signal), rules, false) ===
+                'segment-ended'
+            ) {
+              dropAhead();
+              return 'delivered';
+            }
+          }
           // From the peer's last word, or from the start of a turn the seat
           // opened itself, to this request for audio.
           const waitedMs = since(
@@ -630,6 +694,8 @@ export function createBotSpeaker(input: {
   };
   const apply = (event: DutyEvent) => {
     for (const kind of record({ type: 'duty', event, rules })) effect(kind);
+    // A speech over, however it ended, takes no point it could not resume after.
+    if (state.duty.status === 'over') input.points?.over();
   };
   const recover = (error: unknown, stage: string) => {
     const phrases = goods.generated?.value.phrases;

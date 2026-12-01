@@ -56,7 +56,7 @@ describe('round runtime lifecycle', () => {
         prep: null,
         prepBudgetRemainingMs: { affirmative: 240_000, negative: 240_000 },
         prepExpired: false,
-        pointOfInformation: null,
+        interjection: null,
         incident: { phase: 'none' },
       },
     });
@@ -80,7 +80,8 @@ describe('round runtime lifecycle', () => {
             version: 2,
             prep_consumed_ms: { affirmative: 0, negative: 0 },
             prep: { phase: 'idle' },
-            point_of_information: { phase: 'none' },
+            interjection: { phase: 'none' },
+            request_cooldowns: [],
             incident: { phase: 'none' },
             start_gate: null,
             clock_stops: [],

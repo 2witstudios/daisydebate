@@ -49,6 +49,11 @@ export type MediaOperationInput = {
   ) => Promise<void>;
   readonly deadline: <T>(work: Promise<T>) => Promise<T>;
   readonly wait: () => Promise<void>;
+  /**
+   * Whether this process's floor governance holds (ADR 0943). While it does
+   * not, nothing here opens publishing; closes go on as ever.
+   */
+  readonly governs: () => boolean;
   /** The longest a Round goes with no recovery pass when nothing is due. */
   readonly recoveryHeartbeatMs: number;
   /** Milliseconds, read only to bound how long an admission waits. */

@@ -11,6 +11,7 @@ import {
   oneOnOneRules,
   oneOnOneSeats,
   roundAt,
+  governedThroughout,
 } from './runtime.test-support';
 setupRitewayBun();
 const rules = oneOnOneRules();
@@ -20,6 +21,7 @@ const round = {
   startedAt: roundAt(0),
   completedAt: null,
   outcome: null,
+  botInterjections: false,
 };
 const snapshot = { round, rules, checkpoint: emptyCheckpoint, segments: [] };
 const read = (now: number) =>
@@ -179,7 +181,12 @@ test('hydration rejects overlapping intervals before either reader advances', as
     actual: () =>
       createRoundRuntime({
         ...malformed,
-        round: { ...round, id: 'round', currentStage: 'live' },
+        round: {
+          ...round,
+          id: 'round',
+          currentStage: 'live',
+          control: governedThroughout,
+        },
         participants: oneOnOneSeats,
         nextSegmentId: () => 'unused',
       }),

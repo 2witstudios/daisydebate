@@ -1,6 +1,10 @@
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { fourTeams } from '@daisy/protocol/seats';
 import { oneOnOneFormatFixture } from '@daisy/protocol/testing';
+import {
+  defaultOfferOf,
+  defaultSettingFor,
+} from '@daisy/protocol/interjection';
 import { oneOnOneSettings } from './runtime.test-support';
 import {
   decideFormatSelection,
@@ -10,19 +14,15 @@ import {
 
 setupRitewayBun();
 
-test('points of information are never admitted to Ranked even on an eligible published preset', () => {
+test('interjections are never admitted to Ranked even on an eligible published preset (DEC-509)', () => {
   const source = facts({
     preset: {
       rankedEligible: true,
       config: {
         ...oneOnOneSettings,
-        pointsOfInformation: {
-          enabled: true,
-          protectedStartMs: 60_000,
-          protectedEndMs: 60_000,
-          maxDurationMs: 15_000,
-          offerLapseMs: 10_000,
-        },
+        interjections: [
+          defaultSettingFor(defaultOfferOf('poi', oneOnOneFormatFixture)),
+        ],
       },
     },
   });
@@ -34,12 +34,7 @@ test('points of information are never admitted to Ranked even on an eligible pub
         ...source.definition.configurable,
         interaction: {
           ...source.definition.configurable.interaction,
-          pointsOfInformation: {
-            protectedStartMs: { min: 60_000, max: 60_000 },
-            protectedEndMs: { min: 60_000, max: 60_000 },
-            maxDurationMs: { min: 15_000, max: 15_000 },
-            offerLapseMs: { min: 10_000, max: 10_000 },
-          },
+          interjections: [defaultOfferOf('poi', oneOnOneFormatFixture)],
         },
       },
     },

@@ -39,9 +39,9 @@ const mutations: readonly Mutation[] = [
   {
     name: 'an ending leaves prep running',
     file: 'packages/debate-engine/src/round-commands.ts',
-    find: "  closed = withCheckpoint(closed, {\n    prep: { phase: 'idle' },\n    point_of_information: { phase: 'none' },\n  });",
+    find: "  closed = withCheckpoint(closed, {\n    prep: { phase: 'idle' },\n    interjection: { phase: 'none' },\n  });",
     replace:
-      "  closed = withCheckpoint(closed, {\n    point_of_information: { phase: 'none' },\n  });",
+      "  closed = withCheckpoint(closed, {\n    interjection: { phase: 'none' },\n  });",
   },
   {
     name: 'a format with no yield policy takes a yield',

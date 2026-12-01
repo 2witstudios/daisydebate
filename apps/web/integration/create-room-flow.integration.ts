@@ -105,7 +105,9 @@ test('the native Custom editor persists exact settings, POI and its template bas
         view.format.standing.kind,
         view.format.basis?.formatId,
         view.rules.segments[0]?.durationMs,
-        view.rules.interaction.pointsOfInformation.allowed,
+        view.rules.interaction.interjections.some(
+          (policy) => policy.kind === 'poi',
+        ),
       ],
       expected: ['casual', 'custom', 'nsda-ld', 272_123, true],
     });

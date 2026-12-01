@@ -99,26 +99,73 @@ describe('the runtime checkpoint', () => {
     });
   });
 
-  test('a seat stands to offer once at a time', () => {
-    const offer = { participant_id: 'a'.repeat(24), offered_at: started };
+  test('a seat asks once at a time', () => {
+    const request = {
+      participant_id: 'a'.repeat(24),
+      kind: 'poi',
+      requested_at: started,
+    };
+    const speaking = {
+      phase: 'speaking',
+      holder_participant_id: 'b'.repeat(24),
+      kind: 'bench',
+      granted_at: started,
+    };
     assert({
-      given: 'one offer, then the same seat offering twice, then none listed',
-      should: 'accept only the first',
+      given:
+        'one request, the same seat asking twice, none listed, a queue, a doubled queue, and a holder queued behind themselves',
+      should: 'accept only the one request and the single queue',
       actual: [
         parses({
           ...empty,
-          point_of_information: { phase: 'offered', offers: [offer] },
+          interjection: { phase: 'requested', requests: [request] },
         }),
         parses({
           ...empty,
-          point_of_information: { phase: 'offered', offers: [offer, offer] },
+          interjection: { phase: 'requested', requests: [request, request] },
         }),
         parses({
           ...empty,
-          point_of_information: { phase: 'offered', offers: [] },
+          interjection: { phase: 'requested', requests: [] },
+        }),
+        parses({
+          ...empty,
+          interjection: { ...speaking, queue: [request] },
+        }),
+        parses({
+          ...empty,
+          interjection: { ...speaking, queue: [request, request] },
+        }),
+        parses({
+          ...empty,
+          interjection: {
+            ...speaking,
+            queue: [{ ...request, participant_id: 'b'.repeat(24) }],
+          },
         }),
       ],
-      expected: [true, false, false],
+      expected: [true, false, false, true, false, false],
+    });
+  });
+
+  test('a seat waits out one cooldown per kind', () => {
+    const cooldown = {
+      participant_id: 'a'.repeat(24),
+      kind: 'poi',
+      until: started,
+    };
+    assert({
+      given: 'one cooldown, the same seat and kind twice, and two kinds',
+      should: 'refuse only the doubled cooldown',
+      actual: [
+        parses({ ...empty, request_cooldowns: [cooldown] }),
+        parses({ ...empty, request_cooldowns: [cooldown, cooldown] }),
+        parses({
+          ...empty,
+          request_cooldowns: [cooldown, { ...cooldown, kind: 'hand' }],
+        }),
+      ],
+      expected: [true, false, true],
     });
   });
 });

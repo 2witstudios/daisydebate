@@ -1,6 +1,7 @@
 import type { RoundParticipantSeat } from './runtime';
 import { z } from 'zod';
 import { idSchema } from './primitives';
+import { interjectionKindSchema } from './interjection';
 import type { RoundView } from './round-view';
 import type { BetaAccessState } from './beta-access';
 
@@ -18,10 +19,9 @@ const onSegment = (
     | 'cancel_prep'
     | 'start_speech'
     | 'yield'
-    | 'offer_poi'
-    | 'withdraw_poi'
-    | 'decline_poi'
-    | 'end_poi',
+    | 'withdraw_request'
+    | 'decline_requests'
+    | 'end_interjection',
 ) =>
   z.strictObject({
     type: z.literal(type),
@@ -35,13 +35,31 @@ const strikeResolution = z.strictObject({
   ordinal: z.int().min(0),
   position: z.int().min(0),
 });
-/** Accepting names the one offer taken, so a withdrawn or lapsed one conflicts. */
-const acceptPointOfInformation = z.strictObject({
-  type: z.literal('accept_poi'),
+/** Asking names the kind of interjection, so legality reads that kind's policy (INTJ-3). */
+const requestFloor = z.strictObject({
+  type: z.literal('request_floor'),
   participantId: idSchema,
   sequence: z.int().min(0),
-  offererParticipantId: idSchema,
+  kind: interjectionKindSchema,
 });
+/** Granting names the one request taken, so a withdrawn or lapsed one conflicts. */
+const grantFloor = z.strictObject({
+  type: z.literal('grant_floor'),
+  participantId: idSchema,
+  sequence: z.int().min(0),
+  requesterParticipantId: idSchema,
+});
+/**
+ * The commands a seated judge may send (INTJ-9, INTJ-10): asking for the
+ * floor, sitting back down and saying Done. Legality decides whether the
+ * judge may ask at all; a judge acts on nothing else in a Round.
+ */
+export const judgeCommandTypes = [
+  'request_floor',
+  'withdraw_request',
+  'end_interjection',
+] as const;
+
 /** Completion belongs to the ballot transaction, never a caller-supplied outcome. */
 export const roundCommandEnvelopeSchema = z.strictObject({
   version: z.literal(1),
@@ -53,11 +71,11 @@ export const roundCommandEnvelopeSchema = z.strictObject({
     onSegment('cancel_prep'),
     onSegment('start_speech'),
     onSegment('yield'),
-    onSegment('offer_poi'),
-    onSegment('withdraw_poi'),
-    acceptPointOfInformation,
-    onSegment('decline_poi'),
-    onSegment('end_poi'),
+    requestFloor,
+    onSegment('withdraw_request'),
+    grantFloor,
+    onSegment('decline_requests'),
+    onSegment('end_interjection'),
     seated('forfeit'),
     seated('leave'),
   ]),

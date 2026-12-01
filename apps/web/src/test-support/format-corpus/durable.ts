@@ -72,7 +72,14 @@ export const hydrate = (
 ) => {
   let next = durable.segments.length;
   return createRoundRuntime({
-    round: { id: 'round-1', ...durable.round },
+    // The corpus seats no bot that interjects (BOTI-6).
+    // Web governs throughout: the corpus plays no outage.
+    round: {
+      id: 'round-1',
+      botInterjections: false,
+      control: { lapses: [] },
+      ...durable.round,
+    },
     rules,
     participants: seats,
     checkpoint: durable.checkpoint,

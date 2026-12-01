@@ -45,6 +45,8 @@ export function createBillingCleanupDelivery(input: {
   readonly vendor: Vendor | null;
   readonly nextId: () => string;
   readonly retryAt: (now: string, attempts: number) => string;
+  /** A vendor error the cleanup recovered from but must report (ISSUE-1588). */
+  readonly failed?: (error: unknown) => void;
 }) {
   let stopped = false;
   const running = () => !stopped;
@@ -72,6 +74,7 @@ export function createBillingCleanupDelivery(input: {
           store: input.store,
           nextId: input.nextId,
           running,
+          failed: input.failed ?? (() => undefined),
         }),
         observation: createCleanupObservationDelivery({
           store: input.store,

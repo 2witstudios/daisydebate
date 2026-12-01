@@ -7,15 +7,19 @@ import { neg, view } from '../ui/debate-room/live-round.test-support';
 setupRitewayBun();
 
 type Stage = Parameters<typeof MediaStage>[0];
-/** The stage for a Round whose negative seat is a bot of this name. */
-const stage = (label: string, speaking: boolean | null) =>
+/** The stage for a Round whose negative seat is a bot (or a person) of this name. */
+const stage = (
+  label: string,
+  speaking: boolean | null,
+  kind: 'bot' | 'human' = 'bot',
+) =>
   renderMarkup(
     h(MediaStage, {
       nowMs: 0,
       view: {
         ...view,
         participants: view.participants.map((seat) =>
-          'id' in seat && seat.id === neg.id ? { ...seat, label } : seat,
+          'id' in seat && seat.id === neg.id ? { ...seat, label, kind } : seat,
         ),
       },
       media: {
@@ -66,6 +70,15 @@ describe('a bot seat’s Round tile', () => {
         [true, false],
         [true, true],
       ],
+    });
+  });
+  test('leaves a person’s tile as it was, whatever their name', () => {
+    const html = stage('Wren', true, 'human');
+    assert({
+      given: 'a person named like a shipped bot character, heard speaking',
+      should: 'draw no portrait and show their initials',
+      actual: [html.includes('data-bot='), html.includes('>Wr<')],
+      expected: [false, true],
     });
   });
   test('keeps the initials for a bot with no shipped character', () => {

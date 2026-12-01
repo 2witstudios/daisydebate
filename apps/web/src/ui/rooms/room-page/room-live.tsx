@@ -2,6 +2,7 @@
 import { useNavigation } from '../../edge/use-navigation';
 import { Announcement } from '../../components/announcement/announcement';
 import { roomWatchHref } from '../../../features/watch/routes';
+import type { InviteFormState } from '../../../features/member-invitations/invite-form';
 import { roundEntry } from '../../../features/rooms/round-entry';
 import { canOfferFreshRoom } from '../../../features/room-runtime/fresh-room';
 import { roundLinkOf } from '../../../features/room-runtime/round-link';
@@ -69,6 +70,11 @@ type Props = {
   readonly read: () => Promise<RoomRead>;
   readonly send: (form: FormData) => ReturnType<typeof submitAssembly>;
   readonly invitationAction: FormAction<InvitationFormState>;
+  /** Invite someone not on Daisy yet to this Room (LAUNCH-13.8). */
+  readonly newcomer?: {
+    readonly action: FormAction<InviteFormState>;
+    readonly emailOffered: boolean;
+  };
   /** The Room chat for this viewer, or null when they may not read it. */
   readonly chat: RoomChatProps | null;
 };
@@ -125,6 +131,7 @@ export function RoomLive(props: Props) {
         commandIds={ids.header}
         commandAction={props.commandAction}
         invitationAction={props.invitationAction}
+        newcomer={props.newcomer ?? null}
       />
       <InvitedNotice
         view={view}

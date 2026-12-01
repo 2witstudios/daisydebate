@@ -4,7 +4,7 @@ import { useRef, type ReactNode } from 'react';
 import type { JudgeRoomStage } from '../../features/judge/judge-room-stage';
 import type { ObservedRound } from '../../features/round-runtime/observed-round';
 import { formatCountdown } from '../../lib/clock-display';
-import { RoundClock } from '../debate-room/round-clock';
+import { ClockMilestones, RoundClock } from '../debate-room/round-clock';
 import { cn } from '../cn';
 import { observedActivityLabel } from '../round-observed/observed-labels';
 import { toneInk } from '../debate-room/side-tone';
@@ -84,8 +84,15 @@ export function JudgeNow({
             label={observed.clock.label}
             remainingMs={observed.clock.remainingMs}
             className="flex flex-col items-end leading-tight"
+            milestones={false}
           />
         ) : null}
+        {/* One marks region while the clock comes and goes (LAUNCH-12.4).
+            The countdown has no marks: the stage notice says the speech it
+            leads to (ISSUE-1581). */}
+        <ClockMilestones
+          clock={observed.clock?.kind === 'countdown' ? null : observed.clock}
+        />
       </div>
       <p
         ref={region}

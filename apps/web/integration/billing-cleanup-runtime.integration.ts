@@ -152,6 +152,7 @@ for (const mapped of [false, true])
         },
       });
       service = startBillingCleanup({
+        wake: { subscribe: () => () => {} },
         app: {
           ...app,
           config: {

@@ -11,9 +11,11 @@ const fields = new Set([
   'confirmed',
   'ordinal',
   'position',
-  // The segment a floor command names (INTX-7), and the offer an accept takes.
+  // The segment a floor command names (INTX-7), the kind a request asks as,
+  // and the request a grant takes (INTJ-3).
   'sequence',
-  'offererParticipantId',
+  'kind',
+  'requesterParticipantId',
   // Form state, not envelope: the retry posts exactly what was sent (ISSUE-838).
   'segment',
 ]);

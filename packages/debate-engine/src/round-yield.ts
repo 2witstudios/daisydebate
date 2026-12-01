@@ -1,10 +1,10 @@
 import { leadSeatOf } from '@daisy/protocol/format-seating';
 import { prepConsumedOf } from '@daisy/protocol/round';
 import { sideOfSeat } from '@daisy/protocol/seats';
-import { segmentDueAtMs } from '@daisy/protocol/segment-end';
 import { closeSegmentAt, type StepFacts } from './round-commands';
 import { debateInvariantIds } from './invariant-ids';
 import { invariant } from './round-refusals';
+import { liveDueAtMs } from './round-interjection';
 import { clockOf, withCheckpoint, type RoundStep } from './round-step';
 
 /**
@@ -24,7 +24,8 @@ export const yieldSegment = (step: RoundStep, f: StepFacts): RoundStep => {
   const segment = f.rules.segments[open.sequence]!;
   const lead = leadSeatOf(segment.speak);
   const side = lead === null ? null : sideOfSeat(lead);
-  const unused = segmentDueAtMs(open) - f.now;
+  // A stopped clock's unspent reservation is not the speech's to return.
+  const unused = liveDueAtMs(clockOf(step), f.rules, open, f.now) - f.now;
   const { checkpoint } = clockOf(step);
   const returned =
     segment.type === 'speech' &&

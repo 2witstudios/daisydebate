@@ -12,7 +12,7 @@ import {
 } from './round-clock-transition';
 import { debateInvariantIds } from './invariant-ids';
 import { segmentStartsAt } from './round-start-gate';
-import { duePointOfInformationChange } from './round-point-of-information';
+import { dueInterjectionChange } from './round-interjection';
 import {
   closedCount,
   type ClockState,
@@ -119,12 +119,12 @@ export const advanceRoundClock = (
     const open = state.rows.find((row) => row.endedAtMs === null);
     let transition: ClockTransition;
     if (open) {
-      // A point of information due inside the speech moves first, at its own instant.
-      const point = duePointOfInformationChange(state, rules, open, nowMs);
+      // An interjection's change due inside the segment moves first, at its own instant.
+      const interjection = dueInterjectionChange(state, rules, open, nowMs);
       const due = segmentDueAtMs(open);
-      if (point !== null) transition = point;
+      if (interjection !== null) transition = interjection;
       else if (nowMs < due) break;
-      else transition = closeClockSegment(state, open.sequence, due);
+      else transition = closeClockSegment(state, rules, open.sequence, due);
     } else {
       if (closedCount(state) >= rules.segments.length) break;
       const opening = gapOpening(state, rules, nowMs);

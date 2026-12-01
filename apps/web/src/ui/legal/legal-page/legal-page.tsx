@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { LegalDocument } from '../../../features/legal/documents';
+import type { LegalDocument } from '../../../features/legal/legal-document';
 import { PageHeader } from '../../components/page-header/page-header';
 import { ReadingPage } from '../../components/reading-page/reading-page';
 

@@ -2,6 +2,7 @@ import { addMs } from '@daisy/clock';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import {
   clubSeatBounds,
+  decideClubLeave,
   decideClubSeating,
   fundedSeats,
   liveInvitations,
@@ -352,5 +353,40 @@ test('funded seats follow assignment order up to the paid seat count', () => {
     should: 'no longer count the invitation',
     actual: seatsUsed(seating(2, [], [invitation(1)]), later),
     expected: 0,
+  });
+});
+
+test('a seat holder leaves the club; the manager cannot (LAUNCH-19.12)', () => {
+  const state = seating(3, [seat(1), seat(2)], [invitation(3)]);
+  const left = decideClubLeave(
+    state,
+    { userId: user(1), managerUserId: user(9) },
+    now,
+  );
+  assert({
+    given: 'a holder, the manager holding a seat, and someone with no seat',
+    should:
+      'free only the leaver seat, keep the rest, and refuse the manager and the seatless',
+    actual: [
+      left.kind === 'changed'
+        ? left.state.seats.map((held) => held.userId)
+        : left.reason,
+      left.kind === 'changed' ? left.state.invitations.length : null,
+      reason(
+        decideClubLeave(
+          seating(3, [seat(9)]),
+          { userId: user(9), managerUserId: user(9) },
+          now,
+        ),
+      ),
+      reason(
+        decideClubLeave(
+          state,
+          { userId: user(5), managerUserId: user(9) },
+          now,
+        ),
+      ),
+    ],
+    expected: [[user(2)], 1, 'manager-cannot-leave', 'not-seated'],
   });
 });

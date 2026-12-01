@@ -120,6 +120,7 @@ test('runtime independently refetches the original refund after success without 
     { preconnect() {} },
   );
   const service = startBillingRefunds({
+    wake: { subscribe: () => () => {} },
     app: h.app,
     instanceId: 'current-service-fixture',
     waits: h.waits,
@@ -174,6 +175,7 @@ test('refund drain preserves the in-flight financial observation but admits no n
     { preconnect() {} },
   );
   const service = startBillingRefunds({
+    wake: { subscribe: () => () => {} },
     app: h.app,
     instanceId: 'current-service-fixture',
     waits: h.waits,
@@ -222,6 +224,7 @@ test('independent refund repair refuses a foreign configured mode before transpo
     { preconnect() {} },
   );
   const service = startBillingRefunds({
+    wake: { subscribe: () => () => {} },
     app: h.app,
     instanceId: 'current-service-fixture',
     waits: h.waits,

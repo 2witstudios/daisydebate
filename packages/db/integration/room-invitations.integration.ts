@@ -17,6 +17,7 @@ import {
   settleRoomInvitationsAfter,
 } from '../src/room-invitations/store';
 import { roomFacts } from '../src/room-command-facts';
+import { readOwnOpenRoomInvitation } from '../src/room-invitations/own-open';
 import { releaseMemberFromRooms } from '../src/room-restriction-release';
 import { rooms } from '../src/schema/rooms';
 import { eq } from 'drizzle-orm';
@@ -108,16 +109,18 @@ test('an invitation holds the judge seat and tells the invitee in the same trans
     });
     const signals = await env.f.sql`select payload from outbox
       where topic=${`user:${env.coach.actorId}:inbox`} and kind='user.notification-delivered'`;
-    const digests = await env.f
-      .sql`select distinct digest_id as id from notifications
-      where user_id=${env.coach.userId}`;
-    const delivery = digests[0]?.id
-      ? await env.notifications.readNotificationDigestDelivery(digests[0].id)
+    const emails = await env.f.sql`select e.id from notification_emails e
+      join notifications n on n.id=e.notification_id
+      where n.user_id=${env.coach.userId}`;
+    const delivery = emails[0]?.id
+      ? await env.notifications.readNotificationEmailDelivery(emails[0].id, {
+          canReadTournament: () => false,
+        })
       : null;
     assert({
       given: 'a host inviting a member to judge, twice',
       should:
-        'hold the judge seat, write one inbox row, one content-free signal and one digest that lists it, and answer the repeat with the same invitation',
+        'hold the judge seat, write one inbox row, one content-free signal and one email about it, and answer the repeat with the same invitation',
       actual: {
         repeat: again.invitationId === invitationId,
         holds: holds.map((row: { actor_id: string; seat: string }) => [
@@ -130,10 +133,10 @@ test('an invitation holds the judge seat and tells the invitee in the same trans
             : [row.kind],
         ),
         signals: signals.length,
-        digests: digests.length,
+        emails: emails.length,
         delivery:
           delivery?.kind === 'send'
-            ? [delivery.to, ...delivery.items.map((item) => item.kind)]
+            ? [delivery.to, delivery.item.kind]
             : delivery,
       },
       expected: {
@@ -141,7 +144,7 @@ test('an invitation holds the judge seat and tells the invitee in the same trans
         holds: [[env.coach.actorId, 'judge']],
         inbox: [['room_invitation', env.roomId, 'judge', env.host.userId]],
         signals: 1,
-        digests: 1,
+        emails: 1,
         delivery: [`${env.coach.userId}@daisy.test`, 'room_invitation'],
       },
     });
@@ -453,7 +456,7 @@ test('the retention sweep leaves alone an invitation that ended while it waited'
   });
 });
 
-test('a host who withdraws and invites again owes the member one digest', async () => {
+test('a host who withdraws and invites again owes an email about each invitation, and only open ones are sent', async () => {
   await withRoom(async (env) => {
     const withdraw = (invitationId: string) =>
       env.invitations.endRoomInvitation({
@@ -483,30 +486,32 @@ test('a host who withdraws and invites again owes the member one digest', async 
     });
     try {
       await invite({ ...env, roomId: other }, env.coach.userId);
-      const digests = (await env.f.sql`select d.id,
-          (select count(*)::int from notifications n where n.digest_id=d.id) as linked
-        from notification_digests d where d.user_id=${env.coach.userId}`) as {
-        id: string;
-        linked: number;
-      }[];
-      const delivery = await env.notifications.readNotificationDigestDelivery(
-        digests[0]!.id,
-      );
+      const emails = (await env.f.sql`select e.id from notification_emails e
+        join notifications n on n.id=e.notification_id
+        where n.user_id=${env.coach.userId}
+        order by e.created_at,e.id`) as { id: string }[];
+      const sent: string[] = [];
+      let cancelled = 0;
+      for (const email of emails) {
+        const delivery = await env.notifications.readNotificationEmailDelivery(
+          email.id,
+          { canReadTournament: () => false },
+        );
+        if (delivery.kind === 'cancel') cancelled += 1;
+        else if (delivery.item.kind === 'room_invitation')
+          sent.push(delivery.item.roomId);
+      }
       assert({
         given:
-          'an invitation withdrawn and sent again, then an invitation to another Room, within the quiet time',
+          'an invitation withdrawn and sent again, then an invitation to another Room',
         should:
-          'gather all three into one digest that lists only the two still open',
-        actual: {
-          digests: digests.map((digest) => digest.linked),
-          listed:
-            delivery.kind === 'send'
-              ? delivery.items.map((item) =>
-                  item.kind === 'room_invitation' ? item.roomId : item.kind,
-                )
-              : delivery,
+          'owe an email about each of the three, sending the two still open and owing the withdrawn one nothing',
+        actual: { emails: emails.length, cancelled, sent: [...sent].sort() },
+        expected: {
+          emails: 3,
+          cancelled: 1,
+          sent: [other, env.roomId].sort(),
         },
-        expected: { digests: [3], listed: [other, env.roomId] },
       });
     } finally {
       await env.f.sql`delete from outbox where topic=${`room:${other}`}
@@ -514,5 +519,60 @@ test('a host who withdraws and invites again owes the member one digest', async 
           (select n.id from notifications n join room_invitations i on i.id=n.room_invitation_id
             where i.room_id=${other}))`;
     }
+  });
+});
+
+test('an invitee’s Home reads their newest open invitation, never across a block (LAUNCH-14.3)', async () => {
+  await withRoom(async (env) => {
+    const now = () => new Date().toISOString();
+    const read = () =>
+      readOwnOpenRoomInvitation(env.database, {
+        inviteeActorId: env.coach.actorId,
+        now: now(),
+      });
+    const before = await read();
+    await invite(env, env.coach.userId);
+    const open = await read();
+    const [room] = await env.f
+      .sql`select title from rooms where id=${env.roomId}`;
+    const hostsOwn = await readOwnOpenRoomInvitation(env.database, {
+      inviteeActorId: env.host.actorId,
+      now: now(),
+    });
+    const later = await readOwnOpenRoomInvitation(env.database, {
+      inviteeActorId: env.coach.actorId,
+      now: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
+    });
+    const [low, high] = [env.host.actorId, env.coach.actorId].sort();
+    await env.f
+      .sql`insert into contact_pairs (low_actor_id,high_actor_id,low_blocks_high,high_blocks_low)
+      values (${low!},${high!},${low === env.coach.actorId},${high === env.coach.actorId})`;
+    let blocked;
+    try {
+      blocked = await read();
+    } finally {
+      // The pair restricts actor deletion: the fixture's teardown needs it gone.
+      await env.f
+        .sql`delete from contact_pairs where low_actor_id=${low!} and high_actor_id=${high!}`;
+    }
+    assert({
+      given:
+        'a member before and after a host invites them to judge, the host themself, a read past expiry, and the invitee blocking the host',
+      should:
+        'name the Room, its host and the seat only while it is open and unblocked, and only to the invitee',
+      actual: [before, open, hostsOwn, later, blocked],
+      expected: [
+        null,
+        {
+          roomId: env.roomId,
+          title: room?.title,
+          inviter: env.host.userId,
+          seat: 'judge',
+        },
+        null,
+        null,
+        null,
+      ],
+    });
   });
 });

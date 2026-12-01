@@ -51,11 +51,16 @@ const interjection = (spokeUntilMs: number, worded: boolean): DutyEvent => ({
 });
 /** An interjection whose words are not known yet. */
 const unheard = (spokeUntilMs: number) => ({ peer: 'p', spokeUntilMs });
-const peerTurn = (spokeUntilMs: number, brief = false) => ({
+const peerTurn = (
+  spokeUntilMs: number,
+  brief = false,
+  onSilence: 'press' | 'move-on' | null = 'press',
+) => ({
   kind: 'peer-turn' as const,
   peer: 'p',
   spokeUntilMs,
   brief,
+  onSilence,
 });
 type Answered = Extract<SpeakerState['duty'], { status: 'owed' }>['to'];
 const speaking = (to: Answered, more: object = {}) => ({
@@ -63,9 +68,10 @@ const speaking = (to: Answered, more: object = {}) => ({
   to,
   attempts: 0,
   setbacks: 0,
-  hushedBy: null,
-  hushes: 0,
+  talkOver: null,
   interjection: null,
+  hushes: 0,
+  said: false,
   ...more,
 });
 const owed = (to: Answered, more: object = {}) => ({
@@ -231,7 +237,7 @@ describe('a cross-examination', () => {
       should: 'keep the turn and mark that peer mid-turn',
       actual: after(respondent, turnEnded(1), woke, spoke(false)),
       expected: {
-        duty: speaking(peerTurn(1)),
+        duty: speaking(peerTurn(1, false, null)),
         midTurn: ['p'],
         effects: ['drop', 'start'],
       },
@@ -246,7 +252,7 @@ describe('a cross-examination', () => {
       actual: after(respondent, turnEnded(1), woke, spoke(false, false)),
       expected: {
         duty: waiting({
-          yielded: { to: peerTurn(1), attempts: 0, setbacks: 0 },
+          yielded: { to: peerTurn(1, false, null), attempts: 0, setbacks: 0 },
         }),
         midTurn: ['p'],
         effects: ['drop', 'start', 'restart'],
@@ -260,7 +266,10 @@ describe('a cross-examination', () => {
         'silence the phrase in play, stay on the same turn and mark that peer mid-turn',
       actual: after(asker, woke, spoke(true)),
       expected: {
-        duty: speaking({ kind: 'opening' }, { hushedBy: 'p' }),
+        duty: speaking(
+          { kind: 'opening' },
+          { talkOver: { peer: 'p', hushed: true } },
+        ),
         midTurn: ['p'],
         effects: ['start', 'hush'],
       },
@@ -299,7 +308,10 @@ describe('a cross-examination', () => {
         spokeForMs: 350,
       }),
       expected: {
-        duty: speaking({ kind: 'opening' }, { hushedBy: 'p' }),
+        duty: speaking(
+          { kind: 'opening' },
+          { talkOver: { peer: 'p', hushed: true } },
+        ),
         midTurn: ['p'],
         effects: ['start', 'hush'],
       },
@@ -400,11 +412,13 @@ describe('a cross-examination', () => {
       ],
       expected: [
         {
-          duty: speaking(peerTurn(5), { interjection: unheard(6) }),
+          duty: speaking(peerTurn(5, false, null), {
+            interjection: unheard(6),
+          }),
           midTurn: [],
           effects: ['drop', 'start'],
         },
-        speaking(peerTurn(5)),
+        speaking(peerTurn(5, false, null)),
       ],
     });
     assert({
@@ -435,20 +449,24 @@ describe('a cross-examination', () => {
     ] as const;
     assert({
       given:
-        'two sounds over one phrase that both proved brief and wordless, then a third sound over it',
+        'two sounds over one phrase that both proved brief, then a third sound over it',
       should:
-        'not hush a third time, yet keep that peer mid-turn, and remember who is talking over the bot',
+        'not hush a third time, yet keep that peer mid-turn so nothing new starts over them',
       actual: after(asker, ...twice, spoke(true)),
       expected: {
-        duty: speaking({ kind: 'opening' }, { hushes: 2, hushedBy: 'p' }),
+        duty: speaking(
+          { kind: 'opening' },
+          { hushes: 2, talkOver: { peer: 'p', hushed: false } },
+        ),
         midTurn: ['p'],
         effects: ['start', 'hush', 'hush'],
       },
     });
     assert({
-      given: 'that third sound ending brief too, having silenced nothing',
+      given:
+        'that third sound, said through, proving an interjection of 500 ms',
       should:
-        'replace nothing: its words are awaited like any interjection’s, before the next phrase',
+        'keep the answer it bought and count it, never buying another for it',
       actual: after(asker, ...twice, spoke(true), turnEnded(3, 500)),
       expected: {
         duty: speaking(
@@ -474,7 +492,10 @@ describe('a cross-examination', () => {
         audible: true,
       }),
       expected: {
-        duty: speaking({ kind: 'opening' }, { hushes: 2, hushedBy: 'p' }),
+        duty: speaking(
+          { kind: 'opening' },
+          { hushes: 2, talkOver: { peer: 'p', hushed: true } },
+        ),
         midTurn: ['p'],
         effects: ['start', 'hush', 'hush', 'hush'],
       },
@@ -502,7 +523,7 @@ describe('a cross-examination', () => {
     });
     assert({
       given: 'a phrase said after a wordless interjection',
-      should: 'start the count again',
+      should: 'start the count again, and mark the turn said',
       actual: after(
         asker,
         woke,
@@ -511,7 +532,7 @@ describe('a cross-examination', () => {
         interjection(1, false),
         { type: 'phrase-said' },
       ).duty,
-      expected: speaking({ kind: 'opening' }),
+      expected: speaking({ kind: 'opening' }, { said: true }),
     });
   });
   test('a newer peer turn replaces the one being answered', () => {
@@ -520,7 +541,7 @@ describe('a cross-examination', () => {
       should: 'restart for the newer turn',
       actual: after(respondent, turnEnded(1), woke, turnEnded(2)),
       expected: {
-        duty: owed(peerTurn(2)),
+        duty: owed(peerTurn(2, false, null)),
         midTurn: [],
         effects: ['drop', 'start', 'restart'],
       },
@@ -539,7 +560,11 @@ describe('a cross-examination', () => {
       should: 'keep owing the turn spoken last, with its attempt still counted',
       actual: after(respondent, turnEnded(5), woke, failed, late),
       expected: {
-        duty: owed(peerTurn(5), { attempts: 1, setbacks: 1, paused: true }),
+        duty: owed(peerTurn(5, false, null), {
+          attempts: 1,
+          setbacks: 1,
+          paused: true,
+        }),
         midTurn: [],
         effects: ['drop', 'start', 'retry-soon'],
       },
@@ -606,36 +631,6 @@ describe('a cross-examination', () => {
       ).duty,
       expected: waiting(),
     });
-    const coughThenWord = [
-      woke,
-      delivered,
-      spoke(false),
-      turnEnded(5, 350),
-      woke,
-      // The word starts while the cough's own words are still waited for.
-      spoke(false, false),
-      turnEnded(6, 350),
-    ] as const;
-    assert({
-      given:
-        'a cough the asking seat was still waiting on the words of, then a one-word reply, then one more sound',
-      should:
-        'owe the newest sound, and look for words from the first of them on: the reply is not lost behind the cough',
-      actual: [
-        after(asker, ...coughThenWord).duty,
-        after(
-          asker,
-          ...coughThenWord,
-          woke,
-          spoke(false, false),
-          turnEnded(7, 350),
-        ).duty,
-      ],
-      expected: [
-        owed({ ...peerTurn(6, true), sinceMs: 5 }),
-        owed({ ...peerTurn(7, true), sinceMs: 5 }),
-      ],
-    });
     assert({
       given: 'a brief sound while an answer to an earlier turn is prepared',
       should: 'leave that answer alone',
@@ -658,6 +653,38 @@ describe('a cross-examination', () => {
       expected: speaking({ kind: 'opening' }),
     });
   });
+  test('a one-word reply right after a cough is not lost behind it', () => {
+    const coughThenWord = [
+      woke,
+      delivered,
+      spoke(false),
+      turnEnded(5, 350),
+      woke,
+      // The word starts while the cough's own words are still waited for.
+      spoke(false, false),
+      turnEnded(6, 350),
+    ] as const;
+    assert({
+      given:
+        'a cough the asking seat was still waiting on the words of, then a one-word reply, then one more sound',
+      should:
+        'owe the newest sound, and look for words from the first of them on',
+      actual: [
+        after(asker, ...coughThenWord).duty,
+        after(
+          asker,
+          ...coughThenWord,
+          woke,
+          spoke(false, false),
+          turnEnded(7, 350),
+        ).duty,
+      ],
+      expected: [
+        owed({ ...peerTurn(6, true), sinceMs: 5 }),
+        owed({ ...peerTurn(7, true), sinceMs: 5 }),
+      ],
+    });
+  });
   test('a brief sound after a real question never loses its answer', () => {
     const stoodDown = (rules: DutyRules, ...opening: DutyEvent[]) =>
       after(
@@ -669,13 +696,14 @@ describe('a cross-examination', () => {
         spoke(false, false),
         turnEnded(5, 350),
       ).duty;
-    const owedAgain = owed(peerTurn(4));
+    // A respondent has no question of its own to press.
+    const owedAgain = owed(peerTurn(4, false, null));
     assert({
       given:
         'a real question, the answer started but nothing bought, then a 350 ms sound from the peer, for the respondent and for the asking seat',
       should: 'owe the answer to the real question again',
       actual: [stoodDown(respondent), stoodDown(asker, woke, delivered)],
-      expected: [owedAgain, owedAgain],
+      expected: [owedAgain, owed(peerTurn(4))],
     });
     assert({
       given:
@@ -703,7 +731,7 @@ describe('a cross-examination', () => {
         spoke(false, false),
         turnEnded(5, 450),
       ).duty,
-      expected: owed(peerTurn(5)),
+      expected: owed(peerTurn(5, false, null)),
     });
   });
   test('nothing starts, or is bought, while a peer is mid-turn', () => {
@@ -726,7 +754,7 @@ describe('a cross-examination', () => {
         turnEnded(2, 350),
         woke,
       ).duty,
-      expected: speaking(peerTurn(1)),
+      expected: speaking(peerTurn(1, false, null)),
     });
   });
   test('attempts are counted per owed turn', () => {
@@ -758,7 +786,7 @@ describe('a cross-examination', () => {
         failed,
         turnEnded(2),
       ).duty,
-      expected: owed(peerTurn(2)),
+      expected: owed(peerTurn(2, false, null)),
     });
   });
   test('changed authority drops a cross-examination answer but keeps the turn owed', () => {
@@ -821,8 +849,116 @@ describe('a cross-examination', () => {
     });
     assert({
       given: 'a peer who starts to reply before the silence elapses',
-      should: 'not press the question',
-      actual: after(asker, woke, delivered, spoke(false), silence).duty,
+      should:
+        'not press the question while they are mid-turn, and keep its presses for what their turn proves',
+      actual: after(asker, woke, delivered, spoke(false), silence),
+      expected: {
+        duty: waiting({ onSilence: 'press' }),
+        midTurn: ['p'],
+        effects: ['start', 'drop', 'await-reply'],
+      },
+    });
+    // A wordless sound: a brief peer turn whose words never come, passed.
+    const cough = (at: number) =>
+      [spoke(false), turnEnded(at, 250), woke, passed] as const;
+    assert({
+      given:
+        'a wordless sound after the question, then after the pressed one, then after the different one',
+      should:
+        'leave each with the presses it had: press, then move on, then nothing',
+      actual: [
+        after(asker, woke, delivered, ...cough(5)).duty,
+        after(asker, ...pressed, ...cough(5)).duty,
+        after(asker, ...pressed, silence, woke, delivered, ...cough(5)).duty,
+      ],
+      expected: [
+        waiting({ onSilence: 'press' }),
+        waiting({ onSilence: 'move-on' }),
+        waiting(),
+      ],
+    });
+    // The move-on owed after the press met silence, not yet said.
+    const moveOnOwed = [...pressed, silence] as const;
+    assert({
+      given:
+        'the move-on owed, then a 600 ms reply that is passed, before it starts or while it is bought (stood down), then silence',
+      should:
+        'owe the move-on still: a turn never said leaves the question as it found it',
+      actual: [
+        after(
+          asker,
+          ...moveOnOwed,
+          spoke(false),
+          turnEnded(5, 600),
+          woke,
+          passed,
+          silence,
+        ).duty,
+        after(
+          asker,
+          ...moveOnOwed,
+          woke,
+          spoke(false, false),
+          turnEnded(5, 600),
+          woke,
+          passed,
+          silence,
+        ).duty,
+      ],
+      expected: [
+        owed({ kind: 'unanswered', again: true }),
+        owed({ kind: 'unanswered', again: true }),
+      ],
+    });
+    assert({
+      given:
+        'the move-on bought and not yet voiced when a 600 ms reply ends and restarts it, the reply passed, then silence',
+      should: 'owe the move-on still: bought is not said',
+      actual: after(
+        asker,
+        ...moveOnOwed,
+        woke,
+        spoke(false, true),
+        turnEnded(5, 600),
+        // The reply had words: it was the peer's turn.
+        interjection(5, true),
+        woke,
+        passed,
+        silence,
+      ).duty,
+      expected: owed({ kind: 'unanswered', again: true }),
+    });
+    assert({
+      given:
+        'the move-on said, phrase and all, then a 600 ms reply that is passed, then silence',
+      should: 'only wait: the move-on was spent',
+      actual: after(
+        asker,
+        ...moveOnOwed,
+        woke,
+        { type: 'phrase-said' },
+        spoke(false, true),
+        turnEnded(5, 600),
+        interjection(5, true),
+        woke,
+        passed,
+        silence,
+      ).duty,
+      expected: waiting(),
+    });
+    assert({
+      given:
+        'a seat that has pressed and moved on, then a wordless sound and silence',
+      should: 'press nothing: the passed sound buys no further question',
+      actual: after(
+        asker,
+        ...pressed,
+        silence,
+        woke,
+        delivered,
+        ...cough(5),
+        silence,
+      ).duty,
       expected: waiting(),
     });
     assert({
@@ -830,30 +966,6 @@ describe('a cross-examination', () => {
       should: 'never press',
       actual: after(respondent, turnEnded(1), woke, delivered, silence).duty,
       expected: waiting(),
-    });
-  });
-  test('sounds with no words never start the asking over', () => {
-    const pressed = [woke, delivered, silence, woke, delivered] as const;
-    const cough = [spoke(false), turnEnded(5, 350), woke, passed] as const;
-    const again = [spoke(false), turnEnded(6, 350), woke, passed] as const;
-    assert({
-      given:
-        'a pressed question, then a sound with no words; then the question after it, and another such sound',
-      should:
-        'go on from where the asking stood: move on next, and after that only wait',
-      actual: [
-        after(asker, ...pressed, ...cough).duty,
-        after(asker, ...pressed, ...cough, silence, woke, delivered, ...again)
-          .duty,
-      ],
-      expected: [waiting({ onSilence: 'move-on' }), waiting()],
-    });
-    assert({
-      given: 'a reply to the peer’s own words after a pressed question',
-      should:
-        'start the asking afresh: that question is pressed if it meets silence',
-      actual: after(asker, ...pressed, turnEnded(5), woke, delivered).duty,
-      expected: waiting({ onSilence: 'press' }),
     });
   });
   test('a turn already replaced has no say over what replaced it', () => {

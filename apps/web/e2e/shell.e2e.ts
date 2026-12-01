@@ -183,21 +183,24 @@ test.describe('dashboard shell chrome', () => {
     ).toBeHidden();
   });
 
-  test('on a phone a member gets one vertical menu and no hero', async ({
+  test('on a phone a newcomer gets their first step above one vertical menu', async ({
     page,
   }) => {
     await resetRateLimits(page.request);
     await signUpMember(page.request);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
+    // A newcomer's next step is their first Round (LAUNCH-14.6): the hero
+    // stays on a phone for it, as it does for a held Room.
     await expect(
-      page.getByRole('img', { name: art.heroAgon.alt }),
-    ).toBeHidden();
+      page.getByRole('heading', { level: 1, name: /^Welcome to Daisy/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'Find your first round' }),
+    ).toBeVisible();
     await expect(page.getByText('Live now')).toBeHidden();
-    await expect(page.getByText('Public Beta Open')).toBeHidden();
-    await expect(
-      page.getByRole('heading', { level: 1, name: /^Welcome back/ }),
-    ).toHaveCount(1);
+    await expect(page.getByText('Public Beta Open')).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
     const rows = page
       .getByRole('list', { name: 'Debate destinations' })
       .locator('li > a');

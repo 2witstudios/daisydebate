@@ -17,7 +17,7 @@ const speaking = (roundId: string, endsAtMs: number) =>
       activePrep: null,
       stops: [],
       prepEndedAt: null,
-      point: null,
+      interjection: null,
       startGateAt: null,
       hold: null,
       segmentCount: 1,

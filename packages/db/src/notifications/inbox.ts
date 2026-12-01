@@ -3,12 +3,13 @@ import { buildUserInboxTopic } from '@daisy/protocol/topics';
 import { type CompetitionType, competitionTypes } from '@daisy/protocol/round';
 import {
   type NotificationKind,
-  type TournamentNotificationKind,
   notificationKinds,
 } from '@daisy/protocol/notifications';
 import { type RatingStyle } from '@daisy/protocol/primitives';
 import { type SeatKind, seatKindSchema } from '@daisy/protocol/seats';
 import { maskEmail } from '@daisy/protocol/media-release';
+import { freeTrialHeld } from '../free-trial-held';
+import { listedWord } from '../lifecycle-sql';
 import { sql, type SQL } from 'drizzle-orm';
 import { instrumented, type DatabaseEventSink } from '../instrumented';
 import { appendOutboxEvent } from '../outbox';
@@ -51,6 +52,14 @@ export type InboxRow = {
       readonly roundId: string;
       /** Who the member debated (a judge: the affirmative), if a live account. */
       readonly opponent: string | null;
+      /** The member's own Round analysis of it is published (it came back for it). */
+      readonly analysis: boolean;
+    }
+  | {
+      readonly kind: 'premium_trial_used';
+      readonly roundId: string;
+      /** Which free trial this Round spent: the analysis when it spent both. */
+      readonly trial: 'round_analysis' | 'casual_ai_judge';
     }
   | {
       readonly kind: 'room_invitation';
@@ -83,9 +92,12 @@ export type InboxRow = {
       /** Who asked, or null once their account is gone. */
       readonly from: string | null;
     }
-  | (TournamentNotificationFacts & {
-      readonly kind: TournamentNotificationKind;
-    })
+  | {
+      readonly kind: 'member_invitation_accepted';
+      /** Who joined from the member's invitation; standing keeps them a live, named member. */
+      readonly member: string;
+    }
+  | TournamentNotificationFacts
   | {
       readonly kind: 'media_release_requested';
       /** The parent's address, masked: the minor typed it. */
@@ -127,6 +139,8 @@ type FlatRow = {
   ownRelease: boolean | null;
   clubHandle: string | null;
   dmChannelId: string | null;
+  analysisReady: boolean | null;
+  trialAnalysis: boolean | null;
   readAt: string | null;
   surfacedAt: string;
 };
@@ -171,6 +185,15 @@ const inboxRow = (
         kind: row.kind,
         roundId: requiredInboxField(row, 'roundId'),
         opponent: row.about,
+        analysis: row.analysisReady === true,
+      };
+    case 'premium_trial_used':
+      return {
+        ...base,
+        kind: row.kind,
+        roundId: requiredInboxField(row, 'roundId'),
+        trial:
+          row.trialAnalysis === true ? 'round_analysis' : 'casual_ai_judge',
       };
     case 'room_invitation':
       return {
@@ -207,6 +230,12 @@ const inboxRow = (
         channelId: requiredInboxField(row, 'dmChannelId'),
         from: row.about,
       };
+    case 'member_invitation_accepted':
+      return {
+        ...base,
+        kind: row.kind,
+        member: requiredInboxField(row, 'about'),
+      };
     case 'media_release_requested':
       return {
         ...base,
@@ -237,11 +266,14 @@ const inboxRow = (
     case 'judge_unassigned':
     case 'tournament_draw_changed':
     case 'tournament_room_ready':
-    case 'tournament_results_released': {
+    case 'tournament_results_released':
+    case 'tournament_entry_answered':
+    case 'tournament_judge_invited': {
       // Standing named it, so Tab's own read supplied its facts (NTF-15).
       const facts = tournament.get(row.id);
-      if (!facts) throw new Error('A standing tournament row has no facts');
-      return { ...base, ...facts, kind: row.kind };
+      if (facts?.kind !== row.kind)
+        throw new Error('A standing tournament row has no facts');
+      return { ...base, ...facts };
     }
   }
 };
@@ -251,8 +283,21 @@ const iso = (column: string) =>
     `to_char(${column} at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`,
   );
 
+/** The member's own published Round analysis of `n`'s Round. */
+const analysisPublished = sql`exists(select 1 from round_analyses ra
+  join round_participants rap on rap.id=ra.round_participant_id
+  join actors raa on raa.id=rap.actor_id
+  where ra.round_id=n.round_id and raa.user_id=n.user_id and ra.work->'report' is not null)`;
+
+/** `n`'s Round spent the member's free Round analysis (else their free AI judge). */
+const trialWasAnalysis = freeTrialHeld(
+  'round_analysis',
+  sql`(select ta.id from actors ta where ta.user_id=n.user_id)`,
+  sql`n.round_id`,
+);
+
 /**
- * Stored notifications as the inbox and the digest read them, newest first:
+ * Stored notifications as the inbox and a notification email read them, newest first:
  * `where` is over `n` and the standing joins.
  */
 export const readInboxRows = async (
@@ -260,7 +305,7 @@ export const readInboxRows = async (
   input: {
     readonly where: SQL;
     readonly limit: number;
-    /** Tab's standing tournament rows and their facts; none for a digest. */
+    /** Tab's standing tournament rows and their facts. */
     readonly tournament?: ReadonlyMap<string, TournamentNotificationFacts>;
   },
 ): Promise<readonly InboxRow[]> =>
@@ -283,6 +328,8 @@ export const readInboxRows = async (
         ownRelease: z.boolean().nullable(),
         clubHandle: z.string().nullable(),
         dmChannelId: z.string().nullable(),
+        analysisReady: z.boolean().nullable(),
+        trialAnalysis: z.boolean().nullable(),
         readAt: z.string().nullable(),
         surfacedAt: z.string(),
       }),
@@ -293,6 +340,8 @@ export const readInboxRows = async (
           ${iso('mrq.expires_at')} as "requestExpiresAt",
           mru.username as minor,(mr.user_id=n.user_id) as "ownRelease",
           mco.handle as "clubHandle",n.dm_channel_id as "dmChannelId",
+          case when n.kind=${listedWord(notificationKinds, 'round_decision_released')} then ${analysisPublished} end as "analysisReady",
+          case when n.kind=${listedWord(notificationKinds, 'premium_trial_used')} then ${trialWasAnalysis} end as "trialAnalysis",
           ${iso('n.read_at')} as "readAt",${iso('n.surfaced_at')} as "surfacedAt"
         from notifications n ${standingJoins} where ${input.where}
         order by n.surfaced_at desc,n.id desc limit ${input.limit}`,

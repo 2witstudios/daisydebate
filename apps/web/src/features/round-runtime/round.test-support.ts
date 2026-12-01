@@ -38,6 +38,7 @@ export const launched: LaunchedRound = {
   panelRuling: null,
   platformEnding: null,
   postRoundCall: false,
+  botInterjections: false,
   transcriptCompleteness: null,
   resolutionAudit: null,
   checkpoint: emptyRuntimeCheckpointFor({ sides: twoSides }),

@@ -22,30 +22,15 @@ export function createCasualJudgeAdmission(input: {
           ReturnType<typeof lockAuthorizationActors>
         >[number];
         readonly roundId: string | null;
-        readonly withBot: boolean;
       },
-    ) => {
-      const judge = await readAllowanceLocked(tx, {
+    ) =>
+      // The free AI judge is the trial on any casual Round (DEC-515);
+      // paid judging stays available when the separate bot quota is spent.
+      readAllowanceLocked(tx, {
         account: target.account,
         request: { kind: 'casual_judge', roundId: target.roundId },
         decide: input.policy.decide,
-      });
-      // Only an initial free bot bundle can establish the missing judge binding.
-      // Paid judging remains available even when the separate bot quota is spent.
-      return target.withBot &&
-        judge.decision.kind === 'refuse' &&
-        judge.decision.reason === 'free-judge-unbound'
-        ? readAllowanceLocked(tx, {
-            account: target.account,
-            request: {
-              kind: 'bot_debate',
-              roundId: target.roundId,
-              withJudge: true,
-            },
-            decide: input.policy.decide,
-          })
-        : judge;
-    },
+      }),
     reserveLocked: async (
       tx: Tx,
       target: { readonly actorId: string; readonly roundId: string },

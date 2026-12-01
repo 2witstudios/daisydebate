@@ -27,6 +27,7 @@ import type { RoundBotAdmission } from './round-bot-admission';
 import type { ReleaseAdmission } from './flags';
 import type { CasualJudgeAdmission } from './casual-judge-admission';
 import { persistRoomMutation } from './room-mutation-persistence';
+import { recordBotInterjections } from './round-bot-interjections';
 
 import { eq, inArray } from 'drizzle-orm';
 import type { TransactionRunner, Tx } from './tx';
@@ -191,6 +192,13 @@ type CommandInput = {
    * account in this transaction, whatever entitlement the host holds.
    */
   readonly botRelease: ReleaseAdmission;
+  /**
+   * The application's trusted `bot-interjections` release closure (BOTI-6):
+   * a launch that seats a bot debater under rules taking an interjection
+   * decides it for the charged host in this transaction and records the
+   * decision on the Round. It never refuses the launch.
+   */
+  readonly botInterjectionRelease: ReleaseAdmission;
   /**
    * What a Ready on this Room stands on (WATCH-15, WATCH-9): the waiver version
    * it needs and the notice it records. Null when it needs neither.
@@ -404,7 +412,6 @@ async function executeOnce(
       ? await judgeAdmission.quoteLocked(tx, {
           account,
           roundId: input.roundId,
-          withBot: input.seatsBotDebater(state),
         })
       : null;
   if (
@@ -495,6 +502,14 @@ async function executeOnce(
     botLocked,
     input.botRelease,
   );
+  // Only a launch with a bot debater has a charged host to decide it for.
+  if (outcome.mutation.freeze && outcome.mutation.seatsBotDebater)
+    await recordBotInterjections(
+      tx,
+      outcome.mutation,
+      { hostActorId: chargedHostOf(next), roundId: input.roundId },
+      input.botInterjectionRelease,
+    );
   if (
     outcome.mutation.freeze &&
     !outcome.mutation.seatsBotDebater &&

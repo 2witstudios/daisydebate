@@ -358,9 +358,13 @@ export function CreateRoomEditor({
             </div>
           ) : (
             <label className="create-room-field">
-              <span>Who can join</span>
+              <span id="create-visibility-label">Who can join</span>
+              {/* Named by its label alone and described by the hint, which
+                  sits inside the label for layout (#919). */}
               <select
                 name="visibility"
+                aria-labelledby="create-visibility-label"
+                aria-describedby="create-visibility-hint"
                 className={controlClass}
                 value={values.visibility ?? defaultRoomVisibility}
                 onChange={(event) => metadata('visibility', event.target.value)}
@@ -371,7 +375,7 @@ export function CreateRoomEditor({
                   </option>
                 ))}
               </select>
-              <small>
+              <small id="create-visibility-hint">
                 Choosing Ranked makes the Room public: ranked Rounds are always
                 public, and are broadcast with a delay and recorded when capture
                 has capacity.

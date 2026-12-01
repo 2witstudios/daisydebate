@@ -77,8 +77,10 @@ test('actual keyless scheduler separates Stripe closure from generic erase and d
     { waits, armed, tasks } = manualWaits();
   const store = app.database.billingCleanup('s'.repeat(24));
   let claims = 0,
-    rechecks = 0;
+    rechecks = 0,
+    overdueReads = 0;
   const service = startBillingCleanup({
+    wake: { subscribe: () => () => {} },
     app: {
       ...app,
       database: {
@@ -96,6 +98,10 @@ test('actual keyless scheduler separates Stripe closure from generic erase and d
           rechecks: async () => {
             rechecks++;
             return { rows: [], next: null };
+          },
+          overdueCleanups: async () => {
+            overdueReads++;
+            return { overdue: 0, oldest: null };
           },
         }),
         duePrivacyJobs: async (input) => {
@@ -119,7 +125,13 @@ test('actual keyless scheduler separates Stripe closure from generic erase and d
   });
   await service.started;
   await tasks.get(1000)!();
-  const before = { claims, rechecks, due: due.length, owed: owed.length };
+  const before = {
+    claims,
+    rechecks,
+    overdueReads,
+    due: due.length,
+    owed: owed.length,
+  };
   const pending = [1000, 60000].filter((ms) => tasks.has(ms));
   await service.stop();
   // The waits a stop ended: armed before it, none after.
@@ -139,7 +151,13 @@ test('actual keyless scheduler separates Stripe closure from generic erase and d
       'use the real local fenced completion, isolate Stripe delivery and avoid minute health/revisit spam on each delivery tick or after stop',
     actual: {
       before,
-      after: { claims, rechecks, due: due.length, owed: owed.length },
+      after: {
+        claims,
+        rechecks,
+        overdueReads,
+        due: due.length,
+        owed: owed.length,
+      },
       due,
       owed,
       kinds: events.map((event) => (event as { kind: string }).kind),
@@ -150,8 +168,8 @@ test('actual keyless scheduler separates Stripe closure from generic erase and d
       genericRefused,
     },
     expected: {
-      before: { claims: 2, rechecks: 1, due: 2, owed: 1 },
-      after: { claims: 2, rechecks: 1, due: 2, owed: 1 },
+      before: { claims: 2, rechecks: 1, overdueReads: 1, due: 2, owed: 1 },
+      after: { claims: 2, rechecks: 1, overdueReads: 1, due: 2, owed: 1 },
       due: [
         { now, limit: 3, vendors: ['stripe'] },
         { now, limit: 3, vendors: ['stripe'] },
@@ -177,6 +195,7 @@ test('actual scheduler reports private delivery failures while keeping subsequen
   );
   const store = app.database.billingCleanup('s'.repeat(24));
   const service = startBillingCleanup({
+    wake: { subscribe: () => () => {} },
     app: {
       ...app,
       logger: {
@@ -203,6 +222,7 @@ test('actual scheduler reports private delivery failures while keeping subsequen
             throw problem;
           },
           rechecks: async () => ({ rows: [], next: null }),
+          overdueCleanups: async () => ({ overdue: 0, oldest: null }),
         }),
         duePrivacyJobs: async () => [
           { id: jobId, vendor: 'stripe', attempts: 0 },

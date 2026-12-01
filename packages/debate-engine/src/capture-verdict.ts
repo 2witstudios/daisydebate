@@ -167,6 +167,68 @@ export function decideStreamCapture(facts: CaptureFacts): CaptureVerdict {
 /** Below one audio packet, a measured gap is the measure's own grain. */
 const STATED_GAP_MIN_MS = 20;
 
+/**
+ * `gap` split at `lapses` (ADR 0973): each part inside a lapse, and each part
+ * outside every lapse, in order. Lapses may overlap or touch; a malformed one
+ * lapses nothing. A part shorter than the stated grain joins its longer
+ * neighbour, shortest first and against the sides as they then stand, so a
+ * split never states a sliver of its own.
+ */
+export function splitAtLapses(
+  gap: CaptureGap,
+  lapses: readonly CaptureInterval[],
+): readonly { readonly gap: CaptureGap; readonly lapsed: boolean }[] {
+  if (!validRange(gap) || gap.end <= gap.start) return [];
+  const runs = captureRuns(lapses.filter(validRange));
+  const parts = [
+    ...runs
+      .filter((run) => overlaps(run, gap))
+      .map((run) => ({
+        gap: {
+          start: Math.max(run.start, gap.start),
+          end: Math.min(run.end, gap.end),
+        },
+        lapsed: true,
+      })),
+    ...uncovered(gap, runs).map((part) => ({ gap: part, lapsed: false })),
+  ].sort((a, b) => a.gap.start - b.gap.start);
+  const length = (part: { readonly gap: CaptureGap }) =>
+    part.gap.end - part.gap.start;
+  // Shortest sliver first, each joining its longer neighbour as that neighbour
+  // now stands, until no part under the grain is left or one part remains.
+  let sided = parts.map((part) => ({ ...part }));
+  for (;;) {
+    const merged = sided.reduce<{ gap: CaptureGap; lapsed: boolean }[]>(
+      (out, part) => {
+        const last = out.at(-1);
+        if (last && last.lapsed === part.lapsed)
+          out[out.length - 1] = {
+            gap: { start: last.gap.start, end: part.gap.end },
+            lapsed: part.lapsed,
+          };
+        else out.push(part);
+        return out;
+      },
+      [],
+    );
+    const slivers = merged
+      .map((part, index) => ({ part, index }))
+      .filter(({ part }) => length(part) < STATED_GAP_MIN_MS);
+    if (merged.length < 2 || slivers.length === 0) return merged;
+    const { index } = slivers.reduce((shortest, next) =>
+      length(next.part) < length(shortest.part) ? next : shortest,
+    );
+    const before = merged[index - 1];
+    const after = merged[index + 1];
+    const longer =
+      before && (!after || length(before) >= length(after)) ? before : after;
+    if (!longer) return merged;
+    sided = merged.map((part, at) =>
+      at === index ? { ...part, lapsed: longer.lapsed } : part,
+    );
+  }
+}
+
 /** One rule for one tolerance, handed to the adapter as data it cannot change. */
 export function createCaptureRule(tolerance: {
   readonly joinMs: number;
@@ -175,6 +237,7 @@ export function createCaptureRule(tolerance: {
   return {
     decideStreamCapture,
     botGrantUnused,
+    lapsed: splitAtLapses,
     gaps: (coverage, observed) =>
       traverseCoverage({ ...coverage, observed }).gaps,
     edges: (coverage, observed) => {

@@ -15,7 +15,7 @@ const clock = (lastSegment: FloorClock['lastSegment']): FloorClock => ({
   countdownMs: 1_000,
   segmentTotal: 3,
   prepBudgetMs: null,
-  point: null,
+  interjection: null,
   activePrep: null,
   stops: [],
   prepEndedAt: null,
@@ -161,7 +161,7 @@ test('the next floor instant is the first one after now, as time alone has moved
     given: 'an open speech with an accepted point ending sooner',
     should: "be the point's end",
     actual: nextFloorInstant(
-      { ...speaking, point: { acceptedAt: at(5_500), endsAtMs: 20_000 } },
+      { ...speaking, interjection: { grantedAt: at(5_500), endsAtMs: 20_000 } },
       6_000,
     ),
     expected: 20_000,
@@ -236,10 +236,38 @@ test("a point's acceptance moves the floor, so its lag is not counted from the s
           durationMs: 60_000,
           returnedMs: 0,
         }),
-        point: { acceptedAt: at(20_000), endsAtMs: 35_000 },
+        interjection: { grantedAt: at(20_000), endsAtMs: 35_000 },
       },
       20_100,
     ),
     expected: 20_000,
+  });
+});
+
+test('a bench question that stops the clock moves the floor at its own end, then at the speech’s moved end (ADR 0939)', () => {
+  // A 60 s speech from 5 s; a judge's 30 s stopping question granted at 20 s
+  // reserves its whole maximum on the row, so the stored due is 95 s.
+  const stopped = clock({
+    startedAt: at(5_000),
+    endedAt: null,
+    durationMs: 60_000,
+    returnedMs: 30_000,
+  });
+  assert({
+    given:
+      'the question still speaking, then the same speech once it ran its full 30 s and the row was settled',
+    should:
+      'be the question’s end first, never the reserved speech end, and then the speech’s end moved by the stop',
+    actual: [
+      nextFloorInstant(
+        {
+          ...stopped,
+          interjection: { grantedAt: at(20_000), endsAtMs: 50_000 },
+        },
+        25_000,
+      ),
+      nextFloorInstant(stopped, 50_000),
+    ],
+    expected: [50_000, 95_000],
   });
 });

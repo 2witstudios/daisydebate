@@ -1,3 +1,4 @@
+import { hostWaits } from '@daisy/worker/host';
 import { createId } from '@paralleldrive/cuid2';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { requireTestServices } from '@daisy/config';
@@ -61,10 +62,12 @@ test('ISSUE-237-AC1: no write through the bounded client can be immortal or outl
     await bounded.send('INCR', [key('counter')]);
     await bounded.send('ZADD', [key('zset'), '1', 'member']);
     // A registered adapter script (the rate limiter) arming a window far past the ceiling.
-    await createRedis({ url, namespace, client: bounded }).consumeRateLimit(
-      'scripted',
-      { windowSeconds: 99_999, max: 5 },
-    );
+    await createRedis({
+      url,
+      namespace,
+      client: bounded,
+      waits: hostWaits,
+    }).consumeRateLimit('scripted', { windowSeconds: 99_999, max: 5 });
     await bounded.send('SET', [key('short'), 'v', 'EX', '60']);
 
     const ttls = Object.fromEntries(

@@ -34,7 +34,12 @@ const open: RoundBallotRead = {
       judge,
     ],
   },
-  own: { participantId: judge.id, ballot: null, freezeRevision: null },
+  own: {
+    participantId: judge.id,
+    ballot: null,
+    freezeRevision: null,
+    pointsOfInformation: [],
+  },
   freeze: {
     revision: 1,
     frontier: 0,

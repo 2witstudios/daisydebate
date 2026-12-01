@@ -4,7 +4,7 @@ import { nowMs as clockNowMs, systemClock } from '@daisy/clock';
 import { requireTestServices } from '@daisy/config';
 import { createRetentionSweep } from '../src/server/retention-sweep';
 import { retentionTargets } from '../src/server/retention-targets.test-support';
-import { createFaultedApp } from './fault-proxy';
+import { createFaultedApp } from './faulted-app';
 import { cookieHeader, createTestApp, linkFrom, tokenOf } from './fixtures';
 import { sampleOf, serveEdge } from './ops-edge';
 import { authComposition } from '../src/features/auth/composition';
@@ -267,9 +267,10 @@ describe('ISSUE-190 storage unavailable and retention signals', () => {
             'retention.social_declines',
             'retention.social_requests',
             'retention.notifications',
-            'retention.notification_digests',
+            'retention.notification_emails',
             'retention.messaging_unread_emails',
             'retention.room_invitations',
+            'retention.member_invitations',
             'retention.watch_history',
             'retention.spectator_chat',
             'retention.audience_reactions',
@@ -283,7 +284,7 @@ describe('ISSUE-190 storage unavailable and retention signals', () => {
             'retention.reports',
             'retention.moderation',
           ],
-          failuresByTarget: Array.from({ length: 42 }, () => 1),
+          failuresByTarget: Array.from({ length: 43 }, () => 1),
           lastSuccessDuringOutage: null,
           recoveredAfterOutage: true,
         },

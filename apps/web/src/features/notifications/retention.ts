@@ -16,10 +16,10 @@ export const notificationRetentionTarget = (
     { maxBatches: 40 },
   );
 
-/** ADR 0144: sent, failed and cancelled notification digests are kept 30 days. */
-export const digestRetentionTarget = (
-  database: Pick<NotificationsStore, 'purgeExpiredNotificationDigests'>,
+/** LAUNCH-11: sent, failed and cancelled notification emails are kept 30 days. */
+export const notificationEmailRetentionTarget = (
+  database: Pick<NotificationsStore, 'purgeExpiredNotificationEmails'>,
 ): RetentionTarget =>
-  retentionAfter('notification_digests', 30 * DAY_MS, (batch) =>
-    database.purgeExpiredNotificationDigests(batch),
+  retentionAfter('notification_emails', 30 * DAY_MS, (batch) =>
+    database.purgeExpiredNotificationEmails(batch),
   );

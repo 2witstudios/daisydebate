@@ -3,12 +3,10 @@ import { countdownDue } from './round-start-gate';
 import {
   clockStopsOf,
   isRoundRunning,
-  pointEndsAtMs,
   prepConsumedOf,
 } from '@daisy/protocol/round';
 import { leadSeatOf, sideKeysOf } from '@daisy/protocol/format-seating';
 import { runningMs } from '@daisy/protocol/clock-stops';
-import { segmentDueAtMs } from '@daisy/protocol/segment-end';
 import type { SideKey } from '@daisy/protocol/seats';
 import type { RoundLifecycle } from '@daisy/protocol/round-lifecycle';
 import type { RoundPosition } from '@daisy/protocol/runtime';
@@ -16,10 +14,16 @@ import type { RoundRules } from '@daisy/protocol/format';
 import type { RoundStage, RuntimeCheckpoint } from '@daisy/protocol/round';
 import { advanceRoundClock } from './round-clock';
 import {
-  offerLapsesAtMs,
-  offerWindowOf,
-  pointsOfInformationIn,
-} from './round-point-of-information';
+  clockStoppedBy,
+  liveDueAtMs,
+  requestLapsesAtMs,
+  requestWindowOf,
+} from './round-interjection';
+import { policiesIn } from '@daisy/protocol/interjection-coverage';
+import {
+  interjectionEndsAtMs,
+  type InterjectionKind,
+} from '@daisy/protocol/interjection';
 import {
   debateHasEnded,
   prepExpiredBefore,
@@ -83,14 +87,17 @@ export const stageOf = (
  * executes and the rules are what that key means (ADR 0058 §6).
  */
 const openSegmentOf = (
+  state: ClockState,
   open: StoreRow | undefined,
   rules: RoundRules,
   now: number,
-  incident: RuntimeCheckpoint['incident'],
 ): RoundPosition['openSegment'] => {
   if (open === undefined) return null;
+  const { incident } = state.checkpoint;
   const segment = rules.segments[open.sequence]!;
-  const dueMs = segmentDueAtMs(open);
+  // A stopped interjection holds the speech's clock: it is due as if it ran
+  // again now, so what it is owed stays the same until the interjection ends.
+  const dueMs = liveDueAtMs(state, rules, open, now);
   // Held by an incident the speech is frozen at its resume point, so the clock
   // shows what is really owed, and it runs again from the countdown's end.
   const held = incident.phase !== 'none' ? incident.resume_point : null;
@@ -230,37 +237,77 @@ const prepBudgetOf = (
 };
 
 /** Whether the budget died at its expiry segment: no prep is spendable again. */
-/** The open speech's points of information, if it takes them. */
-const pointOfInformationOf = (
+/** The open segment's interjections, if it takes any (INTJ-14). */
+const interjectionOf = (
+  state: ClockState,
   open: StoreRow | undefined,
   rules: RoundRules,
-  checkpoint: RuntimeCheckpoint,
   now: number,
-): RoundPosition['pointOfInformation'] => {
+): RoundPosition['interjection'] => {
   if (open === undefined) return null;
-  const rule = pointsOfInformationIn(rules, open.sequence);
-  if (rule === null) return null;
-  const { opensAtMs, closesAtMs } = offerWindowOf(open, rule);
-  const point = checkpoint.point_of_information;
-  const endsAtMs = pointEndsAtMs(point, rule.maxDurationMs);
+  const policies = policiesIn(rules, open.sequence);
+  if (policies.length === 0) return null;
+  const { interjection, request_cooldowns: cooldowns } = state.checkpoint;
+  const policyFor = (kind: InterjectionKind) =>
+    policies.find((policy) => policy.kind === kind) ?? null;
+  const requests =
+    interjection.phase === 'requested' ? interjection.requests : [];
+  const endsAtMs = interjectionEndsAtMs(
+    interjection,
+    rules.interaction.interjections,
+  );
   return {
-    offersOpenAt: iso(opensAtMs),
-    offersCloseAt: iso(closesAtMs),
-    offers:
-      point.phase === 'offered'
-        ? point.offers.map((offer) => ({
-            participantId: offer.participant_id,
-            lapsesAt: iso(offerLapsesAtMs(offer.offered_at, rule, closesAtMs)),
-          }))
-        : [],
+    windows: policies.map((policy) => {
+      const { opensAtMs, closesAtMs } = requestWindowOf(
+        state,
+        rules,
+        open,
+        policy,
+        now,
+      );
+      return {
+        kind: policy.kind,
+        opensAt: iso(opensAtMs),
+        closesAt: iso(closesAtMs),
+      };
+    }),
+    requests: requests.map((request) => {
+      const policy = policyFor(request.kind);
+      const lapsesAtMs =
+        policy === null
+          ? null
+          : requestLapsesAtMs(state, rules, request, policy, open);
+      return {
+        participantId: request.participant_id,
+        kind: request.kind,
+        requestedAt: request.requested_at,
+        lapsesAt: lapsesAtMs === null ? null : iso(lapsesAtMs),
+      };
+    }),
     holder:
-      point.phase === 'speaking' && endsAtMs !== null
+      interjection.phase === 'speaking' && endsAtMs !== null
         ? {
-            participantId: point.holder_participant_id,
+            participantId: interjection.holder_participant_id,
+            kind: interjection.kind,
             endsAt: iso(endsAtMs),
             remainingMs: Math.max(0, endsAtMs - now),
+            clockStopped: clockStoppedBy(state, rules),
           }
         : null,
+    queue:
+      interjection.phase === 'speaking'
+        ? interjection.queue.map((request) => ({
+            participantId: request.participant_id,
+            kind: request.kind,
+          }))
+        : [],
+    cooldowns: cooldowns
+      .filter((cooldown) => instantMs(cooldown.until) > now)
+      .map((cooldown) => ({
+        participantId: cooldown.participant_id,
+        kind: cooldown.kind,
+        until: cooldown.until,
+      })),
   };
 };
 
@@ -280,7 +327,7 @@ export const roundPositionOf = (
   return {
     ...lifecycleColumnsOf(lifecycle),
     stage: stageOf(on, rules.segments.length),
-    openSegment: openSegmentOf(open, rules, now, checkpoint.incident),
+    openSegment: openSegmentOf(on, open, rules, now),
     nextSegment: upcoming,
     countdownRemainingMs: countdownOf(
       on,
@@ -296,7 +343,7 @@ export const roundPositionOf = (
       rules,
       open === undefined ? spoken : spoken + 1,
     ),
-    pointOfInformation: pointOfInformationOf(open, rules, checkpoint, now),
+    interjection: interjectionOf(on, open, rules, now),
     incident: checkpoint.incident,
   };
 };

@@ -28,14 +28,28 @@ kill_timeout = 35
   # from the repository root so this relative path resolves.
   dockerfile = "apps/web/Dockerfile"
 
-# No [deploy] release_command: migrations run once per release as a
-# pipeline step (docs/operations/production.md "## Releases"), from the
-# release-only migrator app (fly.migrate.toml, ADR 0041), deployed first by
-# .github/workflows/deploy-staging.yml. Fly secrets are app-wide, so a
-# release command here would put the schema owner credential on every web
-# machine (ISSUE-102). This app holds DATABASE_URL as the DML-only daisy_web
-# role and refuses to start as any role that can create or alter schema
-# objects, or with MIGRATION_DATABASE_URL in its environment.
+[deploy]
+  # ISSUE-620 (ADR 0940): before Fly updates any machine, a temporary machine
+  # from the new image parses this app's secrets and [env] (staged secrets
+  # included) with every configuration reader the web process runs. A
+  # refusal prints only the missing or malformed key names and aborts the
+  # deploy, so every machine stays on the release it was running.
+  #
+  # It never migrates. Migrations run once per release as a pipeline step
+  # (docs/operations/production.md "## Releases"), from the release-only
+  # migrator app (fly.migrate.toml, ADR 0041), deployed first by
+  # .github/workflows/deploy-staging.yml. Fly secrets are app-wide, so a
+  # migrating release command here would put the schema owner credential on
+  # every web machine (ISSUE-102). This app holds DATABASE_URL as the
+  # DML-only daisy_web role and refuses to start as any role that can create
+  # or alter schema objects, or with MIGRATION_DATABASE_URL in its
+  # environment.
+  release_command = "bun /app/apps/web/src/release-check.ts"
+
+  [deploy.release_command_vm]
+    # A configuration parse needs no more than the smallest machine.
+    size = "shared-cpu-1x"
+    memory = "512mb"
 
 [env]
   MESSAGING_PRIVATE_GROUPS = "staging"
@@ -129,8 +143,10 @@ kill_timeout = 35
     timeout = "2s"
 
   [[http_service.checks]]
-    # Readiness: 200 only when not draining AND Postgres and Redis answer
-    # within 2s (apps/web/src/app/api/health/ready/route.ts), and 503 until
+    # Readiness: 200 only when not draining AND Postgres answers within 2s
+    # (apps/web/src/app/api/health/ready/route.ts); Redis is asked for its
+    # report but never decides (ADR 0973: a live Round needs web while
+    # expendable Redis is gone), and 503 until
     # start-up work finishes (apps/web/src/server/listen-first.ts). fly-proxy
     # only routes traffic to a machine passing its checks. Measured over 13
     # boots (ISSUE-172, ISSUE-194, 2026-09-29): this check first passes

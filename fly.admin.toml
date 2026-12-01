@@ -24,6 +24,16 @@ kill_timeout = 20
 
 [deploy]
   strategy = "immediate"
+  # ISSUE-620 (ADR 0940): before the admin machine is updated, a temporary
+  # machine from the new image parses this app's secrets and [env] (staged
+  # ones included) with the readers server/runtime.ts runs. A refusal names
+  # only the refused keys and aborts the deploy; it never migrates (that is
+  # fly.admin-migrate.toml's alone).
+  release_command = "bun /app/apps/admin/src/release-check.ts"
+
+  [deploy.release_command_vm]
+    size = "shared-cpu-1x"
+    memory = "512mb"
 
 [[mounts]]
   source = "admin_tailscale_state"

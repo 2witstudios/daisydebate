@@ -15,6 +15,7 @@ import {
   oneOnOneActors,
   oneOnOneRules,
   oneOnOneSeats,
+  governedThroughout,
 } from './runtime.test-support';
 
 setupRitewayBun();
@@ -25,6 +26,8 @@ const roundFacts = {
     id: 'round',
     status: 'opening' as const,
     currentStage: null,
+    botInterjections: false,
+    control: governedThroughout,
     startedAt: null,
     completedAt: null,
     outcome: null,

@@ -65,13 +65,17 @@ type Place = { readonly href: string; readonly label: string };
 
 /**
  * More's pages: Settings for a member, who finds analytics consent there; anyone
- * else, who has no settings, gets their analytics choice in its place. Contact
+ * else, who has no settings, gets their analytics choice in its place. A member
+ * to whom clubs are released finds their clubs here (LAUNCH-19.6). Contact
  * support lives on Help.
  */
 export const morePagesFor = (account: ShellAccount): readonly Place[] => [
   account.state === 'member'
     ? { href: '/settings', label: 'Settings' }
     : { href: '/analytics', label: 'Analytics preferences' },
+  ...(account.state === 'member' && account.clubs
+    ? [{ href: '/clubs', label: 'Your clubs' }]
+    : []),
   { href: '/help', label: 'Help & support' },
   { href: '/about', label: 'About Daisy' },
 ];

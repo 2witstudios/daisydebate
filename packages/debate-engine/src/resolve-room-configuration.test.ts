@@ -1,4 +1,9 @@
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
+import {
+  defaultOfferOf,
+  defaultSettingFor,
+  interjectionDefaults,
+} from '@daisy/protocol/interjection';
 import type { FormatDefinition } from '@daisy/protocol/format';
 import {
   oneOnOneDefinition,
@@ -101,7 +106,7 @@ describe('resolveRoomConfiguration', () => {
         inRoundPrep: null,
         preRoundPrep: null,
         interaction: {
-          pointsOfInformation: null,
+          interjections: [],
           yield: null,
         },
       },
@@ -111,7 +116,7 @@ describe('resolveRoomConfiguration', () => {
       resolveRoomConfiguration(forbidding, {
         ...oneOnOneSettings,
         inRoundPrep: { enabled: false },
-        pointsOfInformation: null,
+        interjections: [],
         yielding: null,
         preRoundPrep: { enabled: true, durationMs: 60_000 },
       }),
@@ -130,7 +135,7 @@ describe('resolveRoomConfiguration', () => {
       actual: resolveRoomConfiguration(forbidding, {
         ...oneOnOneSettings,
         inRoundPrep: { enabled: false },
-        pointsOfInformation: null,
+        interjections: [],
         yielding: null,
       }).ok,
       expected: true,
@@ -247,38 +252,50 @@ describe('resolveRoomConfiguration', () => {
   });
 });
 
-test('refuses point-of-information timings outside the format’s bounds', () => {
-  const poi = {
-    enabled: true as const,
-    protectedStartMs: 60_000,
-    protectedEndMs: 60_000,
-    maxDurationMs: 15_000,
-    offerLapseMs: 10_000,
-  };
-  const outcome = (pointsOfInformation: typeof poi) =>
+test('refuses interjection timings outside the format’s bounds (INTJ-1)', () => {
+  const poi = defaultSettingFor(defaultOfferOf('poi', oneOnOneDefinition));
+  const outcome = (setting: typeof poi) =>
     resolveRoomConfiguration(oneOnOneDefinition, {
       ...oneOnOneSettings,
-      pointsOfInformation,
+      interjections: [setting],
     });
   const within = outcome(poi);
   const long = outcome({ ...poi, maxDurationMs: 45_000 });
+  const lapseless = outcome({ ...poi, requestLapseMs: null });
   assert({
-    given: 'timings within the bounds, then a 45 s maximum length',
-    should: 'freeze them into the rules, then refuse as out-of-range',
+    given:
+      'timings within the bounds, a 45 s maximum length, and no lapse where the speaker answers',
+    should:
+      'freeze the default policy into the rules, then refuse both as out-of-range',
     actual: [
-      within.ok ? within.rules.interaction.pointsOfInformation : null,
+      within.ok ? within.rules.interaction.interjections : null,
       long.ok ? 'resolved' : long.refusal.kind,
+      lapseless.ok ? 'resolved' : lapseless.refusal.kind,
     ],
-    expected: [
-      {
-        allowed: true,
-        protectedStartMs: 60_000,
-        protectedEndMs: 60_000,
-        maxDurationMs: 15_000,
-        offerLapseMs: 10_000,
-      },
-      'out-of-range',
-    ],
+    expected: [[interjectionDefaults.poi], 'out-of-range', 'out-of-range'],
+  });
+});
+
+test('one choice per offered kind and none for any other (INTJ-1)', () => {
+  const outcomes = [
+    resolveRoomConfiguration(oneOnOneDefinition, {
+      ...oneOnOneSettings,
+      interjections: [],
+    }),
+    resolveRoomConfiguration(oneOnOneDefinition, {
+      ...oneOnOneSettings,
+      interjections: [
+        { kind: 'poi', enabled: false },
+        { kind: 'hand', enabled: false },
+      ],
+    }),
+  ];
+  assert({
+    given:
+      'no choice for the offered point, then a hand the format never offered',
+    should: 'require the choice, then refuse the hand as forbidden',
+    actual: outcomes.map((one) => (one.ok ? 'resolved' : one.refusal.kind)),
+    expected: ['invalid-choice', 'capability-forbidden'],
   });
 });
 
@@ -296,7 +313,7 @@ test('null controls cannot omit declared interaction choices', () => {
     };
     const config = {
       ...oneOnOneSettings,
-      pointsOfInformation: { enabled: false as const },
+      interjections: [{ kind: 'poi' as const, enabled: false as const }],
       yielding: { allowed: !restricted, returnsTime: true },
     };
     assert({
@@ -305,10 +322,10 @@ test('null controls cannot omit declared interaction choices', () => {
       actual: resolveRoomConfiguration(definition, config).ok,
       expected: true,
     });
-    for (const field of ['pointsOfInformation', 'yielding'] as const) {
+    for (const field of ['interjections', 'yielding'] as const) {
       const result = resolveRoomConfiguration(definition, {
         ...config,
-        [field]: null,
+        [field]: field === 'interjections' ? [] : null,
       });
       assert({
         given: `a declared ${field} capability with a null control`,

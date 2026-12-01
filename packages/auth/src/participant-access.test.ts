@@ -36,9 +36,9 @@ test('a member who is not admitted keeps exactly the withdrawals (ADR 0075)', ()
   const sorted = (values: readonly string[]) => [...values].sort();
   assert({
     given:
-      'every capability for a pending, a revoked, an age-unknown and a beta-less account',
+      'every capability for a pending adult, a revoked, an age-unknown and a beta-less account',
     should:
-      'allow only own-footprint withdrawals: exits, own cleanup and own replay reads',
+      'allow only own-footprint withdrawals (exits, own cleanup and own replay reads), and to a waiting adult also starting a club (ADR 0974)',
     actual: [
       {
         beta: { state: 'pending' as const },
@@ -57,7 +57,10 @@ test('a member who is not admitted keeps exactly the withdrawals (ADR 0075)', ()
       },
       { beta: null, ageBand: 'adult' as const, restricted: false },
     ].map((account) => sorted(admitted(account))),
-    expected: Array.from({ length: 4 }, () => sorted(withdrawals)),
+    expected: [
+      sorted([...withdrawals, 'organization.create']),
+      ...Array.from({ length: 3 }, () => sorted(withdrawals)),
+    ],
   });
 });
 

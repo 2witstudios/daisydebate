@@ -345,7 +345,7 @@ test('a casual Room is public unless its host chooses otherwise', () => {
     );
   function options(view: AccessibleView) {
     return view
-      .within('combobox', /^Who can join/)
+      .within('combobox', 'Who can join')
       .all('option')
       .map((option) => {
         const { value, selected } = option as HTMLOptionElement;

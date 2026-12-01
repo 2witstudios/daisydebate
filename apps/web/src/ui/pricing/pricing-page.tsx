@@ -6,6 +6,7 @@ import {
   monthlyPeriodText,
   perSeatPeriodText,
 } from '../../features/pricing/price-text';
+import { freeTrialLine } from '../../features/pricing/free-trial-text';
 import { PageHeader } from '../components/page-header/page-header';
 import { FreeAlways } from './free-always';
 import { HostTiers } from './host-tiers';
@@ -17,8 +18,9 @@ const freeAlways = [
   'AI judging on every ranked Round',
   'Tournaments, ballots and results',
   'Watch live and public Recordings',
-  'One Round analysis, to try it',
 ];
+/** The free trial's line, left out when the trial holds nothing to name (DEC-515). */
+const trialLine = freeTrialLine();
 
 /** The family answer points at Start a Club, so it waits for Club to open. */
 const questionsFor = (
@@ -30,6 +32,15 @@ const questionsFor = (
     answer:
       'Use Premium as much as you debate. There are no counters. A fair-use ceiling stops scripts and abuse; nobody debating for real will reach it.',
   },
+  ...(prices.premiumPriceNote
+    ? [
+        {
+          question: 'Will my Premium price go up?',
+          answer:
+            'Not while you stay subscribed. The price you subscribe at is the price you keep for as long as Premium renews.',
+        },
+      ]
+    : []),
   {
     question: 'Who plays ranked?',
     answer:
@@ -47,7 +58,7 @@ const questionsFor = (
   {
     question: 'Can I cancel any time?',
     answer:
-      'Yes. Cancel in Settings. Premium stays on until the end of the month you paid for, and your Recordings and analysis stay yours.',
+      'Yes. Cancel from Settings › Billing › Manage billing. Premium stays on until the end of the month you paid for. A Round analysis you already have stays readable while Daisy keeps it, and Recordings stay watchable under their visibility rules.',
   },
   {
     question: 'How does Host pricing work?',
@@ -80,6 +91,7 @@ export function PricingPage({
           name="Premium"
           price={formatUsd(prices.premiumMonthlyCents)}
           period={monthlyPeriodText}
+          note={prices.premiumPriceNote}
           summary="Feedback on every Round you debate, and your casual Rounds on video."
           features={[
             'Unlimited AI judging on casual Rounds',
@@ -131,7 +143,7 @@ export function PricingPage({
           action={actions.league}
         />
       </div>
-      <FreeAlways items={freeAlways} />
+      <FreeAlways items={trialLine ? [...freeAlways, trialLine] : freeAlways} />
       <PricingFaq questions={questionsFor(prices, actions)} />
       <p className="text-sm text-ink-muted">
         Prices in US dollars. Taxes may apply where you live.

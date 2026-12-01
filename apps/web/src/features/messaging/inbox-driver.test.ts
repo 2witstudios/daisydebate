@@ -70,17 +70,18 @@ const start = (
     entries: [entry(2)],
     nextAfter: null,
   }),
+  seed: Parameters<typeof seedInbox>[0] = {
+    entries: [entry(1)],
+    nextAfter: null,
+    now: '2026-11-20T10:05:00.000Z',
+  },
 ) => {
   const clock = virtualClock();
   const log: string[] = [];
   const reads: string[] = [];
   const sockets: ReturnType<typeof fakeConnection>[] = [];
   const driver = createInboxDriver({
-    seed: seedInbox({
-      entries: [entry(1)],
-      nextAfter: null,
-      now: '2026-11-20T10:05:00.000Z',
-    }),
+    seed: seedInbox(seed),
     readPage: async (query) => {
       reads.push(`${query.q ?? '-'} ${query.after ?? '-'}`);
       return answer(query);
@@ -108,6 +109,41 @@ const start = (
 };
 
 describe('inbox driver', () => {
+  test('an inbox the page could not read asks for itself until it can (ISSUE-1600)', async () => {
+    let refusals = 1;
+    const { clock, driver, reads } = start(() => {
+      if (refusals > 0) {
+        refusals -= 1;
+        return null;
+      }
+      return { entries: [entry(2)], nextAfter: null };
+    }, null);
+    const unread = driver.readSnapshot().available;
+    await clock.advance(750);
+    const refused = driver.readSnapshot().available;
+    await clock.advance(1_000);
+    assert({
+      given:
+        'a page render whose inbox read was refused, then a refused read, then one that answers',
+      should:
+        'read on its own, ask again after the refusal, and leave the unavailable notice with the invitation shown',
+      actual: {
+        unread,
+        refused,
+        reads: reads.length,
+        available: driver.readSnapshot().available,
+        shown: driver.readSnapshot().entries.map((row) => row.channelId),
+      },
+      expected: {
+        unread: false,
+        refused: false,
+        reads: 2,
+        available: true,
+        shown: [channel(2)],
+      },
+    });
+  });
+
   test('a doorbell ring re-reads after the coalescing wait', async () => {
     const { clock, driver, log, reads, sockets } = start();
     driver.follow({ actorId, socketUrl: 'wss://rt.test/a' });

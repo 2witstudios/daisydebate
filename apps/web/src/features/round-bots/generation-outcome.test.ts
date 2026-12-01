@@ -26,6 +26,7 @@ async function settlementOf(
       finishRoundBotGeneration: async (_scope, _execution, outcome, usage) => {
         settled.push([outcome, usage.characters]);
       },
+      verifyRoundBotPoint: async () => undefined,
     },
     voice: () => createOpenRouter({ apiKey: 'key', fetch, waits: inertWaits }),
     withProvider: (_signal, work) => work(),

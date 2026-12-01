@@ -10,12 +10,14 @@ import type { ClockState, Lifecycle } from './round-clock-state';
 
 /**
  * A Round's whole state as one value: its clock (lifecycle, checkpoint and
- * segment rows) and the seats it was cast with. Nothing else decides what
- * happens to it next.
+ * segment rows), the seats it was cast with, and what its Start round froze
+ * besides the rules. Nothing else decides what happens to it next.
  */
 export type RoundState = {
   readonly clock: ClockState;
   readonly cast: readonly RoundParticipantSeat[];
+  /** Whether bots interject, frozen at Start round (BOTI-6); never changes. */
+  readonly botInterjections: boolean;
 };
 
 /**

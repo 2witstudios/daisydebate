@@ -47,12 +47,20 @@ loop retried every tick and filled Sentry with deadline-expired errors
    `pg_notify('daisy_work', kind)` in its own transaction. PostgreSQL
    delivers it only on commit.
 
-   | Kind       | Sent when                                    |
-   | ---------- | -------------------------------------------- |
-   | `judging`  | a judging job is inserted                    |
-   | `round`    | a Round is created, and on every Round write |
-   | `analysis` | an analysis is requested                     |
-   | `rating`   | a Round completes                            |
+   | Kind       | Sent when                                                     |
+   | ---------- | ------------------------------------------------------------- |
+   | `judging`  | a judging job is inserted                                     |
+   | `round`    | a Round is created, and on every Round write                  |
+   | `analysis` | an analysis is requested                                      |
+   | `rating`   | a Round completes                                             |
+   | `billing`  | a Stripe receipt is recorded, or a purchase maps its customer |
+   | `media`    | a Round's media session is created (ISSUE-1590)               |
+
+   The capture worker LISTENs for `media` on a dedicated connection of its
+   own and runs capture discovery at once (200 ms busy, backing off to the
+   1 s scan it replaced), so the first speaker's capture does not wait out
+   a scan; a media session is created once per Round, so the notify adds
+   one notifying transaction per Round (ISSUE-1590).
 
    The web process LISTENs on one more dedicated connection
    (`WORKLOAD_PROFILES.web.dedicated` goes from 1 to 2). A wake resets the
@@ -80,7 +88,11 @@ loop retried every tick and filled Sentry with deadline-expired errors
    row. A lost wake costs at most the loop's idle cap. If the LISTEN cannot
    start, the process logs `worker.wake.unavailable` with the error's class
    as `cause`, tries again after 1 s, doubling to a minute, and every loop
-   still runs meanwhile.
+   still runs meanwhile. The capture worker logs the same event (`operation`
+   `media.discovery`) but does not try again: until it restarts, its
+   discovery backs off to its 1 s idle cap, the pace it had before the
+   `media` wake (ISSUE-1590), and keeps the 200 ms pace while it launches. A shared retrying listener for both processes is
+   ISSUE-1598. A LISTEN that has started is re-established by the driver.
 6. **Not polls.** Availability's one-second lease renewal and health sample
    is per-second evidence by contract (one `availability_samples` row a second, ADR 0033), so it keeps its cadence.
    Lease renewals for held claims, and the hourly or minute schedules on

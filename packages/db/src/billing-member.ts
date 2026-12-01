@@ -56,6 +56,7 @@ export function createBillingMember(input: {
             : null,
           renewalOff: subscription?.renewalOff ?? false,
           amountMinor: subscription?.amountMinor ?? null,
+          endedAt: subscription?.endedAt?.toISOString() ?? null,
           purchaseAllowed:
             input.purchase(account) && permitsNewSubscription(subscription),
           hasCustomer: customer !== undefined,

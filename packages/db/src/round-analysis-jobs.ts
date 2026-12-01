@@ -28,6 +28,7 @@ import {
 import { readDatabaseTime } from './database-clock';
 import { query } from './raw-rows';
 import { resurfaceRoundDecision } from './round-decision-release';
+import { owePremiumTrialUsed } from './premium-trial-used';
 import { roundAnalyses } from './schema/round-analyses';
 import {
   countAnalysisDispatch,
@@ -285,10 +286,18 @@ export function createRoundAnalysisJobs(input: {
             sql`select user_id from actors
               where id=${context.access.seat.actorId} and user_id is not null`,
           );
+          const at = (await readDatabaseTime(tx)).toISOString();
           await resurfaceRoundDecision(tx, {
             roundId: context.row.roundId,
             userIds: members.map((member) => member.user_id),
-            at: (await readDatabaseTime(tx)).toISOString(),
+            at,
+          });
+          // The free analysis was the trial: Premium is offered from now.
+          await owePremiumTrialUsed(tx, {
+            trial: 'round_analysis',
+            roundId: context.row.roundId,
+            actorId: context.access.seat.actorId,
+            at,
           });
         }
       });

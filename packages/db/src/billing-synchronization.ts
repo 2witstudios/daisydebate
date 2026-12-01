@@ -1,4 +1,5 @@
 import { and, eq } from 'drizzle-orm';
+import { z } from 'zod';
 import { createAppError } from '@daisy/errors';
 import { idSchema } from '@daisy/protocol/primitives';
 import { type EntitlementGrant } from '@daisy/protocol/entitlements';
@@ -53,6 +54,8 @@ export type SubscriptionTerms = {
   readonly amountMinor: number;
   /** A Club plan's verified seat count; null for Premium. */
   readonly seatCount: number | null;
+  /** When Stripe ended the subscription; null while it runs, and for a Club plan. */
+  readonly endedAt: string | null;
 };
 /** How evidence becomes grants: Premium for an account, seat grants for a club's holders. */
 export type GrantProjections = {
@@ -102,6 +105,9 @@ function validTerms(owner: BillingOwner, terms: SubscriptionTerms) {
   return (
     Number.isSafeInteger(terms.amountMinor) &&
     terms.amountMinor >= 1 &&
+    (terms.endedAt === null ||
+      (owner.kind === 'account' &&
+        z.iso.datetime().safeParse(terms.endedAt).success)) &&
     (owner.kind === 'account'
       ? terms.seatCount === null
       : Number.isSafeInteger(terms.seatCount) &&
@@ -258,7 +264,14 @@ export function createBillingSynchronization(input: {
           throw createAppError('CONFLICT');
         await tx
           .update(billingSubscriptions)
-          .set({ evidence, observedAt: now, ...terms })
+          .set({
+            evidence,
+            observedAt: now,
+            renewalOff: terms.renewalOff,
+            amountMinor: terms.amountMinor,
+            seatCount: terms.seatCount,
+            endedAt: terms.endedAt === null ? null : new Date(terms.endedAt),
+          })
           .where(eq(billingSubscriptions.id, subscription.id));
         if (locked.kind === 'account')
           await replaceSubscriptionGrants(

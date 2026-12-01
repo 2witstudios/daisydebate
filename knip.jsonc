@@ -43,6 +43,8 @@
         "scripts/bots-sabotage.ts",
         // Bundled by the staging-only manual workflow and piped to Fly stdin.
         "scripts/staging-transcript-proof.ts",
+        // Run by the dispatch-only Floor load workflow, in its slot checkout.
+        "scripts/floor-driver/summarize.ts",
       ],
     },
     // The e2e production server is started by Playwright's webServer command.
@@ -55,7 +57,11 @@
       // Spawned from the workspace root by browser-capture.e2e.ts; an entry below.
       "ignoreUnresolved": ["e2e/support/server.ts"],
       "playwright": {
-        "config": ["playwright.config.ts", "playwright.analytics.config.ts"],
+        "config": [
+          "playwright.config.ts",
+          "playwright.analytics.config.ts",
+          "playwright.billing.config.ts",
+        ],
       },
       "entry": [
         // `test` runs `bun test src scripts nets` through the heavy queue.
@@ -66,6 +72,8 @@
         "nets/route-table.ts",
         // Spawned as a real process by the shutdown net.
         "src/server/process-shutdown-child.test-support.ts",
+        // ISSUE-620: fly.toml's release_command (ADR 0940).
+        "src/release-check.ts",
         // Manual SDK/repair CLIs; the browser proof module is bundled by Bun.
         "scripts/prove-sentry-browser.ts",
         "scripts/staging-attendance-probe.ts",
@@ -76,6 +84,8 @@
         "scripts/shell-navigation-realm.test-support.ts",
         // Writes the Recording gap slate the recording worker ships as an asset.
         "scripts/gap-slate.ts",
+        // Writes docs/legal/*.md from the served legal text, run by hand (LAUNCH-6.5).
+        "scripts/legal-docs.ts",
         "e2e/support/server.ts",
         // Bundled by the media-stage browser proof via the Bun CLI.
         "e2e/support/media-stage-fixture.tsx",
@@ -170,6 +180,8 @@
         "src/server/start.ts",
         "src/db/migrate.ts",
         "src/scripts/operator-enroll.ts",
+        // ISSUE-620: fly.admin.toml's release_command (ADR 0940).
+        "src/release-check.ts",
         // Playwright launches this TLS proxy through webServer.command.
         "e2e/support/https-proxy.ts",
         "e2e/support/prepare.ts",
@@ -185,28 +197,43 @@
         "integration/analyze-pacing.ts",
       ],
     },
+    // Each built app's release check is its fly config's release_command (ADR 0940).
     "apps/log-shipper": {
-      "entry": ["src/start.ts", "integration/**/*.integration.ts"],
+      "entry": [
+        "src/start.ts",
+        "src/release-check.ts",
+        "integration/**/*.integration.ts",
+      ],
     },
     "apps/recording-worker": {
-      "entry": ["src/start.ts", "integration/**/*.integration.ts"],
+      "entry": [
+        "src/start.ts",
+        "src/release-check.ts",
+        "integration/**/*.integration.ts",
+      ],
     },
     "apps/broadcast-worker": {
       "entry": [
         "src/start.ts",
+        "src/release-check.ts",
         "integration/**/*.integration.ts",
         // Executed by the process suite through its replacement ffmpeg script.
         "integration/stalled-encoder.test-support.ts",
       ],
     },
     "apps/audience-publisher": {
-      "entry": ["src/start.ts", "integration/**/*.integration.ts"],
+      "entry": [
+        "src/start.ts",
+        "src/release-check.ts",
+        "integration/**/*.integration.ts",
+      ],
     },
     "apps/media-worker": {
       // Bun.resolveSync selects the isolated native subprocess entries; the
       // room-launch composition spawns the e2e worker by path.
       "entry": [
         "src/capture-process.ts",
+        "src/release-check.ts",
         "src/**/*.test.ts",
         "e2e/launch-worker.ts",
         "e2e/launch-capture.ts",
@@ -218,6 +245,7 @@
     },
     "apps/realtime": {
       "entry": [
+        "src/release-check.ts",
         "integration/**/*.integration.ts",
         "integration/browser-server.ts",
       ],

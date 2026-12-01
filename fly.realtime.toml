@@ -50,3 +50,17 @@ kill_timeout = 35
 [[vm]]
   size = "shared-cpu-1x"
   memory = "512mb"
+
+[deploy]
+  # ISSUE-620 (ADR 0940): before Fly updates any machine, a temporary machine
+  # from the new image parses this app's secrets and [env] (staged secrets
+  # included) with every configuration reader the process runs. A refusal
+  # prints only the missing or malformed key names and aborts the deploy, so
+  # every machine stays on the release it was running. It never migrates:
+  # only the release-only migrators do (ADR 0041).
+  release_command = "bun /app/apps/realtime/src/release-check.ts"
+
+  [deploy.release_command_vm]
+    # A configuration parse needs no more than the smallest machine.
+    size = "shared-cpu-1x"
+    memory = "512mb"

@@ -610,12 +610,14 @@ fly deploy -a daisy-debate-staging --local-only --ha=false \
 runs once as `MIGRATION_DATABASE_URL`, before the web release. Its session
 gives up on a lock after 1 s (ISSUE-112), so a migration blocked by live
 traffic fails step 1 and step 2 never runs. Do not add a migration step
-anywhere else, and never add a `release_command` to `fly.toml`. The web app
+anywhere else. `fly.toml`'s own `release_command` is the web app's
+configuration check, never a migration ([ADR 0940](../decisions/0940-release-checks-configuration-before-rollout.md),
+[changing configuration](#changing-configuration)). The web app
 starts as `DATABASE_URL` (`daisy_web`). A release still pointing
 `DATABASE_URL` at the owner fails startup with "Production refuses a
 DATABASE_URL role that …". A web app that still holds
-`MIGRATION_DATABASE_URL` fails startup with "Invalid server configuration:
-MIGRATION_DATABASE_URL".
+`MIGRATION_DATABASE_URL` fails its release check before any machine
+changes, naming `MIGRATION_DATABASE_URL` as malformed.
 
 Verify: `fly releases -a daisy-debate-staging-migrate` shows the release as
 successful and `fly machines list -a daisy-debate-staging-migrate` lists no
@@ -625,6 +627,55 @@ and `fly releases -a daisy-debate-staging` shows it as successful.
 `--ha=false` keeps one machine: without it `fly deploy` creates two for
 high availability, which doubles the (idle-free) footprint and is
 pointless for staging. If two exist, `fly scale count 1 -a daisy-debate-staging`.
+
+## Changing configuration
+
+Every app built from `apps/web/Dockerfile` (web, realtime, the media,
+broadcast and recording workers, the audience publisher, the log shipper and
+the admin app) runs its configuration check as its `release_command`
+([ADR 0940](../decisions/0940-release-checks-configuration-before-rollout.md),
+ISSUE-620). Before Fly updates any machine, a temporary machine from the new
+image parses the app's secrets and `[env]` with every configuration reader
+the process runs. If it refuses, the deploy step fails and every machine
+stays on the release it was running. The step's log names the app, the
+reader and the keys, never a value:
+
+```
+web configuration refused, so this release rolls out nowhere:
+  server: malformed ROOM_POLICY.maxOpenRooms
+  mail: missing RESEND_WEBHOOK_SECRET
+```
+
+A PR that changes a configuration schema names, in its Operational impact,
+every secret the deploy needs added, changed or removed. Before that PR's
+deploy, stage the change on each app it names. Staging restarts nothing, but a
+machine that starts before the deploy reads the staged values, so stage just
+before merging:
+
+```sh
+# New or changed value, generated in the shell, never typed or printed.
+printf 'ROOM_POLICY=%s\n' "$NEW_ROOM_POLICY" \
+  | fly secrets import -a daisy-debate-staging --stage
+# A key the new schema refuses.
+fly secrets unset -a daisy-debate-staging --stage OLD_KEY
+fly secrets list -a daisy-debate-staging   # names and digests only
+```
+
+Then merge. The deploy's release check reads the staged values. If the
+deploy failed on its check first, stage the named keys the same way and
+re-run the whole run (`gh run rerun <run id>`). Its `ready` job then checks
+again that the commit is still main's tip (`scripts/staging-gate.ts`), so a
+newer deploy is never rolled back. Never use `--failed`, which reuses the old
+`ready` answer, and never a manual dispatch, which always redeploys LiveKit.
+
+The refused app rolled out no image, and the apps after it in the run were
+not deployed, but staged secrets stay staged on all of them: Fly applies them
+to the next machine that starts or updates, the running release included. If
+the retry will not follow at once, put every app that still runs an older
+release back to a configuration that release accepts, not only the refused
+one. Re-stage the old values, unset any key it refuses, and check with
+`fly secrets list` before you leave it. A
+value in `[env]` changes in the fly config file, in the same PR.
 
 ## 6a. Move an existing owner credential off the web app (ISSUE-102)
 

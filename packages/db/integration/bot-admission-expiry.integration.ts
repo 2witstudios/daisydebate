@@ -25,7 +25,6 @@ test('bot admission evaluates entitlement time after a blocked grant read', asyn
       kind: 'ai_round',
       reserved_at: reservedAt,
       source: { kind: 'lifetime' },
-      binds_free_judge: true,
       state: {
         kind: 'unknown',
         countedAt: reservedAt.toISOString(),

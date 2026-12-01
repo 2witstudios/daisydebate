@@ -86,6 +86,20 @@ const looks: Record<NotificationKind, ToastLook> = {
     eyebrow: 'Tournament results',
     action: 'See the results',
   },
+  tournament_entry_answered: {
+    hue: 'bg-hue-sky-soft text-hue-sky',
+    ink: 'text-hue-sky',
+    icon: 'checklist',
+    eyebrow: 'Tournament entry',
+    action: 'See your entry',
+  },
+  tournament_judge_invited: {
+    hue: 'bg-hue-teal-soft text-hue-teal',
+    ink: 'text-hue-teal',
+    icon: 'gavel',
+    eyebrow: 'Invitation to judge',
+    action: 'Answer the invitation',
+  },
   followed_debater_live: {
     hue: 'bg-hue-sky-soft text-hue-sky',
     ink: 'text-hue-sky',
@@ -133,7 +147,7 @@ const looks: Record<NotificationKind, ToastLook> = {
     ink: 'text-gold',
     icon: 'trophy',
     eyebrow: 'Decision in',
-    action: 'See the decision',
+    action: 'Open the Round',
   },
   friend_request_received: {
     hue: 'bg-accent-soft text-accent',
@@ -156,6 +170,13 @@ const looks: Record<NotificationKind, ToastLook> = {
     eyebrow: 'New friend',
     action: 'Open Friends',
   },
+  member_invitation_accepted: {
+    hue: 'bg-online/10 text-online',
+    ink: 'text-online',
+    icon: 'users',
+    eyebrow: 'Invitation accepted',
+    action: 'Challenge them',
+  },
   dm_request: {
     hue: 'bg-accent-soft text-accent',
     ink: 'text-accent',
@@ -169,6 +190,14 @@ const looks: Record<NotificationKind, ToastLook> = {
   media_release_club_confirmed: release('check', 'See your release'),
   media_release_withdrawn: release('lock', 'See the release'),
   media_release_club_asked: release('users', 'Confirm releases'),
+  // Never toasted (shell policy); the shape stays total.
+  premium_trial_used: {
+    hue: 'bg-gold-soft text-gold',
+    ink: 'text-gold',
+    icon: 'trophy',
+    eyebrow: 'Premium',
+    action: 'See Premium',
+  },
 };
 
 /**

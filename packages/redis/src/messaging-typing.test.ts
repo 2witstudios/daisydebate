@@ -1,6 +1,6 @@
 import { expect } from 'bun:test';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
-import { createTestRedis, createOutageRedis } from './test-support';
+import { createTestRedis, createOutageRedis } from './redis.test-support';
 setupRitewayBun();
 import { typingLease as lease } from './messaging-typing.test-support';
 const { actorId, channelId } = lease;

@@ -94,4 +94,5 @@ export const renewing = {
   renewalOff: false,
   amountMinor: 2000,
   seatCount: null,
+  endedAt: null,
 } as const;

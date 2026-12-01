@@ -19,6 +19,7 @@ import {
   type MatchHistoryEntry,
   type MatchHistoryQuery,
   type MemberProfile,
+  type RecordResult,
 } from '@daisy/protocol/member-profile';
 
 export type ProfileStore = Pick<
@@ -43,6 +44,12 @@ export type ProfileView = MemberProfile & {
   readonly shown: ShownPublicProfile;
   /** Whether they wear the Premium mark (ADR 0933); never for a closed account. */
   readonly premium: boolean;
+  /**
+   * Whether this page lists any completed Round in the viewer's scope,
+   * unsided speaker Rounds included (the history leaves those out). On the
+   * owner's first page it is Home's "finished any" (`readOwnRecord`).
+   */
+  readonly finishedAny: boolean;
 };
 
 const nothingShown: ShownPublicProfile = {
@@ -128,6 +135,72 @@ const toEntry = (row: HistoryRow): MatchHistoryEntry[] => {
   ];
 };
 
+/** The member's newest completed Round, from their own record. */
+export type FinishedRound = {
+  readonly roundId: string;
+  readonly completedAt: string;
+  /** Null when the Round ended before a resolution was chosen. */
+  readonly resolution: string | null;
+  readonly result: RecordResult;
+};
+
+/**
+ * Whether a profile page offers its owner their first Round: their own
+ * first page, with no completed Round at all, the same fact Home welcomes a
+ * newcomer by.
+ */
+export const offersFirstRound = (
+  profile: Pick<ProfileView, 'me' | 'finishedAny'>,
+  paged: boolean,
+): boolean => profile.me && !paged && !profile.finishedAny;
+
+/** What a member's own record says, for their Home. */
+export type OwnRecord = {
+  readonly latest: FinishedRound | null;
+  /** Whether they have finished any Round at all. */
+  readonly finishedAny: boolean;
+};
+
+/**
+ * A member's own record as their Home reads it (LAUNCH-14): their newest
+ * completed Round and whether they have finished any, in the owner's scope
+ * the profile itself decides. Null when the scope is not the owner's (the
+ * caller is not this member, or the account is closed) or no member holds
+ * the name.
+ */
+export async function readOwnRecord(
+  { store }: { readonly store: Pick<ProfileStore, 'readMemberProfile'> },
+  input: {
+    readonly caller: Caller;
+    readonly username: string;
+    /** The render's instant. */
+    readonly now: string;
+  },
+): Promise<OwnRecord | null> {
+  const read = await store.readMemberProfile({
+    username: input.username,
+    caller: input.caller,
+    decide: (memberActorId, account) =>
+      historyScope(input.caller, memberActorId, account),
+    before: null,
+    limit: 1,
+    clock: spectatorClockAt(input.now),
+  });
+  if (read === null || read.scope !== 'owner') return null;
+  const [entry] = read.rows.flatMap(toEntry);
+  return {
+    latest: entry
+      ? {
+          roundId: entry.roundId,
+          completedAt: entry.completedAt,
+          resolution: entry.resolution,
+          result: entry.result,
+        }
+      : null,
+    finishedAny: read.rows.length > 0,
+  };
+}
+
 /**
  * A member's profile as `identity` may see it (ISSUE-600), or null when no
  * member holds the name or the cursor names no Round the viewer may list. A
@@ -208,5 +281,6 @@ export async function readProfile(
     nextBefore: read.nextBefore,
     shown,
     premium,
+    finishedAny: read.rows.length > 0,
   };
 }

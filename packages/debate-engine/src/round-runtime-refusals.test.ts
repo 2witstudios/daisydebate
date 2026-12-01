@@ -137,7 +137,7 @@ describe('round runtime command refusals and seat order', () => {
       should: 'refuse with a conflict',
       actual: () =>
         world.execute({
-          command: { type: 'offer_poi', sequence: 0 },
+          command: { type: 'request_floor', sequence: 0, kind: 'poi' },
           actorId: null,
           now: at(100_000),
         }),
@@ -148,7 +148,7 @@ describe('round runtime command refusals and seat order', () => {
       should: 'refuse even though the judge holds a seat',
       actual: () =>
         world.execute({
-          command: { type: 'offer_poi', sequence: 0 },
+          command: { type: 'request_floor', sequence: 0, kind: 'poi' },
           actorId: teamActors.judge,
           now: at(100_000),
         }),

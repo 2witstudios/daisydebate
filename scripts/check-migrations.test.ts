@@ -420,6 +420,99 @@ describe('evaluateMigrations', () => {
     });
   });
 
+  describe('a sanctioned restamp', () => {
+    const moved = '20260102000000_moved';
+    const sibling = '20260102000001_sibling';
+    const restamped = '20260105000000_moved';
+    const forked: TreeFile[] = [
+      ...folder(first),
+      ...folder(moved),
+      ...folder(sibling),
+    ];
+    const fixed: TreeFile[] = [
+      ...folder(first),
+      ...folder(sibling),
+      ...folder(restamped, `${moved}-sql`, 'regenerated-snap'),
+    ];
+    const fixedLinks = [
+      { tag: first, id: 'a', prevIds: [origin] },
+      { tag: sibling, id: 's', prevIds: ['a'] },
+      { tag: restamped, id: 'r', prevIds: ['s'] },
+    ];
+    const restamp = (reviewBy: unknown, to = restamped) => ({
+      from: moved,
+      to,
+      adr: 'docs/decisions/0973-redis-and-capture-loss-never-hold-the-round.md',
+      reviewBy,
+    });
+    const check = (
+      restamps: readonly ReturnType<typeof restamp>[],
+      headFiles: readonly TreeFile[] = fixed,
+    ) =>
+      codes(
+        evaluateMigrations({
+          baseFiles: forked,
+          headFiles,
+          headLinks: fixedLinks,
+          baselines: [],
+          restamps,
+          words,
+          today,
+        }).problems,
+      );
+
+    test('excuses one merged folder moved to a later stamp, SQL unchanged', () => {
+      assert({
+        given: 'a forked base and a branch moving one folder after its sibling',
+        should: 'refuse the move unsanctioned and accept it while sanctioned',
+        actual: [
+          check([]).includes('REWRITTEN_HISTORY'),
+          check([restamp('2026-12-31')]),
+        ],
+        expected: [true, []],
+      });
+    });
+
+    test('never excuses changed SQL, another target or a lapsed sanction', () => {
+      const edited: TreeFile[] = [
+        ...folder(first),
+        ...folder(sibling),
+        ...folder(restamped, 'edited-sql', 'regenerated-snap'),
+      ];
+      assert({
+        given:
+          'the move with edited SQL, a sanction naming another folder, and an expired one',
+        should: 'hold the base history and report the expiry',
+        actual: [
+          check([restamp('2026-12-31')], edited).includes('REWRITTEN_HISTORY'),
+          check([restamp('2026-12-31', '20260106000000_moved')]).includes(
+            'REWRITTEN_HISTORY',
+          ),
+          check([restamp('2026-09-01')]).includes('EXPIRED_SANCTION'),
+        ],
+        expected: [true, true, true],
+      });
+    });
+
+    test('stays inert once the move is the base', () => {
+      const result = evaluateMigrations({
+        baseFiles: fixed,
+        headFiles: fixed,
+        headLinks: fixedLinks,
+        baselines: [],
+        restamps: [restamp('2026-09-01')],
+        words,
+        today,
+      });
+      assert({
+        given: 'a base that already holds the restamped folder',
+        should: 'report nothing, not even the lapsed sanction',
+        actual: codes(result.problems),
+        expected: [],
+      });
+    });
+  });
+
   test('reports an unreadable base layout', () => {
     const result = evaluate({
       baseFiles: [{ path: 'meta/_journal.json', blob: 'j' }],

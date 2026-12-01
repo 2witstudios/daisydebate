@@ -1,9 +1,14 @@
 import { Announcement } from '../components/announcement/announcement';
 import Link from 'next/link';
-import type { BillingSettings } from '../../features/billing/settings-view';
+import {
+  canBuyPremium,
+  type BillingSettings,
+} from '../../features/billing/settings-view';
+import { PurchaseConfirming, confirmingText } from './purchase-confirming';
 import {
   monthlyPrice,
   premiumOfferPrice,
+  premiumPriceNote,
 } from '../../features/billing/premium-price';
 import { Button } from '../components/button/button';
 import { buttonClass } from '../components/button/button-class';
@@ -13,8 +18,7 @@ import { Panel } from '../components/panel/panel';
 import { ReadingPage } from '../components/reading-page/reading-page';
 
 const notices = {
-  'purchase-pending':
-    'Your purchase is being checked. Your access updates after payment is confirmed.',
+  'purchase-pending': confirmingText,
   'billing-unavailable': 'Billing is unavailable. Try again.',
 } as const;
 
@@ -68,8 +72,20 @@ const initials = (name: string) =>
     .slice(0, 3)
     .toUpperCase();
 
+function Checkout({ settings }: { readonly settings: BillingSettings }) {
+  return canBuyPremium(settings) ? (
+    <>
+      <form action="/api/billing/checkout" method="post" className="self-start">
+        <Button type="submit">Get Premium · {premiumOfferPrice}</Button>
+      </form>
+      {premiumPriceNote ? (
+        <p className="text-sm text-ink-muted">{premiumPriceNote}</p>
+      ) : null}
+    </>
+  ) : null;
+}
+
 function PlanPanel({ settings }: { readonly settings: BillingSettings }) {
-  const ends = settings.accessEndsAt;
   switch (settings.plan) {
     case 'premium':
       return (
@@ -80,11 +96,30 @@ function PlanPanel({ settings }: { readonly settings: BillingSettings }) {
                 <strong>{monthlyPrice(settings.priceMinor)}</strong>
               </p>
             ) : null}
-            {ends ? (
-              <p>
-                Renews <Day at={ends} />.
+            <p>
+              Renews <Day at={settings.renewsAt} />.
+            </p>
+            {settings.manageAvailable ? (
+              <Portal>Manage billing or cancel</Portal>
+            ) : null}
+            <Terms />
+          </div>
+        </Panel>
+      );
+    case 'renewing':
+      return (
+        <Panel title="Daisy Premium · renewing">
+          <div className="flex flex-col gap-3">
+            {settings.priceMinor ? (
+              <p className="text-lg">
+                <strong>{monthlyPrice(settings.priceMinor)}</strong>
               </p>
             ) : null}
+            <p>
+              Your month ended on <Day at={settings.periodEndedAt} />. Stripe is
+              taking the payment for the next one; this page updates once it
+              has.
+            </p>
             {settings.manageAvailable ? (
               <Portal>Manage billing or cancel</Portal>
             ) : null}
@@ -96,14 +131,15 @@ function PlanPanel({ settings }: { readonly settings: BillingSettings }) {
       return (
         <Panel title="Daisy Premium · cancelled">
           <div className="flex flex-col gap-3">
-            {ends ? (
-              <p>
-                Renewal is off. Premium stays on until <Day at={ends} strong />,
-                then this becomes a free account.
-              </p>
-            ) : null}
+            <p>
+              Renewal is off. Premium stays on until{' '}
+              <Day at={settings.endsAt} strong />, then this becomes a free
+              account.
+            </p>
             <p className="text-sm text-ink-muted">
-              Your analysis and Recordings stay yours after that.
+              After that, a Round analysis you already have stays readable while
+              Daisy keeps it, and Recordings stay watchable under their
+              visibility rules.
             </p>
             {settings.manageAvailable ? (
               <>
@@ -133,26 +169,27 @@ function PlanPanel({ settings }: { readonly settings: BillingSettings }) {
       return (
         <Panel title="Daisy Premium">
           <div className="flex flex-col gap-3">
-            {settings.club ? (
-              <div className="flex items-center gap-3">
-                <span
-                  aria-hidden="true"
-                  className="inline-flex size-10 items-center justify-center rounded-lg bg-surface-sunken text-xs font-bold"
-                >
-                  {initials(settings.club.name)}
-                </span>
-                <div>
-                  <strong>Seat from {settings.club.name}</strong>
-                  <div className="text-sm text-ink-muted">
-                    Coach: {settings.club.manager}
-                  </div>
+            <div className="flex items-center gap-3">
+              <span
+                aria-hidden="true"
+                className="inline-flex size-10 items-center justify-center rounded-lg bg-surface-sunken text-xs font-bold"
+              >
+                {initials(settings.club.name)}
+              </span>
+              <div>
+                <strong>Seat from {settings.club.name}</strong>
+                <div className="text-sm text-ink-muted">
+                  Coach: {settings.club.manager}
                 </div>
               </div>
-            ) : null}
+            </div>
             <p>
               Your club pays for your seat, so there is nothing to manage here.
               Ask your coach if you want to change it.
             </p>
+            <Link href="/clubs" className={secondary}>
+              Leave the club
+            </Link>
             <Link href="/messages" className={secondary}>
               Message your coach
             </Link>
@@ -162,15 +199,46 @@ function PlanPanel({ settings }: { readonly settings: BillingSettings }) {
       );
     case 'payment-due':
       return (
-        <Panel title="Payment needs attention">
+        <Panel title="Your last payment didn’t go through">
           <div className="flex flex-col gap-3">
-            {ends ? (
+            <p>
+              Premium stays on until <Day at={settings.graceEndsAt} strong />.
+              Update your card in Manage billing before then to keep it.
+            </p>
+            {settings.manageAvailable ? (
+              <Portal>Update payment method</Portal>
+            ) : null}
+            <Terms />
+          </div>
+        </Panel>
+      );
+    case 'ended':
+      return (
+        <Panel title="Your Premium has ended">
+          <div className="flex flex-col gap-3">
+            <p>
+              {settings.endedAt ? (
+                <>
+                  Premium ended on <Day at={settings.endedAt} />. This is a free
+                  account now.
+                </>
+              ) : (
+                'This is a free account now.'
+              )}{' '}
+              A Round analysis you already have stays readable while Daisy keeps
+              it, and Recordings stay watchable under their visibility rules.
+            </p>
+            {settings.owed ? (
               <p>
-                Payment grace ends <Day at={ends} />.
+                Your last payment is still owed. Pay it in Manage billing to get
+                Premium back.
               </p>
             ) : null}
+            <Checkout settings={settings} />
             {settings.manageAvailable ? (
-              <Portal>Manage billing or cancel</Portal>
+              <Portal variant={settings.owed ? 'primary' : 'secondary'}>
+                Manage billing
+              </Portal>
             ) : null}
             <Terms />
           </div>
@@ -180,15 +248,7 @@ function PlanPanel({ settings }: { readonly settings: BillingSettings }) {
       return (
         <Panel title="Free account">
           <div className="flex flex-col gap-3">
-            {settings.checkoutAvailable ? (
-              <form
-                action="/api/billing/checkout"
-                method="post"
-                className="self-start"
-              >
-                <Button type="submit">Get Premium · {premiumOfferPrice}</Button>
-              </form>
-            ) : null}
+            <Checkout settings={settings} />
             {settings.manageAvailable ? (
               <Portal variant="secondary">Manage billing</Portal>
             ) : null}
@@ -211,7 +271,7 @@ const included = [
 function PremiumConfirmed({
   settings,
 }: {
-  readonly settings: BillingSettings;
+  readonly settings: Extract<BillingSettings, { plan: 'premium' }>;
 }) {
   return (
     <Announcement
@@ -232,19 +292,14 @@ function PremiumConfirmed({
         Payment confirmed.{' '}
         {settings.priceMinor ? (
           <>
-            {monthlyPrice(settings.priceMinor)}
-            {settings.accessEndsAt ? (
-              <>
-                , renewing <Day at={settings.accessEndsAt} />
-              </>
-            ) : null}
-            .{' '}
+            {monthlyPrice(settings.priceMinor)}, renewing{' '}
+            <Day at={settings.renewsAt} />.{' '}
           </>
-        ) : settings.accessEndsAt ? (
+        ) : (
           <>
-            Renewing <Day at={settings.accessEndsAt} />.{' '}
+            Renewing <Day at={settings.renewsAt} />.{' '}
           </>
-        ) : null}
+        )}
         A receipt is on its way to your email.
       </p>
       <div className="grid gap-3 narrow:grid-cols-2">
@@ -284,17 +339,15 @@ export function BillingSettingsPage({
   /** Arrived from Checkout: confirmed only when current evidence is Premium. */
   readonly returned?: boolean;
 }) {
-  const confirmed = returned && settings?.plan === 'premium';
-  const message = confirmed
-    ? null
-    : returned
-      ? notices['purchase-pending']
-      : notice && Object.hasOwn(notices, notice)
-        ? notices[notice as keyof typeof notices]
-        : null;
+  const confirmed = returned && settings?.plan === 'premium' ? settings : null;
+  const message =
+    returned || !notice || !Object.hasOwn(notices, notice)
+      ? null
+      : notices[notice as keyof typeof notices];
   return (
     <ReadingPage>
       <PageHeader title="Billing" />
+      {returned && !confirmed ? <PurchaseConfirming /> : null}
       {message ? (
         <Announcement
           as="p"
@@ -309,7 +362,7 @@ export function BillingSettingsPage({
           <p>Try again.</p>
         </Panel>
       ) : confirmed ? (
-        <PremiumConfirmed settings={settings} />
+        <PremiumConfirmed settings={confirmed} />
       ) : (
         <PlanPanel settings={settings} />
       )}

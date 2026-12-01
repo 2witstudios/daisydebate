@@ -76,7 +76,7 @@ export function standingRoomConfig(
       ? { enabled: true, budgetMsPerSide: timing.inRoundPrepMsPerSide }
       : { enabled: false },
     speechTiming: { ...config.speechTiming, countdownMs: timing.countdownMs },
-    pointsOfInformation: floor.pointsOfInformation,
+    interjections: floor.interjections,
     yielding: floor.yielding,
     resolutionDraw:
       rule.method === 'strike' && unique.length >= rule.drawSize

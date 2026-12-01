@@ -7,14 +7,23 @@ import { grantReleaseOverride } from '../../src/features/operator-api/flag-overr
 import { betaAccessTarget } from './beta-access-target';
 
 /**
- * Opens bot debates (`bot-debates`, ADR 0921) for browser-suite accounts the
+ * Opens bot debates (`bot-debates`, ADR 0921), and bot interjections
+ * (`bot-interjections`, ADR 0950) when asked, for browser-suite accounts the
  * way an operator does for a real one: an account override through the
  * operator flag command, on the e2e database as its loopback `daisy_e2e`
  * login only.
  */
-const emails = z
-  .strictObject({ emails: z.array(z.email()).min(1).max(20) })
-  .parse(JSON.parse(await Bun.stdin.text())).emails;
+const { emails, releases } = z
+  .strictObject({
+    emails: z.array(z.email()).min(1).max(20),
+    // Bot interjections depend on bot debates, so bot debates come first.
+    releases: z
+      .array(z.enum(['bot-debates', 'bot-interjections']))
+      .min(1)
+      .max(2)
+      .refine((keys) => keys[0] === 'bot-debates', 'Bot debates come first'),
+  })
+  .parse(JSON.parse(await Bun.stdin.text()));
 const url = betaAccessTarget(process.env);
 const client = new SQL(url, { max: 1 });
 const database = openWebDatabase({
@@ -36,12 +45,13 @@ try {
         id: string;
       }[];
     if (!row) throw new Error('No account for that address');
-    await grantReleaseOverride({
-      store: database,
-      key: 'bot-debates',
-      userId: row.id,
-      nextId: createId,
-    });
+    for (const key of new Set(releases))
+      await grantReleaseOverride({
+        store: database,
+        key,
+        userId: row.id,
+        nextId: createId,
+      });
   }
   process.stdout.write(JSON.stringify({ released: emails.length }));
 } finally {

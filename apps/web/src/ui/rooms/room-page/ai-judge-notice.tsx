@@ -12,15 +12,10 @@ export const aiJudgeUpgradeShown = (
   view: Pick<RoomView, 'aiJudgeSeating' | 'definition'>,
 ) =>
   view.definition.seats.judges > 0 &&
-  (view.aiJudgeSeating === 'premium' ||
-    view.aiJudgeSeating === 'with-bot' ||
-    view.aiJudgeSeating === 'not-included');
+  (view.aiJudgeSeating === 'premium' || view.aiJudgeSeating === 'not-included');
 
 const usedCopy = {
   premium: 'You’ve used your free AI-judged Round. ',
-  // The free AI judge comes bundled with a free bot debate, which is no
-  // part of any offer (BCS-7): the panel says nothing about it.
-  'with-bot': '',
   'not-included': '',
 } as const;
 
@@ -55,11 +50,10 @@ export function AiJudgeNotice({
         >
           {view.competitionType === 'ranked'
             ? 'An AI judge is free on ranked rounds.'
-            : 'An AI judge is free on this round.'}
+            : 'Your first AI-judged casual Round is free.'}
         </Announcement>
       );
     case 'premium':
-    case 'with-bot':
     case 'not-included':
       return (
         <div className="py-3">

@@ -4,7 +4,8 @@ import { loadAccountHostingFacts } from './account-hosting-facts';
 import { storedCreationCommand } from './creation-replay';
 import { lockTabCommandAccounts } from './command-accounts';
 import { loadLobbyActivity } from './lobby-activity';
-import { and, eq, ne, sql } from 'drizzle-orm';
+import { and, eq, inArray, ne, sql } from 'drizzle-orm';
+import { liveEntryStatuses } from '@daisy/protocol/lobby';
 import { lobbies, tournaments } from '../schema/lobbies';
 import { organizations } from '../schema/organizations';
 import { seasons } from '../schema/seasons';
@@ -231,7 +232,10 @@ const load = async (
           .select({ id: entries.id })
           .from(entries)
           .where(
-            and(eq(entries.lobbyId, row.id), ne(entries.status, 'withdrawn')),
+            and(
+              eq(entries.lobbyId, row.id),
+              inArray(entries.status, liveEntryStatuses),
+            ),
           )
           .limit(1)
       : [];

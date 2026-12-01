@@ -107,6 +107,7 @@ export async function launchedRoundRows(
     rules: row.rulesSnapshot,
     participants,
     postRoundCall: await postRoundCallStands(tx, row),
+    botInterjections: row.botInterjections,
     platformEnding: row.platformEnding,
     // A ruling belongs to a panel completion: a Round that is not completed carries none.
     panelRuling:

@@ -5,6 +5,10 @@ import { createPhraseSource } from './phrase-source';
 import { createBotPublisher, type BotSpeechJob } from './publication';
 import { createBotSpeaker } from './speaker';
 import { scope } from './bot-scope.test-support';
+import type { SaidLine } from './rebuilt-duty';
+import type { FloorView } from './model/floor-view';
+import type { PointRules } from './model/point-part';
+import { createSeatPoints } from './seat-points';
 
 /**
  * The bot corpus (R4.3 net first): a scripted round drives the real speaker
@@ -68,7 +72,45 @@ export type SpeakerStep =
       /** The ended turn left no words in the transcript: it was only a sound. */
       readonly wordless?: true;
     }
-  | { readonly stop: true };
+  | { readonly stop: true }
+  /** The stored Round's points change, as the seat's next read will find them (BOTI-7). */
+  | { readonly floor: FloorChange };
+/** A change to the stored points, in virtual ms (the database clock is the virtual one, offset). */
+type FloorChange = {
+  readonly interjection?:
+    | { readonly phase: 'none' }
+    | {
+        readonly phase: 'requested';
+        readonly requests: readonly {
+          readonly who: string;
+          readonly atMs: number;
+        }[];
+      }
+    | {
+        readonly phase: 'speaking';
+        readonly who: string;
+        readonly atMs: number;
+      };
+  readonly commands?: readonly {
+    readonly type: string;
+    readonly atMs: number;
+  }[];
+  readonly points?: readonly {
+    readonly who: string;
+    readonly fromMs: number;
+    readonly toMs: number | null;
+  }[];
+};
+/** A seat's part in its speech's points (BOTI-7): its role and what its lines take. */
+type CorpusPoints = {
+  readonly role: 'owner' | 'opponent';
+  /** The stored points when the claim starts. */
+  readonly floor?: FloorChange;
+  /** Each press's answer in turn. */
+  readonly presses?: readonly Reply[];
+  /** Each point line's preparation in turn: generated, trimmed and voiced. */
+  readonly lines?: readonly Reply[];
+};
 export type PublisherStep =
   | { readonly advance: number }
   | { readonly start: true }
@@ -96,6 +138,13 @@ export type CorpusScript =
       readonly kind: 'speaker';
       readonly segment: 'speech' | 'cross_ex';
       readonly opensExchange?: boolean;
+      /**
+       * The segment's lines already stored when the claim starts, by `seat`
+       * (the bot) or a peer: the claim is a restart (INTX-20).
+       */
+      readonly resumed?: readonly SaidLine[];
+      /** The seat takes part in its speech's points (BOTI-7). */
+      readonly points?: CorpusPoints;
       readonly answers?: readonly Answer[];
       /** Per phrase text, each synthesis call's answer in turn. */
       readonly voices?: Readonly<Record<string, readonly Reply[]>>;
@@ -593,16 +642,45 @@ async function runSpeaker(
 ) {
   let bought = 0;
   let spokeUntilMs = 0;
+  const points = script.points
+    ? corpusPoints(
+        script.points,
+        (script.resumed ?? []).flatMap((line) =>
+          line.participantId === scope.roundParticipantId
+            ? [line.endedAtMs]
+            : [],
+        ),
+        claim,
+        clock,
+        log,
+        reply,
+        nextId,
+      )
+    : null;
   /** The ended turns, by the instant their peer last spoke, that held no words. */
   const wordless = new Set<number>();
   /** When capture's account of each brief sound lands, once it was first asked for. */
   const accounted = new Map<number, number>();
   const speaker = createBotSpeaker({
+    ...(points && script.points?.role === 'owner'
+      ? { points: points.seat }
+      : {}),
     claim: {
       scope: scopeOf(),
       token: 't',
       segmentType: script.segment,
       opensExchange: script.opensExchange ?? true,
+    },
+    resumed: {
+      self: scope.roundParticipantId,
+      peers: [
+        ...new Set(
+          (script.resumed ?? [])
+            .map((line) => line.participantId)
+            .filter((seat) => seat !== scope.roundParticipantId),
+        ),
+      ],
+      lines: script.resumed ?? [],
     },
     generate: async (_scope, _token, signal, to) => {
       const answer = script.answers?.[bought] ?? script.answers?.at(-1);
@@ -715,8 +793,10 @@ async function runSpeaker(
     },
     observed,
   });
+  points?.seat.start();
   for (const step of script.steps) {
-    if ('wake' in step) speaker.wake();
+    if ('floor' in step) points?.change(step.floor);
+    else if ('wake' in step) speaker.wake();
     else if ('advance' in step) await clock.advance(step.advance);
     else if ('stop' in step) {
       note({ kind: 'stop' });
@@ -745,8 +825,149 @@ async function runSpeaker(
   }
   note({ kind: 'stop' });
   await clock.run(speaker.stop());
+  if (points) await clock.run(points.seat.stop());
   await closeClaim(claim, clock, log, false);
   const left = clock.sleepers() - clock.stubbed;
   await clock.advance(DRAIN_MS);
   return left;
+}
+
+/** The corpus's speech: 60 s, due at 60 s, taking points from 10 s to 50 s. */
+const POINT_SPEECH = { durationMs: 60_000, dueAtMs: 60_000 };
+const POINT_POLICY = {
+  maxDurationMs: 5_000,
+  protectedStartMs: 10_000,
+  protectedEndMs: 10_000,
+  requestLapseMs: 5_000,
+};
+/**
+ * The seat's points over a stub store (BOTI-7): the stored Round is what
+ * the script last set, read on the seat's cadence against the database
+ * clock (the virtual one, offset as the publisher's is); each press and each
+ * line prepared is logged with its virtual instant.
+ */
+function corpusPoints(
+  points: CorpusPoints,
+  ownLinesEndedAtMs: readonly number[],
+  claim: Claim,
+  clock: Clock,
+  log: Log,
+  reply: (key: string, replies: readonly Reply[] | undefined) => Promise<void>,
+  nextId: () => string,
+) {
+  const db = (ms: number) => DB_BASE_MS + ms;
+  let version = 1;
+  let stored: Omit<FloorView, 'nowMs'> = {
+    version,
+    segment: {
+      durationMs: POINT_SPEECH.durationMs,
+      dueAtMs: db(POINT_SPEECH.dueAtMs),
+    },
+    interjection: { phase: 'none' },
+    cooldowns: [],
+    commands: [],
+    points: [],
+  };
+  const change = (to: FloorChange) => {
+    version += 1;
+    const { interjection } = to;
+    stored = {
+      ...stored,
+      version,
+      ...(interjection === undefined
+        ? {}
+        : {
+            interjection:
+              interjection.phase === 'none'
+                ? { phase: 'none' }
+                : interjection.phase === 'requested'
+                  ? {
+                      phase: 'requested',
+                      requests: interjection.requests.map((one) => ({
+                        participantId: one.who,
+                        requestedAtMs: db(one.atMs),
+                      })),
+                    }
+                  : {
+                      phase: 'speaking',
+                      holderParticipantId: interjection.who,
+                      grantedAtMs: db(interjection.atMs),
+                      point: true,
+                    },
+          }),
+      ...(to.commands === undefined
+        ? {}
+        : {
+            commands: to.commands.map((one) => ({
+              type: one.type,
+              atMs: db(one.atMs),
+            })),
+          }),
+      ...(to.points === undefined
+        ? {}
+        : {
+            points: to.points.map((one) => ({
+              participantId: one.who,
+              startedAtMs: db(one.fromMs),
+              endedAtMs: one.toMs === null ? null : db(one.toMs),
+            })),
+          }),
+    };
+  };
+  if (points.floor) change(points.floor);
+  const self = scope.roundParticipantId;
+  const rules: PointRules = {
+    roundId: scope.roundId,
+    sequence: 1,
+    self,
+    role: points.role,
+    allies: [],
+    seatOrder: ['speaker', self, 'peer'],
+    policy: POINT_POLICY,
+    speechMs: POINT_SPEECH.durationMs,
+    ownLinesEndedAtMs,
+  };
+  let lines = 0;
+  const seat = createSeatPoints({
+    rules,
+    readFloor: async () => ({ ...stored, nowMs: db(clock.nowMs()) }),
+    press: async (envelope) => {
+      const { command } = envelope;
+      log(
+        `press ${command.type}${command.type === 'grant_floor' ? ` ${command.requesterParticipantId}` : ''} v${envelope.expectedVersion}`,
+      );
+      await reply('press', points.presses).catch((error: unknown) => {
+        log(`press ${command.type} -> ${describeError(error)}`);
+        throw error;
+      });
+    },
+    prepareLine: async (line) => {
+      const call = lines++;
+      log(`prepare ${line.kind}`);
+      await reply('line', points.lines);
+      const text =
+        line.kind === 'point-question' ? 'Is that not so?' : 'It is.';
+      log(`prepared ${line.kind} #${call}`);
+      return jobOf(nextId(), text, 600);
+    },
+    thanks: async () => jobOf(nextId(), 'Thank you.', 300),
+    ask: (job, signal, stopAtMs) => {
+      log(`ask "${job.text}" until ${stopAtMs}`);
+      return claim.publish(job, signal, stopAtMs);
+    },
+    audible: claim.audible,
+    maxDurationMs: POINT_POLICY.maxDurationMs,
+    nextId,
+    waits: clock,
+    pollMs: 250,
+    failed: (error, stage) =>
+      log(`failed points.${stage} ${describeError(error)}`),
+  });
+  return {
+    seat,
+    change: (to: FloorChange) => {
+      log(`floor ${to.interjection?.phase ?? 'unchanged'}`);
+      change(to);
+    },
+  };
 }

@@ -254,9 +254,24 @@ visitor's hero also links Learn about Daisy under the join. More, in the rail
 and in the phone's sheet, lists About Daisy beside Help, so a phone reaches it
 too.
 
-A phone has no Home hero and no opening tournament, Live now or About strip. A member
-sees the menu, and the hero returns only while they hold a Room, because it
-carries Return to room. A visitor sees only the join form, plainly on the page.
+A member's hero is their next step (LAUNCH-14), chosen by one pure function
+(`features/home/next-step.ts`) from the features that own each input: the
+Room they hold (Return to room), a Room a host has invited them to (the host,
+the seat and Go to the room), a Round they finished in the last week (its
+result and See the result), their first Round when they have finished none
+(Welcome to Daisy and Find your first round, naming the member whose
+invitation admitted them), otherwise Welcome back and the
+Lobby. A waiting challenge is not repeated there: the challenge cards on every
+page own it. Under the hero, one line states the free trial (what is left to
+try, or that it is used, with See Premium) or that the member has Premium; a
+Youth account, one with no adult age record, or a failed read gets none. Home
+shows no placeholder panel: Live now appears only while something is live.
+
+A phone has no About strip or Live now. A member sees the menu, and the hero
+stays above it whenever their next step is more than the Lobby, because it
+carries that step's way on; the trial line follows the hero, so a plain Lobby
+step shows neither on a phone. A visitor sees only the join form, plainly on the
+page.
 
 ## App shell
 
@@ -450,6 +465,25 @@ the room shows `Mic live` or `Mic closed` and never a Mute control. A
 human judge appears only as `Judge present`; the judge's name never
 reaches the debaters' browsers. Tile height follows the phase. Controls with no
 backend are shown disabled, never faked.
+
+The room speaks the Round as it moves through one voice (LAUNCH-12.2):
+`RoundAnnouncer`, a visually hidden polite region rendered empty with the
+room, says each change of stage and who has the floor, an interjection
+asked, taken or over, prep a side called, and this seat's microphone,
+once, from the pure `spokenFloor` description of the seat's snapshot.
+What ended (a point, a waiting offer) is said before the new stage or the
+window's words, and the clock's own kind decides what a clock between
+speeches says, never its label. It
+never speaks on arrival and never moves focus: a debater is often typing or
+pressing a control mid-speech (the judge's room keeps its own rule, below).
+Nothing else in the room is a live region for the floor: the floor notices
+only show, the command outcome ("Done.") is a new child of one persistent
+region, and the clock's marks (a minute left, 30 seconds, time) name their
+clock from a region the controls keep mounted while the clock comes and
+goes. Once script runs, the phase actions render only where the member sees
+them, the bar or the phone's row, so no id repeats (ISSUE-979). The page's
+`h1` (the resolution) stands outside the round bar's `summary`, which some
+readers flatten into its button.
 
 The opening strike panel is a non-shrinking sibling before the media section
 inside the scrolling room frame. Its drawn resolutions and growing confirmation

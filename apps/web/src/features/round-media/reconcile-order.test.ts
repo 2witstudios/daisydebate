@@ -60,10 +60,32 @@ test('reconcile reads the session no more than it must before closing a stale mi
   assert({
     given: 'a floor change whose stale microphone must close first (ISSUE-572)',
     should:
-      'read the session for cleanup and for the publishers, and not again before the close',
+      'read the session once for the pass, whose publishers map onto it, and not again before the close',
     actual: world.journal.slice(0, close).filter((entry) => entry === 'read')
       .length,
-    expected: 2,
+    expected: 1,
+  });
+});
+
+test('a pass that closes and then opens reads the session once (FAST-7)', async () => {
+  const { world, operations, negative, judge, writes } = await floorChange();
+  await operations.reconcile(world.roundId);
+  assert({
+    given:
+      'a floor change that closes a stale microphone and then opens the next seat',
+    should:
+      'plan both from the pass’s one read, each write checked under the lock (the second read is the caller’s answer)',
+    actual: [
+      world.journal.filter((entry) => entry === 'read').length,
+      writes(),
+    ],
+    expected: [
+      2,
+      [
+        `permissions:${world.identity(judge.id)}:-`,
+        `permissions:${world.identity(negative.id)}:camera+microphone`,
+      ],
+    ],
   });
 });
 
@@ -174,7 +196,7 @@ test('a close the freshest checkpoint contradicts is refused under the lock, bef
   });
 });
 
-test('a pass that only opens reads the session twice: no rehydrate and no closing snapshot (FAST-4)', async () => {
+test('a pass that only opens reads the session once: no publishers read, no rehydrate and no closing snapshot (FAST-4)', async () => {
   const world = createMediaWorld();
   const read = world.input.store.readMediaSession;
   world.input.store.readMediaSession = (async (
@@ -192,12 +214,12 @@ test('a pass that only opens reads the session twice: no rehydrate and no closin
   assert({
     given: 'a floor change that only opens a seat',
     should:
-      'read the session for the pass and for the publishers only (the third read is the caller’s answer), then write the open',
+      'read the session for the pass only (the second read is the caller’s answer), then write the open',
     actual: [
       world.journal.filter((entry) => entry === 'read').length,
       world.connected.get(world.identity(negative.id))?.publish,
     ],
-    expected: [3, ['camera', 'microphone']],
+    expected: [2, ['camera', 'microphone']],
   });
 });
 
@@ -235,5 +257,78 @@ test('a pass that asked capture to hold the clock plans its opens from a fresh r
       'ask capture to hold the clock, then read the session again before any open',
     actual: [gates.length > 0, gate >= 0 && reread > gate && reread < open],
     expected: [true, true],
+  });
+});
+
+test('without floor governance a pass closes as ever and opens nothing (ADR 0943)', async () => {
+  const { world, negative, judge, writes } = await floorChange();
+  let governing = false;
+  const gated = createRoundMediaOperations({
+    ...world.input,
+    governs: () => governing,
+  });
+  await gated.reconcile(world.roundId);
+  const ungoverned = writes();
+  const heldBack = world.connected.get(world.identity(negative.id))?.publish;
+  world.journal.length = 0;
+  governing = true;
+  await gated.reconcile(world.roundId);
+  assert({
+    given:
+      'a stale judge microphone and a debater due to open, while this process does not govern',
+    should:
+      'close the judge, move the debater’s subscription but publish nothing; once it governs, open the debater',
+    actual: [ungoverned, heldBack, writes()],
+    expected: [
+      [
+        `permissions:${world.identity(judge.id)}:-`,
+        `permissions:${world.identity(negative.id)}:-`,
+      ],
+      [],
+      [`permissions:${world.identity(negative.id)}:camera+microphone`],
+    ],
+  });
+});
+
+test('without floor governance a join token publishes nothing (ADR 0943)', async () => {
+  const world = createMediaWorld();
+  const operations = createRoundMediaOperations({
+    ...world.input,
+    governs: () => false,
+  });
+  const [affirmative] = world.seats;
+  const admission = await operations.session(
+    world.roundId,
+    affirmative.actorId,
+  );
+  const claims = JSON.parse(
+    Buffer.from(admission.token.split('.')[1]!, 'base64url').toString(),
+  ) as { video: { canPublish: boolean; canPublishSources?: unknown[] } };
+  assert({
+    given: 'a debater joining while this process does not govern',
+    should: 'be admitted with a token that can publish nothing',
+    actual: [claims.video.canPublish, claims.video.canPublishSources ?? []],
+    expected: [false, []],
+  });
+});
+
+test('governance is read again under the lock, so an open planned while it held is refused once it has not (ADR 0943)', async () => {
+  const { world, negative, writes } = await floorChange();
+  // Governs while the pass plans, then no longer when the write is authorized.
+  let reads = 0;
+  const shortened = createRoundMediaOperations({
+    ...world.input,
+    governs: () => reads++ === 0,
+  });
+  await shortened.reconcile(world.roundId).catch(() => undefined);
+  const opened = writes().filter((entry) =>
+    entry.startsWith(`permissions:${world.identity(negative.id)}:camera`),
+  );
+  assert({
+    given:
+      'a pass that planned the debater’s open while governing, with governance gone at the lock',
+    should: 'send no write that adds a source',
+    actual: [opened, world.connected.get(world.identity(negative.id))?.publish],
+    expected: [[], []],
   });
 });

@@ -118,8 +118,11 @@ const emptyTurn = (): Turn => ({
   voicing: 'open',
   cut: 'unreported',
 });
-export const initialSpeechState = (rules: DutyRules): SpeechState => ({
-  ...initialSpeakerState(rules),
+export const initialSpeechState = (rules: DutyRules): SpeechState =>
+  speechStateFrom(initialSpeakerState(rules));
+/** A claim's speech state over the duty it starts with, nothing yet bought. */
+export const speechStateFrom = (duty: SpeakerState): SpeechState => ({
+  ...duty,
   generation: 0,
   run: { status: 'idle' },
   turn: emptyTurn(),

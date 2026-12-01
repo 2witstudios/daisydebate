@@ -107,6 +107,7 @@ test('judges see their own ballot and the frozen input, others’ only after com
     audience: { kind: 'ordinary' },
     status: 'active',
     ownSeatId: 'judge-h',
+    ownPoints: [{ sequence: 0, offered: 2, taken: 1 }],
     viewerSubject: undefined,
     aiJudgeSeatIds: new Set(['judge-b']),
     ...judged,
@@ -135,6 +136,8 @@ test('judges see their own ballot and the frozen input, others’ only after com
           participantId: 'judge-h',
           ballot: body,
           freezeRevision: 1,
+          // Each speech's points of information, the judge's alone (INTJ-11).
+          pointsOfInformation: [{ sequence: 0, offered: 2, taken: 1 }],
         },
         freeze: {
           revision: 1,
@@ -175,6 +178,7 @@ test('a judge who has not submitted sees an empty own ballot', () => {
       participantId: 'judge-h',
       ballot: null,
       freezeRevision: null,
+      pointsOfInformation: [],
     },
   });
 });

@@ -6,7 +6,9 @@ INTX-1 to INTX-21). Supersedes the interruption policy of
 [ADR 0096](0096-cross-examination-open-microphones.md) and the POI paragraph
 of [ADR 0092](0092-room-creation-resolution-selection.md). Amends §8 of
 [ADR 0058](0058-one-round-model.md) (bots take no prep) and closes ISSUE-871.
-Amends ISSUE-1013 (either partner calls prep).
+Amends ISSUE-1013 (either partner calls prep). Its points-of-information
+section is superseded by [ADR 0939](0939-interjections-one-floor-request-feature.md),
+which makes points one kind of interjection.
 
 ## Context
 

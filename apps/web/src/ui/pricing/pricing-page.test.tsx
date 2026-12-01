@@ -80,7 +80,7 @@ test('the four plan cards', () => {
       priceOf(view, 'League'),
     ],
     expected: [
-      ['$20', 'a month'],
+      ['$10', 'a month'],
       ['$10', 'per seat, a month'],
       [
         [
@@ -126,6 +126,7 @@ test('prices come from the catalogue, never from copy', () => {
   const view = render(closed, {
     ...planPrices,
     premiumMonthlyCents: 2500,
+    premiumPriceNote: null,
     clubSeatMonthlyCents: 1250,
     host: {
       freeEntryLimit: 12,
@@ -169,6 +170,26 @@ test('prices come from the catalogue, never from copy', () => {
   });
 });
 
+test('the launch price says it is kept, and leaves with the launch offer (DEC-514)', () => {
+  const launch = render();
+  const full = render(closed, { ...planPrices, premiumPriceNote: null });
+  const question = 'Will my Premium price go up?';
+  assert({
+    given: 'the launch offer on sale, then a full-price catalogue',
+    should:
+      'show the kept-price line and its question on Premium, then neither',
+    actual: [
+      cardOf(launch, 'Premium')
+        .textContent()
+        .includes('Launch price, yours for as long as you stay subscribed.'),
+      launch.textContent().includes(question),
+      full.textContent().includes('Launch price'),
+      full.textContent().includes(question),
+    ],
+    expected: [true, true, false, false],
+  });
+});
+
 test('what free includes and the questions', () => {
   const view = render();
   const free = cardOf(view, 'Free, always');
@@ -178,7 +199,7 @@ test('what free includes and the questions', () => {
     actual: [
       'Debate other people, casual and ranked',
       'AI judging on every ranked Round',
-      'One Round analysis, to try it',
+      'One AI-judged casual Round and one Round analysis, to try them',
     ].filter((line) => !free.textContent().includes(line)),
     expected: [],
   });
@@ -194,9 +215,9 @@ test('what free includes and the questions', () => {
   assert({
     given: 'the questions while Club is not yet released',
     should:
-      'be four native disclosures with only the first open, leaving out the family answer that points at Start a Club',
+      'be five native disclosures with only the first open, leaving out the family answer that points at Start a Club',
     actual: [disclosures(view), view.textContent().includes(familyQuestion)],
-    expected: [[true, false, false, false], false],
+    expected: [[true, false, false, false, false], false],
   });
   const released = render(open);
   assert({
@@ -207,7 +228,7 @@ test('what free includes and the questions', () => {
       released.textContent().includes(familyQuestion),
       released.textContent().includes('Yes. Start a Club for your family'),
     ],
-    expected: [[true, false, false, false, false], true, true],
+    expected: [[true, false, false, false, false, false], true, true],
   });
   assert({
     given: 'the fair-use and ranked questions',
@@ -247,6 +268,22 @@ test('page structure', () => {
     actual: [
       view.textContent().includes('Prices in US dollars.'),
       ['button', 'textbox', 'checkbox'].some((role) => view.count(role) > 0),
+    ],
+    expected: [true, false],
+  });
+});
+
+test('cancelling promises only what Daisy keeps (LAUNCH-6.4)', () => {
+  const text = render().textContent();
+  assert({
+    given: 'the cancel answer',
+    should:
+      'say an analysis stays readable while Daisy keeps it, and never that Recordings and analysis stay yours',
+    actual: [
+      text.includes(
+        'A Round analysis you already have stays readable while Daisy keeps it',
+      ),
+      /stay yours/.test(text),
     ],
     expected: [true, false],
   });

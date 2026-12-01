@@ -20,6 +20,7 @@ import { contactsInProcess } from '../features/contacts/work';
 import { notificationsInProcess } from '../features/notifications/work';
 import { messagingInProcess } from '../features/messaging/work';
 import { roomInvitationsInProcess } from '../features/room-invitations/work';
+import { memberInvitationsInProcess } from '../features/member-invitations/work';
 import { watchHistoryInProcess } from '../features/watch-history/work';
 import { spectatingInProcess } from '../features/spectating/work';
 import { audienceReactionsInProcess } from '../features/audience-reactions/work';
@@ -40,7 +41,7 @@ import { profileInProcess } from '../features/profile/work';
 import { broadcastInProcess } from '../features/broadcast/work';
 import { stageCaptureInProcess } from '../features/stage-capture/work';
 import { startRoundAvailability } from '../features/availability/worker';
-import { createRoundMediaRuntime } from '../features/round-media/composition';
+import { roundMediaOf } from '../features/round-media/composition';
 import { mediaConfigured } from '../features/round-runtime/worker-policy';
 import type { App } from './app';
 import type { FeatureWork, Stoppable } from './feature-work';
@@ -72,7 +73,7 @@ export type ProcessWork = {
   /** Process-owned vendor transport (Stripe). */
   readonly vendorFetch: typeof globalThis.fetch;
   /** This process's round media runtime (recovery, bot seats); null without media. */
-  readonly media: ReturnType<typeof createRoundMediaRuntime> | null;
+  readonly media: ReturnType<typeof roundMediaOf> | null;
 };
 
 /** One feature's start: its work, or null when nothing of it is configured. */
@@ -112,6 +113,7 @@ const features: readonly ProcessFeature[] = [
   notificationsInProcess,
   messagingInProcess,
   roomInvitationsInProcess,
+  memberInvitationsInProcess,
   watchHistoryInProcess,
   spectatingInProcess,
   audienceReactionsInProcess,
@@ -205,9 +207,10 @@ export async function startProcessWork(input: {
     detail: ['debug', 'trace'].includes(app.config.LOG_LEVEL),
     waits,
   });
-  const mediaRuntime = mediaConfigured(app.config)
-    ? createRoundMediaRuntime(app, waits)
-    : null;
+  // The routes' own runtime, so recovery and floor instants join a session's
+  // one polling loop in this process (FAST-11). It runs on `app.waits`, which
+  // the process entry builds from the same host waits it passes here.
+  const mediaRuntime = mediaConfigured(app.config) ? roundMediaOf(app) : null;
   const process: ProcessWork = {
     app,
     waits,

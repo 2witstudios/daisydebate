@@ -1,4 +1,4 @@
-/** Handles only processes this fixture actually spawns; no PID discovery or foreign service mutation. */
+/** Handles only processes this fixture actually spawns, and theirs on a crash; no foreign PID discovery or service mutation. */
 export function createLaunchProcess(input: {
   readonly command: readonly string[];
   readonly cwd: string;
@@ -37,6 +37,31 @@ export function createLaunchProcess(input: {
       clearTimeout(timer!);
     }
   };
+  /** A crash, not a drain: SIGKILL at once, so nothing the process would do on its way out runs. */
+  const kill = async () => {
+    if (!child) return;
+    const owned = child;
+    child = null;
+    owned.kill('SIGKILL');
+    await owned.exited;
+  };
+  /**
+   * A machine's crash: SIGKILL the owned process and every process it started,
+   * as stopping its machine does. Only its own descendants, listed before the
+   * kill so none it started can outlive it as an orphan.
+   */
+  const crash = async () => {
+    if (!child) return;
+    const descendants = descendantsOf(child.pid);
+    await kill();
+    for (const pid of descendants) {
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch {
+        // Already gone.
+      }
+    }
+  };
   const start = async () => {
     if (child && child.exitCode === null) return;
     child = Bun.spawn([...input.command], {
@@ -63,12 +88,25 @@ export function createLaunchProcess(input: {
     running: () => child !== null && child.exitCode === null,
     start: () => serialize(start),
     stop: () => serialize(stop),
+    kill: () => serialize(kill),
+    crash: () => serialize(crash),
     restart: () =>
       serialize(async () => {
         await stop();
         await start();
       }),
   };
+}
+
+/** Every process `pid` started, and theirs, deepest last (`pgrep -P`). */
+function descendantsOf(pid: number): readonly number[] {
+  const listed = Bun.spawnSync(['pgrep', '-P', String(pid)]);
+  const children = new TextDecoder()
+    .decode(listed.stdout)
+    .split('\n')
+    .map(Number)
+    .filter((child) => Number.isSafeInteger(child) && child > 0);
+  return children.flatMap((child) => [child, ...descendantsOf(child)]);
 }
 
 /** Forwards a child's stdout and reports whether a log line carried `event`. */

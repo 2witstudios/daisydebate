@@ -78,6 +78,9 @@ export function createInboxDriver(ports: {
       publish({ ...snapshot, ...appendPage(snapshot, page) }),
   });
   const ring = () => reads.ring();
+  // A list the server could not read at all asks for itself, never waiting
+  // for a ring that may not come (ISSUE-1600).
+  if (!ports.seed.available) ring();
   const closeDoorbell = () => {
     doorbell?.close();
     doorbell = null;

@@ -1,3 +1,4 @@
+import { emptyInvitationSummary } from './invitation-summary.test-support';
 import { instantMs } from '@daisy/clock';
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { createAppError } from '@daisy/errors';
@@ -23,6 +24,9 @@ const storeOf = () => ({
   },
   readOperatorCommand: async () => null,
   listOperatorReports: async () => [],
+  readBusinessOverview: async () => {
+    throw createAppError('CONFLICT');
+  },
   listOperatorRestrictions: async () => [],
   resolveReport: async () => {
     throw createAppError('CONFLICT');
@@ -72,6 +76,46 @@ describe('the private operator API (ADR 0079)', () => {
         },
         asked: [{ access: 'pending', limit: 2, after: null }],
       },
+    });
+  });
+
+  test('the owner reads member invitation counts through a signed read (LAUNCH-13.6)', async () => {
+    const asked: string[] = [];
+    const summary = {
+      windowDays: 30 as const,
+      recent: { sent: 4, accepted: 2, reachedFirstRound: 1 },
+      allTime: { accepted: 9, reachedFirstRound: 6 },
+    };
+    const { handle } = api({
+      store: {
+        ...storeOf(),
+        flagCommand: async () => {
+          throw new Error('Unexpected flag command');
+        },
+        listBetaPreapprovals: async () => [],
+        preapprovalCommand: async () => {
+          throw new Error('unused');
+        },
+        memberInvitationSummary: async ({ at }) => {
+          asked.push(at);
+          return summary;
+        },
+      },
+    });
+    const path = '/operator/v1/member-invitations/summary';
+    const read = await handle(signed({ method: 'GET', path }));
+    const forged = await handle(signed({ method: 'GET', path, key: keyOf(9) }));
+    assert({
+      given: 'a signed summary read, then one signed with a wrong key',
+      should:
+        'answer the counts once, at the server’s own time, and refuse the forged one before the store',
+      actual: {
+        status: read.status,
+        body: await read.json(),
+        forged: forged.status,
+        asked: asked.length,
+      },
+      expected: { status: 200, body: summary, forged: 401, asked: 1 },
     });
   });
 
@@ -167,6 +211,7 @@ describe('the private operator API (ADR 0079)', () => {
   test('malformed, oversize, unknown and conflicting requests map to their codes', async () => {
     const conflicting = api({
       store: {
+        memberInvitationSummary: async () => emptyInvitationSummary,
         flagCommand: async () => {
           throw new Error('Unexpected flag command');
         },
@@ -175,6 +220,9 @@ describe('the private operator API (ADR 0079)', () => {
           throw new Error('unused');
         },
         listOperatorReports: async () => [],
+        readBusinessOverview: async () => {
+          throw new Error('Unexpected business overview read');
+        },
         listOperatorRestrictions: async () => [],
         resolveReport: async () => {
           throw new Error('Unexpected report command');
@@ -285,6 +333,7 @@ test('an unexpected handler failure reaches the error reporter; a refusal does n
   const broken = api({
     reporter,
     store: {
+      memberInvitationSummary: async () => emptyInvitationSummary,
       flagCommand: async () => {
         throw new Error('Unexpected flag command');
       },
@@ -293,6 +342,9 @@ test('an unexpected handler failure reaches the error reporter; a refusal does n
         throw new Error('unused');
       },
       listOperatorReports: async () => [],
+      readBusinessOverview: async () => {
+        throw new Error('Unexpected business overview read');
+      },
       listOperatorRestrictions: async () => [],
       resolveReport: async () => {
         throw new Error('Unexpected report command');
@@ -359,6 +411,7 @@ describe('the report routes (ADR 0103)', () => {
     const seen: unknown[] = [];
     const { handle } = api({
       store: {
+        memberInvitationSummary: async () => emptyInvitationSummary,
         flagCommand: async () => {
           throw new Error('Unexpected flag command');
         },
@@ -391,6 +444,7 @@ describe('the report routes (ADR 0103)', () => {
     const seen: Record<string, unknown>[] = [];
     const { handle } = api({
       store: {
+        memberInvitationSummary: async () => emptyInvitationSummary,
         flagCommand: async () => {
           throw new Error('Unexpected flag command');
         },
@@ -471,6 +525,7 @@ describe('the report routes (ADR 0103)', () => {
     const lifted: string[] = [];
     const { handle } = api({
       store: {
+        memberInvitationSummary: async () => emptyInvitationSummary,
         flagCommand: async () => {
           throw new Error('Unexpected flag command');
         },

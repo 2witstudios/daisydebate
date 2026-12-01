@@ -39,6 +39,7 @@ const publisher = startAudienceStatePublisher({
     counts: createRedis({
       url: config.REDIS_URL,
       namespace: config.REDIS_NAMESPACE,
+      waits: hostWaits,
     }),
     keyOf: audienceStateKey,
     feedUrlOf: (feedKey) =>

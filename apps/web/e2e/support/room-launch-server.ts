@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
+import { RedisClient } from 'bun';
+import { createFaultProxy, throughProxy } from '../../integration/fault-proxy';
 import {
   launchControlPath,
   launchAppControlPath,
@@ -69,6 +71,31 @@ const health = async (url: string) => {
     return false;
   }
 };
+// LAUNCH-8.8d: web, its peer and realtime reach the slot's Redis only through a
+// relay this fixture owns, so a proof can sever, stall or empty it mid-Round
+// without touching the shared Redis itself (ADR 0034).
+const redisUrl = process.env.REDIS_URL!;
+const redisTarget = new URL(redisUrl);
+const redisRelay = createFaultProxy({
+  hostname: redisTarget.hostname,
+  port: Number(redisTarget.port || 6379),
+});
+const relayedRedisUrl = throughProxy(redisUrl, redisRelay);
+/** Every key of this slot's own namespaces, and no other: expendable state lost. */
+const flushSlotRedis = async () => {
+  const client = new RedisClient(redisUrl);
+  try {
+    for (const namespace of new Set([
+      process.env.REDIS_NAMESPACE!,
+      slot.namespace,
+    ])) {
+      const keys = (await client.send('KEYS', [`${namespace}:*`])) as string[];
+      if (keys.length) await client.del(...keys);
+    }
+  } finally {
+    client.close();
+  }
+};
 const appCommand = ['bun', resolve(import.meta.dir, 'room-launch-app.ts')];
 // Only the TLS edges are ingress: every plaintext upstream answers loopback alone (ISSUE-480).
 // The web processes and the capture worker share one signing key per run.
@@ -77,6 +104,7 @@ const webEnv: Record<string, string | undefined> = {
   ...process.env,
   LISTEN_HOST: '127.0.0.1',
   MEDIA_WORKER_SECRET: captureSecret,
+  REDIS_URL: relayedRedisUrl,
 };
 const web = createLaunchProcess({
   command: appCommand,
@@ -112,6 +140,7 @@ const realtime = createLaunchProcess({
     REALTIME_ALLOWED_ORIGINS: origin,
     // Tickets the web processes issue must be redeemable by this realtime process.
     REDIS_NAMESPACE: slot.namespace,
+    REDIS_URL: relayedRedisUrl,
   },
   ready: () => health(`http://127.0.0.1:${slot.port + 3}/health/live`),
 });
@@ -169,14 +198,27 @@ const control = await createLaunchControl({
     'refuse-identity-reads': () => everyWeb('refuse-identity-reads'),
     'allow-identity-reads': () => everyWeb('allow-identity-reads'),
     'stop-realtime': realtime.stop,
+    'kill-realtime': realtime.kill,
     'start-realtime': realtime.start,
     'stop-web': web.stop,
+    'kill-web': web.kill,
     'start-web': web.start,
     'start-web-peer': peer.start,
     'stop-web-peer': peer.stop,
     'use-web-peer': () => selectWebIngress(peer, slot.port + 5),
     'use-primary-web': () => selectWebIngress(web, slot.port),
     'restart-web': web.restart,
+    'sever-redis': async () => redisRelay.pause(),
+    'stall-redis': async () => redisRelay.stall(),
+    // Back as a fresh Redis: every relayed connection ends, so none resumes mid-reply.
+    'restore-redis': async () => {
+      redisRelay.pause();
+      redisRelay.resume();
+    },
+    'flush-redis': flushSlotRedis,
+    // The worker and its capture processes together, as its machine's stop does.
+    'kill-capture': capture.crash,
+    'start-capture': capture.start,
   },
 });
 let closing: Promise<void> | null = null;
@@ -190,6 +232,7 @@ const shutdown = () =>
       capture.stop(),
     ]);
     await mail.stop();
+    redisRelay.close();
     edge.stop(true);
     for (const mediaEdge of mediaEdges) mediaEdge.stop(true);
     realtimeEdge.stop(true);

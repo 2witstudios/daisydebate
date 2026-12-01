@@ -174,6 +174,7 @@ test('normal setting-chain consumers exclude sibling policies sharing their pare
           lobbyId: world.made.get('tournament-lobby')!,
           now: world.clock.now(),
           newId: createId(),
+          notificationIds: createId,
           command: {
             type: 'submit-entry',
             eventId: world.made.get('event')!,

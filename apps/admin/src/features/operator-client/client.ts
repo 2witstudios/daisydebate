@@ -2,6 +2,7 @@ import { deadlineSignal, instantMs } from '@daisy/clock';
 import type { Clock, Waits } from '@daisy/clock';
 import { signOperatorRequest } from '@daisy/auth/operator-signature';
 import { betaAccessCommandResultSchema } from '@daisy/protocol/beta-access';
+import { memberInvitationSummarySchema } from '@daisy/protocol/member-invitation';
 import {
   moderationLiftResultSchema,
   operatorAccountsPageSchema,
@@ -28,6 +29,10 @@ import {
   preapprovalResultSchema,
   type PreapprovalCommand,
 } from '@daisy/protocol/beta-preapproval';
+import {
+  businessOverviewSchema,
+  type BusinessWindowDays,
+} from '@daisy/protocol/business-overview';
 import { z } from 'zod';
 import { toBase64Url, type RandomBytes } from '../../auth/secrets';
 
@@ -224,6 +229,17 @@ export function createOperatorClient(deps: {
         },
         operatorAccountsPageSchema,
       ),
+    /** The owner's member invitation counts (LAUNCH-13.6). */
+    readInvitationSummary: (operatorRef: string) =>
+      call(
+        operatorRef,
+        {
+          method: 'GET',
+          path: '/operator/v1/member-invitations/summary',
+          query: [],
+        },
+        memberInvitationSummarySchema,
+      ),
     listReports: (operatorRef: string, page: { readonly limit: number }) =>
       call(
         operatorRef,
@@ -372,6 +388,17 @@ export function createOperatorClient(deps: {
         operatorRef,
         { method: 'PUT', path, query: [], body: JSON.stringify(body) },
         contentModerationCommandResultSchema,
+      ),
+    /** The aggregate business overview for one window (docs/operations/business-overview.md). */
+    readBusinessOverview: (operatorRef: string, days: BusinessWindowDays) =>
+      call(
+        operatorRef,
+        {
+          method: 'GET',
+          path: '/operator/v1/business-overview',
+          query: [['days', String(days)]],
+        },
+        businessOverviewSchema,
       ),
     readCommand: (operatorRef: string, commandId: string) =>
       call(

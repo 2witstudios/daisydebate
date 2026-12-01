@@ -80,6 +80,22 @@ export async function closeChildAccount(
 }
 
 /**
+ * Closes one account: its Room draft, then the whole subject-rights
+ * composition in the one transaction the database owns, with one vendor
+ * deletion job per configured vendor (ADR 0087, DEC-261). The erase route
+ * runs it after its gates; the billing journey suite runs it directly.
+ */
+export const eraseAccount =
+  (app: App) => async (subject: PrivacySubject, now: string) => {
+    await eraseRoomDraftAnswer(app.redis, subject.userId);
+    return app.database.erasePrivacySubject(
+      { subject, now, ...erasureJobs(app) },
+      roomTransitions,
+      subjectRightsVerificationBindings,
+    );
+  };
+
+/**
  * The account's data-rights routes (ISSUE-833): export and erasure, each a
  * native form post behind the member gates. The erasure runs the whole
  * subject-rights composition — the engine's pure Room-closure transitions,
@@ -108,14 +124,7 @@ function composeDataRightsRoutes(app: App) {
         identify: identityOf,
         limiter: () => app.limiter,
         clock: app.clock,
-        eraseSubject: async (subject, now) => {
-          await eraseRoomDraftAnswer(app.redis, subject.userId);
-          return app.database.erasePrivacySubject(
-            { subject, now, ...erasureJobs(app) },
-            roomTransitions,
-            subjectRightsVerificationBindings,
-          );
-        },
+        eraseSubject: eraseAccount(app),
       }),
     },
   };

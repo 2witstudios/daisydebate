@@ -1,9 +1,6 @@
 import { hostWaits } from '@daisy/worker/host';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
-import {
-  canReleaseFreeJudgeBinding,
-  canUseAiAllowance,
-} from '@daisy/auth/authorization';
+import { canUseAiAllowance } from '@daisy/auth/authorization';
 import { requireTestServices } from '@daisy/config';
 import { sql } from 'drizzle-orm';
 import { assertRejects } from '@daisy/errors/testing';
@@ -24,10 +21,7 @@ test('release commits before a stale dispatcher and preserves terminal old ident
     async ({ f, run, roundId, replacement, actorId, admission, judge }) => {
       await f.sql`update rounds set status='abandoned',completed_at=clock_timestamp() where id=${roundId}`;
       await withHeldCommit(run, async (held) => {
-        const release = createUsageRelease({
-          run: held.run,
-          releaseBinding: canReleaseFreeJudgeBinding,
-        });
+        const release = createUsageRelease({ run: held.run });
         const releasing = held.observe(release({ actorId, roundId }));
         const pid = await held.entered;
         const dispatch = held.observe(
@@ -66,7 +60,7 @@ test('release commits before a stale dispatcher and preserves terminal old ident
         const next = await admission.reserve({ actorId, roundId: replacement });
         await assertRejects({
           given: 'a stale optional-judge admission for the old Round',
-          should: 'refuse rather than create an old bound judge',
+          should: 'refuse rather than revive the old judge',
           code: 'CONFLICT',
           actual: () =>
             run((tx) => judge.reserveLocked(tx, { actorId, roundId })),
@@ -97,10 +91,7 @@ for (const contender of ['replacement', 'judge'] as const) {
       async ({ f, run, roundId, replacement, actorId, admission, judge }) => {
         await f.sql`update rounds set status='abandoned',completed_at=clock_timestamp() where id=${roundId}`;
         await withHeldCommit(run, async (held) => {
-          const release = createUsageRelease({
-            run: held.run,
-            releaseBinding: canReleaseFreeJudgeBinding,
-          });
+          const release = createUsageRelease({ run: held.run });
           const releasing = held.observe(release({ actorId, roundId }));
           const pid = await held.entered;
           const competing =
@@ -143,7 +134,7 @@ for (const contender of ['replacement', 'judge'] as const) {
   });
 }
 
-test('a dispatched bot wins the fence and abandonment cannot erase its original judge binding', async () => {
+test('a dispatched bot wins the fence and abandonment releases only the undispatched judge', async () => {
   await withFreeBundle(
     async ({ f, run, roundId, replacement, actorId, admission, release }) => {
       await withHeldCommit(run, async (held) => {
@@ -179,30 +170,26 @@ test('a dispatched bot wins the fence and abandonment cannot erase its original 
         await observed;
         const result = await releasing;
         const rows =
-          await f.sql`select kind,state->>'kind' as state,binding_released_at is null as bound from usage_reservations where actor_id=${actorId} order by kind`;
+          await f.sql`select kind,state->>'kind' as state from usage_reservations where actor_id=${actorId} order by kind`;
         assert({
           given: 'the release after durable dispatch',
           should:
-            'release only the undispatched judge and retain the bot and original binding',
+            'release only the undispatched judge and keep the dispatched bot',
           actual: [
-            result.bindingReleased,
-            rows.map((r: { kind: string; state: string; bound: boolean }) => [
-              r.kind,
-              r.state,
-              r.bound,
-            ]),
+            result.released,
+            rows.map((r: { kind: string; state: string }) => [r.kind, r.state]),
           ],
           expected: [
-            false,
+            1,
             [
-              ['ai_round', 'dispatched', true],
-              ['casual_ai_judge', 'released', true],
+              ['ai_round', 'dispatched'],
+              ['casual_ai_judge', 'released'],
             ],
           ],
         });
         await assertRejects({
           given: 'a replacement free bundle after that abandonment',
-          should: 'refuse the existing original binding',
+          should: 'refuse it whole: the free bot Round was spent',
           code: 'CONFLICT',
           actual: () => admission.reserve({ actorId, roundId: replacement }),
         });

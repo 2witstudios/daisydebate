@@ -10,6 +10,8 @@ import { processRoute } from '../../../../server/process-app';
 import { contentModerationComposition } from '../../../../features/content-moderation/composition';
 import { roundAnalysisComposition } from '../../../../features/round-analysis/composition';
 import { roundComposition } from '../../../../features/round-runtime/composition';
+import { aiJudgeTrialComposition } from '../../../../features/ai-judge-trial/composition';
+import { readAiJudgeTrial } from '../../../../features/ai-judge-trial/reads';
 
 const report = processRoute(
   contentModerationComposition,
@@ -54,6 +56,19 @@ const analysisRead = (id: string) =>
 export async function readPersistedRoundAnalysis(id: string) {
   return readRoundAnalysis(
     inProcessFetch(analysisRead(id), new Headers(await headers())),
+    id,
+  );
+}
+
+const aiJudgeTrialRead = (id: string) =>
+  processRoute(
+    aiJudgeTrialComposition,
+    (routes) => (request) => routes.getAiJudgeTrial(request, id),
+  );
+/** The host's own AI judge trial offer, its own read beside the ballot read (DEC-515). */
+export async function readPersistedAiJudgeTrial(id: string) {
+  return readAiJudgeTrial(
+    inProcessFetch(aiJudgeTrialRead(id), new Headers(await headers())),
     id,
   );
 }

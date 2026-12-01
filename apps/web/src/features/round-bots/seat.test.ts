@@ -29,6 +29,7 @@ function harness(withFeed: boolean, speakerStop = async () => undefined) {
         log.push('publication-close');
       },
     },
+    points: null,
     feed: withFeed
       ? {
           start: () => log.push('listening-start'),
@@ -131,6 +132,7 @@ test('a seat whose hearing fails to start closes what it started (ISSUE-789)', a
           throw closeFault;
         },
       },
+      points: null,
       feed: {
         start: () => {
           throw broken;
@@ -187,6 +189,7 @@ function failingSeat(input: {
           throw publicationFault;
         },
       },
+      points: null,
       feed: {
         start: input.feedStart ?? (() => {}),
         poll: async () => {},

@@ -21,6 +21,13 @@ import {
 } from '@daisy/observability';
 import { createRoundIncidentObserver } from '../round-incidents/observe';
 import { createMediaWorkerTokenBroker } from './worker-token';
+import { createFloorGuardBroker } from './floor-guard-credential';
+import { createFloorGuardHandlers } from './floor-guard-handlers';
+import {
+  createFloorGovernance,
+  type FloorGovernance,
+} from './floor-governance';
+import { createMediaWorkerAuthentication } from '@daisy/media/internal';
 import { mediaRuntime } from './projection';
 import type { MediaOperationInput } from './operation-context';
 import { observeFloor } from './floor-telemetry';
@@ -29,23 +36,44 @@ import { mediaConfigured } from '../round-runtime/worker-policy';
 import { createRoundMediaOperations } from './operations';
 import { MEDIA_RECOVERY_HEARTBEAT_MS } from './recovery-due';
 import { CAPTURE_STT_LAG_MS } from '@daisy/protocol/capture-timing';
+import { FLOOR_GOVERNANCE_RENEW_MS } from '@daisy/protocol/floor-guard';
 
 /** How soon a dead node stops being offered to a new join. */
 const MEDIA_NODE_PROBE_MS = 1_000;
 
 type RoundMediaStop = { readonly stop: () => Promise<void> };
 
-/** Every round media runtime composed for an app, so its shutdown stops them all. */
+/** What an app's round media shutdown stops: its runtime's probe and its floor followers. */
 const RUNTIMES = heldKey<Set<RoundMediaStop>>('round-media/runtimes');
 const composedFor = (app: App) =>
   app.held(RUNTIMES, () => new Set<RoundMediaStop>());
+/**
+ * This process's floor governance (LAUNCH-7.1): renewed by its round-media
+ * work, read by every pass and admission before they open publishing, and
+ * vouched to the floor guard.
+ */
+const GOVERNANCE = heldKey<FloorGovernance>('round-media/floor-governance');
+export const floorGovernanceOf = (app: App) =>
+  app.held(GOVERNANCE, () =>
+    createFloorGovernance({
+      waits: app.waits,
+      // Its own deadline, so one stuck renewal never holds back the next.
+      renew: (lapseMs) =>
+        withTimeout(
+          app.waits,
+          app.database.floorGovernance.renewFloorGovernance(lapseMs),
+          FLOOR_GOVERNANCE_RENEW_MS,
+        ),
+    }),
+  );
+
 /** Whether the app's round media was stopped: a runtime composed after starts no probe. */
 const STOPPED = heldKey<{ stopped: boolean }>('round-media/stopped');
 const stoppedFor = (app: App) => app.held(STOPPED, () => ({ stopped: false }));
 
 /**
- * Stops the node probe of every round media runtime composed for `app` (the
- * process's own and the routes'); the process's shutdown awaits it. A
+ * Stops the node probe of the app's round media runtime and waits for the
+ * floor passes its followers started; the process's shutdown awaits it. A
  * runtime composed for the app afterwards starts no probe.
  */
 export const stopRoundMedia = async (app: App): Promise<void> => {
@@ -56,9 +84,9 @@ export const stopRoundMedia = async (app: App): Promise<void> => {
 /**
  * Optional configuration stays inert until a real media operation is
  * requested. Its node probe, once started, runs on `waits` until `stop`
- * (or `stopRoundMedia` for its app).
+ * (or `stopRoundMedia` for its app). Composed once per app (`roundMediaOf`).
  */
-export function createRoundMediaRuntime(
+function createRoundMediaRuntime(
   app: App,
   waits: Waits,
   reporter: ErrorReporter = noopErrorReporter,
@@ -70,6 +98,7 @@ export function createRoundMediaRuntime(
   let runtime: {
     operations: ReturnType<typeof createRoundMediaOperations>;
     workerTokens: ReturnType<typeof createMediaWorkerTokenBroker>;
+    floorGuard: ReturnType<typeof createFloorGuardBroker>;
   } | null = null;
   const get = () => {
     if (runtime) return runtime;
@@ -142,6 +171,7 @@ export function createRoundMediaRuntime(
       wait: () => waits.sleep(25),
       now: () => nowMs(app.clock),
       recoveryHeartbeatMs: MEDIA_RECOVERY_HEARTBEAT_MS,
+      governs: floorGovernanceOf(app).governs,
     };
     const floor = observeFloor(resources);
     const passes = createRoundMediaOperations(floor.input);
@@ -157,6 +187,15 @@ export function createRoundMediaRuntime(
           passes.floorMoved(roundId, at),
         ),
     };
+    // The floor guard closed microphones in a lapse now over (LAUNCH-7.4):
+    // ask for that floor off the guard's request, as a commit's is.
+    const resumes = createFloorFollower({
+      floorMoved: (roundId) =>
+        floor.asMover('guard', () => passes.floorMoved(roundId)),
+      logger: app.logger,
+      stopped: () => stoppedFor(app).stopped,
+    });
+    composedFor(app).add({ stop: resumes.settled });
     runtime = {
       operations,
       workerTokens: createMediaWorkerTokenBroker({
@@ -181,6 +220,13 @@ export function createRoundMediaRuntime(
         deadline: resources.deadline,
         hold: operations.holdForCapture,
       }),
+      floorGuard: createFloorGuardBroker({
+        rooms: app.database.floorGovernance,
+        media: nodes,
+        deadline: resources.deadline,
+        governedForMs: floorGovernanceOf(app).governedForMs,
+        resumeFloor: resumes.follow,
+      }),
     };
     return runtime;
   };
@@ -196,20 +242,23 @@ export function createRoundMediaRuntime(
   return {
     operations: () => get().operations,
     workerTokens: () => get().workerTokens,
+    floorGuard: () => get().floorGuard,
     stop: stoppable.stop,
   };
 }
 
-const ROUTES_RUNTIME = heldKey<ReturnType<typeof createRoundMediaRuntime>>(
-  'round-media/routes-runtime',
+const RUNTIME = heldKey<ReturnType<typeof createRoundMediaRuntime>>(
+  'round-media/runtime',
 );
 /**
- * The one runtime an app's request handlers share: the media routes and the
- * Round commands that ask it to follow the floor (ADR 0937), so a session's
- * reads and floor requests join one polling loop in this process.
+ * The process's one round media runtime: the media and capture routes, the
+ * Round commands that ask it to follow the floor (ADR 0937), and the
+ * process's recovery and floor instants all share it. A session therefore has
+ * one polling loop in this process, never one per caller racing the others'
+ * claims (FAST-11).
  */
-const roundMediaRuntimeOf = (app: App) =>
-  app.held(ROUTES_RUNTIME, () => createRoundMediaRuntime(app, app.waits));
+export const roundMediaOf = (app: App) =>
+  app.held(RUNTIME, () => createRoundMediaRuntime(app, app.waits));
 
 /**
  * What a committed Round command tells media (FAST-1): follow the floor now,
@@ -218,7 +267,7 @@ const roundMediaRuntimeOf = (app: App) =>
  */
 export const followFloorOf = (app: App) => {
   if (!mediaConfigured(app.config)) return undefined;
-  const media = roundMediaRuntimeOf(app);
+  const media = roundMediaOf(app);
   const follower = createFloorFollower({
     floorMoved: (roundId) => media.operations().floorMoved(roundId),
     logger: app.logger,
@@ -229,10 +278,38 @@ export const followFloorOf = (app: App) => {
   return follower.follow;
 };
 
+/**
+ * The floor guard's signed route (LAUNCH-7.2): inert until media and the
+ * worker secret are configured.
+ */
+export const floorGuardComposition = defineComposition(
+  'round-media/floor-guard',
+  (app) => {
+    let authentication:
+      ReturnType<typeof createMediaWorkerAuthentication> | undefined;
+    const media = roundMediaOf(app);
+    return createFloorGuardHandlers({
+      logger: app.logger,
+      reporter: app.reporter,
+      authentication: () => {
+        const secret = app.config.MEDIA_WORKER_SECRET;
+        if (!secret) throw createAppError('INFRASTRUCTURE');
+        return (authentication ??= createMediaWorkerAuthentication({
+          secret,
+          now: () => nowMs(app.clock),
+        }));
+      },
+      broker: media.floorGuard,
+    });
+  },
+);
+
 /** round-media: its route files bind here (`processRoute`). */
 export const roundMediaComposition = defineComposition('round-media', (app) =>
   createRoundMediaHandlers({
     ...memberHttpBoundary(app),
-    operations: roundMediaRuntimeOf(app).operations,
+    // The Round's own budget: entering its media survives a Redis outage (LAUNCH-8.8b).
+    limiter: () => app.roundLimiter,
+    operations: roundMediaOf(app).operations,
   }),
 );

@@ -3,6 +3,7 @@ import { secret } from './secrets';
 import { signUpMailCeilingsConfig } from './sign-up-mail-ceilings';
 import { trustedProxyList } from './trusted-proxies';
 import { requireHttpsOrigin } from './web-origin-config';
+import { refusedConfiguration } from './configuration-problems';
 
 /**
  * Narrow server authentication configuration, validated only when the auth
@@ -55,8 +56,6 @@ export function readAuthConfig(
 ): AuthConfig {
   const result = authConfigSchema.safeParse(env);
   if (!result.success)
-    throw new Error(
-      `Invalid auth configuration: ${result.error.issues.map((issue) => issue.path.join('.')).join(', ')}`,
-    );
+    throw refusedConfiguration('auth', result.error.issues, env);
   return result.data;
 }

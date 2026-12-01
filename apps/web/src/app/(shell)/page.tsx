@@ -17,13 +17,18 @@ import { requestSeasonGlance } from '../../features/leaderboard/page-reads';
 import { LiveNow } from '../../ui/dashboard/live-now/live-now';
 import { requestLinkAction } from '../(bare)/sign-in/actions';
 import { requestPricingOpen } from './pricing/releases';
+import { requestHomeLead } from '../../features/home/page-reads';
+import { TrialLine } from '../../ui/dashboard/trial-line/trial-line';
+import { playHref } from '../../features/destinations/destinations';
 
 export const metadata: Metadata = {
   alternates: { canonical: '/' },
 };
 
 /**
- * A member's Home leads into the Lobby (or back to their Room); a visitor's
+ * A member's Home leads with their next step (LAUNCH-14): back to their
+ * Room, into a Room they are invited to, to a fresh result, to a first
+ * Round, or into the Lobby, with one line on the free trial. A visitor's
  * hero joins with the sign-in page's action, landing on this page.
  */
 export default async function HomePage() {
@@ -39,7 +44,8 @@ export default async function HomePage() {
     requestCompetitionAgeBand(),
   ]);
   const playLobbyId = defaultStandingLobby(lobbies, ageBand)?.id ?? null;
-  const liveNow = <LiveNow rounds={rounds} />;
+  const [live, ...moreLive] = rounds;
+  const liveNow = live ? <LiveNow rounds={[live, ...moreLive]} /> : null;
   if (identity.state !== 'member') {
     // Only the visitor's hero links to /pricing, so only a visitor reads it.
     const pricing = await requestPricingOpen();
@@ -59,6 +65,7 @@ export default async function HomePage() {
     );
   }
   const activeRoom = await requestActiveRoom();
+  const lead = await requestHomeLead(identity, activeRoom);
   return (
     <Dashboard
       audience="member"
@@ -68,7 +75,16 @@ export default async function HomePage() {
       hero={
         <>
           <ResumeRound room={activeRoom} actorId={identity.principal.actorId} />
-          <MemberHero username={identity.username} activeRoom={activeRoom} />
+          <MemberHero
+            username={identity.username}
+            step={lead.step}
+            lobbyHref={playHref(playLobbyId)}
+            footnote={
+              lead.trial.kind === 'none' ? null : (
+                <TrialLine line={lead.trial} />
+              )
+            }
+          />
         </>
       }
     />

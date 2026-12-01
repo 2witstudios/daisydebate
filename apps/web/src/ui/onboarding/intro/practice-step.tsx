@@ -3,6 +3,7 @@ import { stepNumber } from '../../../features/onboarding/steps';
 import { catalogTemplates } from './templates';
 import { NumberedSteps } from './intro-parts';
 import { heading, pill, type IntroStepProps } from './intro';
+import { casualAiJudgeCostText } from '../../../features/pricing/free-trial-text';
 
 const steps = [
   [
@@ -15,7 +16,7 @@ const steps = [
   ],
   [
     'Debate, then read the ballot',
-    'The judge scores each side and writes why. No judge free? Add an AI judge, premium on casual rounds.',
+    `The judge scores each side and writes why. No judge free? Add an AI judge; ${casualAiJudgeCostText()}.`,
   ],
 ] as const;
 

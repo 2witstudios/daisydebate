@@ -464,6 +464,7 @@ describe('settling an entry', () => {
   test('accept, decline and withdraw refuse a settled entry', () => {
     const accepted = facts({ entry: entry({ status: 'accepted' }) });
     const withdrawn = facts({ entry: entry({ status: 'withdrawn' }) });
+    const declined = facts({ entry: entry({ status: 'declined' }) });
     assert({
       given:
         'settling commands on settled entries, and an accept with a slot clash',
@@ -476,6 +477,12 @@ describe('settling an entry', () => {
           entryId,
           reason: 'Ill',
         }),
+        decideEntry(declined, {
+          type: 'withdraw-entry',
+          entryId,
+          reason: 'Ill',
+        }),
+        decideEntry(declined, { type: 'accept-entry', entryId }),
         decideEntry(
           facts({
             entry: entry({ members: [{ ...ada, enteredInSharedSlot: true }] }),
@@ -488,20 +495,23 @@ describe('settling an entry', () => {
         'entry-settled',
         'entry-settled',
         'entry-settled',
+        'entry-settled',
+        'entry-settled',
         'slot-clash',
         'not-found',
       ],
     });
   });
 
-  test('a decline and a withdrawal withdraw the entry', () => {
+  test('a host’s decline and the entrant’s withdrawal stay apart', () => {
     const status = (decision: EntryDecision) =>
       writesOf(decision).flatMap((write) =>
         write.table === 'entries' && write.op === 'update' ? [write.set] : [],
       );
     assert({
       given: 'a pending entry declined, and an accepted one withdrawn',
-      should: 'set each withdrawn',
+      should:
+        'record the host’s answer as declined and the entrant’s act as withdrawn (INTAKE-9)',
       actual: [
         status(decideEntry(facts(), { type: 'decline-entry', entryId })),
         status(
@@ -512,7 +522,7 @@ describe('settling an entry', () => {
           }),
         ),
       ],
-      expected: [[{ status: 'withdrawn' }], [{ status: 'withdrawn' }]],
+      expected: [[{ status: 'declined' }], [{ status: 'withdrawn' }]],
     });
   });
 });

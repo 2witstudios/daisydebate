@@ -57,7 +57,7 @@ test('a member without the casual AI judge practises with a person judging, and 
     expect(room.participants.map((p) => [p.seat, p.kind])).toEqual([
       [sideSeat(negativeSide), 'bot'],
     ]);
-    expect(room.aiJudgeSeating).toBe('not-included');
+    expect(room.aiJudgeSeating).toBe('premium');
     // PYL-11: the upgrade panel in place of the old notice.
     await expect(
       page

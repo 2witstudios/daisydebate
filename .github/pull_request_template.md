@@ -29,6 +29,8 @@ changed. Write “none” when every existing assertion still holds.
 ## Operational impact
 
 Migration/deployment order, configuration changes, rollback constraints, or “none”.
+A configuration schema change names every secret the deploy must stage first,
+by app and key, never a value ([changing configuration](docs/operations/deploy-staging.md#changing-configuration)).
 
 ## Architecture
 

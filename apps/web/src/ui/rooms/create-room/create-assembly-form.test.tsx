@@ -173,7 +173,7 @@ test('a new Room cannot be made private while no invite path exists', () => {
     />,
   );
   const offered = view
-    .within('combobox', /^Who can join/)
+    .within('combobox', 'Who can join')
     .all('option')
     .map((option) => option.getAttribute('value'));
   assert({

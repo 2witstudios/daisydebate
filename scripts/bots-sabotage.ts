@@ -109,8 +109,8 @@ const mutations: readonly Mutation[] = [
   {
     name: 'a talk-over no longer hushes the phrase in play',
     file: `${bots}/duty.ts`,
-    find: "              effects: ['hush'],",
-    replace: '              effects: [],',
+    find: "          effects: hushes ? ['hush'] : [],",
+    replace: '          effects: [],',
   },
   {
     name: 'an interjection over the bot replaces its answer',
@@ -127,7 +127,7 @@ const mutations: readonly Mutation[] = [
   {
     name: 'speech that goes on no longer takes the floor after two interjections',
     file: `${bots}/duty.ts`,
-    find: '    duty.hushedBy !== null\n  )\n    return { state, effects: [] };',
+    find: '    duty.talkOver?.hushed === true\n  )\n    return { state, effects: [] };',
     replace: '    true\n  )\n    return { state, effects: [] };',
   },
   {
@@ -135,6 +135,13 @@ const mutations: readonly Mutation[] = [
     file: `${bots}/model/speech-state.ts`,
     find: "  return saidEnough(rules, outcome.played) ? 'said' : 'say-again';",
     replace: "  return 'said';",
+  },
+  {
+    name: 'the floor is read before the hard stop',
+    file: `${bots}/speaker.ts`,
+    find: '          await due;\n          await holdOpening(signal);\n          await floorClear(signal);',
+    replace:
+      '          await holdOpening(signal);\n          await floorClear(signal);\n          await due;',
   },
   {
     name: 'a sound with no words is answered',
@@ -165,12 +172,6 @@ const mutations: readonly Mutation[] = [
     file: `${bots}/speaker.ts`,
     find: '            if (lastTailWasCut(state, rules, input.publication.tailCut)) {',
     replace: '            if (false) {',
-  },
-  {
-    name: 'a cough after a pressed question starts the asking over',
-    file: `${bots}/duty.ts`,
-    find: '      return awaitingReply(rules, intoSilence);',
-    replace: "      return awaitingReply(rules, 'press');",
   },
   {
     name: 'a pass is spoken',

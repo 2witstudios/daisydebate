@@ -8,6 +8,7 @@ import {
   oneOnOneSeats,
   roundAt,
   runtimeWorld,
+  governedThroughout,
 } from './runtime.test-support';
 
 setupRitewayBun();
@@ -57,7 +58,12 @@ describe('terminal Round runtime', () => {
         if (paused.round === null)
           throw new Error('A pause projects its Round');
         world = createRoundRuntime({
-          round: { id: 'round-1', ...paused.round },
+          round: {
+            id: 'round-1',
+            botInterjections: false,
+            control: governedThroughout,
+            ...paused.round,
+          },
           checkpoint: paused.round.checkpoint,
           segments,
           rules,
@@ -96,7 +102,12 @@ describe('terminal Round runtime', () => {
         if (round === null)
           throw new Error('A terminal decision projects its Round');
         const restored = createRoundRuntime({
-          round: { id: 'round-1', ...round },
+          round: {
+            id: 'round-1',
+            botInterjections: false,
+            control: governedThroughout,
+            ...round,
+          },
           checkpoint: round.checkpoint,
           segments: persistedSegments(segments, projection),
           participants: oneOnOneSeats,

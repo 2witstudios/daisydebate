@@ -106,6 +106,30 @@ export async function requireBotSpeakingWindow(
     throw createAppError('CONFLICT', 'Bot speaking authority changed');
 }
 /**
+ * Where a point of information's own line may be prepared (BOTI-3, BOTI-4):
+ * its Round froze bot interjections on, and the claim's segment is live with
+ * no incident. An opponent prepares its question before it holds any floor,
+ * and the speaker its reply while it holds its own; neither is published
+ * here, so playing either still needs the floor (`requireBotSpeakingWindow`).
+ */
+export async function requireBotPointWindow(
+  tx: Tx,
+  target: Pick<BotPublicationScope, 'roundId' | 'segmentId'>,
+) {
+  await refuseDuringIncident(tx, target.roundId);
+  const now = sql`clock_timestamp()`;
+  const rows = await query(
+    tx,
+    z.object({ present: z.literal(1) }),
+    sql`select 1 as present from rounds r
+    join round_segments s on s.round_id=r.id
+    where r.id=${target.roundId} and s.id=${target.segmentId} and r.bot_interjections
+      and ${segmentInProgress(now, now)} limit 1`,
+  );
+  if (rows.length !== 1)
+    throw createAppError('CONFLICT', 'Bot point authority changed');
+}
+/**
  * The claim's segment and floor in one read, for the media projection:
  * `null` when the segment is not live, else whether the seat holds an open
  * speaking interval in it now.

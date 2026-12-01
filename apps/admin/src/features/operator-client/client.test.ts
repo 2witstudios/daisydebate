@@ -4,6 +4,7 @@ import {
   signOperatorRequest,
   verifyOperatorRequest,
 } from '@daisy/auth/operator-signature';
+import { quietBusinessOverview } from '@daisy/protocol/business-overview-testing';
 import { matchOperatorRoute } from '@daisy/protocol/operator';
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { createOperatorClient, type OperatorFetch } from './client';
@@ -322,6 +323,35 @@ describe('profile photo reads (ADR 0143)', () => {
           ['GET', { route: 'readProfilePhoto', id: photoId }],
         ],
       ],
+    });
+  });
+});
+
+describe('the operator client reading the business overview (docs/operations/business-overview.md)', () => {
+  test('asks for one window and trusts only a strict overview', async () => {
+    const { client, sent } = clientWith(() => json(200, quietBusinessOverview));
+    const read = await client.readBusinessOverview(operatorRef, 28);
+    assert({
+      given: 'a participant app answering the 28-day overview',
+      should: 'sign a GET for that window and return the aggregates',
+      actual: [sent[0]?.init.method, sent[0]?.url, read],
+      expected: [
+        'GET',
+        'http://operator.test:8081/operator/v1/business-overview?days=28',
+        { kind: 'ok', value: quietBusinessOverview },
+      ],
+    });
+  });
+
+  test('an answer carrying anything beyond the contract is unknown', async () => {
+    const { client } = clientWith(() =>
+      json(200, { ...quietBusinessOverview, usernames: ['ada'] }),
+    );
+    assert({
+      given: 'an overview with a field the contract does not name',
+      should: 'refuse to trust it, so no member detail can ride along',
+      actual: await client.readBusinessOverview(operatorRef, 28),
+      expected: { kind: 'unknown' },
     });
   });
 });

@@ -73,6 +73,12 @@ export function DataRights({
           closed, and cannot be reused. Ranked video and transcripts stay: Daisy
           owns ranked content.
         </p>
+        <p className={helper}>
+          If you pay for Premium yourself, closing your account cancels it with
+          Stripe; Daisy keeps asking until Stripe confirms. A payment Stripe
+          still takes after you close is refunded. The rest of the month you
+          paid for is not refunded.
+        </p>
         {/* A native post with one server-checked confirmation. */}
         <form method="post" action="/api/privacy/erase">
           <label className={checkboxLine}>

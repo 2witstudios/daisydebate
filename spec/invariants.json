@@ -74,11 +74,11 @@
       }
     },
     {
-      "id": "round.poi.requires-rule",
-      "check": "poi-requires-rule",
+      "id": "round.interjection.requires-policy",
+      "check": "interjection-requires-policy",
       "testReference": {
         "path": "packages/debate-engine/src/round-speaking.test.ts",
-        "name": "refuse with the POI-rule invariant"
+        "name": "refuse with the interjection-policy invariant"
       }
     },
     {

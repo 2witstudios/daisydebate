@@ -29,3 +29,28 @@ test('streamed spans strip URL secrets, query attributes and SQL payloads withou
     expected: [false, 200, true],
   });
 });
+
+test('a URL under any attribute key loses its query (LAUNCH-3)', () => {
+  const token = 'Zm9vYmFyLW1hZ2ljLWxpbmstdG9rZW4tZml4dHVyZQ';
+  const scrubbed = scrubSpan({
+    name: `GET /auth/confirm?token=${token}`,
+    attributes: {
+      'next.span_name': `GET /auth/confirm?token=${token}`,
+      'http.route': '/auth/confirm',
+      'url.fragment': 'top',
+    },
+  });
+  assert({
+    given:
+      'a confirmation-page span whose name and an unlisted attribute carry the token',
+    should: 'keep the route and drop the token everywhere',
+    actual: scrubbed as unknown,
+    expected: {
+      name: 'GET /auth/confirm',
+      attributes: {
+        'next.span_name': 'GET /auth/confirm',
+        'http.route': '/auth/confirm',
+      },
+    },
+  });
+});

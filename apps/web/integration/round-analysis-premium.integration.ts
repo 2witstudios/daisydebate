@@ -185,7 +185,14 @@ test('only an explicit authorized request runs analysis, and delivered reports s
           }),
           calls,
         ],
-        expected: [{ status: 'ready', report: sampleRoundAnalysisReport }, 1],
+        expected: [
+          {
+            status: 'ready',
+            report: sampleRoundAnalysisReport,
+            premiumOffer: null,
+          },
+          1,
+        ],
       });
       await f.sql`delete from account_age where user_id=${f.host.userId}`;
       await assertRejects({

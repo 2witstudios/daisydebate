@@ -8,7 +8,7 @@ import { createRetentionSweep } from '../src/server/retention-sweep';
 import { retentionTargets } from '../src/server/retention-targets.test-support';
 import { createSelfSignedTlsEdge } from '../e2e/support/tls-edge';
 import { ALERT_STATE_READ_TIMEOUT_MS } from '../src/features/ops/alert-state';
-import { createFaultedApp } from './fault-proxy';
+import { createFaultedApp } from './faulted-app';
 import { createTestApp } from './fixtures';
 import { opsComposition } from '../src/features/ops/composition';
 

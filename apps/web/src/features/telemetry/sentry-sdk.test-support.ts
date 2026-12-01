@@ -7,6 +7,9 @@ const envelopes: unknown[] = [];
 let localDraw = 0;
 const spanSecret = ['span', 'secret'].join('-');
 const errorSecret = ['error', 'secret'].join('-');
+// LAUNCH-3: the sign-in confirmation page's magic-link token.
+const tokenSecret = ['magic', 'link', 'token'].join('-');
+const confirmPage = `/auth/confirm?token=${tokenSecret}&callbackURL=%2Flobby`;
 const received: Array<{
   path: string;
   sentryTrace: string | null;
@@ -176,6 +179,38 @@ await Sentry.startNewTrace(async () => {
     async () => {},
   );
 });
+await Sentry.startNewTrace(async () => {
+  const current = Sentry.getCurrentScope();
+  current.setPropagationContext({
+    ...current.getPropagationContext(),
+    sampleRand: 0,
+  });
+  await Sentry.startSpan(
+    {
+      name: `GET ${confirmPage}`,
+      parentSpan: null,
+      attributes: {
+        'next.span_name': `GET ${confirmPage}`,
+        'http.target': confirmPage,
+      },
+    },
+    async () => {},
+  );
+});
+Sentry.addBreadcrumb({
+  category: 'navigation',
+  data: { from: confirmPage, to: '/lobby' },
+});
+Sentry.addBreadcrumb({
+  category: 'fetch',
+  type: 'http',
+  data: {
+    method: 'POST',
+    url: 'https://daisy.test/auth/confirm',
+    'http.query': `token=${tokenSecret}`,
+    status_code: 303,
+  },
+});
 Sentry.captureException(new Error(errorSecret), {
   contexts: { proof: { kind: 'unsampled-error' } },
 });
@@ -194,7 +229,14 @@ await Bun.write(
     received,
     envelopeCount: envelopes.length,
     envelopesContainSecret:
-      output.includes(spanSecret) || output.includes(errorSecret),
+      output.includes(spanSecret) ||
+      output.includes(errorSecret) ||
+      output.includes(tokenSecret),
+    confirmPageDelivered: [
+      /"from\\?":\\?"\/auth\/confirm\\?"/.test(output),
+      output.includes('https://daisy.test/auth/confirm'),
+      output.includes('GET /auth/confirm'),
+    ],
     envelopes,
   }) + '\n',
 );

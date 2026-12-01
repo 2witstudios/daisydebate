@@ -15,6 +15,7 @@ import {
   reachSentState,
   requestConfirmLink,
 } from './support/confirm-page';
+import { hydrated } from './support/hydration';
 import type { Theme } from './support/theme';
 
 type Viewport = {
@@ -63,6 +64,20 @@ async function pinDynamicText(
     },
     { name: source, stable: replacement },
   );
+}
+
+/** Removes Live now's wrapper from the frame; the page renders it on the server only. */
+async function hideLiveNow(page: Page): Promise<void> {
+  await page
+    .locator('section[aria-label="Live now"]')
+    .evaluateAll((sections) => {
+      for (const section of sections)
+        section.parentElement?.style.setProperty(
+          'display',
+          'none',
+          'important',
+        );
+    });
 }
 
 /** Fonts settled, then the deterministic full-page baseline comparison. */
@@ -122,11 +137,19 @@ for (const screen of shellScreens) {
             ? await signUpMember(page.context().request)
             : null;
         await page.goto(screen.path);
+        // Quiet and hydrated first, so React writes back neither the random
+        // name nor the hidden Live now.
+        await page.waitForLoadState('networkidle');
         if (member) {
-          // Hydrated first, so React does not write the random name back.
-          await page.waitForLoadState('networkidle');
+          await hydrated(page.getByLabel('Display name', { exact: true }));
           await pinDynamicText(page, member.username, 'visual-member');
         }
+        // Live now shows only while another spec has a Round live (LAUNCH-14.5),
+        // so the frame is taken without it, as the baseline was. The nonce CSP
+        // refuses an injected stylesheet (page.addStyleTag), and rightly so; a
+        // script setting a style property through the CSSOM is outside
+        // style-src, so the section's wrapper is hidden that way.
+        await hideLiveNow(page);
         // The card's avatar still derives from the random name, and the people
         // list (with the card at its top) shows whoever else is in the
         // database (ADR 0105).

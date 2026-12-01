@@ -1,8 +1,9 @@
-import type {
-  RoundCommandEnvelope,
-  RoundCommandPrincipal,
-  RoundCommandAuthority,
-  RoundRefusal,
+import {
+  judgeCommandTypes,
+  type RoundCommandEnvelope,
+  type RoundCommandPrincipal,
+  type RoundCommandAuthority,
+  type RoundRefusal,
 } from '@daisy/protocol/round-command';
 import { isJudgeSeat } from '@daisy/protocol/seats';
 
@@ -32,7 +33,13 @@ export function bindRoundCommandPrincipal(input: {
   const seat = authority.participants.find(
     (p) => p.id === command.participantId,
   );
-  if (!seat || !seat.eligible || isJudgeSeat(seat.seat))
+  // A judge acts only on interjections: asking, sitting down, saying Done.
+  if (
+    !seat ||
+    !seat.eligible ||
+    (isJudgeSeat(seat.seat) &&
+      !(judgeCommandTypes as readonly string[]).includes(command.type))
+  )
     return { ok: false, refusal: 'not-seated' };
   return bindOwnedRoundSeat(principal, seat);
 }

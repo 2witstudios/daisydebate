@@ -13,7 +13,18 @@ export function roundAnalysisView(input: {
 }): RoundAnalysisView {
   const { facts } = input;
   const work = facts.analysis;
-  if (work && 'report' in work) return { status: 'ready', report: work.report };
+  // The moment the trial is used up (DEC-515): the report that was the free
+  // analysis offers Premium while the reader still has none, never on a
+  // Youth Round (ADR 0933). A paid report read after a lapse offers nothing.
+  if (work && 'report' in work)
+    return {
+      status: 'ready',
+      report: work.report,
+      premiumOffer:
+        facts.freeTrial && input.allowance === 'used' && !facts.youth
+          ? 'trial-used'
+          : null,
+    };
   if (work?.kind === 'queued' || work?.kind === 'leased')
     return {
       status:

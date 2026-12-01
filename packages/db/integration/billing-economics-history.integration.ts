@@ -31,7 +31,9 @@ test('historical analysis cannot inherit a later request source and received out
       const round = await fixture.round();
       const { aff } = await completedRound(fixture, round, true);
       const [before] =
-        await fixture.sql`select date_trunc('milliseconds',clock_timestamp()-interval '1 day') as at`;
+        // A day back, but never before this UTC month: the report below reads
+        // the current month, so on the 1st a day back would fall outside it.
+        await fixture.sql`select date_trunc('milliseconds',greatest(clock_timestamp()-interval '1 day', date_trunc('month', clock_timestamp() at time zone 'UTC') at time zone 'UTC')) as at`;
       const created = (before!.at as Date).toISOString();
       // A stored row carrying the usage observed before analysis requests
       // were recorded. guard_analysis_identity refuses to insert one today

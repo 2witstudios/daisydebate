@@ -145,7 +145,18 @@ export function RoundAnalysis({
         </Announcement>
       ) : null}
       {panel.kind === 'report' ? (
-        <Report panel={panel} />
+        <>
+          <Report panel={panel} />
+          {panel.premiumOffer ? (
+            <UpgradePanel
+              title="That was your free analysis"
+              alternative={{ kind: 'dismiss', label: 'Not now' }}
+            >
+              Premium gives you an analysis whenever you ask, on every Round you
+              debate.
+            </UpgradePanel>
+          ) : null}
+        </>
       ) : panel.kind === 'locked' ? (
         <UpgradePanel
           title="You’ve used your free analysis"

@@ -1,5 +1,12 @@
+import type { MemberInvitationStore } from '@daisy/db/stores/member-invitations';
+import {
+  memberInvitationSummarySchema,
+  type MemberInvitationSummary,
+} from '@daisy/protocol/member-invitation';
 import type { BetaAccessStore } from '@daisy/db/stores/beta-access';
 import type { OperatorAccountsStore } from '@daisy/db/stores/operator-accounts';
+import type { BusinessOverviewStore } from '@daisy/db/stores/business-overview';
+import type { BillingMode } from '@daisy/protocol/billing-mode';
 import type { FlagsStore } from '@daisy/db/stores/flags';
 import type { ReportsStore } from '@daisy/db/stores/reports';
 import type { ModerationStore } from '@daisy/db/stores/moderation';
@@ -17,6 +24,7 @@ import {
   preapprovalPageSchema,
   preapprovalQuerySchema,
 } from '@daisy/protocol/beta-preapproval';
+import { businessOverviewQuerySchema } from '@daisy/protocol/business-overview';
 import { verifyOperatorRequest } from '@daisy/auth/operator-signature';
 import { createAppError, isAppError, type ErrorCode } from '@daisy/errors';
 import type { Logger } from '@daisy/logger';
@@ -84,6 +92,7 @@ const operatorService = {
     'report.resolve',
     'moderation.collection.read',
     'moderation.lift',
+    'business.overview.read',
   ] as const satisfies readonly AuthorizationCapability[],
 };
 
@@ -97,7 +106,9 @@ type Store = Pick<
   > &
   Pick<FlagsStore, 'flagCommand'> &
   Pick<ReportsStore, 'listOperatorReports' | 'resolveReport'> &
-  Pick<ModerationStore, 'listOperatorRestrictions' | 'liftModeration'>;
+  Pick<ModerationStore, 'listOperatorRestrictions' | 'liftModeration'> &
+  Pick<MemberInvitationStore, 'memberInvitationSummary'> &
+  Pick<BusinessOverviewStore, 'readBusinessOverview'>;
 
 export type OperatorApiDependencies = {
   readonly audience: string;
@@ -111,6 +122,11 @@ export type OperatorApiDependencies = {
     readonly ttlSeconds: number;
   }) => Promise<boolean>;
   readonly store: Store;
+  /**
+   * The Stripe mode this deployment bills in: the business overview counts
+   * money in it alone, so test checkouts never reach live revenue.
+   */
+  readonly billingMode: BillingMode;
   readonly contentModeration: ContentModerationStore;
   /** The private profile photo bucket, or null when none is configured. */
   readonly profilePhotos: ProfilePhotoObjects | null;
@@ -255,6 +271,8 @@ function dispatch(
       return updatePreapproval(deps, principal, request);
     case 'listAccounts':
       return listAccounts(deps, principal, url);
+    case 'readInvitationSummary':
+      return readInvitationSummary(deps, principal);
     case 'setBetaAccess':
       return setBetaAccess(deps, principal, route.id, request);
     case 'listReports':
@@ -265,6 +283,8 @@ function dispatch(
       return listRestrictions(deps, principal, url);
     case 'liftModeration':
       return liftModeration(deps, principal, route.id, request);
+    case 'readBusinessOverview':
+      return readBusinessOverview(deps, principal, url);
     case 'readCommand':
       return readCommand(deps, principal, route.id);
   }
@@ -285,6 +305,24 @@ function requireCapability(
     context: { account },
   });
   return decision.allow;
+}
+
+/**
+ * The owner's member invitation counts (LAUNCH-13.6): sent, accepted and
+ * reached a first Round. Counts about accounts, read under the account
+ * collection capability; no address, name or id leaves.
+ */
+async function readInvitationSummary(
+  deps: OperatorApiDependencies,
+  principal: AuthorizationPrincipal,
+): Promise<MemberInvitationSummary> {
+  if (!requireCapability(principal, 'account.collection.read'))
+    throw createAppError('AUTHORIZATION');
+  return memberInvitationSummarySchema.parse(
+    await deps.store.memberInvitationSummary({
+      at: new Date(deps.nowMs()).toISOString(),
+    }),
+  );
 }
 
 async function listAccounts(
@@ -557,6 +595,30 @@ async function liftModeration(
     adminAuditHead: command.data.adminAuditHead,
     now: new Date(deps.nowMs()).toISOString(),
     live: () => deps.nowMs() <= signedAtMs + operatorLimits.skewMs,
+  });
+}
+
+/** The owner's aggregate business overview (docs/operations/business-overview.md): counts, never rows. */
+async function readBusinessOverview(
+  deps: OperatorApiDependencies,
+  principal: AuthorizationPrincipal,
+  url: URL,
+) {
+  const decision = authorize({
+    principal,
+    capability: 'business.overview.read',
+    resource: { kind: 'business_overview' },
+    context: { account: null },
+  });
+  if (!decision.allow) throw createAppError('AUTHORIZATION');
+  const query = businessOverviewQuerySchema.safeParse(
+    Object.fromEntries(url.searchParams.entries()),
+  );
+  if (!query.success) throw createAppError('VALIDATION');
+  return deps.store.readBusinessOverview({
+    now: new Date(deps.nowMs()).toISOString(),
+    days: query.data.days,
+    billingMode: deps.billingMode,
   });
 }
 

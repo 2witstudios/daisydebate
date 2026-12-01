@@ -150,20 +150,25 @@ function engineCommandOf(
     case 'forfeit':
     case 'leave':
       return { type: command.type };
-    case 'accept_poi':
+    case 'request_floor':
       return {
         type: command.type,
         sequence: command.sequence,
-        offererParticipantId: command.offererParticipantId,
+        kind: command.kind,
+      };
+    case 'grant_floor':
+      return {
+        type: command.type,
+        sequence: command.sequence,
+        requesterParticipantId: command.requesterParticipantId,
       };
     case 'start_prep':
     case 'cancel_prep':
     case 'start_speech':
     case 'yield':
-    case 'offer_poi':
-    case 'withdraw_poi':
-    case 'decline_poi':
-    case 'end_poi':
+    case 'withdraw_request':
+    case 'decline_requests':
+    case 'end_interjection':
       return { type: command.type, sequence: command.sequence };
   }
 }

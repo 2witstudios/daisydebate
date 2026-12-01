@@ -33,6 +33,7 @@ import {
   persist,
   refusalOf,
   scheduledSeatOf,
+  pointsPolicyOf,
   takesPointsOfInformation,
   viewAt,
   type Persisted,
@@ -58,7 +59,7 @@ const ids = {
   prepBudget: 'round.prep.requires-budget',
   speechPrep: 'round.speech.requires-prep',
   yieldFloor: 'round.yield.requires-floor',
-  poiRule: 'round.poi.requires-rule',
+  poiRule: 'round.interjection.requires-policy',
   lifecycle: 'round.lifecycle.matches-status',
   stage: 'round.stage.matches-clock',
   terminal: 'round.status.completed.terminal',
@@ -69,11 +70,11 @@ const commands: readonly RoundCommand['type'][] = [
   'cancel_prep',
   'start_speech',
   'yield',
-  'offer_poi',
-  'withdraw_poi',
-  'accept_poi',
-  'decline_poi',
-  'end_poi',
+  'request_floor',
+  'withdraw_request',
+  'grant_floor',
+  'decline_requests',
+  'end_interjection',
   'forfeit',
   'leave',
 ];
@@ -125,10 +126,7 @@ const isTerminal = (rows: Persisted) => isRoundOver(statusOf(rows));
 /** How far time moves before a move: scaled to the Round's own clock. */
 const delayOf = (world: World, draw: Draw): number => {
   // An offer lapses in seconds and a point lasts seconds: answer one in time, often.
-  if (
-    world.rows.checkpoint.point_of_information.phase !== 'none' &&
-    draw(2) === 0
-  )
+  if (world.rows.checkpoint.interjection.phase !== 'none' && draw(2) === 0)
     return [0, 1, 250, 5_000][draw(4)]!;
   const next = world.rules.segments[world.rows.segments.length];
   const segment = next?.durationMs ?? 60_000;
@@ -290,14 +288,30 @@ const pointProblems = (
   cast: readonly RoundParticipantSeat[],
   position: RoundPosition,
 ): string[] => {
-  const point = position.pointOfInformation;
+  const interjection = position.interjection;
   const open = position.openSegment;
-  if (point === null) return [];
+  if (interjection === null) return [];
+  // Only the point-of-information kind is this oracle's: a bench's or a
+  // hand's position is the interjection tests' to hold.
+  const window = interjection.windows.find(({ kind }) => kind === 'poi');
+  const isPoint = ({ kind }: { readonly kind: string }) => kind === 'poi';
+  const point = {
+    ...interjection,
+    requests: interjection.requests.filter(isPoint),
+    queue: interjection.queue.filter(isPoint),
+    holder:
+      interjection.holder !== null && isPoint(interjection.holder)
+        ? interjection.holder
+        : null,
+  };
+  const pointShown =
+    window !== undefined || point.requests.length > 0 || point.holder !== null;
+  if (!pointShown) return [];
   if (open === null || !takesPointsOfInformation(rules, open.sequence))
     return [
       `${ids.poiRule}: points of information outside a speech that takes them`,
     ];
-  const rule = rules.interaction.pointsOfInformation;
+  const rule = pointsPolicyOf(rules);
   const speaker = scheduledSeatOf(rules, cast, open.sequence);
   const speakerSide = speaker === null ? null : sideOfSeat(speaker.seat);
   const problems: string[] = [];
@@ -310,18 +324,20 @@ const pointProblems = (
       (speakerSide === null || sideOfSeat(seat.seat) !== speakerSide)
     );
   };
-  const closes = instantMs(point.offersCloseAt);
-  if (instantMs(point.offersOpenAt) > closes)
+  if (window === undefined)
+    return [`${ids.poiRule}: a speech that takes points shows no window`];
+  const closes = instantMs(window.closesAt);
+  if (instantMs(window.opensAt) > closes)
     problems.push(`${ids.poiRule}: the offer window opens after it closes`);
-  for (const offer of point.offers) {
+  for (const offer of point.requests) {
     if (!otherSide(offer.participantId))
       problems.push(`${ids.poiRule}: an offer from the speaker’s own side`);
-    if (instantMs(offer.lapsesAt) > closes)
+    if (offer.lapsesAt === null || instantMs(offer.lapsesAt) > closes)
       problems.push(`${ids.poiRule}: an offer stands past the protected end`);
   }
   if (
-    new Set(point.offers.map(({ participantId }) => participantId)).size !==
-    point.offers.length
+    new Set(point.requests.map(({ participantId }) => participantId)).size !==
+    point.requests.length
   )
     problems.push(`${ids.poiRule}: one seat offers twice`);
   const { holder } = point;
@@ -329,14 +345,14 @@ const pointProblems = (
     if (!otherSide(holder.participantId))
       problems.push(`${ids.poiRule}: a point held by the speaker’s own side`);
     if (
-      !rule.allowed ||
+      rule === null ||
       holder.remainingMs <= 0 ||
       holder.remainingMs > rule.maxDurationMs
     )
       problems.push(
         `${ids.poiRule}: a point with ${holder.remainingMs} ms left`,
       );
-    if (point.offers.length > 0)
+    if (point.requests.length > 0 || point.queue.length > 0)
       problems.push(`${ids.poiRule}: offers stand while a point is given`);
   }
   return problems;
@@ -385,8 +401,8 @@ const commandOf = (
     case 'forfeit':
     case 'leave':
       return { type };
-    case 'accept_poi': {
-      const offers = (position.pointOfInformation?.offers ?? []).map(
+    case 'grant_floor': {
+      const offers = (position.interjection?.requests ?? []).map(
         ({ participantId }) => participantId,
       );
       const pool =
@@ -396,9 +412,11 @@ const commandOf = (
       return {
         type,
         sequence,
-        offererParticipantId: pool[draw(pool.length)] ?? 'nobody',
+        requesterParticipantId: pool[draw(pool.length)] ?? 'nobody',
       };
     }
+    case 'request_floor':
+      return { type, sequence, kind: 'poi' };
     default:
       return { type, sequence };
   }
@@ -446,11 +464,11 @@ const commandGuards = (
       };
     case 'yield':
       return { ...terminal, [ids.yieldFloor]: mayYield(world, open, seat) };
-    case 'offer_poi':
-    case 'withdraw_poi':
-    case 'accept_poi':
-    case 'decline_poi':
-    case 'end_poi':
+    case 'request_floor':
+    case 'withdraw_request':
+    case 'grant_floor':
+    case 'decline_requests':
+    case 'end_interjection':
       return pointRule;
     case 'forfeit':
     case 'leave':
@@ -502,31 +520,33 @@ const acceptedProblems = (
   const label = `${command.type}(${actor ?? 'nobody'})`;
   if (stale) problems.push(`${label}: a press naming another segment applied`);
   const seat = seatOf(world, actor);
-  const point = before.pointOfInformation;
+  const point = before.interjection;
+  const window = point?.windows.find(({ kind }) => kind === 'poi');
   const open = before.openSegment;
   const speaker =
     open === null
       ? null
       : scheduledSeatOf(world.rules, world.cast, open.sequence);
   switch (command.type) {
-    case 'offer_poi':
+    case 'request_floor':
       if (
-        point === null ||
-        at < instantMs(point.offersOpenAt) ||
-        at >= instantMs(point.offersCloseAt)
+        window === undefined ||
+        at < instantMs(window.opensAt) ||
+        at >= instantMs(window.closesAt)
       )
         problems.push(`${label}: an offer outside the speech’s window`);
       if (seat === null || seat.id === speaker?.id)
         problems.push(`${label}: the speaker offered to their own speech`);
       break;
-    case 'accept_poi':
+    case 'grant_floor':
       if (seat === null || seat.id !== speaker?.id)
         problems.push(`${label}: someone other than the speaker accepted`);
-      if (point === null || at >= instantMs(point.offersCloseAt))
+      if (window === undefined || at >= instantMs(window.closesAt))
         problems.push(`${label}: an accept inside the protected end`);
       if (
-        !(point?.offers ?? []).some(
-          ({ participantId }) => participantId === command.offererParticipantId,
+        !(point?.requests ?? []).some(
+          ({ participantId }) =>
+            participantId === command.requesterParticipantId,
         )
       )
         problems.push(`${label}: accepted an offer that was not standing`);
@@ -813,7 +833,7 @@ const step = (
 
 /** The speaker's answers to standing offers, and the holder's and speaker's end of a point. */
 const pointAnswersOf = (world: World): readonly Move[] => {
-  const point = world.rows.checkpoint.point_of_information;
+  const point = world.rows.checkpoint.interjection;
   const open = world.rows.segments.find((row) => row.endedAt === null);
   if (point.phase === 'none' || open === undefined) return [];
   const speaker = scheduledSeatOf(world.rules, world.cast, open.sequence);
@@ -829,17 +849,17 @@ const pointAnswersOf = (world: World): readonly Move[] => {
           command,
           actor,
         }));
-  if (point.phase === 'offered')
+  if (point.phase === 'requested')
     return [
-      ...press('accept_poi', speaker?.actorId, 30),
-      ...press('decline_poi', speaker?.actorId, 10),
+      ...press('grant_floor', speaker?.actorId, 30),
+      ...press('decline_requests', speaker?.actorId, 10),
     ];
   const holder = world.cast.find(
     ({ id }) => id === point.holder_participant_id,
   );
   return [
-    ...press('end_poi', holder?.actorId, 10),
-    ...press('end_poi', speaker?.actorId, 10),
+    ...press('end_interjection', holder?.actorId, 10),
+    ...press('end_interjection', speaker?.actorId, 10),
   ];
 };
 
@@ -853,19 +873,25 @@ const movesOf = (world: World): readonly Move[] => [
   ),
   // A live speech under a points-of-information rule draws its POI moves more
   // often, so walks reach offer, accept, decline and return (INTX-13..15).
-  ...(world.rules.interaction.pointsOfInformation.allowed &&
+  ...(pointsPolicyOf(world.rules) !== null &&
   world.rows.segments.some(
     (row) => row.endedAt === null && row.type === 'speech',
   )
-    ? (['offer_poi', 'accept_poi', 'decline_poi', 'end_poi'] as const).flatMap(
-        (command) =>
-          world.cast.flatMap((seat) =>
-            Array.from({ length: 3 }, (): Move => ({
-              kind: 'command',
-              command,
-              actor: seat.actorId,
-            })),
-          ),
+    ? (
+        [
+          'request_floor',
+          'grant_floor',
+          'decline_requests',
+          'end_interjection',
+        ] as const
+      ).flatMap((command) =>
+        world.cast.flatMap((seat) =>
+          Array.from({ length: 3 }, (): Move => ({
+            kind: 'command',
+            command,
+            actor: seat.actorId,
+          })),
+        ),
       )
     : []),
   // A standing offer or a point being given draws its answers, from the
@@ -978,10 +1004,10 @@ describe('round engine oracle (ADR 0164)', () => {
       'cancel_prep',
       'start_speech',
       'yield',
-      'offer_poi',
-      'accept_poi',
-      'decline_poi',
-      'end_poi',
+      'request_floor',
+      'grant_floor',
+      'decline_requests',
+      'end_interjection',
       'forfeit',
       'leave',
       'stop',
@@ -1162,10 +1188,12 @@ describe('hydration rejects inconsistent Round rows', () => {
                     ...live,
                     checkpoint: {
                       ...live.checkpoint,
-                      point_of_information: {
+                      interjection: {
                         phase: 'speaking',
                         holder_participant_id: cast.at(-1)!.id,
-                        accepted_at: iso(now),
+                        kind: 'poi',
+                        granted_at: iso(now),
+                        queue: [],
                       },
                     },
                   },

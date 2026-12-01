@@ -31,8 +31,11 @@ import { challenges } from './challenges';
 import { friendships } from './friends';
 import { messagingDmPairs } from './messaging-social';
 import { roomInvitations } from './room-invitations';
+import { memberInvitations } from './member-invitations';
 import { rounds } from './rounds';
 import { fixtures } from './fixtures';
+import { entries } from './entries';
+import { tournamentJudges } from './tournament-judges';
 import { lobbies } from './lobbies';
 import { actionHistory } from './grants';
 import { users } from './users';
@@ -52,23 +55,39 @@ export const notificationSubjectColumns = {
   challenge: ['challenge_id'],
   friendship: ['friendship_low_actor_id', 'friendship_high_actor_id'],
   fixture: ['fixture_id', 'notification_lobby_id', 'tab_command_id'],
+  tournament_entry: ['entry_id', 'notification_lobby_id'],
+  tournament_judge: ['tournament_judge_id', 'notification_lobby_id'],
   media_release_request: ['media_release_request_id'],
   media_release: ['media_release_id'],
   media_release_club_ask: ['media_release_club_ask_id'],
   dm_request: ['dm_channel_id'],
+  member_invitation: ['member_invitation_id'],
 } as const satisfies Record<NotificationSubjectKind, readonly string[]>;
 
-/** A row names exactly the subject its kind requires, and no other. */
+/**
+ * A row names exactly the subject its kind requires, and no other. A column
+ * may serve several subjects (Tab's lobby names a fixture's, an entry's and a
+ * judge invitation's), so each column is set exactly for the kinds about any
+ * subject it serves.
+ */
 const subjectCheck = sql.raw(
-  notificationSubjects
-    .flatMap((subject) =>
-      notificationSubjectColumns[subject].map(
-        (column) =>
-          `("kind" in (${kindsAbout(subject)
-            .map((kind) => `'${kind}'`)
-            .join(', ')})) = ("${column}" is not null)`,
+  [
+    ...new Set(
+      notificationSubjects.flatMap(
+        (subject): readonly string[] => notificationSubjectColumns[subject],
       ),
-    )
+    ),
+  ]
+    .map((column) => {
+      const kinds = notificationSubjects
+        .filter((subject) =>
+          (notificationSubjectColumns[subject] as readonly string[]).includes(
+            column,
+          ),
+        )
+        .flatMap(kindsAbout);
+      return `("kind" in (${kinds.map((kind) => `'${kind}'`).join(', ')})) = ("${column}" is not null)`;
+    })
     .join(' and '),
 );
 
@@ -92,7 +111,7 @@ export const watchFanoutKinds = [
  * A stored notification (WATCH-12, ADR 0124). There is no text, result or
  * score column, so an outcome cannot be stored in one: a row says what kind
  * of thing happened and names exactly the subject its kind requires (a
- * Round, a Room invitation, a challenge, a friendship or a Tab fixture), and the words come from the
+ * Round, a Room invitation, a challenge, a friendship, or a Tab fixture, entry or judge invitation), and the words come from the
  * kind when it is read. `actor_id` is who it is about: the followed
  * debater, the inviting host or the challenger. Kept 90 days after read.
  */
@@ -132,6 +151,10 @@ export const notifications = pgTable(
       () => actionHistory.commandId,
       { onDelete: 'cascade' },
     ),
+    /** A tournament entry its host answered, in its lobby (INTAKE-9). */
+    entryId: text('entry_id'),
+    /** An invitation to judge a tournament, in its lobby (INTAKE-8). */
+    tournamentJudgeId: text('tournament_judge_id'),
     /** A media release request, release, or ask to a club (ADR 0151). */
     mediaReleaseRequestId: text('media_release_request_id').references(
       () => mediaReleaseRequests.id,
@@ -150,10 +173,11 @@ export const notifications = pgTable(
       () => messagingDmPairs.channelId,
       { onDelete: 'cascade' },
     ),
-    /** The member's batched email this one is gathered into, if any. */
-    digestId: text('digest_id').references(() => notificationDigests.id, {
-      onDelete: 'set null',
-    }),
+    /** An accepted member invitation; it goes when the invitation does. */
+    memberInvitationId: text('member_invitation_id').references(
+      () => memberInvitations.id,
+      { onDelete: 'cascade' },
+    ),
     readAt: timestampColumn('read_at'),
     createdAt: createdAtColumn(),
     /** When it last reached the member: written, or brought back unread. */
@@ -164,6 +188,9 @@ export const notifications = pgTable(
       .on(table.userId, table.kind, table.roundId)
       .where(sql`${table.roundId} is not null`),
     uniqueIndex('notifications_invitation_once').on(table.roomInvitationId),
+    uniqueIndex('notifications_member_invitation_once').on(
+      table.memberInvitationId,
+    ),
     uniqueIndex('notifications_challenge_once')
       .on(table.userId, table.kind, table.challengeId)
       .where(sql`${table.challengeId} is not null`),
@@ -177,7 +204,6 @@ export const notifications = pgTable(
       .where(sql`${table.readAt} is not null`),
     index('notifications_round_idx').on(table.roundId),
     index('notifications_challenge_idx').on(table.challengeId),
-    index('notifications_digest_idx').on(table.digestId),
     index('notifications_actor_idx').on(table.actorId),
     check('notifications_kind_check', oneOf(table.kind, notificationKinds)),
     uniqueIndex('notifications_friendship_once')
@@ -218,6 +244,32 @@ export const notifications = pgTable(
       table.notificationLobbyId,
     ),
     index('notifications_lobby_idx').on(table.notificationLobbyId),
+    foreignKey({
+      name: 'notifications_entry_lobby_fk',
+      columns: [table.entryId, table.notificationLobbyId],
+      foreignColumns: [entries.id, entries.lobbyId],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'notifications_tournament_judge_lobby_fk',
+      columns: [table.tournamentJudgeId, table.notificationLobbyId],
+      foreignColumns: [tournamentJudges.id, tournamentJudges.lobbyId],
+    }).onDelete('cascade'),
+    // One per person per entry or invitation: a later answer or re-invite
+    // brings the same row back.
+    uniqueIndex('notifications_entry_once')
+      .on(table.userId, table.kind, table.entryId)
+      .where(sql`${table.entryId} is not null`),
+    uniqueIndex('notifications_tournament_judge_once')
+      .on(table.userId, table.kind, table.tournamentJudgeId)
+      .where(sql`${table.tournamentJudgeId} is not null`),
+    index('notifications_entry_idx').on(
+      table.entryId,
+      table.notificationLobbyId,
+    ),
+    index('notifications_tournament_judge_idx').on(
+      table.tournamentJudgeId,
+      table.notificationLobbyId,
+    ),
     index('notifications_tab_command_idx').on(
       table.tabCommandId,
       table.notificationLobbyId,
@@ -245,9 +297,10 @@ export const notifications = pgTable(
     check('notifications_subject_check', subjectCheck),
     check(
       'notifications_actor_check',
-      // These are about a Round, or a tournament fixture, alone: nobody in
-      // particular brought them.
-      sql`(${oneOf(table.kind, ['recording_ready', 'round_started', ...tournamentNotificationKinds, ...mediaReleaseNotificationKinds])}) = (${table.actorId} is null)`,
+      // These are about a Round, or a tournament fixture, entry or judge
+      // invitation, alone: nobody in particular brought them (a spent trial
+      // included).
+      sql`(${oneOf(table.kind, ['recording_ready', 'round_started', 'premium_trial_used', ...tournamentNotificationKinds, ...mediaReleaseNotificationKinds])}) = (${table.actorId} is null)`,
     ),
   ],
 );
@@ -302,49 +355,51 @@ export const notificationFanouts = pgTable(
   ],
 );
 
-export const notificationDigestErrorCodes = [
+export const notificationEmailErrorCodes = [
   'delivery',
   'delivery-unknown',
   'suppressed',
   'recipient-gone',
   'not-owed',
   'unconfigured',
+  // The member had their day's away mail (LAUNCH-11); the inbox still holds it.
+  'daily-ceiling',
 ] as const;
 
 /**
- * One member's batched email (ADR 0144): every emailed notification owed
- * while it is queued links to it, and each one pushes its send back to a
- * quiet time after it, never past a longest wait after the first. An
- * auditable job on the shared mail recipe: claimed under a lease, retried
- * with backoff, ending sent, failed or cancelled. It holds no address or
- * body; at send time it re-reads which of its notifications are unread,
- * still stand and are still wanted by email, and is cancelled `not-owed`
- * when none are. At most one is queued per member; one owed while another
- * is being sent starts the next. `id` is the provider idempotency key.
+ * One email about one notification (LAUNCH-11, amending ADR 0144's digest):
+ * owed when an emailed kind's row is written or brought back, due after its
+ * kind's wait. An auditable job on the shared mail recipe: claimed under a
+ * lease, retried with backoff, ending sent, failed or cancelled. It holds no
+ * address or body; at send time it re-reads whether its notification is
+ * unread, still stands and is still wanted by email, and is cancelled
+ * `not-owed` when not. At most one is queued per notification: a row brought
+ * back while one waits pushes that one back. `id` is the provider
+ * idempotency key. It names its member itself and outlives its notification
+ * (a declined request deletes the row), so the daily ceiling still counts
+ * what was sent; a job whose notification is gone is owed nothing.
  */
-export const notificationDigests = pgTable(
-  'notification_digests',
+export const notificationEmails = pgTable(
+  'notification_emails',
   {
     id: text('id').primaryKey(),
     userId: text('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    /** When its first notification was owed: the longest wait counts from here. */
-    firstOwedAt: timestampColumn('first_owed_at').notNull(),
-    ...mailJobColumns<typeof notificationDigestErrorCodes>(),
+    notificationId: text('notification_id').references(() => notifications.id, {
+      onDelete: 'set null',
+    }),
+    ...mailJobColumns<typeof notificationEmailErrorCodes>(),
   },
   (table) => [
-    uniqueIndex('notification_digests_one_queued')
-      .on(table.userId)
+    uniqueIndex('notification_emails_one_queued')
+      .on(table.notificationId)
       .where(sql`${table.state} = ${listedWord(mailJobStates, 'queued')}`),
-    index('notification_digests_due_idx').on(table.state, table.nextAttemptAt),
-    index('notification_digests_user_idx').on(table.userId, table.completedAt),
-    index('notification_digests_completed_idx').on(table.completedAt),
-    ...mailJobChecks(
-      'notification_digests',
-      table,
-      notificationDigestErrorCodes,
-    ),
+    index('notification_emails_notification_idx').on(table.notificationId),
+    index('notification_emails_user_idx').on(table.userId, table.completedAt),
+    index('notification_emails_due_idx').on(table.state, table.nextAttemptAt),
+    index('notification_emails_completed_idx').on(table.completedAt),
+    ...mailJobChecks('notification_emails', table, notificationEmailErrorCodes),
   ],
 );
 

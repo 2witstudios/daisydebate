@@ -2,6 +2,7 @@ import type { NotificationsStore } from '@daisy/db/stores/notifications';
 import type { Clock } from '@daisy/clock';
 import {
   NOTIFICATIONS_SHELL_RECENT,
+  defaultNotificationChoices,
   notificationPreferencesSchema,
   notificationPresentationSchema,
   notificationShellSchema,
@@ -44,6 +45,15 @@ export const createNotificationsReadRoute = (
     },
   );
 
+/**
+ * The most a preferences body may carry: twice every kind and channel
+ * stated, so the bound follows the catalogue (LAUNCH-11 added emailed
+ * kinds and outgrew a fixed 1 KiB).
+ */
+export const PREFERENCES_BODY_BYTES =
+  2 *
+  JSON.stringify({ version: 2, choices: defaultNotificationChoices }).length;
+
 /** POST /api/notifications/preferences: stores what the member chose (ISSUE-1045). */
 export const createNotificationPreferencesRoute = (
   deps: AccountRouteDeps & {
@@ -55,7 +65,7 @@ export const createNotificationPreferencesRoute = (
     {
       operation: 'notifications.preferences',
       limit: WRITE_LIMIT,
-      maxBodyBytes: 1024,
+      maxBodyBytes: PREFERENCES_BODY_BYTES,
       refusals: [],
     },
     async ({ identity, body }) => {

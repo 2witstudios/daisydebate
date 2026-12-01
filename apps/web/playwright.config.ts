@@ -85,6 +85,8 @@ export const resolveE2EPorts = (env: Env) => {
     mail: app + 2,
     realtime: app + 3,
     feed: app + 4,
+    // The billing browser run's Stripe test world control (LAUNCH-4.8).
+    stripe: app + 5,
   };
 };
 /** The public origin the server is configured with and the browser uses. */
@@ -175,12 +177,15 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], launchOptions: chromiumLaunch },
       testIgnore: [
         '**/analytics-native.e2e.ts',
+        '**/billing-journey.e2e.ts',
+        '**/club-journey.e2e.ts',
         '**/visual.e2e.ts',
         '**/room-launch.e2e.ts',
         '**/ballot.e2e.ts',
         '**/transcript-recovery.e2e.ts',
         '**/round-journeys.e2e.ts',
         '**/attendance.e2e.ts',
+        '**/service-outage.e2e.ts',
         '**/round-media.e2e.ts',
         '**/round-timing-skew.e2e.ts',
         '**/round-media-recovery.e2e.ts',

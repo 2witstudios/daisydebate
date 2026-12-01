@@ -49,7 +49,7 @@ function TrackElement({
   );
 }
 
-/** Named debaters become tiles; a judge has one only on a post-round call, unnamed. */
+/** Named debaters become tiles; a judge has one, unnamed, only while seen: a post-round call, a bench, a raised hand. */
 export function MediaStage({
   view,
   connection,
@@ -175,8 +175,8 @@ export function MediaStage({
             </figure>
           );
         })}
-      {/* A judge joins only a post-round call, by seat and never by name (ADR 0127). */}
-      {(media?.callJudges ?? []).map((judge) => {
+      {/* A judge is seen by seat and never by name: on a post-round call (ADR 0127), and on a bench or holding a hand (ADR 0939). */}
+      {(media?.seenJudges ?? []).map((judge) => {
         const mediaTracks = tracks.filter(
           (track) => track.identity === judge.identity,
         );

@@ -1,5 +1,6 @@
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import { formatStandingSchema } from './format-standing';
+import { interjectionDefaults } from './interjection';
 
 setupRitewayBun();
 
@@ -25,15 +26,10 @@ describe('formatStandingSchema', () => {
             { kind: 'seats', of: { kind: 'judge' }, from: 1, to: 3 },
             { kind: 'segments', added: ['X'], removed: [], changed: [] },
             {
-              kind: 'points-of-information',
-              from: {
-                allowed: true,
-                protectedStartMs: 60_000,
-                protectedEndMs: 60_000,
-                maxDurationMs: 15_000,
-                offerLapseMs: 10_000,
-              },
-              to: { allowed: false },
+              kind: 'interjection',
+              interjection: 'poi',
+              from: interjectionDefaults.poi,
+              to: null,
             },
             {
               kind: 'yield',

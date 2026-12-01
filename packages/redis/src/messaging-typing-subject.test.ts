@@ -1,3 +1,4 @@
+import { virtualClock } from '@daisy/clock/testing';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { expect } from 'bun:test';
 import type { RedisTransport } from './transport';
@@ -44,6 +45,7 @@ function subjectFixture() {
       url: 'redis://127.0.0.1:1',
       namespace: 'test',
       client,
+      waits: virtualClock(),
     }),
     commands,
     own,

@@ -3,6 +3,7 @@ import { virtualClock } from '@daisy/clock/testing';
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import {
   ALERT_THRESHOLDS,
+  BILLING_CLEANUP_OVERDUE_KEY,
   evaluateAlerts,
   readAlertSnapshot,
   runningWorkers,
@@ -18,6 +19,12 @@ setupRitewayBun();
 const NOW = '2026-09-25T12:00:00.000Z';
 
 const baseSnapshot = emptySnapshot(NOW);
+const overdueMark = {
+  userId: 'u2b8ezx0ef3dbmfhhfmcqh1d',
+  step: 'customer-delete',
+  oldestAgeMs: 125 * 60_000,
+  pending: 2,
+} as const;
 
 describe('evaluateAlerts (AUTH-7.7)', () => {
   test('a healthy snapshot with a recent sweep fires no conditions', () => {
@@ -354,6 +361,33 @@ describe('evaluateAlerts (AUTH-7.7)', () => {
     });
   });
 
+  test('an overdue closure cleanup fires billing_cleanup_overdue naming the account and step (LAUNCH-15.3)', () => {
+    assert({
+      given: 'the oldest overdue cleanup marked, and no mark',
+      should:
+        'fire one condition naming the account, the step, how long and how many; and nothing without a mark',
+      actual: [
+        evaluateAlerts({
+          ...baseSnapshot,
+          retentionLastSuccessIso: NOW,
+          billingCleanupOverdue: overdueMark,
+        }),
+        evaluateAlerts({ ...baseSnapshot, retentionLastSuccessIso: NOW }),
+      ],
+      expected: [
+        [
+          {
+            id: 'billing_cleanup_overdue',
+            summary:
+              'Stripe cleanup for account u2b8ezx0ef3dbmfhhfmcqh1d stuck at customer-delete for 125 min (2 overdue)',
+            runbook: 'docs/operations/auth-delivery.md#stripe-cleanup-overdue',
+          },
+        ],
+        [],
+      ],
+    });
+  });
+
   test('every condition names its own runbook anchor', () => {
     const since = new Date(
       instantMs(NOW) - ALERT_THRESHOLDS.unavailableMs - 1,
@@ -400,6 +434,7 @@ describe('readAlertSnapshot (AUTH-7.7)', () => {
       [`alert-mail-shed-${currentBucket - 10}`, '100'],
       [`alert-network-denied-${currentBucket - 1}`, '400'],
       [`alert-network-denied-${currentBucket - 10}`, '9000'],
+      [BILLING_CLEANUP_OVERDUE_KEY, JSON.stringify(overdueMark)],
     ]);
     const redis = { get: async (key: string) => values.get(key) ?? null };
     assert({
@@ -424,7 +459,35 @@ describe('readAlertSnapshot (AUTH-7.7)', () => {
         workers: [],
         mailShed: { count: 22, windowMinutes: 10 },
         networkDenied: { count: 400, windowMinutes: 10 },
+        billingCleanupOverdue: overdueMark,
       },
+    });
+  });
+
+  test('an overdue cleanup marker that does not parse names nothing (LAUNCH-15.3)', async () => {
+    const read = async (value: string) => {
+      const snapshot = await readAlertSnapshot({
+        redis: {
+          get: async (key) =>
+            key === BILLING_CLEANUP_OVERDUE_KEY ? value : null,
+        },
+        clock,
+        local: noLocalOutage,
+        waits: virtualClock(),
+        workers: [],
+      });
+      return snapshot.redisState === 'read'
+        ? snapshot.billingCleanupOverdue
+        : 'unread';
+    };
+    assert({
+      given: 'a marker that is not JSON, and one naming an unknown step',
+      should: 'read neither as an overdue cleanup',
+      actual: [
+        await read('not json'),
+        await read(JSON.stringify({ ...overdueMark, step: 'elsewhere' })),
+      ],
+      expected: [null, null],
     });
   });
 

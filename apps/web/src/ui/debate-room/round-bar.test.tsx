@@ -45,7 +45,10 @@ describe('RoundBar vocabulary', () => {
       should:
         'label the resolution, name the live speech in full, and say which side the viewer is on',
       actual: [
-        view.has('heading', `Resolution ${round.resolution}`, { level: 1 }),
+        view.has('heading', `Resolution: ${round.resolution}`, { level: 1 }),
+        view
+          .all('heading', undefined, { level: 1 })
+          .some((heading) => heading.closest('summary') !== null),
         view
           .within('list', 'Speeches')
           .text('listitem', undefined, { current: 'step' }),
@@ -54,7 +57,7 @@ describe('RoundBar vocabulary', () => {
         ),
         view.has('list', 'Speech order'),
       ],
-      expected: [true, `${live.code} · ${live.name}`, true, true],
+      expected: [true, false, `${live.code} · ${live.name}`, true, true],
     });
   });
 

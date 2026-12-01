@@ -5,7 +5,10 @@ and remove it from pricing/premium. put it behind a feature flag and we'll
 work on it with only some users having access to it"). Builds on
 [ADR 0117](0117-premium-billing.md) (Premium and the allowance) and
 [ADR 0118](0118-release-and-ops-flags.md) (release flags and account
-overrides).
+overrides). Amended by [ADR 0941](0941-premium-launch-offer.md): a free
+account's AI judge is its own trial, on any casual Round, no longer bound to
+the free bot Round. Amended by [ADR 0950](0950-bots-in-interjections.md): a
+second release flag, `bot-interjections`, frozen on the Round the same way.
 
 ## Context
 

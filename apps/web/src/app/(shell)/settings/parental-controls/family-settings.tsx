@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import type { LegalDocument } from '../../../../features/legal/documents';
+import type { LegalDocument } from '../../../../features/legal/legal-document';
 import { guardianNoticeDocument } from '../../../../features/legal/guardian-notices';
 import {
   requestFamilyLobbyPermissions,

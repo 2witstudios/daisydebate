@@ -133,8 +133,8 @@ function fixedOffer(purchase: Purchase, session: Session) {
   );
 }
 /**
- * Premium sells one seat at the current (or, read back, grandfathered)
- * price; a Club sells its seat count at exactly the Club price.
+ * Premium sells one seat at the offer on sale (or, read back, any catalog
+ * offer); a Club sells its seat count at exactly the Club price.
  */
 function soldAt(
   purchase: Purchase,
@@ -208,10 +208,10 @@ function observedSession(session: Session): CheckoutObservation {
 
 /** A Checkout result identifies pending billing work; invoice evidence alone establishes paid access. */
 /**
- * `current` (a session this call creates) must sell exactly the USD 20 offer.
- * `subscribed` (reading back a session that already exists) also accepts the
- * grandfathered offer, so a Checkout opened before the price changed and paid
- * after it still completes (ADR 0146). The frozen price id binds either way.
+ * `current` (a session this call creates) must sell exactly the offer on sale.
+ * `subscribed` (reading back a session that already exists) accepts any
+ * catalog offer, so a Checkout opened before the price changed and paid
+ * after it still completes (DEC-514). The frozen price id binds either way.
  */
 export function normalizeCheckoutSession(
   purchase: Purchase,

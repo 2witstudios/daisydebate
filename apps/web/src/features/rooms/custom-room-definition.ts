@@ -1,7 +1,10 @@
 import { isTwoSided } from '@daisy/protocol/seats';
 import { type FormatDefinition } from '@daisy/protocol/format';
 import { type RoomConfig } from '@daisy/protocol/room';
-import { pointsOfInformationBounds } from '@daisy/protocol/format-settings';
+import {
+  defaultOfferOf,
+  interjectionOfferOf,
+} from '@daisy/protocol/interjection';
 
 /**
  * Who strikes first in a Custom room: a two-sided format's second side, as in
@@ -28,13 +31,13 @@ const customStrike = (
 /**
  * A Custom room owns its definition; its template contributes values, not
  * restrictions. The one exception is an interaction the room's settings have
- * no choice for (a template that forbade points of information or yielding,
+ * no choice for (a template that offered no interjection or forbade yielding,
  * such as Tab's Open conversation): the room forbids it too, so the
  * template's settings commit exactly as chosen.
  */
 export function customRoomDefinition(
   definition: FormatDefinition,
-  config: Pick<RoomConfig, 'pointsOfInformation' | 'yielding'>,
+  config: Pick<RoomConfig, 'interjections' | 'yielding'>,
 ): FormatDefinition {
   return {
     ...definition,
@@ -59,10 +62,18 @@ export function customRoomDefinition(
           : null,
       resolutionDraw: customStrike(definition.sides),
       interaction: {
-        pointsOfInformation:
-          config.pointsOfInformation === null
-            ? null
-            : pointsOfInformationBounds,
+        // Each kind the settings choose for keeps its structure, its timings
+        // opened to Daisy's bounds (INTJ-1),
+        // or the default one where the template offered none of it.
+        interjections: config.interjections.map(({ kind }) => {
+          const offered =
+            definition.configurable.interaction.interjections.find(
+              (offer) => offer.kind === kind,
+            );
+          return offered === undefined
+            ? defaultOfferOf(kind, definition)
+            : interjectionOfferOf(offered);
+        }),
         yield:
           config.yielding === null
             ? null

@@ -169,6 +169,23 @@ export function roundDebaterMessages(input: {
         readonly heard: boolean;
       }
   );
+  /**
+   * A restarted speech (BOTI-5): the seat already said part of this
+   * segment, and continues it from after its last complete sentence.
+   */
+  readonly continuation?: boolean;
+  /**
+   * A point of information's one sentence (BOTI-3, BOTI-4) instead of the
+   * segment's own turn: an opponent's question to the speaker, or the
+   * speaker's reply to the point it took from `holder`.
+   */
+  readonly point?:
+    | { readonly line: 'question'; readonly maxWords: number }
+    | {
+        readonly line: 'reply';
+        readonly maxWords: number;
+        readonly holder: { readonly side: SideKey; readonly slot: number };
+      };
   readonly transcript: readonly {
     readonly side: SideKey;
     readonly slot: number;
@@ -185,8 +202,12 @@ export function roundDebaterMessages(input: {
         `[${line.segment}; ${line.side} seat ${line.slot}; ${line.interrupted ? 'cut off' : line.complete ? 'complete' : 'incomplete capture'}] ${line.text}`,
     )
     .join('\n');
-  const task =
-    segment.type === 'cross_ex'
+  const { point } = input;
+  const task = point
+    ? point.line === 'question'
+      ? `The ${segment.label} (${segment.name}) belongs to the other side, and you offer a point of information. Ask the speaker one pointed question about what they just argued, in one sentence of at most ${point.maxWords} words. Ask only the question.`
+      : `You accepted a point of information from ${point.holder.side} seat ${point.holder.slot} during your own ${segment.label} (${segment.name}). Answer the point they just made in one sentence of at most ${point.maxWords} words, then your speech resumes. Never invent what they said.`
+    : segment.type === 'cross_ex'
       ? crossExaminationTask({
           asks: segment.side === input.side,
           turn: segment.turn,
@@ -194,7 +215,9 @@ export function roundDebaterMessages(input: {
           durationMs: segment.durationMs,
           difficulty: input.difficulty,
         })
-      : `Deliver the ${segment.label} (${segment.name}). Fit the remaining ${segment.durationMs} milliseconds, at most ${wordBudget(segment.durationMs)} spoken words. Build your side and directly address the actual opposing arguments. ${SPEECH_GOALS[segment.name] ?? ''} Follow the speech position: constructive presents the case; rebuttals rebuild and crystallize; final speeches introduce no new arguments.`;
+      : input.continuation
+        ? `You were cut off while delivering the ${segment.label} (${segment.name}): the lines of it you already said are in the captured evidence under ${segment.name} and your seat. Continue the same speech from after your last complete sentence, without repeating any of it. Fit the remaining ${segment.durationMs} milliseconds, at most ${wordBudget(segment.durationMs)} spoken words.`
+        : `Deliver the ${segment.label} (${segment.name}). Fit the remaining ${segment.durationMs} milliseconds, at most ${wordBudget(segment.durationMs)} spoken words. Build your side and directly address the actual opposing arguments. ${SPEECH_GOALS[segment.name] ?? ''} Follow the speech position: constructive presents the case; rebuttals rebuild and crystallize; final speeches introduce no new arguments.`;
   return [
     {
       role: 'system',

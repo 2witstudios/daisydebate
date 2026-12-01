@@ -148,3 +148,104 @@ for (const framesLost of [false, true])
       });
     });
   });
+
+test('only a claim that changes the epoch records a capture lapse (LAUNCH-8.9a, ADR 0973)', async () => {
+  await withClaimedCapture(async (f, capture) => {
+    const expire = () =>
+      f.sql`update media_worker_leases set expires_at=clock_timestamp()-interval '1 second' where session_id=${capture.lease.sessionId}`;
+    const lapses = async () =>
+      Number(
+        (
+          (await f.sql`select count(*)::int n from media_capture_lapses where session_id=${capture.lease.sessionId}`) as {
+            n: number;
+          }[]
+        )[0]!.n,
+      );
+    const claimed = await lapses();
+    await expire();
+    await capture.store.claimMediaWorkerLease({
+      ...capture.lease,
+      leaseMs: 15000,
+      expectedEpoch: 1,
+    });
+    const reinstated = await lapses();
+    await expire();
+    await capture.store.claimMediaWorkerLease({
+      ...capture.lease,
+      workerId: createId(),
+      leaseMs: 15000,
+    });
+    assert({
+      given:
+        'a first claim, then its own worker reinstating the epoch after expiry, then a takeover after expiry',
+      should:
+        'record the first claim and the takeover as lapses, never the ride-through',
+      actual: { claimed, reinstated, takenOver: await lapses() },
+      expected: { claimed: 1, reinstated: 1, takenOver: 2 },
+    });
+  });
+});
+
+test('a lapse after a graceful release starts at the release (ADR 0973)', async () => {
+  await withClaimedCapture(async (f, capture) => {
+    // The worker last renewed 4 s ago, then lets go now.
+    await f.sql`update media_worker_leases set renewed_at=clock_timestamp()-interval '4 seconds' where session_id=${capture.lease.sessionId}`;
+    await capture.store.releaseMediaWorkerLease({
+      ...capture.lease,
+      epoch: 1,
+    });
+    const [lease] = (await f.sql`
+      select renewed_at >= expires_at as "releasedHeld" from media_worker_leases
+      where session_id=${capture.lease.sessionId}`) as {
+      releasedHeld: boolean;
+    }[];
+    await capture.store.claimMediaWorkerLease({
+      ...capture.lease,
+      workerId: createId(),
+      leaseMs: 15000,
+    });
+    const [latest] = (await f.sql`
+      select (lapsed_to - lapsed_from) < interval '3 seconds' as "fromRelease"
+      from media_capture_lapses where session_id=${capture.lease.sessionId}
+      order by lapsed_to desc limit 1`) as { fromRelease: boolean }[];
+    assert({
+      given:
+        'a worker that last renewed 4 s before it released, then a successor claim',
+      should:
+        'record the release as its last hold, so the lapse starts there, not 4 s earlier',
+      actual: {
+        releasedHeld: lease!.releasedHeld,
+        fromRelease: latest!.fromRelease,
+      },
+      expected: { releasedHeld: true, fromRelease: true },
+    });
+  });
+});
+
+test('a release reaching an expired lease keeps its last renewal (ADR 0973)', async () => {
+  await withClaimedCapture(async (f, capture) => {
+    // Renewed 20 s ago, run out 5 s ago: the worker's renewals went unanswered.
+    // The takeover's lapse is the latest to end; the first claim's ended at once.
+    await f.sql`update media_worker_leases set renewed_at=clock_timestamp()-interval '20 seconds', expires_at=clock_timestamp()-interval '5 seconds' where session_id=${capture.lease.sessionId}`;
+    await capture.store.releaseMediaWorkerLease({
+      ...capture.lease,
+      epoch: 1,
+    });
+    await capture.store.claimMediaWorkerLease({
+      ...capture.lease,
+      workerId: createId(),
+      leaseMs: 15000,
+    });
+    const [latest] = (await f.sql`
+      select (lapsed_to - lapsed_from) >= interval '19 seconds' as "fromRenewal"
+      from media_capture_lapses where session_id=${capture.lease.sessionId}
+      order by lapsed_to desc limit 1`) as { fromRenewal: boolean }[];
+    assert({
+      given:
+        'a release that arrives after its own lease ran out, then a takeover',
+      should: 'start the lapse at the last renewal, never at the run-out',
+      actual: latest!.fromRenewal,
+      expected: true,
+    });
+  });
+});

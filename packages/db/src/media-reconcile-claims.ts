@@ -1,4 +1,5 @@
 import { instantMs } from '@daisy/clock';
+import { interjectionPolicySchema } from '@daisy/protocol/interjection';
 import { z } from 'zod';
 import { roundSourceVoided } from './round-source-state';
 import { createAppError } from '@daisy/errors';
@@ -45,7 +46,7 @@ const activeSessionRow = z.object({
   countdown_ms: z.int(),
   segment_total: z.int(),
   prep_budget_ms: z.int().nullable(),
-  poi_max_ms: z.int().nullable(),
+  interjections: z.array(interjectionPolicySchema).nullable(),
   last_sequence: z.int().nullable(),
   last_started_at: z.date().nullable(),
   last_ended_at: z.date().nullable(),
@@ -61,7 +62,7 @@ const clockFactsOf = (row: ActiveSessionRow) => ({
   countdownMs: row.countdown_ms,
   segmentTotal: row.segment_total,
   prepBudgetMs: row.prep_budget_ms,
-  pointMaxMs: row.poi_max_ms,
+  interjections: row.interjections ?? [],
   checkpoint: row.runtime_state,
   segmentCount: row.last_sequence === null ? 0 : row.last_sequence + 1,
   lastSegment:
@@ -321,7 +322,7 @@ export function createMediaReconcileClaims(deps: {
           (r.rules_snapshot->>'countdownMs')::int as countdown_ms,
           jsonb_array_length(r.rules_snapshot->'segments') as segment_total,
           (r.rules_snapshot#>>'{inRoundPrep,budgetMsPerSide}')::int as prep_budget_ms,
-          (r.rules_snapshot#>>'{interaction,pointsOfInformation,maxDurationMs}')::int as poi_max_ms,
+          r.rules_snapshot#>'{interaction,interjections}' as interjections,
           last.sequence as last_sequence,
           last.started_at as last_started_at,
           last.ended_at as last_ended_at,

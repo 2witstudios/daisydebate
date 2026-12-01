@@ -9,6 +9,8 @@ import {
   deadlineCell,
   summarizeServerLog,
 } from './floor-driver/report';
+import { hostWaits } from '@daisy/worker/host';
+import { createLiveRounds } from './floor-driver/live-rounds';
 import { driveRound } from './floor-driver/round-driver';
 import { startSystemSampler } from './floor-driver/system-sampler';
 import {
@@ -65,8 +67,8 @@ const member = async () => {
 };
 const pair = async () =>
   [
-    { session: await member(), side: affirmativeSide },
-    { session: await member(), side: negativeSide },
+    { session: await member(), placement: affirmativeSide },
+    { session: await member(), placement: negativeSide },
   ] as const;
 
 // Sign-up is sequential so its rate limits do not count against the cell.
@@ -84,34 +86,70 @@ const samplesMs: number[] = [];
 const failures: string[] = [];
 let missed = 0;
 let rounds = 0;
-const enough = () =>
-  samplesMs.length + missed >= args.deadlines || Date.now() >= stopAt;
+// Every pair's first Room is created `rampMs` after the one before, as hosts
+// arriving would, and the barrier waits for that ramp plus a margin. The
+// window is stamped on the wall clock the server's floor_moved lines carry.
+const live = createLiveRounds({
+  n: args.n,
+  barrierMs: args.n * args.rampMs + args.barrierMarginMs,
+  now: Date.now,
+  waits: hostWaits,
+});
+/**
+ * Past the barrier each Round keeps its arrival phase within one boundary's
+ * cadence, so yields and instants stay spread as the hosts' arrivals were,
+ * not one burst of N; `--ramp-ms 0` measures that burst instead.
+ */
+const cadenceMs = args.holdMs + args.countdownMs;
+const measureFrom = (at: number) => async () => {
+  await live.barrier();
+  if (live.measuring() && cadenceMs > 0)
+    await hostWaits.sleep((at * args.rampMs) % cadenceMs);
+};
+const enough = () => {
+  const done =
+    samplesMs.length + missed >= args.deadlines || Date.now() >= stopAt;
+  if (done) live.stop();
+  return done;
+};
 const sampler = startSystemSampler(target.databaseUrl);
 const progress = setInterval(() => {
   process.stderr.write(
-    `${Math.round((Date.now() - startedAt) / 1000)}s deadlines=${samplesMs.length} missed=${missed} rounds=${rounds} failures=${failures.length}\n`,
+    `${Math.round((Date.now() - startedAt) / 1000)}s live=${live.current()} peak=${live.summary().live.max} measuring=${live.measuring()} deadlines=${samplesMs.length} missed=${missed} rounds=${rounds} failures=${failures.length}${failures.length ? ` last=${failures.at(-1)}` : ''}\n`,
   );
 }, 30_000);
-const loop = async (seats: (typeof pairs)[number]) => {
+/** Before a pair starts again after a failed Round. */
+const FAILURE_PAUSE_MS = 5_000;
+const loop = async (seats: (typeof pairs)[number], at: number) => {
+  await hostWaits.sleep(at * args.rampMs);
   while (!enough()) {
     rounds += 1;
     const failure = await driveRound({
       seats,
       target,
       args,
-      speeches: speechesFor(
-        Math.ceil((args.deadlines - samplesMs.length) / args.n),
-      ),
+      // Enough for the whole cell, so no Round ends inside the window.
+      speeches: speechesFor(args.deadlines),
+      live: {
+        opened: live.opened,
+        closed: live.closed,
+        measureFrom: measureFrom(at),
+      },
       shouldStop: enough,
-      deadline: (ms) => samplesMs.push(ms),
+      deadline: (ms) => {
+        if (live.measuring()) samplesMs.push(ms);
+      },
       miss: () => {
-        missed += 1;
+        if (live.measuring()) missed += 1;
       },
     });
     if (failure) {
       failures.push(failure);
       if (failures.length > args.n * 5)
         throw new Error(`Too many Round failures: ${failure}`);
+      // As a host would, not at once: an instant retry only feeds the lane
+      // that refused it and spends the account's Room creation budget.
+      await hostWaits.sleep(FAILURE_PAUSE_MS);
     }
   }
 };
@@ -132,15 +170,22 @@ const control = controlPair
             seats: controlPair,
           }),
       },
+      // Waits and measures with the cell, so both compare the same load;
+      // it is not one of the N.
+      live: { opened: () => {}, closed: () => {}, measureFrom: live.barrier },
       shouldStop: enough,
-      deadline: (ms) => browserMs.push(ms),
+      deadline: (ms) => {
+        if (live.measuring()) browserMs.push(ms);
+      },
       miss: () => {
-        browserMissed += 1;
+        if (live.measuring()) browserMissed += 1;
       },
     })
   : null;
 const loops = await Promise.allSettled(pairs.map(loop));
+live.stop();
 clearInterval(progress);
+const { live: liveAtOnce, window } = live.summary();
 const controlFailure = control ? await control : null;
 const system = await sampler.stop();
 await client.close();
@@ -166,7 +211,9 @@ const report = {
     required: args.deadlines,
     samplesMs,
     missed,
+    live: liveAtOnce,
   }),
+  window,
   rounds,
   elapsedSeconds: Math.round((Date.now() - startedAt) / 1000),
   roundFailures: failures,
@@ -176,7 +223,7 @@ const report = {
   httpRefusalsSeen: Object.fromEntries(httpRefusals),
   system,
   server: target.serverLogs.length
-    ? summarizeServerLog(readLogs())
+    ? summarizeServerLog(readLogs(), window)
     : 'not available: no FLOOR_SERVER_LOGS',
   control: controlPair
     ? {

@@ -119,45 +119,83 @@ test('below the seats in use the form asks exactly who gives up a seat', () => {
   });
 });
 
-test('before a first payment the club goes to Checkout; a return says seats are being confirmed', () => {
+test('before a first payment the club goes to Checkout at the seats it chose; a return confirms itself (LAUNCH-19.3, LAUNCH-19.4)', () => {
   const none = {
     ...plan,
     state: 'none' as const,
     seatCount: 0,
+    seatsUsed: 0,
+    lowestSeatCount: 1,
+    chosenSeatCount: 6,
     monthlyTotalMinor: 0,
     renewsAt: null,
   };
-  const view = renderAccessible(
-    <ClubBillingPage
-      view={{
-        ...billingView,
-        plan: none,
-        invoices: [],
-        portalAvailable: false,
-      }}
-      seating={{ ...seatsView, plan: none, seats: [], invitations: [] }}
-      returned
-      action={noAction}
-      now="2026-11-16T00:00:00.000Z"
-    />,
-  );
+  const page = (
+    over: Partial<typeof none> | { state: 'starting' },
+    returned: boolean,
+    purchaseAvailable = true,
+  ) => {
+    const shown = { ...none, ...over };
+    return renderAccessible(
+      <ClubBillingPage
+        view={{
+          ...billingView,
+          plan: shown,
+          invoices: [],
+          portalAvailable: false,
+          purchaseAvailable,
+        }}
+        seating={{ ...seatsView, plan: shown, seats: [], invitations: [] }}
+        returned={returned}
+        action={noAction}
+        now="2026-11-16T00:00:00.000Z"
+      />,
+    );
+  };
+  const unpaid = page({}, false);
   assert({
-    given: 'an unpaid club returning from Checkout',
+    given: 'an unpaid club whose last Checkout chose 6 seats',
     should:
-      'say the seats are being confirmed and offer Checkout, not a seat change',
+      'offer Checkout again at 6 seats, never a seat change, and no $0 tab',
     actual: [
-      view.text('status').includes('Your seats are being confirmed.'),
-      view
+      unpaid
         .get('button', 'Continue to checkout')
         .closest('form')
         ?.getAttribute('action'),
-      view.textContent().includes('Change seats'),
+      (unpaid.get('spinbutton', 'Seats') as HTMLInputElement).defaultValue,
+      unpaid.textContent().includes('Change seats'),
+      unpaid.textContent().includes('Billing · $0'),
     ],
     expected: [
-      true,
       '/api/clubs/cccccccccccccccccccccccc/billing/checkout',
+      '6',
+      false,
       false,
     ],
+  });
+  const returned = page({}, true);
+  const starting = page({ state: 'starting' }, false);
+  assert({
+    given:
+      'a return from Checkout, and a plan whose first invoice is unverified',
+    should:
+      'say the purchase is being checked, re-read itself, and offer no second Checkout',
+    actual: [returned, starting].map((view) => [
+      view.text('status').includes('Your purchase is being checked.'),
+      view.textContent().includes('Continue to checkout'),
+    ]),
+    expected: [
+      [true, false],
+      [true, false],
+    ],
+  });
+  assert({
+    given: 'an unpaid club where Club seats cannot be bought',
+    should: 'say so plainly rather than show nothing',
+    actual: page({}, false, false)
+      .textContent()
+      .includes('Club seats cannot be bought right now.'),
+    expected: true,
   });
   assert({
     given: 'the purchase-pending notice',
@@ -166,5 +204,65 @@ test('before a first payment the club goes to Checkout; a return says seats are 
       .text('status')
       .includes('Your purchase is being checked.'),
     expected: true,
+  });
+});
+
+test('a paid club lets its waiting manager in, and hides what only a member can change (ADR 0974)', () => {
+  const page = (waiting: boolean) =>
+    renderAccessible(
+      <ClubBillingPage
+        view={billingView}
+        seating={seatsView}
+        action={noAction}
+        now="2026-11-16T00:00:00.000Z"
+        waiting={waiting}
+      />,
+    );
+  const waiting = page(true);
+  const admitted = page(false);
+  assert({
+    given: 'the manager of a paid club, waiting at the gate and then admitted',
+    should:
+      'offer Enter Daisy (posting to the club admission) only while waiting, and Change seats only once admitted',
+    actual: [
+      waiting
+        .get('button', 'Enter Daisy')
+        .closest('form')
+        ?.getAttribute('action'),
+      waiting.textContent().includes('Change seats'),
+      admitted.has('button', 'Enter Daisy'),
+      admitted.textContent().includes('Change seats'),
+    ],
+    expected: [
+      '/api/clubs/cccccccccccccccccccccccc/admission',
+      false,
+      false,
+      true,
+    ],
+  });
+});
+
+test('a pending-purchase notice never stops a starting plan from confirming itself', () => {
+  const starting = { ...plan, state: 'starting' as const };
+  const view = renderAccessible(
+    <ClubBillingPage
+      view={{ ...billingView, plan: starting, invoices: [] }}
+      seating={{ ...seatsView, plan: starting }}
+      action={noAction}
+      now="2026-11-16T00:00:00.000Z"
+      notice="purchase-pending"
+    />,
+  );
+  assert({
+    given:
+      'a retried Checkout answered purchase-pending while the plan is starting',
+    should:
+      'show the self-confirming notice once, which re-reads the page, and no second Checkout',
+    actual: [
+      view.all('status').length,
+      view.text('status').includes('Your purchase is being checked.'),
+      view.textContent().includes('Continue to checkout'),
+    ],
+    expected: [1, true, false],
   });
 });

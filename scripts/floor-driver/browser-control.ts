@@ -13,7 +13,7 @@ export async function openBrowserSeats(input: {
   readonly profile: 'live' | 'held';
   readonly seats: readonly {
     readonly session: HttpSession;
-    readonly side: SideKey;
+    readonly placement: SideKey;
   }[];
 }) {
   const web = resolve(import.meta.dir, '../../apps/web');
@@ -30,8 +30,8 @@ export async function openBrowserSeats(input: {
       roundId: input.roundId,
       profile: input.profile,
       seats: input.seats.map((seat) => ({
-        // The browser child still names a seat's side `role`.
-        role: seat.side,
+        // The browser child names the placement `role`, and keys identities by it.
+        role: seat.placement,
         cookies: seat.session.cookies(),
       })),
     }),

@@ -80,7 +80,12 @@ test('the host invites from a header dialog that stays open, and the invited mem
 
     // RID-2, RID-5: a refusal is read in the open dialog, the name and the
     // seat kind chosen are kept, and focus is back on the field.
-    const judge = dialog.getByRole('radio', { name: 'Judge' });
+    // The invite-by-username form: the dialog also offers a member invitation
+    // to someone not on Daisy yet, with its own seat choice (LAUNCH-13.8).
+    const byUsername = dialog.locator('form').filter({
+      has: page.getByRole('textbox', { name: 'Username' }),
+    });
+    const judge = byUsername.getByRole('radio', { name: 'Judge' });
     await judge.check();
     await inviteByKeyboard(page, 'nobody-by-this-name');
     await expect(dialog.getByRole('status')).toHaveText(
@@ -101,7 +106,7 @@ test('the host invites from a header dialog that stays open, and the invited mem
 
     // RID-2, RID-3, RID-5: sent; the notice and the pending entry show in
     // the dialog, the field empties for the next name, the button counts.
-    await dialog.getByRole('radio', { name: 'Debater' }).check();
+    await byUsername.getByRole('radio', { name: 'Debater' }).check();
     await inviteByKeyboard(page, guest.username);
     await expect(
       dialog.getByText(

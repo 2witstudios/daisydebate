@@ -35,6 +35,7 @@ describe('ProfilePage markup', () => {
           memberSince: '2026-09-14T00:00:00.000Z',
           closed: false,
           premium: false,
+          finishedAny: true,
           me: false,
           record: { wins: 3, losses: 1 },
           history: [

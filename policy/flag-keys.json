@@ -70,6 +70,13 @@
       "kind": "release",
       "owner": "Bot debaters (@2witstudios)",
       "taskCode": "BCS-1"
+    },
+    {
+      "key": "bot-interjections",
+      "retired": false,
+      "kind": "release",
+      "owner": "Bot debaters (@2witstudios)",
+      "taskCode": "BOTI-6"
     }
   ]
 }

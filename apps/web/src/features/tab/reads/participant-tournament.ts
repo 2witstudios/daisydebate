@@ -1,3 +1,4 @@
+import { isEntryLive } from '@daisy/protocol/lobby';
 import { eventFixtureAudiences } from '../event-room-direction';
 import { shownName, showTournamentEntrant } from '../shown-entrant';
 import { isOpenRoomStatus } from '@daisy/protocol/room-contract';
@@ -159,6 +160,40 @@ export async function readParticipantTournament(
     },
     async (facts, schedule, readFixtures, eventSettings, fixtureAudience) => {
       const audience = tournamentAudience(facts, principal);
+      const judgeInvitation =
+        facts.judge?.status === 'invited'
+          ? { tournamentJudgeId: facts.judge.id }
+          : null;
+      // A member with their own business here (an invitation to answer, an
+      // entry they are in or made) who may not read the tournament sees only
+      // its name and that business: where the notice about it opens.
+      const ownBusiness =
+        judgeInvitation !== null ||
+        facts.enrolled.length > 0 ||
+        facts.submitted.length > 0;
+      if (
+        audience &&
+        ownBusiness &&
+        !round &&
+        (!audience.canRead ||
+          (!audience.host && facts.tournament.status === 'draft'))
+      )
+        return {
+          id: facts.lobby.id,
+          name: facts.lobby.name,
+          handle: facts.lobby.handle,
+          status: facts.tournament.status,
+          host: false,
+          tournamentReadable: false,
+          entries: facts.enrolled,
+          submitted: facts.submitted,
+          registration: [],
+          judgeInvitation,
+          actorId,
+          schedule: [],
+          ownRooms: [],
+          selected: null,
+        };
       if (
         !audience ||
         (!audience.canRead && !round) ||
@@ -294,7 +329,10 @@ export async function readParticipantTournament(
         for (const row of uniqueEvents.values()) {
           if (
             row.entryKind !== 'person' ||
-            facts.enrolled.some((entry) => entry.eventId === row.eventId)
+            facts.enrolled.some(
+              (entry) =>
+                entry.eventId === row.eventId && isEntryLive(entry.status),
+            )
           )
             continue;
           const configuration = await eventSettings(row.eventId);
@@ -323,7 +361,9 @@ export async function readParticipantTournament(
         host: audience.host,
         tournamentReadable: audience.canRead,
         entries: facts.enrolled,
+        submitted: facts.submitted,
         registration,
+        judgeInvitation,
         actorId,
         schedule: rows,
         ownRooms,

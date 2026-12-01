@@ -18,12 +18,18 @@ export const roundCommandTypes = [
   'yield',
   /** Issued only before points of information replaced it (INTX-16): its rows stay as history. */
   'interrupt',
-  /** A speech's points of information (INTX-13..15). */
+  /** Issued only before interjections replaced them (INTJ-12): their rows stay as history. */
   'offer_poi',
   'withdraw_poi',
   'accept_poi',
   'decline_poi',
   'end_poi',
+  /** Every kind of interjection: a point, a bench question, a raised hand (INTJ-3). */
+  'request_floor',
+  'withdraw_request',
+  'grant_floor',
+  'decline_requests',
+  'end_interjection',
   'forfeit',
   /** A competitor leaving a Round no forfeit ends (TAB-6.8). */
   'leave',

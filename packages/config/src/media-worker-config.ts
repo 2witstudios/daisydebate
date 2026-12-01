@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { mediaWorkerSecret } from './credentials';
 import { secret } from './secrets';
-import { databaseUrl } from './urls';
+import { databaseUrl, parsedUrl } from './urls';
+import { refusedConfiguration } from './configuration-problems';
 
 /**
  * `apps/media-worker` (ADR 0053, VIDEO-3.10): its own least-privilege
@@ -32,7 +33,7 @@ const mediaWorkerConfigSchema = z
         message: 'Production requires HTTPS',
       });
     if (
-      new URL(config.MEDIA_WORKER_DATABASE_URL).password.endsWith(
+      parsedUrl(config.MEDIA_WORKER_DATABASE_URL)?.password.endsWith(
         'loopback-only',
       )
     )
@@ -49,8 +50,6 @@ export function readMediaWorkerConfig(
 ): MediaWorkerConfig {
   const result = mediaWorkerConfigSchema.safeParse(env);
   if (!result.success)
-    throw new Error(
-      `Invalid media worker configuration: ${result.error.issues.map((issue) => issue.path.join('.')).join(', ')}`,
-    );
+    throw refusedConfiguration('media worker', result.error.issues, env);
   return result.data;
 }

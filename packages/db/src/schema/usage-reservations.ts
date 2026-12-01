@@ -1,13 +1,6 @@
 import { listedWord } from '../lifecycle-sql';
 import { sql } from 'drizzle-orm';
-import {
-  boolean,
-  check,
-  index,
-  pgTable,
-  text,
-  uniqueIndex,
-} from 'drizzle-orm/pg-core';
+import { check, index, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
 import {
   usageKinds,
   usageSourceSchema,
@@ -19,8 +12,8 @@ import { rounds } from './rounds';
 
 /**
  * One allowance ledger, separate from each provider job's execution evidence.
- * Attribution is immutable at admission. Source/period and a released original
- * free binding survive terminal work; replay never creates new dispatch authority.
+ * Attribution is immutable at admission. Source/period survive terminal work;
+ * replay never creates new dispatch authority.
  */
 export const usageReservations = pgTable(
   'usage_reservations',
@@ -38,10 +31,6 @@ export const usageReservations = pgTable(
     reservedAt: timestampColumn('reserved_at')
       .notNull()
       .default(sql`clock_timestamp()`),
-    /** Immutable identity of the original free bot Round, including after a refund. */
-    bindsFreeJudge: boolean('binds_free_judge').notNull().default(false),
-    /** DEC-367 retires only a proven-undispatched abandoned bundle atomically. */
-    bindingReleasedAt: timestampColumn('binding_released_at'),
   },
   (table) => [
     uniqueIndex('usage_reservations_actor_round_kind_unique').on(
@@ -123,18 +112,6 @@ export const usageReservations = pgTable(
           and isfinite((${table.source}->>'startsAt')::timestamptz) and isfinite((${table.source}->>'endsAt')::timestamptz)
           and (${table.source}->>'startsAt')::timestamptz < (${table.source}->>'endsAt')::timestamptz), false)`,
     ),
-    check(
-      'usage_reservations_binding_check',
-      sql`
-      (not ${table.bindsFreeJudge} or (${table.kind}=${listedWord(usageKinds, 'ai_round')} and ${table.source}->>'kind'='lifetime')) and
-      (${table.bindingReleasedAt} is null or (${table.bindsFreeJudge} and ${table.state}->>'kind'='released'
-        and ${table.bindingReleasedAt}>=${table.reservedAt}))`,
-    ),
-    uniqueIndex('usage_reservations_free_binding_unique')
-      .on(table.actorId)
-      .where(
-        sql`${table.bindsFreeJudge} and ${table.bindingReleasedAt} is null`,
-      ),
     jsonbIsObject('usage_reservations', table.source),
     jsonbIsObject('usage_reservations', table.state),
     index('usage_reservations_round_idx').on(table.roundId),

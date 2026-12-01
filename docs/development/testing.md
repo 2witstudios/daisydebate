@@ -364,6 +364,22 @@ standard technique since Playwright has no native browser-zoom control).
 Real-device rows (Safari/iOS, Chrome/Android, a roaming security key) are
 owner-recorded pre-release evidence, never emulated.
 
+The launch loop (LAUNCH-12) is scanned beyond auth, inside the journeys that
+already reach each screen, so no Round is played only to scan it: Room
+sign-up (`room-sign-up`), the Lobby, a Room and its seat taken from the
+keyboard (`launch-loop-accessibility`), the debater's room in prep, a speech
+with points open, cross-examination and after a forfeit
+(`round-commands`), the judging window and the result (`mvp-journey`),
+Round analysis and its upgrade panel (`round-analysis`), billing and a
+Room's locked features (`billing-native`, `billing-locked`), Pricing, and
+Messages with a request and a conversation (`launch-loop-accessibility`,
+`dm-consent`). A state that lasts seconds (a point offered or held) is
+proven by what the room says (`e2e/support/round-voice.ts` reads the
+`RoundAnnouncer` region) and its roles, not by a scan that can outlast it.
+`launch-loop-accessibility.e2e.ts` also checks the roundless screens at 200
+percent effective zoom (640 px) and, with reduced motion emulated, that no
+animation or transition is still running after a hover.
+
 ## Styling safeguards and visual parity
 
 Styling is token-locked Tailwind v4 (ADR 0028). Every rule fails
@@ -392,7 +408,8 @@ app shell frame) and settings, the WAIT-4.6 age step, and the AUTH-4.7
 sign-in and email-change confirm pages. A surface keeps a baseline only when it rarely changes on
 purpose and a purely visual regression there would matter; surfaces under
 active design have none. Baselines are Linux-only: fonts render
-differently elsewhere. CI runs on Linux natively. On any other host the
+differently elsewhere. CI runs on Linux natively, on every PR, main push and
+nightly run. On any other host the
 `visual` Playwright project is excluded until a Linux browser is provided:
 
 ```sh
@@ -680,7 +697,9 @@ cascades into browser reds.
   qualification below on every project plus Isolated Room Launch. A red run
   on main gets an owner at once, who fixes forward or reverts, and nothing
   else merges until it is green.
-- **Projects.** `e2e.yml` passes `--project=chromium` on PRs and main pushes. The
+- **Projects.** `e2e.yml` passes `--project=chromium --project=visual` on PRs
+  and main pushes, so a PR that moves a baseline fails before it merges
+  (ISSUE-1617); rebaseline it on the PR as under "Visual parity". The
   nightly scheduled run on main runs every project
   (chromium, chromium-mobile, firefox, webkit, webkit-mobile and visual) and
   posts a failure to the drive's Incidents channel.
@@ -688,21 +707,41 @@ cascades into browser reds.
   (`launch-1` to `launch-5`), each on its own machine, slot and stack. The
   shards are cut by `PWTEST_SHARD_WEIGHTS` in `e2e.yml`, test counts chosen
   from measured test minutes; re-measure them when a Launch file or test is
-  added.
+  added. The weights must add up to the suite's test count, which
+  `scripts/browser-gates.test.ts` pins: weights one short move every shard
+  boundary by a test, so a journey that ran warm becomes a shard's first and
+  pays the server's and the browser's cold start (FAST-11).
+- **Outages of Daisy's own services.** `service-outage.e2e.ts` runs on the
+  Launch harness on every PR: web, realtime and the capture worker are
+  SIGKILLed mid-Round (`kill-web`, `kill-realtime`, `kill-capture` on the
+  control socket) and started again, and Redis is severed, stalled and
+  emptied through a relay the harness owns (`sever-redis`, `stall-redis`,
+  `restore-redis`, `flush-redis`). The Round must be held and resumed (web)
+  or untouched (realtime, Redis, capture). The database case is an
+  integration suite, `apps/web/integration/round-control-outage.integration.ts`,
+  through `fault-proxy.ts`; that a capture outage is the platform's loss is
+  `packages/db/integration/capture-coverage.integration.ts`. The owner's staging drills are
+  [failure drills](../operations/failure-drills.md).
 - **Drills.** The nightly run adds three cohorts on the Launch harness: node
   kill (`bun drill:node-kill`, disposable local nodes), first word
   (`bun drill:first-word`, on the local OpenRouter stub) and bot Freestyle
-  (`bun drill:bot-freestyle`, real OpenRouter). The two speech drills voice
+  (`bun drill:bot-freestyle`, real OpenRouter, points of information on with
+  `bot-interjections` granted, ADR 0950). The two speech drills voice
   their human speakers with espeak-ng (`brew install espeak-ng` on macOS).
   Bot Freestyle runs only when the repository secret `E2E_OPENROUTER_API_KEY`
   is set; without it the job passes and reports "not run: no key".
 - **Spec selection.** A native spec runs only in the Isolated Room Launch job:
   name it in both `testMatch` in `apps/web/e2e/support/room-launch-config.ts`
   and the chromium `testIgnore` in `apps/web/playwright.config.ts`. That
-  `testIgnore` also holds the specs with their own configs (analytics and
-  realtime) and `visual`. Every other discovered `apps/web/e2e/*.e2e.ts` runs in
-  the ordinary browser job. The zero-discovery, skipped-test and retry guards
-  stay enforced.
+  `testIgnore` also holds the specs with their own configs (analytics,
+  billing and realtime) and `visual`. Every other discovered
+  `apps/web/e2e/*.e2e.ts` runs in the ordinary browser job. The zero-discovery,
+  skipped-test and retry guards stay enforced.
+- **Billing journey.** `bun run --cwd apps/web test:e2e:billing`
+  (`playwright.billing.config.ts`, a step of the browser job) starts the
+  production server in launch configuration with Stripe answered by the
+  Stripe test world, which the billing integration suites share
+  ([billing native](../operations/billing-native.md#money-journey-qualification-launch-4)).
 
 ### Isolated integration shards (ISSUE-869)
 

@@ -22,6 +22,7 @@ const open: ClubInvitationView = {
   email: 'sam@lakeside.edu',
   expiresAt: '2026-12-01T00:00:00.000Z',
   ownPremium: false,
+  youth: false,
 };
 const render = (view: ClubInvitationView) =>
   renderAccessible(
@@ -84,5 +85,19 @@ test('expired, already-seated and seated-elsewhere invitations offer no answer',
       [false, true],
       [false, true],
     ],
+  });
+});
+
+test('a Youth debater is told the media-release step comes next (LAUNCH-19.11)', () => {
+  assert({
+    given: 'an open invitation to a Youth debater, then to an adult',
+    should: 'name the media-release step only for the Youth debater',
+    actual: [
+      render({ ...open, youth: true })
+        .textContent()
+        .includes('media release'),
+      render(open).textContent().includes('media release'),
+    ],
+    expected: [true, false],
   });
 });

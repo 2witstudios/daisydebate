@@ -4,6 +4,11 @@ import { mailJobStates } from './schema/columns';
 import { betaAccessStates } from '@daisy/protocol/beta-access';
 import type { PreapprovalAccountEligibility } from '@daisy/protocol/beta-preapproval';
 import { normalizedEmailSql } from './email-identity';
+import { accountIsAdult } from './account-age';
+import {
+  MEMBER_INVITATION_ADDRESS_WINDOW_MS,
+  memberInvitationStates,
+} from '@daisy/protocol/member-invitation';
 import { loadAuthorizationAccount } from './authorization';
 import { createAppError } from '@daisy/errors';
 import { sql } from 'drizzle-orm';
@@ -78,6 +83,35 @@ export type MailIntentRead =
       readonly expiresAt: string;
     }
   | {
+      /**
+       * A member's invitation (LAUNCH-13): the address it is bound to, who
+       * sent it, and the facts its send decides on. Nothing about the
+       * address's accounts reaches the inviter.
+       */
+      readonly kind: 'member-invitation';
+      readonly sendBefore: string;
+      /** The invitation is pending and before its expiry, read at send. */
+      readonly open: boolean;
+      readonly to: string;
+      /** The inviter's public username, or null once they are gone or unnamed. */
+      readonly inviter: string | null;
+      /** The inviter's authorization facts, for the app's participant rule. */
+      readonly inviterAccount: Awaited<
+        ReturnType<typeof loadAuthorizationAccount>
+      >;
+      /** Whether the inviter's durable age record says adult (DEC-560). */
+      readonly inviterAdult: boolean;
+      /** The live verified accounts at this address: their gate state and restriction. */
+      readonly addressAccounts: readonly {
+        readonly state: string | null;
+        readonly restricted: boolean;
+      }[];
+      /** Another member invitation email reached this address within a day. */
+      readonly addressMailedRecently: boolean;
+      /** Another invitation email to this address was claimed first and is being decided now. */
+      readonly addressBusy: boolean;
+    }
+  | {
       readonly kind: 'owner-digest';
       /** Accounts that joined in the digest's window and still wait. */
       readonly newRequests: number;
@@ -135,6 +169,15 @@ export function mailIntentOperations({
           )
         ).map(({ row, token }) => ({ ...row, token })),
       ),
+    /** Puts a held intent back until `until`, spending no attempt: its holder chose to wait. */
+    postponeMailIntent: (input: {
+      readonly id: string;
+      readonly token: string;
+      readonly until: string;
+    }): Promise<boolean> =>
+      instrumented(eventSink, 'postponeMailIntent', () =>
+        inTransaction(database, (tx) => mailIntentQueue.postpone(tx, input)),
+      ),
     readMailIntentDelivery: (id: string): Promise<MailIntentRead> =>
       instrumented(eventSink, 'readMailIntentDelivery', async () => {
         // A digest counts its own window, which retries never move.
@@ -149,14 +192,22 @@ export function mailIntentOperations({
             window_start: z.date().nullable(),
             dedupe_key: z.string(),
             club_seat_invitation_id: z.string().nullable(),
+            member_invitation_id: z.string().nullable(),
           }),
-          sql`select purpose, recipient_user_id, preapproval_id, state, window_start, dedupe_key, club_seat_invitation_id,
+          sql`select purpose, recipient_user_id, preapproval_id, state, window_start, dedupe_key, club_seat_invitation_id, member_invitation_id,
             to_char((created_at + interval '23 hours') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as invitation_deadline
           from mail_intents where id = ${id}`,
         );
         if (!intent) throw createAppError('NOT_FOUND');
         if (intent.purpose === 'club-seat-invitation')
           return clubSeatInvitationDelivery(database, intent);
+        if (intent.purpose === 'member-invitation')
+          return memberInvitationDelivery(database, {
+            id,
+            state: intent.state,
+            invitationId: intent.member_invitation_id,
+            sendBefore: intent.invitation_deadline,
+          });
         if (intent.purpose === 'beta-invitation') {
           if (intent.state !== 'leased') return { kind: 'not-owed' };
           // These are independent fresh reads, as before; no new transaction or lease
@@ -318,6 +369,92 @@ export function mailIntentOperations({
           batch,
         ),
       ),
+  };
+}
+
+/**
+ * A member invitation's mail facts, read at send time (LAUNCH-13). The
+ * application decides on them; this read only gathers.
+ */
+async function memberInvitationDelivery(
+  database: TxSource,
+  intent: {
+    readonly id: string;
+    readonly state: string;
+    readonly invitationId: string | null;
+    readonly sendBefore: string;
+  },
+): Promise<MailIntentRead> {
+  if (intent.state !== 'leased' || intent.invitationId === null)
+    return { kind: 'not-owed' };
+  const [row] = await query(
+    database,
+    z.object({
+      email: z.string().nullable(),
+      open: z.boolean(),
+      inviter_user_id: z.string(),
+      inviter: z.string().nullable(),
+      inviter_adult: z.boolean(),
+      mailed_recently: z.boolean(),
+      address_busy: z.boolean(),
+    }),
+    sql`select mi.email,
+        (mi.state=${listedWord(memberInvitationStates, 'pending')} and mi.expires_at > now()) as open,
+        mi.inviter_user_id, iu.username as inviter, ${accountIsAdult(sql`mi.inviter_user_id`)} as inviter_adult,
+        exists(select 1 from mail_intents other join member_invitations oi on oi.id=other.member_invitation_id
+          where other.id <> ${intent.id} and oi.email=mi.email
+            -- Sent, or perhaps sent (a provider reply lost, however it ended or
+            -- while it waits to retry), in the window. One not ended yet was
+            -- just attempted; one that ended counts from its end, at or after
+            -- its last attempt (ISSUE-1592).
+            and (other.state=${listedWord(mailJobStates, 'sent')}
+              or other.last_error_code=${listedWord(mailIntentErrorCodes, 'delivery-unknown')})
+            and (other.completed_at is null
+              or other.completed_at > now() - (${MEMBER_INVITATION_ADDRESS_WINDOW_MS} * interval '1 millisecond'))
+        ) as mailed_recently,
+        -- Claimed before this one and still held, live: the earlier claim
+        -- decides first, whatever order the reads run in.
+        exists(select 1 from mail_intents other join member_invitations oi on oi.id=other.member_invitation_id
+          where other.id <> ${intent.id} and oi.email=mi.email
+            and other.state=${listedWord(mailJobStates, 'leased')}
+            and other.lease_expires_at > clock_timestamp()
+            and (other.lease_expires_at, other.id) < (mine.lease_expires_at, mine.id)
+        ) as address_busy
+      from member_invitations mi
+      join mail_intents mine on mine.id=${intent.id}
+      left join users iu on iu.id=mi.inviter_user_id and iu.deleted_at is null
+      where mi.id=${intent.invitationId}`,
+  );
+  if (!row?.email) return { kind: 'not-owed' };
+  const verified = await query(
+    database,
+    z.object({ id: z.string() }),
+    sql`select id from users where ${normalizedEmailSql(sql`email`)}=${row.email}
+      and email_verified and deleted_at is null`,
+  );
+  const addressAccounts = [];
+  for (const { id } of verified) {
+    const fact = await loadAuthorizationAccount(database, id);
+    if (fact)
+      addressAccounts.push({
+        state: fact.beta?.state ?? null,
+        restricted: fact.restricted,
+      });
+  }
+  return {
+    kind: 'member-invitation',
+    sendBefore: intent.sendBefore,
+    open: row.open,
+    to: row.email,
+    inviter: row.inviter,
+    inviterAccount: await loadAuthorizationAccount(
+      database,
+      row.inviter_user_id,
+    ),
+    inviterAdult: row.inviter_adult,
+    addressAccounts,
+    addressMailedRecently: row.mailed_recently,
+    addressBusy: row.address_busy,
   };
 }
 

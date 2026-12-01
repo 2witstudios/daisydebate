@@ -87,6 +87,8 @@ export function roundWorkerEntrypoints(input: {
     verifyRoundBotPublication: (
       ...args: Parameters<Workers['verifyBotPublication']>
     ) => configured(workers).verifyBotPublication(...args),
+    verifyRoundBotPoint: (...args: Parameters<Workers['verifyBotPoint']>) =>
+      configured(workers).verifyBotPoint(...args),
     beginRoundBotPhrase: (...args: Parameters<Workers['beginBotPhrase']>) =>
       configured(workers).beginBotPhrase(...args),
     endRoundBotPhrase: (...args: Parameters<Workers['endBotPhrase']>) =>
@@ -95,6 +97,8 @@ export function roundWorkerEntrypoints(input: {
       configured(workers).revealBotPhrase(...args),
     readRoundBotPeerLine: (...args: Parameters<Workers['readPeerLine']>) =>
       configured(workers).readPeerLine(...args),
+    readRoundBotFloor: (...args: Parameters<Workers['readFloor']>) =>
+      configured(workers).readFloor(...args),
     watchRoundBotFloor: (...args: Parameters<Workers['watchBotFloor']>) =>
       configured(workers).watchBotFloor(...args),
   };

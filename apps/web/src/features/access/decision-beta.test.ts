@@ -103,3 +103,51 @@ describe('decideAccess for the beta gate (ADR 0075)', () => {
     });
   });
 });
+
+describe('decideAccess for an organizer (ADR 0974)', () => {
+  test('a waiting account may open its clubs, never a seat invitation or a restricted account', () => {
+    const restricted: Identity = {
+      state: 'restricted',
+      username: 'ada',
+      principal: waitlisted.principal,
+    };
+    const decide = (identity: Identity, path: string) =>
+      decideAccess({
+        identity,
+        path,
+        requirement: requirementFor(path) ?? 'participant',
+      });
+    assert({
+      given:
+        'a waiting account at Start a club, a club billing page and a seat invitation; a restricted one at Start a club; a paused one at its seats; an age-unknown one at Start a club',
+      should:
+        'let the account awaiting approval start and pay for a club and answer a seat invitation (a paid seat lets it in, LAUNCH-19.9), send a restricted account to its page, and keep paused and age-unknown accounts on /beta',
+      actual: [
+        requirementFor('/clubs/new'),
+        requirementFor('/clubs/invitations/x.y'),
+        decide(waitlisted, '/clubs/new'),
+        decide(waitlisted, `/clubs/${'c'.repeat(24)}/billing`),
+        decide(waitlisted, '/clubs/invitations/x.y'),
+        decide(restricted, '/clubs/new'),
+        decide(
+          { ...waitlisted, reason: 'revoked' },
+          `/clubs/${'c'.repeat(24)}/seats`,
+        ),
+        decide({ ...waitlisted, reason: 'age-required' }, '/clubs/new'),
+      ],
+      expected: [
+        'club',
+        'club',
+        { kind: 'allow' },
+        { kind: 'allow' },
+        { kind: 'allow' },
+        { kind: 'redirect', to: '/restricted' },
+        {
+          kind: 'redirect',
+          to: `/beta?next=%2Fclubs%2F${'c'.repeat(24)}%2Fseats`,
+        },
+        { kind: 'redirect', to: '/beta?next=%2Fclubs%2Fnew' },
+      ],
+    });
+  });
+});

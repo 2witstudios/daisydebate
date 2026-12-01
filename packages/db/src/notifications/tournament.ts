@@ -5,7 +5,7 @@ import {
   releaseThings,
 } from '@daisy/protocol/lobby';
 import { listedWord } from '../lifecycle-sql';
-import type { TournamentNotificationKind } from '@daisy/protocol/notifications';
+import type { FixtureNotificationKind } from '@daisy/protocol/notifications';
 import { sql } from 'drizzle-orm';
 import { oweNotifications } from './owe';
 import { query } from '../raw-rows';
@@ -43,7 +43,7 @@ export const fixtureNotificationPeople = (tx: Tx, fixtureId: string) =>
 export async function oweTournamentNotification(
   tx: Tx,
   input: {
-    readonly kind: TournamentNotificationKind;
+    readonly kind: FixtureNotificationKind;
     readonly fixtureId: string;
     readonly lobbyId: string;
     readonly commandId: string;

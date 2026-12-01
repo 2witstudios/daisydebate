@@ -7,6 +7,7 @@ import {
   resetRateLimits,
   signUpMember,
 } from './support/accounts';
+import { assertNoSeriousFindings } from './support/axe';
 
 /**
  * DMs like Discord, with consent before an adult's contact with a minor
@@ -53,6 +54,8 @@ async function messageFromProfile(page: Page, to: string) {
     .getByRole('button', { name: `Message @${to}`, exact: true })
     .click();
   await expect(page).toHaveURL(/\/messages\/requests\/[a-z0-9]{24}\/status$/);
+  // LAUNCH-12.1: a message request waiting on its answer.
+  await assertNoSeriousFindings(page);
   return new URL(page.url()).pathname.split('/')[3]!;
 }
 
@@ -66,6 +69,8 @@ async function accept(page: Page, channelId: string) {
   await expect(
     page.getByRole('textbox', { name: 'Your message', exact: true }),
   ).toBeVisible();
+  // LAUNCH-12.1: an open conversation.
+  await assertNoSeriousFindings(page);
 }
 
 test.beforeEach(async ({ request }) => {

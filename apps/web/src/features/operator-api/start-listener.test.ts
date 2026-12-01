@@ -15,6 +15,7 @@ const appWith = (config: Record<string, unknown>) => {
       OPERATOR_AUDIENCE: 'daisy-web:local',
       OPERATOR_LISTEN_HOST: '127.0.0.1',
       OPERATOR_PORT: 0,
+      billing: { kind: 'disabled' },
       ...config,
     },
     logger: { log: (event: string) => events.push(event) },

@@ -24,12 +24,17 @@ const readRepoFile = (path: string) => {
 };
 
 describe('findServiceAppProblems (ISSUE-528)', () => {
-  const toml = (lines: string) =>
-    `app = "daisy-debate-staging-realtime"\nkill_timeout = 35\n\n[build]\n  dockerfile = "apps/web/Dockerfile"\n  build-target = "realtime"\n\n[env]\n  LOG_LEVEL = "info"\n${lines}`;
+  const releaseCheck =
+    '\n[deploy]\n  release_command = "bun /app/apps/realtime/src/release-check.ts"\n';
+  const toml = (lines: string, deploy = releaseCheck) =>
+    `app = "daisy-debate-staging-realtime"\nkill_timeout = 35\n\n[build]\n  dockerfile = "apps/web/Dockerfile"\n  build-target = "realtime"\n\n[env]\n  LOG_LEVEL = "info"\n${lines}${deploy}`;
   const realtime = {
     file: 'fly.realtime.toml',
     target: 'realtime',
     stopMs: 25_000,
+    app: 'apps/realtime',
+    read: (path: string) =>
+      path === 'apps/realtime/src/release-check.ts' ? '' : undefined,
   };
 
   test('the committed service apps', () => {
@@ -66,14 +71,15 @@ describe('findServiceAppProblems (ISSUE-528)', () => {
       actual: findServiceAppProblems({
         ...realtime,
         toml: toml(
-          '  MEDIA_WORKER_DATABASE_URL = "postgres://x"\n\n[deploy]\n  release_command = "bun migrate.ts"\n',
+          '  MEDIA_WORKER_DATABASE_URL = "postgres://x"\n',
+          '\n[deploy]\n  release_command = "bun migrate.ts"\n',
         )
           .replace('build-target = "realtime"', 'target = "realtime"')
           .replace('kill_timeout = 35', 'kill_timeout = 20'),
       }),
       expected: [
         'fly.realtime.toml must build `build-target = "realtime"` from apps/web/Dockerfile',
-        'fly.realtime.toml runs a release_command; migrations run only from fly.migrate.toml',
+        'fly.realtime.toml must run its configuration check as [deploy] release_command = "bun /app/apps/realtime/src/release-check.ts" (ISSUE-620), and never a migration; it runs "bun migrate.ts"',
         'fly.realtime.toml kill_timeout must be at least 35 s (the 25 s stop budget plus 10 s margin)',
       ],
     });
@@ -89,6 +95,42 @@ describe('findServiceAppProblems (ISSUE-528)', () => {
       }),
       expected: [
         'fly.realtime.toml kill_timeout must be at least 35 s (the 25 s stop budget plus 10 s margin)',
+      ],
+    });
+  });
+});
+
+describe('the release check of a built service app (ISSUE-620)', () => {
+  const app = {
+    file: 'fly.media-worker.toml',
+    target: 'media-worker',
+    app: 'apps/media-worker',
+  };
+  const toml = (deploy: string) =>
+    `app = "x"\n\n[build]\n  dockerfile = "apps/web/Dockerfile"\n  build-target = "media-worker"\n${deploy}`;
+  test('missing, or pointing at a file the image does not hold', () => {
+    assert({
+      given:
+        'no [deploy] table, and a release check whose source does not exist',
+      should:
+        'report each, so no built app can crash-loop on its configuration',
+      actual: [
+        findServiceAppProblems({ ...app, toml: toml(''), read: () => '' }),
+        findServiceAppProblems({
+          ...app,
+          toml: toml(
+            '\n[deploy]\n  release_command = "bun /app/apps/media-worker/src/release-check.ts"\n',
+          ),
+          read: () => undefined,
+        }),
+      ],
+      expected: [
+        [
+          'fly.media-worker.toml must run its configuration check as [deploy] release_command = "bun /app/apps/media-worker/src/release-check.ts" (ISSUE-620), and never a migration',
+        ],
+        [
+          'fly.media-worker.toml runs apps/media-worker/src/release-check.ts, which does not exist',
+        ],
       ],
     });
   });

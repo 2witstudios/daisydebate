@@ -6,7 +6,8 @@ import { z } from 'zod';
 import { scopeTransaction } from '../tenant-scope';
 
 /**
- * The subject's notifications, choices, presentation and digests go, and any
+ * The subject's notifications, notification emails, choices and
+ * presentation go, and any
  * notification telling someone else about the subject (that they were on
  * air, invited them, challenged them, or asked or accepted a friendship).
  * An export names a friendship by its kind alone: the other member's id is
@@ -26,7 +27,7 @@ export const notificationPrivacyAdopter: PrivacyAdopter = {
     );
     await run(
       tx,
-      sql`delete from notification_digests where user_id=${subject.userId}`,
+      sql`delete from notification_emails where user_id=${subject.userId}`,
     );
     await run(
       tx,
@@ -53,6 +54,8 @@ export const notificationPrivacyAdopter: PrivacyAdopter = {
             fixture_id: z.string().nullable(),
             notification_lobby_id: z.string().nullable(),
             tab_command_id: z.string().nullable(),
+            entry_id: z.string().nullable(),
+            tournament_judge_id: z.string().nullable(),
             media_release_request_id: z.string().nullable(),
             media_release_id: z.string().nullable(),
             media_release_club_ask_id: z.string().nullable(),
@@ -60,7 +63,7 @@ export const notificationPrivacyAdopter: PrivacyAdopter = {
             surfaced_at: z.date(),
             created_at: z.date(),
           }),
-          sql`select kind,round_id,room_invitation_id,challenge_id,dm_channel_id,fixture_id,notification_lobby_id,tab_command_id,media_release_request_id,media_release_id,media_release_club_ask_id,read_at,surfaced_at,created_at
+          sql`select kind,round_id,room_invitation_id,challenge_id,dm_channel_id,fixture_id,notification_lobby_id,tab_command_id,entry_id,tournament_judge_id,media_release_request_id,media_release_id,media_release_club_ask_id,read_at,surfaced_at,created_at
           from notifications where user_id=${subject.userId} order by created_at,id`,
         ),
       ),
@@ -89,19 +92,20 @@ export const notificationPrivacyAdopter: PrivacyAdopter = {
           where user_id=${subject.userId}`,
         ),
       ),
-      notification_digests: exportRows(
+      notification_emails: exportRows(
         await query(
           tx,
           z.object({
+            kind: z.string().nullable(),
             state: z.enum(mailJobStates),
             attempts: z.int(),
             last_error_code: z.string().nullable(),
-            first_owed_at: z.date(),
             created_at: z.date(),
             completed_at: z.date().nullable(),
           }),
-          sql`select state,attempts,last_error_code,first_owed_at,created_at,completed_at
-          from notification_digests where user_id=${subject.userId} order by created_at,id`,
+          sql`select n.kind,e.state,e.attempts,e.last_error_code,e.created_at,e.completed_at
+          from notification_emails e left join notifications n on n.id=e.notification_id
+          where e.user_id=${subject.userId} order by e.created_at,e.id`,
         ),
       ),
     };

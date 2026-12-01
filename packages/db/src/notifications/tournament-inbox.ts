@@ -7,21 +7,30 @@ import {
 } from '@daisy/protocol/lobby';
 import { roomStatus } from '@daisy/protocol/room-contract';
 import { lifecycleSql, listedWord } from '../lifecycle-sql';
-import type { TournamentNotificationKind } from '@daisy/protocol/notifications';
+import type { FixtureNotificationKind } from '@daisy/protocol/notifications';
 import { sql } from 'drizzle-orm';
 import { loadLobbyAuthority } from '../tab/lobby-authority';
 import { query } from '../raw-rows';
 import { inTransaction, type TxSource } from '../tx';
 import { z } from 'zod';
 
-/** What a standing tournament notification's words and link read (NTF-15). */
-export type TournamentNotificationFacts = {
-  readonly kind: TournamentNotificationKind;
-  readonly handle: string;
-  readonly eventId: string;
-  readonly tabRoundId: string;
-  readonly roomId: string | null;
-};
+/**
+ * What a standing tournament notification's words and link read (NTF-15),
+ * by its subject: a fixture's event, round and Room, or for an answered entry
+ * or an invitation to judge only the tournament's handle (INTAKE-8, 9).
+ */
+export type TournamentNotificationFacts =
+  | {
+      readonly kind: FixtureNotificationKind;
+      readonly handle: string;
+      readonly eventId: string;
+      readonly tabRoundId: string;
+      readonly roomId: string | null;
+    }
+  | {
+      readonly kind: 'tournament_entry_answered' | 'tournament_judge_invited';
+      readonly handle: string;
+    };
 export type TournamentInboxAccess = (
   facts: NonNullable<Awaited<ReturnType<typeof loadLobbyAuthority>>>,
 ) => boolean;
@@ -35,7 +44,8 @@ export type TournamentInboxAccess = (
  * Within it, a notification stands while the person is still who it was
  * about (an accepted competitor or panel judge of a published fixture, or a
  * judge taken off it) and, for a posting or a result, while a recorded
- * release opens it to them.
+ * release opens it to them; an answered entry or an invitation to judge
+ * stands by its own rule below.
  */
 export async function standingTournamentNotifications(
   database: TxSource,
@@ -108,6 +118,38 @@ export async function standingTournamentNotifications(
         )`,
       );
       for (const { id, ...row } of rows) standing.set(id, row);
+      // An answered entry stands while it stays answered (accepted or
+      // declined, not since withdrawn) and the member is still one of its
+      // people (entered in it, or who entered it). An invitation to judge stands
+      // while it is unanswered in an open tournament, to the account invited,
+      // whatever else of the tournament they may read yet (INTAKE-6, 8).
+      const invitationOpen =
+        facts.lobby.closedAt === null
+          ? sql`exists(select 1 from tournament_judges j join actors a on a.id=j.actor_id
+            where j.id=n.tournament_judge_id and j.lobby_id=n.notification_lobby_id
+            and j.status=${listedWord(tournamentJudgeStatuses, 'invited')} and a.user_id=n.user_id)`
+          : sql`false`;
+      const intake = await query(
+        tx,
+        z.object({
+          kind: z.enum([
+            'tournament_entry_answered',
+            'tournament_judge_invited',
+          ]),
+          id: z.string(),
+        }),
+        sql`select n.id,n.kind from notifications n
+        where n.user_id=${input.userId} and n.notification_lobby_id=${lobby.id} ${unread}
+        and (
+          (n.kind=${listedWord(notificationKinds, 'tournament_entry_answered')} and exists(select 1 from entries e
+            where e.id=n.entry_id and e.lobby_id=n.notification_lobby_id and e.status in (${listedWord(entryStatuses, 'accepted')},${listedWord(entryStatuses, 'declined')})
+            and (e.submitted_by_user_id=n.user_id or exists(select 1 from entry_members em join actors a on a.id=em.actor_id
+              where em.entry_id=e.id and a.user_id=n.user_id))))
+          or (n.kind=${listedWord(notificationKinds, 'tournament_judge_invited')} and ${invitationOpen})
+        )`,
+      );
+      for (const row of intake)
+        standing.set(row.id, { kind: row.kind, handle: facts.lobby.handle });
     }
     return standing;
   });

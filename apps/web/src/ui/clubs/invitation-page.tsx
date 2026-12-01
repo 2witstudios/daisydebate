@@ -10,8 +10,8 @@ import type { ClubFormState } from './club-form-state';
 import { InvitationAnswerForm } from './invitation-answer-form';
 
 /**
- * Accept a club seat (RClubInviteAccept, step 1). The media-release step
- * for under-18s belongs to a later slice and is not shown.
+ * Accept a club seat (RClubInviteAccept). A Youth debater is told the next
+ * step, the media release, and is taken to it once they accept (LAUNCH-19.11).
  */
 export function ClubInvitationPage({
   view,
@@ -58,7 +58,7 @@ function InvitationBody({
               </span>
             </li>
             <li className="flex flex-col">
-              <strong>You can leave any time</strong>
+              <strong>Your account stays yours</strong>
               <span className="text-ink-muted">
                 You keep your account, ratings and Rounds. Premium ends when the
                 seat does.
@@ -69,6 +69,12 @@ function InvitationBody({
             For {view.email}. Open until {day(view.expiresAt)}.
           </p>
           <InvitationAnswerForm action={action} />
+          {view.youth ? (
+            <p className="text-sm text-ink-muted">
+              Next, you can ask a parent or guardian to sign your media release,
+              or ask this club to confirm one it holds.
+            </p>
+          ) : null}
           {view.ownPremium ? (
             <p className="text-sm text-ink-muted">
               You already pay for Premium. Your own subscription stays until you

@@ -1,0 +1,151 @@
+name: Floor load
+
+# FAST-7's 50-Round figure (DEC-528, amended by the epic owner on 2026-11-29):
+# the browserless floor driver against the Launch composition (bun floor:local)
+# on a GitHub runner, never staging or production. Dispatch only: it is a
+# measurement, not a gate. Each listed N is one run on a fresh stack, and the
+# step summary carries every run's FAST-9 cell.
+on:
+  # GitHub dispatches only a workflow already on the default branch, so a
+  # pushed floor-load/<name> branch also runs it, with the defaults below; a
+  # branch floor-load/n-50-30-20 runs the cells its name lists.
+  push:
+    branches: ['floor-load/**']
+  workflow_dispatch:
+    inputs:
+      cells:
+        description: 'Space-separated N, one run each (two at 50 shows the figure reproduces)'
+        type: string
+        default: '50 50'
+      profile:
+        description: 'live (seats read as browsers do) or held (no media reads)'
+        type: choice
+        options: [live, held]
+        default: live
+      deadlines:
+        description: 'Measured boundaries per run'
+        type: string
+        default: '500'
+      runner:
+        description: 'The runner label; its spec is in each row'
+        type: string
+        default: ubuntu-24.04
+
+permissions:
+  contents: read
+
+concurrency:
+  group: floor-load-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  floor-load:
+    name: Floor driver (${{ inputs.cells || (startsWith(github.ref_name, 'floor-load/n-') && github.ref_name) || '50 50' }}, ${{ inputs.profile || 'live' }})
+    runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        # The Launch composition admits only a dedicated worktree slot.
+        working-directory: .pu/worktrees/wt-floorload
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Node 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - name: Create the dedicated slot checkout
+        working-directory: ${{ github.workspace }}
+        run: git worktree add --detach .pu/worktrees/wt-floorload "$GITHUB_SHA"
+      - name: Install exact dependencies
+        run: bun install --frozen-lockfile
+      - name: Initialize own environment
+        run: cp .env.example .env
+      - name: Create and migrate only the derived slot
+        id: slot
+        run: bun slot:up
+      - name: Check services and slot identity
+        run: bun doctor
+      - name: Prove the driver's target fence and report
+        run: bun test scripts/floor-driver/
+      - uses: ./.github/actions/turbo-cache
+        with:
+          task: native-build
+          checkout: .pu/worktrees/wt-floorload
+      - name: Build composed production server
+        run: bun run build
+        env:
+          BETTER_AUTH_SECRET: ci-isolation-sentinel-auth-0000000000000000000000000000000000000
+          RECIPIENT_HASH_SECRET: ci-isolation-sentinel-recipient-hash-000000000000000000000000000
+          RESEND_API_KEY: ci-isolation-sentinel-resend-key
+          RESEND_WEBHOOK_SECRET: ci-isolation-sentinel-webhook-secret
+      - name: Drive each cell on a fresh Launch stack
+        env:
+          CELLS: ${{ inputs.cells }}
+          PROFILE: ${{ inputs.profile || 'live' }}
+          DEADLINES: ${{ inputs.deadlines || '500' }}
+          ROOM_LAUNCH_NODE: node
+          DAISY_HEAVY_TIMEOUT_MINUTES: '100'
+        run: |
+          if [ -z "$CELLS" ]; then
+            case "$GITHUB_REF_NAME" in
+              floor-load/n-*) CELLS=$(printf '%s' "${GITHUB_REF_NAME#floor-load/n-}" | tr '-' ' ') ;;
+              *) CELLS='50 50' ;;
+            esac
+          fi
+          echo "cells: $CELLS"
+          mkdir -p floor-load
+          run=0
+          for n in $CELLS; do
+            case $n in ''|*[!0-9]*) echo "::error::cell '$n' is not a number"; exit 1;; esac
+            run=$((run + 1))
+            out=$(printf 'floor-load/run-%02d-n%s.json' "$run" "$n")
+            echo "::group::run $run at n=$n"
+            uptime
+            # An invalid cell exits 1 and still reports; a run that exits
+            # before its report (a refused argument, a failed sign-up) gets a
+            # row that says so, so no listed cell drops out of the summary.
+            # No more than N Rounds give with headroom (n × 31, the driver's
+            # BOUNDARIES_WITH_HEADROOM in scripts/floor-driver/format.ts), so a ladder
+            # down to a small N runs with the same input; and a ceiling, so
+            # a ladder fits the job.
+            deadlines=$DEADLINES
+            [ "$deadlines" -le $((n * 31)) ] || deadlines=$((n * 31))
+            code=0
+            bun floor:local --n "$n" --profile "$PROFILE" --deadlines "$deadlines" \
+              --max-minutes 20 --out "$out" || code=$?
+            [ -f "$out" ] || printf '{"n":%s,"noReport":{"exit":%s}}\n' "$n" "$code" > "$out"
+            echo "run $run exited $code"
+            uptime
+            echo '::endgroup::'
+          done
+      - name: Report every cell
+        if: ${{ always() && !cancelled() }}
+        env:
+          PROFILE: ${{ inputs.profile || 'live' }}
+          RUNNER: ${{ inputs.runner || 'ubuntu-24.04' }}
+        run: |
+          {
+            echo "### Floor load: $PROFILE, $(nproc) CPU, $(free -g | awk '/Mem:/ {print $2}') GB, $RUNNER"
+            echo
+            bun scripts/floor-driver/summarize.ts floor-load/*.json
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Retain the reports
+        if: ${{ always() && !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: floor-load-${{ github.run_id }}
+          path: .pu/worktrees/wt-floorload/floor-load/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Release only the job's own slot
+        if: ${{ always() && steps.slot.outcome == 'success' }}
+        run: bun --env-file=.env apps/web/e2e/support/room-launch-release.ts

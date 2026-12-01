@@ -3,7 +3,7 @@ import type { RoomView } from '@daisy/protocol/room-contract';
 
 const refusals = {
   'not-eligible': 'because access is unavailable.',
-  'renewal-grace': 'until your subscription payment is restored.',
+  'renewal-grace': 'until your renewal payment goes through.',
   'abuse-ceiling':
     'today: this account has reached the fair-use ceiling. Try again tomorrow.',
   capacity: 'right now: bots are busy, try again shortly.',

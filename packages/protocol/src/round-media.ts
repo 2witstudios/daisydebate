@@ -27,10 +27,12 @@ export const roundMediaStateSchema = z.strictObject({
     }),
   ),
   /**
-   * The human judges on a post-round call (ADR 0127), by seat and never by
-   * name. Absent at any other time: a judge is hidden throughout the Round.
+   * The human judges the stage shows, by seat and never by name: on a
+   * post-round call (ADR 0127), and during the Round wherever their grants
+   * unhide them, a bench format's judges or a judge holding a raised hand
+   * (ADR 0939). Absent when no judge is seen.
    */
-  callJudges: z
+  seenJudges: z
     .array(
       z.strictObject({
         slot: z.int().nonnegative(),

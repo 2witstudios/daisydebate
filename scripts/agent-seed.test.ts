@@ -14,6 +14,9 @@ const seedRuntime = () =>
       id: agentSeedRound.id,
       status: 'opening',
       currentStage: null,
+      botInterjections: false,
+      // Web governs throughout: no outage holds the Round (ADR 0968).
+      control: { lapses: [] },
       startedAt: null,
       completedAt: null,
       outcome: null,

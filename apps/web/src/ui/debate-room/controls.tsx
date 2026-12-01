@@ -8,12 +8,29 @@ import { formatCountdown } from '../../lib/clock-display';
 import { cn } from '../cn';
 import { Icon } from '../components/icon/icon';
 import type { RoundSnapshot } from './round';
-import { RoundClock } from './round-clock';
+import { ClockMilestones, RoundClock } from './round-clock';
 import { toneInk } from './side-tone';
+import { microphoneChip, seatMicrophone } from './seat-microphone';
 
 type Props = {
   readonly round: RoundSnapshot;
   readonly actions?: ReactNode;
+};
+
+/**
+ * Where the room's actions render. Until script runs both copies render and
+ * CSS shows one, so native forms work at any width; once it runs only the
+ * copy the member can see renders, so no id repeats and an answer's focus
+ * lands on a control that is shown (ISSUE-979).
+ */
+type ActionsPlacement = 'both' | 'bar' | 'phone';
+
+export const actionsPlacement = (
+  hydrated: boolean,
+  phoneLayout: boolean,
+): ActionsPlacement => {
+  if (!hydrated) return 'both';
+  return phoneLayout ? 'phone' : 'bar';
 };
 
 /**
@@ -115,38 +132,34 @@ function MainClock({ round }: { readonly round: RoundSnapshot }) {
   const { clock } = round;
   const center =
     'flex flex-col items-center leading-tight max-compact:items-end';
-  if (!clock)
-    return (
-      <div className={center}>
-        <span className="text-xs font-strong tracking-wider text-ink-muted uppercase">
-          {idleLabel(round)}
-        </span>
-      </div>
-    );
+  // The marks' region stays mounted while the clock comes and goes, so the
+  // first mark of the next clock is said (LAUNCH-12.4).
   return (
     <>
-      <RoundClock
-        label={clock.label}
-        remainingMs={clock.remainingMs}
-        className={center}
-      />
-      {clock.note ? (
-        <p className="text-xs text-ink-muted">{clock.note}</p>
-      ) : null}
+      {clock ? (
+        <>
+          <RoundClock
+            label={clock.label}
+            remainingMs={clock.remainingMs}
+            className={center}
+            milestones={false}
+          />
+          {clock.note ? (
+            <p className="text-xs text-ink-muted">{clock.note}</p>
+          ) : null}
+        </>
+      ) : (
+        <div className={center}>
+          <span className="text-xs font-strong tracking-wider text-ink-muted uppercase">
+            {idleLabel(round)}
+          </span>
+        </div>
+      )}
+      {/* The countdown has no marks: the announcer says the speech is about to start. */}
+      <ClockMilestones clock={clock?.kind === 'countdown' ? null : clock} />
     </>
   );
 }
-
-const micState: Record<
-  Exclude<LocalPublication, null>,
-  readonly [label: string, tinted: boolean]
-> = {
-  published: ['Mic live', true],
-  muted: ['Mic muted', false],
-  ill: ['Mic reconnecting', false],
-  disconnected: ['Mic not connected', false],
-  absent: ['Mic not captured', false],
-};
 
 /**
  * Three columns: the mic the server controls and both prep clocks; the
@@ -156,23 +169,14 @@ export function RoundControls({
   round,
   actions,
   publication = null,
+  placement = 'both',
 }: Props & {
   /** This device's actual microphone; null until a media session reports. */
   readonly publication?: LocalPublication;
+  readonly placement?: ActionsPlacement;
 }) {
-  // Before a client media session reports, the seat's server grant is all
-  // that is known: the label keeps carrying that phase-derived permission,
-  // not capture health. A released connection matters only to a seat whose
-  // turn it is; a seat without the floor has no microphone to lose.
-  const released = publication === 'ill' || publication === 'disconnected';
-  const shown = released && !round.micLive ? null : publication;
-  const micLabel =
-    shown === null
-      ? round.micLive
-        ? ('Mic permitted' as const)
-        : ('Mic closed' as const)
-      : micState[shown][0];
-  const micTinted = shown === null ? false : micState[shown][1];
+  const [micLabel, micTinted] =
+    microphoneChip[seatMicrophone(round.micLive, publication)];
   return (
     <nav
       aria-label="Round controls"
@@ -194,15 +198,23 @@ export function RoundControls({
       </div>
       <MainClock round={round} />
       <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 max-compact:hidden">
-        {actions ?? <PhaseActions round={round} />}
-        <TechIssue round={round} />
+        {placement === 'phone' ? null : (
+          <>
+            {actions ?? <PhaseActions round={round} />}
+            <TechIssue round={round} />
+          </>
+        )}
       </div>
     </nav>
   );
 }
 
 /** A phone's actions, above its round tabs. */
-export function PhoneActions(props: Props) {
+export function PhoneActions({
+  placement = 'both',
+  ...props
+}: Props & { readonly placement?: ActionsPlacement }) {
+  if (placement === 'bar') return null;
   return (
     <div className="flex shrink-0 flex-wrap gap-2 border-t border-border bg-surface-raised px-4 py-2 compact:hidden">
       <TechIssue round={props.round} wide />

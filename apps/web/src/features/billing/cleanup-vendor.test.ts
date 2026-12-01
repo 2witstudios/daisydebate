@@ -30,12 +30,14 @@ test('the actual pinned SDK bounds cleanup pages and refuses automatic financial
   await port.subscriptions({ customer: 'cus_owned', afterId: null });
   await port.invoices({ customer: 'cus_owned', afterId: 'in_prior' });
   await port.cancelSubscription('sub_owned');
+  await port.finalizeInvoice('in_renewal');
+  await port.voidInvoice('in_renewal');
   await port.deleteCustomer('cus_owned');
   assert({
     given:
       'one source-bound cleanup call per request through the installed SDK and a controlled HTTP response',
     should:
-      'use exact owned pagination without status filtering invoices or creating final invoices/prorations',
+      'use exact owned pagination without status filtering invoices or creating final invoices/prorations, finalize an uncollected renewal with collection off and void it (ISSUE-1588)',
     actual: calls,
     expected: [
       {
@@ -60,6 +62,20 @@ test('the actual pinned SDK bounds cleanup pages and refuses automatic financial
         method: 'DELETE',
         path: '/v1/subscriptions/sub_owned',
         parameters: { invoice_now: 'false', prorate: 'false' },
+        body: '',
+        version: '2026-10-28.endive',
+      },
+      {
+        method: 'POST',
+        path: '/v1/invoices/in_renewal/finalize',
+        parameters: {},
+        body: 'auto_advance=false',
+        version: '2026-10-28.endive',
+      },
+      {
+        method: 'POST',
+        path: '/v1/invoices/in_renewal/void',
+        parameters: {},
         body: '',
         version: '2026-10-28.endive',
       },

@@ -26,6 +26,10 @@ type Policy = EntitlementEvaluation & {
   readonly ceilings?: AllowanceCeilings;
 };
 type Refusal = Extract<AllowanceDecision, { kind: 'refuse' }>;
+type Reservation = {
+  readonly kind: UsageKind;
+  readonly source: UsageSource;
+};
 const refuse = (reason: Refusal['reason']): Refusal => ({
   kind: 'refuse',
   reason,
@@ -109,8 +113,8 @@ export type AllowanceTier = 'free' | 'premium';
 export type AllowanceVerdict = 'allow' | 'free-limit-reached' | 'abuse-ceiling';
 
 /**
- * The whole quantity rule (PYL-10): a free account has one use of each kind,
- * ever; Premium is unlimited up to the per-day abuse ceiling. Counts enter
+ * The whole quantity rule (PYL-10): a free account has its free trial of each
+ * kind, ever (DEC-515); Premium is unlimited up to the per-day abuse ceiling. Counts enter
  * here and only the verdict leaves.
  */
 export function allowanceVerdict(
@@ -123,7 +127,7 @@ export function allowanceVerdict(
   ceilings: AllowanceCeilings = allowanceCeilings,
 ): AllowanceVerdict {
   if (input.tier === 'free')
-    return input.usedThisPeriod >= ceilings.freeLifetime
+    return input.usedThisPeriod >= ceilings.freeTrial[input.kind]
       ? 'free-limit-reached'
       : 'allow';
   return input.usedToday >= ceilings.premiumPerDay[input.kind]
@@ -142,27 +146,24 @@ function validFacts(facts: AllowanceFacts, policy: Policy): boolean {
     (facts.today === null || counts(facts.today.usage))
   );
 }
-function holdsRequestedGrants(
-  source: UsageSource,
-  kinds: readonly UsageKind[],
+/** A Premium source pays only for the kinds it holds a grant for. */
+function holdsGrant(
+  { kind, source }: Reservation,
   grants: readonly EntitlementGrant[],
 ): boolean {
   return (
     source.kind === 'lifetime' ||
-    kinds.every((kind) =>
-      grants.some(
-        (grant) =>
-          grant.source === source.kind &&
-          grant.entitlement === entitlementOf[kind],
-      ),
+    grants.some(
+      (grant) =>
+        grant.source === source.kind &&
+        grant.entitlement === entitlementOf[kind],
     )
   );
 }
 /** The first refusing verdict across the bundle; a bundle admits whole or not at all. */
 function bundleVerdict(
   facts: AllowanceFacts,
-  source: UsageSource,
-  kinds: readonly UsageKind[],
+  reservations: readonly Reservation[],
   policy: Policy,
 ): AllowanceVerdict {
   const today =
@@ -171,7 +172,7 @@ function bundleVerdict(
       : [];
   const sum = (entries: readonly { kind: UsageKind; spent: number }[]) =>
     entries.reduce((total, entry) => total + entry.spent, 0);
-  for (const kind of kinds) {
+  for (const { kind, source } of reservations) {
     const verdict = allowanceVerdict(
       {
         tier: source.kind === 'lifetime' ? 'free' : 'premium',
@@ -196,23 +197,6 @@ export const canUseAiAllowance = (account: AccountAuthorizationFact | null) =>
   !account.erased &&
   account.actorId !== null &&
   participantAccess(account);
-const freeJudgeUnbound = (
-  source: UsageSource,
-  request: AllowanceRequest,
-  facts: AllowanceFacts,
-) => {
-  if (
-    source.kind !== 'lifetime' ||
-    !requestedUsageKinds(request).includes('casual_ai_judge')
-  )
-    return false;
-  // Refunding use never transfers an existing judge binding. Only a new
-  // bundle may establish the first binding; a standalone judge cannot.
-  return facts.freeBotRoundId === null
-    ? request.kind === 'casual_judge'
-    : facts.freeBotRoundId !== request.roundId;
-};
-
 /**
  * One source selection and one all-or-nothing decision. The store serializes
  * this decision with ledger writes under the account fence. Feature capacity,
@@ -233,20 +217,16 @@ export function admitAllowance(
   if (access.kind === 'grace' && request.kind === 'bot_debate')
     return refuse('renewal-grace');
   const grants = currentEntitlementGrants(facts.grants, policy);
-  const kinds = requestedUsageKinds(request);
-  const source = sourceFor(access, grants, kinds[0]!, now);
-  if (!holdsRequestedGrants(source, kinds, grants))
+  // Each kind takes its own source: a beta bot Round may carry the free
+  // trial's AI judge (DEC-515), and the bundle still admits whole or not at all.
+  const reservations = requestedUsageKinds(request).map((kind) => ({
+    kind,
+    source: sourceFor(access, grants, kind, now),
+  }));
+  if (!reservations.every((reservation) => holdsGrant(reservation, grants)))
     return refuse('not-eligible');
-  // A free judge already bound to another Round is used; with no binding yet,
-  // it can only come with the free bot Round.
-  if (freeJudgeUnbound(source, request, facts))
-    return refuse(
-      facts.freeBotRoundId === null
-        ? 'free-judge-unbound'
-        : 'free-limit-reached',
-    );
-  const verdict = bundleVerdict(facts, source, kinds, policy);
+  const verdict = bundleVerdict(facts, reservations, policy);
   return verdict === 'allow'
-    ? { kind: 'admit', reservations: kinds.map((kind) => ({ kind, source })) }
+    ? { kind: 'admit', reservations }
     : refuse(verdict);
 }

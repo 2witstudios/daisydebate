@@ -14,6 +14,7 @@ export const operatorActions = [
   'reports.read',
   'report.resolve',
   'moderation.lift',
+  'business.read',
 ] as const;
 export type OperatorAction = (typeof operatorActions)[number];
 

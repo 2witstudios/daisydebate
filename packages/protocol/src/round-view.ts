@@ -130,6 +130,11 @@ const roundViewFields = z.strictObject({
    * a completed Round's media session has ended, since the call ended with it.
    */
   postRoundCall: z.boolean(),
+  /**
+   * Whether bots interject in this Round (BOTI-6), frozen at Start round, so
+   * the browser offers the commands the engine takes.
+   */
+  botInterjections: z.boolean(),
   outcome: roundOutcomeSchema.nullable(),
   /** The panel completion's ruling, from its durable receipt; null for any other completion. */
   panelRuling: panelRulingSchema.nullable(),

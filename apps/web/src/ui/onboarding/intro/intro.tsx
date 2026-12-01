@@ -3,6 +3,7 @@ import { NextLink, OnboardingFrame, StepFooter } from '../frame/frame';
 import { stepNumber } from '../../../features/onboarding/steps';
 import { freestyleLine } from './freestyle';
 import { IntroCard } from './intro-parts';
+import { casualAiJudgeCostText } from '../../../features/pricing/free-trial-text';
 
 export type IntroStepProps = {
   readonly nextHref: string;
@@ -73,7 +74,7 @@ export function DaisyStep({
         'Run any kind of round with your team or club. Start from a league template, or write your own rules.',
       points: [
         'IPDA, Lincoln-Douglas, Public Forum, Policy and more',
-        'Invite a judge, or add an AI judge (premium)',
+        `Invite a judge, or add an AI judge: ${casualAiJudgeCostText()}`,
         'Read the judge’s ballot afterwards',
       ],
     },

@@ -1,5 +1,5 @@
 import type { Waits } from '@daisy/clock';
-import { passOf, pollWork } from '@daisy/worker';
+import { passOf, pollWork, type WorkWake } from '@daisy/worker';
 import { HOUSEKEEPING_IDLE_MAX_MS } from '../../lib/worker-idle';
 import type { App } from '../../server/app';
 import { createBillingStripe, type BillingFetch } from './stripe-client';
@@ -14,6 +14,8 @@ export function startBillingPurchases(input: {
   readonly instanceId: string;
   readonly waits: Waits;
   readonly fetch: BillingFetch;
+  /** A recorded Stripe receipt or a mapped purchase (ADR 0154). */
+  readonly wake: WorkWake;
 }) {
   const { app } = input;
   if (app.config.billing.kind === 'disabled') return null;
@@ -37,6 +39,7 @@ export function startBillingPurchases(input: {
     pass: () => reconciliation.run().then(passOf),
     backoff: { busyMs: 5_000, idleMaxMs: HOUSEKEEPING_IDLE_MAX_MS },
     waits: input.waits,
+    wake: input.wake,
     failed: (error) => failed(error, 'discover'),
   });
   return {

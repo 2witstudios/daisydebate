@@ -28,7 +28,14 @@ if (import.meta.main) {
               ${at('observed_from')} as "from",${at('observed_until')} as "until"
             from transcript_observations where round_id=r.id) x) as observations,
           (select coalesce(json_agg(x),'[]'::json) from (
-            select decision from round_attendance_adjudications where round_id=r.id) x) as adjudications
+            select decision from round_attendance_adjudications where round_id=r.id) x) as adjudications,
+          (select coalesce(json_agg(x order by x."from"),'[]'::json) from (
+            select ${at('cl.lapsed_from')} as "from",${at('cl.lapsed_to')} as "to"
+            from media_capture_lapses cl join media_sessions s on s.id=cl.session_id
+            where s.round_id=r.id) x) as "captureLapses",
+          (select coalesce(max(l.epoch),0) from media_worker_leases l
+            join media_sessions s on s.id=l.session_id
+            where s.round_id=r.id) as "captureEpoch"
         from rounds r where r.id=$1`,
         [roundId],
       );
@@ -36,16 +43,23 @@ if (import.meta.main) {
         `select to_regclass('public.round_incidents') is not null as present`,
       );
       if (!table.present)
-        return { ...row, incidents: null, resumePoints: [], returnedMs: 0 };
+        return {
+          ...row,
+          incidents: null,
+          causes: [],
+          resumePoints: [],
+          returnedMs: 0,
+        };
       const incidents = await tx.unsafe(
         `select to_char(resume_point at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as "resumePoint",
-          returned_ms as "returnedMs"
-        from round_incidents where round_id=$1`,
+          returned_ms as "returnedMs",cause
+        from round_incidents where round_id=$1 order by detected_at`,
         [roundId],
       );
       return {
         ...row,
         incidents: incidents.length,
+        causes: incidents.map((incident: { cause: string }) => incident.cause),
         resumePoints: incidents.flatMap(
           (incident: { resumePoint: string | null }) =>
             incident.resumePoint ? [incident.resumePoint] : [],

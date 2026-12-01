@@ -1,4 +1,8 @@
-import { pointsOfInformationRuleOf } from '@daisy/protocol/format-settings';
+import {
+  interjectionPolicyOf,
+  timingRefusals,
+  type InterjectionPolicy,
+} from '@daisy/protocol/interjection';
 import { formatDefinitionSchema } from '@daisy/protocol/format';
 import { attendancePolicy } from './attendance';
 import {
@@ -128,40 +132,41 @@ function resolveInRoundPrep(
   };
 }
 
-const pointsOfInformationTimings = [
-  ['protectedStartMs', 'protected start'],
-  ['protectedEndMs', 'protected end'],
-  ['maxDurationMs', 'maximum length'],
-  ['offerLapseMs', 'offer lapse'],
-] as const;
-
-/** Resolves the points-of-information rule, or refuses a choice the format does not permit. */
-function resolvePointsOfInformation(
+/**
+ * Resolves the interjection policies (INTJ-1): one explicit choice for each
+ * kind the format offers and none for any other, each enabled one with its
+ * timings inside the offer's bounds, frozen with the offer's structure.
+ */
+function resolveInterjections(
   definition: FormatDefinition,
   config: RoomConfig,
-): Step<Interaction['pointsOfInformation']> {
-  const capability = definition.configurable.interaction.pointsOfInformation;
-  const chosen = config.pointsOfInformation;
-  if (chosen === null)
-    return capability === null
-      ? { ok: true, value: { allowed: false } }
-      : stepRefused(
-          'invalid-choice',
-          'A points-of-information choice is required',
-        );
-  if (capability === null)
-    return stepRefused(
-      'capability-forbidden',
-      'The format takes no points of information',
-    );
-  if (!chosen.enabled) return { ok: true, value: { allowed: false } };
-  for (const [key, name] of pointsOfInformationTimings)
-    if (!within(chosen[key], capability[key]))
+): Step<Interaction['interjections']> {
+  const offers = definition.configurable.interaction.interjections;
+  const chosen = config.interjections;
+  const policies: InterjectionPolicy[] = [];
+  for (const setting of chosen)
+    if (!offers.some((offer) => offer.kind === setting.kind))
+      return stepRefused(
+        'capability-forbidden',
+        `The format takes no ${setting.kind} interjection`,
+      );
+  for (const offer of offers) {
+    const setting = chosen.find((one) => one.kind === offer.kind);
+    if (setting === undefined)
+      return stepRefused(
+        'invalid-choice',
+        `A ${offer.kind} interjection choice is required`,
+      );
+    if (!setting.enabled) continue;
+    const [refusal] = timingRefusals(setting, offer);
+    if (refusal !== undefined)
       return stepRefused(
         'out-of-range',
-        `Points of information ${name} ${chosen[key]}ms is outside ${capability[key].min}-${capability[key].max}ms`,
+        `The ${offer.kind} interjection's ${refusal.message}`,
       );
-  return { ok: true, value: pointsOfInformationRuleOf(chosen) };
+    policies.push(interjectionPolicyOf(offer, setting));
+  }
+  return { ok: true, value: policies };
 }
 
 /** Resolves the yield policy, or refuses when the choice is not permitted. */
@@ -195,20 +200,20 @@ function resolveYieldRule(
   };
 }
 
-/** Resolves the interaction rules: yield and points of information. */
+/** Resolves the interaction rules: yield and interjections. */
 function resolveInteraction(
   definition: FormatDefinition,
   config: RoomConfig,
 ): Step<Interaction> {
-  const pointsOfInformation = resolvePointsOfInformation(definition, config);
-  if (!pointsOfInformation.ok) return pointsOfInformation;
+  const interjections = resolveInterjections(definition, config);
+  if (!interjections.ok) return interjections;
   const yieldRule = resolveYieldRule(definition, config);
   if (!yieldRule.ok) return yieldRule;
   return {
     ok: true,
     value: {
       yield: yieldRule.value,
-      pointsOfInformation: pointsOfInformation.value,
+      interjections: interjections.value,
     },
   };
 }

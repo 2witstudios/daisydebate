@@ -31,6 +31,9 @@ export {
 export {
   billingCleanupSchema,
   cleanupWorkSchema,
+  cleanupBounds,
+  cleanupStep,
+  cleanupSteps,
   cleanupWork,
   startCleanup,
 } from './billing-cleanup';
@@ -112,24 +115,51 @@ export const isEndedSubscription = (
   lifecycle: (typeof subscriptionLifecycles)[number],
 ) => lifecycle === 'canceled' || lifecycle === 'incomplete_expired';
 
-/** Produced only after the vendor adapter verifies the configured plan and payment. */
+/**
+ * Produced only after the vendor adapter verifies the configured plan and
+ * payment. A renewal names the adjacent invoice Stripe issued for the next
+ * period and the paid period before it: `renewal_due` while Stripe has not
+ * yet tried to collect it (a draft is held about an hour, up to 72 hours),
+ * `renewal_failed` once a collection attempt failed.
+ */
 export type SubscriptionEvidence = {
   readonly lifecycle: (typeof subscriptionLifecycles)[number];
   readonly settlement:
     | { readonly kind: 'unpaid' }
     | ({ readonly kind: 'paid' } & PaidPeriod)
     | ({
-        readonly kind: 'renewal_failed';
+        readonly kind: 'renewal_due' | 'renewal_failed';
         readonly previous: PaidPeriod;
       } & PaidPeriod);
 };
+export type SubscriptionSettlement = SubscriptionEvidence['settlement'];
 
-/** Semantic access; consumers must still evaluate its interval at their current instant. */
+/** The last verified paid period a settlement holds, if any. */
+export const paidThrough = (
+  settlement: SubscriptionSettlement,
+): PaidPeriod | null => {
+  switch (settlement.kind) {
+    case 'unpaid':
+      return null;
+    case 'paid':
+      return { invoiceId: settlement.invoiceId, period: settlement.period };
+    case 'renewal_due':
+    case 'renewal_failed':
+      return settlement.previous;
+  }
+};
+
+/**
+ * Semantic access; consumers must still evaluate its interval at their
+ * current instant. `grace` runs from the paid period's end while its
+ * renewal is `due` (not yet collected) or has `failed` (DEC-364).
+ */
 export type BillingAccess =
   | { readonly kind: 'none' }
   | { readonly kind: 'paid'; readonly period: SubscriptionPeriod }
   | {
       readonly kind: 'grace';
+      readonly renewal: 'due' | 'failed';
       readonly period: SubscriptionPeriod;
       readonly expiresAt: string;
     };
@@ -180,7 +210,6 @@ export type AllowanceFacts = {
     readonly source: UsageSource;
     readonly spent: number;
   }[];
-  readonly freeBotRoundId: string | null;
   /**
    * Holding use admitted during one UTC day, any source; null before it is
    * read. Counts for a day other than the decision's own are not today's.
@@ -233,8 +262,7 @@ export type AllowanceDecision =
         | 'invalid-facts'
         | 'free-limit-reached'
         | 'abuse-ceiling'
-        | 'renewal-grace'
-        | 'free-judge-unbound';
+        | 'renewal-grace';
     }
   | {
       readonly kind: 'admit';
@@ -294,16 +322,6 @@ export type UsageState =
       readonly providerOutcome: UsageProviderOutcome;
     })
   | { readonly kind: 'released'; readonly releasedAt: string };
-
-export type FreeBindingReleaseFacts = {
-  readonly boundRoundId: string | null;
-  readonly roundId: string;
-  readonly abandoned: boolean;
-  readonly bot: UsageState | null;
-  readonly judge:
-    | { readonly kind: 'unselected' | 'missing' }
-    | { readonly kind: 'selected'; readonly state: UsageState };
-};
 
 export type UsageEvent =
   | { readonly kind: 'dispatch' | 'expire'; readonly before: string }
@@ -380,7 +398,7 @@ export const subscriptionEvidenceSchema: z.ZodType<SubscriptionEvidence> =
       z.strictObject({ kind: z.literal('unpaid') }),
       z.strictObject({ kind: z.literal('paid'), ...paidPeriodSchema.shape }),
       z.strictObject({
-        kind: z.literal('renewal_failed'),
+        kind: z.enum(['renewal_due', 'renewal_failed']),
         ...paidPeriodSchema.shape,
         previous: paidPeriodSchema,
       }),

@@ -1,6 +1,7 @@
 import { assert, setupRitewayBun, test } from 'riteway/bun';
+import { interjectionDefaults } from '@daisy/protocol/interjection';
 import {
-  pointsOfInformationLabel,
+  interjectionLabel,
   roundLength,
   speechName,
   strikeLabel,
@@ -48,17 +49,13 @@ test('a speech reads by its full name with its code second', () => {
 
 test('rules read in plain words, never as raw values', () => {
   assert({
-    given: 'points of information off and on, and every yield setting',
+    given:
+      'an interjection off, a point on, a bench that stops the clock, and every yield setting',
     should: 'name each one for a newcomer',
     actual: [
-      pointsOfInformationLabel({ allowed: false }),
-      pointsOfInformationLabel({
-        allowed: true,
-        protectedStartMs: 60_000,
-        protectedEndMs: 60_000,
-        maxDurationMs: 15_000,
-        offerLapseMs: 10_000,
-      }),
+      interjectionLabel(null),
+      interjectionLabel(interjectionDefaults.poi),
+      interjectionLabel({ ...interjectionDefaults.bench, clock: 'stops' }),
       yieldLabel(null),
       yieldLabel({ allowed: false, returnsTime: true }),
       yieldLabel({ allowed: true, returnsTime: false }),
@@ -67,6 +64,7 @@ test('rules read in plain words, never as raw values', () => {
     expected: [
       'Off',
       'On · up to 0:15 each',
+      'On · up to 2:00 each · the clock stops',
       'Off',
       'Off',
       'On',

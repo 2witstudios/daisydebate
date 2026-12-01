@@ -22,6 +22,7 @@ test('a ready analysis shows the report, quoting the transcript lines it cites',
   const text = render({
     status: 'ready',
     report: { ...report, patterns: ['You drop your second contention.'] },
+    premiumOffer: null,
   }).textContent();
   assert({
     given: 'a ready report citing segment 0, line 0',
@@ -81,7 +82,7 @@ test('nothing on the card claims to decide the round', () => {
     given: 'a ready analysis',
     should: 'never name a winner or a ballot',
     actual: /winner|ballot/i.test(
-      render({ status: 'ready', report }).textContent(),
+      render({ status: 'ready', report, premiumOffer: null }).textContent(),
     ),
     expected: false,
   });
@@ -121,5 +122,27 @@ test('a requestable analysis renders a native mutation form with no authority in
       0,
       true,
     ]),
+  });
+});
+
+test('the free analysis offers Premium under the report, the moment the trial is used up (DEC-515)', () => {
+  const offered = render({
+    status: 'ready',
+    report,
+    premiumOffer: 'trial-used',
+  });
+  const plain = render({ status: 'ready', report, premiumOffer: null });
+  assert({
+    given: 'the delivered free analysis, then a report with no offer',
+    should:
+      'show the report with one Premium panel and a way on, then the report alone',
+    actual: [
+      offered.textContent().includes(report.summary),
+      offered.text('status').includes('That was your free analysis'),
+      offered.attribute('link', 'Get Premium', 'href'),
+      offered.has('button', 'Not now'),
+      plain.textContent().includes('That was your free analysis'),
+    ],
+    expected: [true, true, '/premium', true, false],
   });
 });

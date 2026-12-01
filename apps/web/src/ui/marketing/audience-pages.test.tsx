@@ -157,7 +157,7 @@ describe('the audience pages', () => {
       given: 'the pages beside the prices, seat bound and catalog they read',
       should: 'state each amount and time from its owner',
       actual: [
-        text('ncfca').includes('Premium is $20 a month'),
+        text('ncfca').includes('Premium is $10 a month'),
         text('ncfca').includes('a family Club is $10 per seat, a month'),
         text('ncfca').includes('AC 6, CX 3, NC 7, CX 3, 1AR 4, NR 6, 2AR 3'),
         text('ncfca').includes('Prep 5 minutes a side'),
@@ -169,7 +169,7 @@ describe('the audience pages', () => {
         text('tab').includes(
           'Moving from $99 to $199 costs the $100 difference',
         ),
-        text('parents').includes('Premium is $20 a month'),
+        text('parents').includes('Premium is $10 a month'),
       ],
       expected: Array(11).fill(true),
     });
@@ -224,19 +224,22 @@ describe('the audience pages', () => {
     });
   });
 
-  test('the Tab page says what a host cannot yet do alone, and claims no venue', () => {
+  test('the Tab page says what a host can do today, and claims no venue', () => {
     const words = renderAccessible(pages.tab!(openLinks)).textContent();
     assert({
       given: 'the Tab page',
       should:
-        'name the host steps that are not in the host area, and make no in-person claim',
+        'name the intake steps the host area has, say what it lacks, and make no in-person claim',
       actual: [
         words.includes(
-          'Opening registration, accepting entries and adding judges are not in the host area yet',
+          'open registration, accept the entries debaters send, and invite judges',
+        ),
+        words.includes(
+          'Daisy does not yet remind people who have not answered',
         ),
         /in person|venue check|from their phones|one building/i.test(words),
       ],
-      expected: [true, false],
+      expected: [true, true, false],
     });
   });
 

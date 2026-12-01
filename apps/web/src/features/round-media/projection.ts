@@ -124,6 +124,22 @@ export const conversationHeldOverdue = (
   return instantMs(snapshot.now) - instantMs(since) > HELD_ALERT_MS;
 };
 
+/**
+ * The human judges the stage shows: every one on a post-round call, and
+ * during the Round each whose own grants unhide it (ADR 0939), a bench
+ * format's judges or a judge holding a raised hand.
+ */
+const seenJudgesOf = (snapshot: MediaSnapshot, nextId: () => string) =>
+  snapshot.bindings.flatMap((binding) => {
+    const seat = snapshot.participants.find(
+      (one) => one.id === binding.roundParticipantId,
+    );
+    if (seat?.seat.kind !== 'judge' || seat.kind !== 'human') return [];
+    return onCall(snapshot) || !seatGrants(snapshot, seat.id, nextId).hidden
+      ? [{ seat, binding }]
+      : [];
+  });
+
 export function projectMedia(
   snapshot: MediaSnapshot,
   ready: boolean,
@@ -182,27 +198,22 @@ export function projectMedia(
               ]
             : [];
         }),
-    ...(ended || !onCall(snapshot)
+    ...(ended || seenJudgesOf(snapshot, nextId).length === 0
       ? {}
       : {
-          callJudges: snapshot.bindings.flatMap((binding) => {
-            const seat = snapshot.participants.find(
-              (seat) => seat.id === binding.roundParticipantId,
-            );
-            return seat?.seat.kind === 'judge' && seat.kind === 'human'
-              ? [
-                  {
-                    slot: seat.seat.slot,
-                    identity: binding.identity,
-                    microphone:
-                      state === 'ready' &&
-                      seatGrants(snapshot, seat.id, nextId).publish.includes(
-                        'microphone',
-                      ),
-                  },
-                ]
-              : [];
-          }),
+          seenJudges: seenJudgesOf(snapshot, nextId).flatMap(
+            ({ seat, binding }) => [
+              {
+                slot: seat.seat.slot,
+                identity: binding.identity,
+                microphone:
+                  state === 'ready' &&
+                  seatGrants(snapshot, seat.id, nextId).publish.includes(
+                    'microphone',
+                  ),
+              },
+            ],
+          ),
         }),
   };
 }

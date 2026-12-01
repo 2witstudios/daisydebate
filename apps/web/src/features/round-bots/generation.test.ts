@@ -1,6 +1,6 @@
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { refuseCapacity } from '@daisy/db/testing';
-import { createBotGeneration } from './generation';
+import { createBotGeneration, POINT_LINE_MAX_TOKENS } from './generation';
 import { inertWaits } from '../../lib/manual-waits.test-support';
 import { scope } from './bot-scope.test-support';
 setupRitewayBun();
@@ -8,6 +8,7 @@ setupRitewayBun();
 /** Synthesizes one phrase through a generation over the given store and a fixed voice. */
 const synthesizeOne = (
   store: Parameters<typeof createBotGeneration>[0]['store'],
+  line?: 'point',
 ) =>
   createBotGeneration({
     store,
@@ -32,6 +33,7 @@ const synthesizeOne = (
     'p'.repeat(24),
     'One.',
     new AbortController().signal,
+    line,
   );
 
 test('a refused settlement retried records the received usage once', async () => {
@@ -48,6 +50,7 @@ test('a refused settlement retried records the received usage once', async () =>
       if (++records === 1) throw refuseCapacity();
       finished.push(outcome);
     },
+    verifyRoundBotPoint: async () => undefined,
   });
   const first = await answer.settle().then(
     () => 'settled',
@@ -157,6 +160,7 @@ function streamedGeneration(
         if (refusals-- > 0) throw refuseCapacity();
         finished.push(`${outcome}:${usage.outputTokens}`);
       },
+      verifyRoundBotPoint: async () => undefined,
     },
     voice: () =>
       ({
@@ -270,6 +274,25 @@ test('a language answer asks for the reasoning effort its policy names', async (
     should: 'send low, never none',
     actual: requests[0]?.['reasoning'],
     expected: 'low',
+  });
+});
+
+test('a point’s line asks for a few tokens, the speech for its own (BOTI-3, BOTI-4)', async () => {
+  const { generate, requests, hear, settle } = streamedGeneration();
+  const question = generate({ kind: 'point-question' });
+  await settle();
+  hear('Is that not so? And');
+  await question;
+  const opening = generate();
+  await settle();
+  hear('Thank you, judge. I st');
+  await opening;
+  assert({
+    given: 'an opponent’s question, then a speech',
+    should:
+      'bound the question to a point line’s tokens and leave the speech its own',
+    actual: requests.map((request) => request['maxTokens']),
+    expected: [POINT_LINE_MAX_TOKENS, 100],
   });
 });
 
@@ -415,11 +438,41 @@ test('a stream that stalls before its first phrase is a provider failure, not a 
   });
 });
 
+test('a point’s voice settles under the point’s window, never the floor (BOTI-3, BOTI-4)', async () => {
+  const verified: string[] = [];
+  const answer = await synthesizeOne(
+    {
+      beginRoundBotGeneration: (async () => ({
+        execution: 'execution',
+        model: 'model',
+        profile: { voice: 'voice' },
+        round: { segments: [] },
+      })) as never,
+      finishRoundBotGeneration: async () => undefined,
+      verifyRoundBotPoint: async () => {
+        verified.push('point');
+      },
+    },
+    'point',
+  );
+  const settled = await answer.settle().then(
+    () => 'settled',
+    () => 'refused',
+  );
+  assert({
+    given: 'an opponent’s question voiced while another seat holds the floor',
+    should: 'settle under the point’s own window, never asking for the floor',
+    actual: { settled, verified },
+    expected: { settled: 'settled', verified: ['point'] },
+  });
+});
+
 const peerTurn = {
   kind: 'peer-turn',
   peer: 'p'.repeat(24),
   spokeUntilMs: 1,
   brief: false,
+  onSilence: 'press',
 } as const;
 const stopped = (text: string) => ({
   text,

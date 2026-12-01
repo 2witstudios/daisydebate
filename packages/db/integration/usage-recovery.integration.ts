@@ -4,7 +4,6 @@ import { openDatabaseResources } from '../src/resources';
 import { hostWaits } from '@daisy/worker/host';
 import { createId } from '@paralleldrive/cuid2';
 import { requireTestServices } from '@daisy/config';
-import { canReleaseFreeJudgeBinding } from '@daisy/auth/authorization';
 import { assertRejects } from '@daisy/errors/testing';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import { lockAuthorizationActors } from '../src/authorization';
@@ -40,10 +39,7 @@ test('production usage recovery rediscovers abandoned bundles with current servi
       const page = () =>
         store.readAbandonedUsageCandidates({ instanceId, limit: 25 });
       const release = () =>
-        store.releaseAbandonedUsage(
-          { instanceId, actorId, roundId },
-          canReleaseFreeJudgeBinding,
-        );
+        store.releaseAbandonedUsage({ instanceId, actorId, roundId });
       try {
         await assertRejects({
           given: 'an unregistered service',
@@ -73,15 +69,15 @@ test('production usage recovery rediscovers abandoned bundles with current servi
         await store.renewServiceInstance({ instanceId, role: 'web' });
         await Promise.all([release(), release()]);
         const released =
-          await f.sql`select id,source,state,binding_released_at from usage_reservations where round_id=${roundId} order by kind`;
+          await f.sql`select id,source,state from usage_reservations where round_id=${roundId} order by kind`;
         await release();
         const replay =
-          await f.sql`select id,source,state,binding_released_at from usage_reservations where round_id=${roundId} order by kind`;
+          await f.sql`select id,source,state from usage_reservations where round_id=${roundId} order by kind`;
         assert({
           given:
             'a rediscovered abandoned selected bundle, duplicate workers and replay',
           should:
-            'release once under the normal control lane and preserve old terminal IDs and binding-release time',
+            'release once under the normal control lane and preserve old terminal IDs',
           actual: [
             pending.candidates,
             unchanged.n,
@@ -124,7 +120,7 @@ test('recovery loses service authority while waiting on the account fence', asyn
     await f.sql`update rounds set status='abandoned',completed_at=clock_timestamp() where id=${roundId}`;
     await store.renewServiceInstance({ instanceId, role: 'web' });
     const before =
-      await f.sql`select id,state,binding_released_at from usage_reservations where round_id=${roundId} order by kind`;
+      await f.sql`select id,state from usage_reservations where round_id=${roundId} order by kind`;
     try {
       await withHeldCommit(run, async (held) => {
         const holder = held.observe(
@@ -134,10 +130,7 @@ test('recovery loses service authority while waiting on the account fence', asyn
         );
         const pid = await held.entered;
         const release = held.observe(
-          store.releaseAbandonedUsage(
-            { instanceId, actorId, roundId },
-            canReleaseFreeJudgeBinding,
-          ),
+          store.releaseAbandonedUsage({ instanceId, actorId, roundId }),
         );
         try {
           assert({
@@ -163,9 +156,9 @@ test('recovery loses service authority while waiting on the account fence', asyn
         });
         assert({
           given: 'the stale recovery transaction attempted the entire bundle',
-          should: 'roll back release and binding changes together',
+          should: 'roll back the whole release',
           actual:
-            await f.sql`select id,state,binding_released_at from usage_reservations where round_id=${roundId} order by kind`,
+            await f.sql`select id,state from usage_reservations where round_id=${roundId} order by kind`,
           expected: before,
         });
       });

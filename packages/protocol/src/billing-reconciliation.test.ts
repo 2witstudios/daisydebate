@@ -145,3 +145,33 @@ test('new nonpayment and reversible vendor suspension retain payment facts witho
     ],
   });
 });
+
+test('a renewal Stripe has not collected moves forward to failed or paid, never back', () => {
+  const due: SubscriptionEvidence = {
+    lifecycle: 'active',
+    settlement:
+      failed.settlement.kind === 'renewal_failed'
+        ? { ...failed.settlement, kind: 'renewal_due' }
+        : failed.settlement,
+  };
+  assert({
+    given:
+      'paid then a due renewal, due then failed, failed then a stale due read, due then the renewal paid, and due then the renewal voided',
+    should:
+      'record the due renewal, then the failure, keep the failure over a stale due read, settle at the new payment, and drop a renewal nobody owes',
+    actual: [
+      reconcileSubscriptionEvidence(paid, due)?.settlement.kind,
+      reconcileSubscriptionEvidence(due, failed)?.settlement.kind,
+      reconcileSubscriptionEvidence(failed, due)?.settlement.kind,
+      reconcileSubscriptionEvidence(due, renewal)?.settlement,
+      reconcileSubscriptionEvidence(due, paid)?.settlement,
+    ],
+    expected: [
+      'renewal_due',
+      'renewal_failed',
+      'renewal_failed',
+      renewal.settlement,
+      paid.settlement,
+    ],
+  });
+});

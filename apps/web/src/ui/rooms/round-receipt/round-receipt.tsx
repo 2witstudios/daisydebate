@@ -33,17 +33,30 @@ const statusLabel: Readonly<Record<RoundView['status'], string>> = {
   abandoned: 'Closed',
 };
 
+/** Why the platform ended a Round, in the member's words (ADR 0110, ADR 0973). */
+const platformEndingText = (
+  ending: NonNullable<RoundReceiptView['platformEnding']>,
+): string => {
+  switch (ending) {
+    case 'recovery_bound':
+      return 'Ended by a Daisy server failure: Daisy lost contact with this Round for too long. No result, no rating and no charge.';
+    case 'capture_shortfall':
+      return 'Ended by a Daisy server failure: Daisy lost too much of the transcript for the AI judge to rule. No result, no rating and no charge.';
+  }
+};
+
 /**
- * No outcome: an incomplete transcript no AI judge may rule on (DEC-208), no
- * judges, or judges who did not rule by the deadline (DEC-201).
+ * No outcome: an incomplete transcript no AI judge may rule on (DEC-208), said
+ * with why (ISSUE-1566), no judges, or judges who did not rule by the
+ * deadline (DEC-201).
  */
 const resultText = (round: RoundReceiptView) =>
   round.platformEnding
-    ? 'Ended by a Daisy server failure. No result, no rating and no charge.'
+    ? platformEndingText(round.platformEnding)
     : round.outcome
       ? outcomeText(round.rules.sides, round.outcome)
       : round.panelRuling === 'transcript-incomplete'
-        ? 'Transcript incomplete'
+        ? 'Transcript incomplete: too much of the speech went unheard for the AI judge to rule. No result.'
         : round.panelRuling === 'judging-failed'
           ? 'AI judge could not rule'
           : round.panelRuling === 'judges-split'
@@ -82,7 +95,7 @@ const settingRows = (round: RoundReceiptView) => {
       : null,
     prepPerSideMs: round.rules.inRoundPrep?.budgetMsPerSide ?? null,
     countdownMs: round.rules.countdownMs,
-    pointsOfInformation: interaction.pointsOfInformation,
+    interjections: interaction.interjections,
     yielding: interaction.yield,
   });
 };

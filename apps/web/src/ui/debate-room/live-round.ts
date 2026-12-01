@@ -1,11 +1,13 @@
 import { instantMs } from '@daisy/clock';
 import {
   drawnTopicLabel,
+  interjectionWords,
   speechInSentence,
 } from '../../features/debate-room/vocabulary';
 import {
+  microphoneHolders,
+  roundControlsAt,
   roundPositionAt,
-  speakingParticipants,
   type RoundPosition,
 } from '@daisy/debate-engine/position';
 import {
@@ -24,15 +26,17 @@ import {
 import { isNamedSeat, type RoundView } from '@daisy/protocol/round-view';
 import { type SegmentType } from '@daisy/protocol/format';
 import {
-  debaterLabel,
   isLiveRound,
+  isRoomSeat,
   isSeat,
   judgeKindOf,
-  offerWindowAt,
+  requestWindowAt,
   sameTeam,
+  askerLabel,
   seatsOf,
   type Seat,
 } from '../../features/round-runtime/round-reading';
+import type { InterjectionKind } from '@daisy/protocol/interjection';
 import { sideName } from '../../features/debate-room/seat-names';
 import {
   sideToneOf,
@@ -44,12 +48,20 @@ import type { RoundPhase } from '../../features/debate-room/layout';
 import type { RoundSnapshot } from './round';
 import { debaterOf, personOf, seatGroupsOf } from './round-seats';
 
+/** This actor's seat in the round room: a debater's, or the moderator's (INTJ-10). */
+const roomSeat = (view: RoundView, actorId: string) =>
+  view.participants.filter(isRoomSeat).find((p) => p.actorId === actorId);
+/** This actor's debater seat: the post-round call is the debaters' (ADR 0127). */
 const debaterSeat = (view: RoundView, actorId: string) =>
   view.participants.filter(isSeat).find((p) => p.actorId === actorId);
 
-/** The round room is for a debater of a round that has not ended. */
+/**
+ * The round room is for a speaking seat of a round that has not ended: a
+ * debater, or the moderator, who answers raised hands (INTJ-10). A judge has
+ * its own room.
+ */
 export function isLiveDebater(view: RoundView, actorId: string): boolean {
-  const seat = debaterSeat(view, actorId);
+  const seat = roomSeat(view, actorId);
   // A seat that left the Round is absent from then on, not in its room (TAB-6.8).
   return (
     isLiveRound(view) &&
@@ -110,9 +122,9 @@ const speaksIn = (
 
 /**
  * Whether this exact seat's microphone is granted now, by the server's own
- * rule (INTX-12): a speech's seat or an accepted point's holder, or a seat a
- * shared segment names, and never a seat that has left. A partner's speech is
- * not their microphone.
+ * rule (INTX-12, INTJ-3): a speech's seat or an interjection's holder, or a
+ * seat a shared segment names, and never a seat that has left. A partner's
+ * speech is not their microphone.
  */
 const floorHoldersIn = (
   view: RoundView,
@@ -120,11 +132,11 @@ const floorHoldersIn = (
 ): readonly string[] => {
   const open = position.openSegment;
   if (position.stage !== 'live' || !open) return [];
-  return speakingParticipants(
+  return microphoneHolders(
     view.rules,
     view.participants.filter(isNamedSeat),
     open.sequence,
-    position.pointOfInformation?.holder?.participantId ?? null,
+    position.interjection?.holder?.participantId ?? null,
     view.checkpoint?.absent_participant_ids ?? [],
   );
 };
@@ -177,6 +189,7 @@ const segmentClock = (
   open: NonNullable<RoundPosition['openSegment']>,
   seat: SeatRef,
 ): NonNullable<RoundSnapshot['clock']> => ({
+  kind: 'speech',
   label:
     open.type === 'cross_ex'
       ? `Cross-examination · ${sameTeam(open.lead, seat) ? 'You ask' : 'You answer'}`
@@ -189,7 +202,8 @@ const prepClock = (
   prep: Extract<NonNullable<RoundPosition['prep']>, { phase: 'running' }>,
   side: SideKey | null,
   micOpens: boolean,
-) => ({
+): NonNullable<RoundSnapshot['clock']> => ({
+  kind: 'prep',
   label:
     prep.side === side
       ? 'Your prep'
@@ -201,6 +215,14 @@ const prepClock = (
     : {}),
 });
 
+const judgingWindowClock = (
+  view: RoundView,
+  nowMs: number,
+): RoundSnapshot['clock'] => {
+  const clock = judgingClockOf(view.waitingOn, nowMs);
+  return clock ? { kind: 'judging', ...clock } : null;
+};
+
 /** The main clock: the open segment, prep, the countdown, or the first speech's length. */
 function clockOf(
   view: RoundView,
@@ -209,10 +231,15 @@ function clockOf(
 ): RoundSnapshot['clock'] {
   if (position.openSegment) {
     const clock = segmentClock(position.openSegment, seat.seat);
-    // A point of information runs on the speech's clock; say so beside it.
-    return position.pointOfInformation?.holder
-      ? { ...clock, note: 'The speech clock keeps running during the POI' }
-      : clock;
+    // An interjection runs on the speech's clock, or stops it; say which beside it.
+    const holder = position.interjection?.holder;
+    if (!holder) return clock;
+    return {
+      ...clock,
+      note: holder.clockStopped
+        ? `The speech clock is stopped during the ${interjectionWords[holder.kind].one}`
+        : `The speech clock keeps running during the ${interjectionWords[holder.kind].one}`,
+    };
   }
   // Told before it opens, because the other side can hear it from then. The same decision
   // that opens it, so a cross-examination's two seats are both told.
@@ -228,6 +255,7 @@ function clockOf(
     return prepClock(view, position.prep, sideOfSeat(seat.seat), micOpens);
   if (position.countdownRemainingMs !== null)
     return {
+      kind: 'countdown',
       label: 'Starts in',
       remainingMs: position.countdownRemainingMs,
       ...(micOpens
@@ -237,6 +265,7 @@ function clockOf(
   const first = view.rules.segments[0];
   if (view.status !== 'opening' || !first) return null;
   return {
+    kind: 'preview',
     label: `${first.key} · ${first.label}`,
     remainingMs: first.durationMs,
   };
@@ -279,9 +308,19 @@ function liveParts(
   nowMs: number,
 ): Pick<
   RoundSnapshot,
-  'phase' | 'liveIndex' | 'clock' | 'prep' | 'micLive' | 'point' | 'prepCalled'
+  | 'phase'
+  | 'liveIndex'
+  | 'clock'
+  | 'prep'
+  | 'micLive'
+  | 'interjection'
+  | 'prepCalled'
 > {
-  const quiet = { micLive: false, point: null, prepCalled: null } as const;
+  const quiet = {
+    micLive: false,
+    interjection: null,
+    prepCalled: null,
+  } as const;
   if (view.status === 'active' && view.checkpoint === null)
     return {
       phase: 'waiting',
@@ -296,6 +335,7 @@ function liveParts(
       phase: 'prep',
       liveIndex: -1,
       clock: {
+        kind: 'prep',
         label: 'Prep',
         remainingMs: Math.max(0, instantMs(step.endsAt) - nowMs),
       },
@@ -310,54 +350,119 @@ function liveParts(
     clock:
       phase !== 'judging'
         ? clockOf(view, position, seat)
-        : judgingClockOf(view.waitingOn, nowMs),
+        : judgingWindowClock(view, nowMs),
     prep: prepOf(view, position),
     micLive: micGranted(view, position, seat),
-    point: pointOf(view, position, seat, nowMs),
+    interjection: interjectionOf(view, position, seat, nowMs),
     prepCalled: prepCalledOf(view, position, seat),
   };
 }
 
-/** The open speech's points of information as this seat sees them (INTX-18). */
-function pointOf(
+/**
+ * The open segment's interjections as this seat sees them (INTX-18,
+ * INTJ-14): its role, the kind whose words it reads, its own request window,
+ * and every countdown, for every seat alike.
+ */
+function interjectionOf(
   view: RoundView,
   position: RoundPosition,
   seat: Seat,
   nowMs: number,
-): RoundSnapshot['point'] {
-  const point = position.pointOfInformation;
+): RoundSnapshot['interjection'] {
+  const interjection = position.interjection;
   const open = position.openSegment;
-  if (point === null || open === null) return null;
-  const { window, opensInMs } = offerWindowAt(point, nowMs);
-  const holder = point.holder;
-  const own = point.offers.find((offer) => offer.participantId === seat.id);
-  const lapsesInMs = (lapsesAt: string) =>
-    Math.max(0, instantMs(lapsesAt) - nowMs);
-  const role: NonNullable<RoundSnapshot['point']>['role'] =
-    open.lead !== null && sameSeat(open.lead, seat.seat)
-      ? 'speaker'
-      : holder?.participantId === seat.id
-        ? 'holder'
-        : own
-          ? 'offering'
+  if (interjection === null || open === null) return null;
+  const holder = interjection.holder;
+  const own = interjection.requests.find(
+    (request) => request.participantId === seat.id,
+  );
+  const lapsesInMs = (lapsesAt: string | null) =>
+    lapsesAt === null ? null : Math.max(0, instantMs(lapsesAt) - nowMs);
+  const owner = open.lead !== null && sameSeat(open.lead, seat.seat);
+  // A seat that asks reads its own kind; one that answers reads only the
+  // requests the engine lets it grant.
+  const { asks, grants } = ownFloorOf(view, seat, nowMs);
+  const answering = !owner && grants.length > 0;
+  const role: NonNullable<RoundSnapshot['interjection']>['role'] = owner
+    ? 'owner'
+    : holder?.participantId === seat.id
+      ? 'holder'
+      : own
+        ? 'requesting'
+        : answering
+          ? 'granter'
           : 'audience';
+  const answerable = interjection.requests.filter((request) =>
+    grants.includes(request.participantId),
+  );
+  const kind: InterjectionKind =
+    holder?.kind ??
+    own?.kind ??
+    asks ??
+    answerable[0]?.kind ??
+    interjection.windows[0]?.kind ??
+    'poi';
+  const window =
+    asks === null ? null : requestWindowAt(interjection, asks, nowMs);
+  const name = (id: string) => askerLabel(view, position, id);
   return {
     role,
-    window,
-    opensInMs,
-    offers: point.offers.map((offer) => ({
-      participantId: offer.participantId,
-      name: debaterLabel(view, offer.participantId, 'A debater'),
-      lapsesInMs: lapsesInMs(offer.lapsesAt),
-    })),
-    ownOfferLapsesInMs: own ? lapsesInMs(own.lapsesAt) : null,
+    kind,
+    window: window?.window ?? null,
+    opensInMs: window?.opensInMs ?? 0,
+    // The owner and a granter read only what they may answer (INTJ-10).
+    requests: (owner || answering ? answerable : interjection.requests).map(
+      (request) => ({
+        participantId: request.participantId,
+        name: name(request.participantId),
+        kind: request.kind,
+        lapsesInMs: lapsesInMs(request.lapsesAt),
+      }),
+    ),
+    ownRequestLapsesInMs: own ? lapsesInMs(own.lapsesAt) : null,
     holder: holder
       ? {
           participantId: holder.participantId,
-          name: debaterLabel(view, holder.participantId, 'A debater'),
+          name: name(holder.participantId),
+          kind: holder.kind,
           remainingMs: holder.remainingMs,
+          clockStopped: holder.clockStopped,
         }
       : null,
+  };
+}
+
+/**
+ * What this seat may do about the floor now, from the engine's own options,
+ * so the notice and the controls agree: the kind it may ask for (another
+ * bench, an excluded speech, a bot speaker), and the requests it may grant.
+ */
+function ownFloorOf(
+  view: RoundView,
+  seat: Seat,
+  nowMs: number,
+): {
+  readonly asks: InterjectionKind | null;
+  readonly grants: readonly string[];
+} {
+  if (view.checkpoint === null) return { asks: null, grants: [] };
+  const { options } = roundControlsAt({
+    round: view,
+    rules: view.rules,
+    segments: view.segments,
+    checkpoint: view.checkpoint,
+    nowMs,
+    participants: view.participants.filter(isNamedSeat),
+    seat,
+  });
+  return {
+    asks:
+      options.flatMap(({ command }) =>
+        command.type === 'request_floor' ? [command.kind] : [],
+      )[0] ?? null,
+    grants: options.flatMap(({ command }) =>
+      command.type === 'grant_floor' ? [command.requesterParticipantId] : [],
+    ),
   };
 }
 
@@ -419,13 +524,14 @@ export function postRoundCallRoundOf(
     speeches: speechesOf(view),
     liveIndex: view.rules.segments.length,
     clock: {
+      kind: 'call',
       label: 'Call ends',
       remainingMs: endsAtMs - nowMs,
       note: 'Round over · Not recorded',
     },
     prep: null,
     micLive: true,
-    point: null,
+    interjection: null,
     prepCalled: null,
     channels: [],
     messages: [],
@@ -445,7 +551,7 @@ export function liveRoundOf(
   actorId: string,
   nowMs: number,
 ): RoundSnapshot | null {
-  const seat = debaterSeat(view, actorId);
+  const seat = roomSeat(view, actorId);
   if (!isLiveRound(view) || !seat) return null;
   const seating = seatingOf(view, seat);
   if (seating.others.length === 0) return null;

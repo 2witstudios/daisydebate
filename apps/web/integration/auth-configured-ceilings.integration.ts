@@ -1,3 +1,4 @@
+import { hostWaits } from '@daisy/worker/host';
 import { afterAll } from 'bun:test';
 import { requireTestServices } from '@daisy/config';
 import { createRedis } from '@daisy/redis';
@@ -26,6 +27,7 @@ const otherRedis = createRedis({
   url: testRedisUrl,
   namespace: dayApp.redisNamespace,
   client: createBoundedTestClient(testRedisUrl),
+  waits: hostWaits,
 });
 afterAll(() => otherRedis.close());
 

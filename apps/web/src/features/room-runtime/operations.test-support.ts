@@ -92,7 +92,7 @@ export function makeOperations(
     readOwnEntitlementGrants: async () => [],
     readOwnCasualJudgeAllowance: async () => ({
       kind: 'refuse',
-      reason: 'free-judge-unbound',
+      reason: 'free-limit-reached',
     }),
     readContentWaiverStanding: async () => 'signed',
     hasGuardianLobbyWaiver: async () => false,
@@ -239,6 +239,10 @@ export function makeOperations(
         : aiSeats,
     botDebatesReleased: async () => botDebates,
     botRelease: { keys: ['bot-debates'], decide: () => botDebates },
+    botInterjectionRelease: {
+      keys: ['bot-debates', 'bot-interjections'],
+      decide: () => false,
+    },
     betaGrantsPremium: true,
     entropy: () => '01'.repeat(32),
   });

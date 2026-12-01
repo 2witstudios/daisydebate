@@ -6,7 +6,8 @@ import {
   isAbsentSeat,
   prepConsumedOf,
 } from '@daisy/protocol/round';
-import { otherSide, sameSeat } from '@daisy/protocol/seats';
+import { otherSide, sameSeat, seatOrder } from '@daisy/protocol/seats';
+import type { InterjectionKind } from '@daisy/protocol/interjection';
 import { runningMs } from '@daisy/protocol/clock-stops';
 import { winnerOutcome } from '@daisy/protocol/round-outcome';
 import type {
@@ -19,16 +20,23 @@ import { completedLifecycle, debateHasEnded } from './round-clock-state';
 import { closeClockSegment } from './round-clock-transition';
 import {
   debateSideOf,
+  kindsAnsweredNow,
   roundCommandRefusal,
+  type RoundCommandFacts,
   type RoundCommandRefusal,
 } from './round-command-legality';
 import { yieldSegment } from './round-yield';
 import { speakingParticipants } from './round-speaking';
 import {
-  acceptOffer,
-  offerPoint,
-  withdrawOffer,
-} from './round-point-of-information';
+  clearInterjectionAt,
+  declineRequestsAt,
+  dropSeatAt,
+  endInterjectionAt,
+  grantFloorAt,
+  recordHolderOf,
+  requestFloorAt,
+  withdrawRequestAt,
+} from './round-interjection';
 import { debateInvariantIds } from './invariant-ids';
 import { invariant, refuse } from './round-refusals';
 import {
@@ -85,7 +93,7 @@ export const closeSegmentAt = (
   sequence: number,
   at: number,
 ): RoundStep =>
-  take(step, rules, closeClockSegment(clockOf(step), sequence, at));
+  take(step, rules, closeClockSegment(clockOf(step), rules, sequence, at));
 
 /** Only an opening Round starts; the clock anchors here. */
 export const startRound = (step: RoundStep, f: StepFacts): RoundStep => {
@@ -157,17 +165,6 @@ const endPrepAt = (step: RoundStep, rules: RoundRules, atMs: number) => {
 const startSpeech = (step: RoundStep, f: StepFacts): RoundStep =>
   endPrepAt(step, f.rules, f.now);
 
-/** The open segment's sequence; legality has already required one. */
-const openSequenceOf = (step: RoundStep): number => {
-  const open = clockOf(step).rows.find((row) => row.endedAtMs === null);
-  if (open === undefined)
-    invariant(
-      debateInvariantIds.pointOfInformationRequiresRule,
-      'Points of information need a live speech',
-    );
-  return open.sequence;
-};
-
 /** Who speaks in the open segment changed now; its clock runs on. */
 const speakersChanged = (
   step: RoundStep,
@@ -184,51 +181,69 @@ const speakersChanged = (
     ...(absent === undefined ? {} : { absent }),
   });
 
-const offerPointOfInformation = (step: RoundStep, f: StepFacts) => {
-  const seat = seatOf(step, f.actorId);
-  // Legality admits only a seated offerer; anything else changes nothing.
-  if (seat === null) return step;
-  const point = clockOf(step).checkpoint.point_of_information;
-  return withCheckpoint(step, {
-    point_of_information: offerPoint(point, seat.id, f.now),
-  });
-};
+/** The seat order requests tie-break by (INTJ-2): competitors, the moderator, then judges. */
+const seatRank =
+  (step: RoundStep, rules: RoundRules) =>
+  (participantId: string): number => {
+    const order = seatOrder(rules.sides);
+    const seats = [...step.state.cast].sort((a, b) => order(a.seat, b.seat));
+    return seats.findIndex((seat) => seat.id === participantId);
+  };
 
-const withdrawPointOfInformation = (step: RoundStep, f: StepFacts) => {
-  const seat = seatOf(step, f.actorId);
-  if (seat === null) return step;
-  const point = clockOf(step).checkpoint.point_of_information;
-  return withCheckpoint(step, {
-    point_of_information: withdrawOffer(point, seat.id),
-  });
-};
-
-/** The speaker takes one offer: the holder's microphone opens beside theirs. */
-const acceptPointOfInformation = (
+/** A seat asks for the floor; legality admitted it, and auto grant may give it at once. */
+const requestFloor = (
   step: RoundStep,
   f: StepFacts,
-  offererParticipantId: string,
-) =>
-  speakersChanged(
-    withCheckpoint(step, {
-      point_of_information: acceptOffer(offererParticipantId, f.now),
-    }),
-    openSequenceOf(step),
-    f.now,
-    offererParticipantId,
+  kind: InterjectionKind,
+): RoundStep => {
+  const seat = seatOf(step, f.actorId);
+  // Legality admits only a seated asker; anything else changes nothing.
+  if (seat === null) return step;
+  return take(
+    step,
+    f.rules,
+    requestFloorAt(
+      clockOf(step),
+      f.rules,
+      seat.id,
+      kind,
+      f.now,
+      seatRank(step, f.rules),
+    ),
   );
+};
 
-const declinePointsOfInformation = (step: RoundStep) =>
-  withCheckpoint(step, { point_of_information: { phase: 'none' } });
+const withdrawRequest = (step: RoundStep, f: StepFacts): RoundStep => {
+  const seat = seatOf(step, f.actorId);
+  if (seat === null) return step;
+  return take(step, f.rules, {
+    state: withdrawRequestAt(clockOf(step), f.rules, seat.id, f.now),
+    changes: [],
+  });
+};
 
-/** The speech is the speaker's alone again. */
-const endPointOfInformation = (step: RoundStep, f: StepFacts) =>
-  speakersChanged(
-    withCheckpoint(step, { point_of_information: { phase: 'none' } }),
-    openSequenceOf(step),
-    f.now,
-    null,
-  );
+const grantFloor = (
+  step: RoundStep,
+  f: StepFacts,
+  requesterId: string,
+): RoundStep =>
+  take(step, f.rules, grantFloorAt(clockOf(step), f.rules, requesterId, f.now));
+
+/** The granter declines every request of the kinds they answer. */
+const declineRequests = (step: RoundStep, f: StepFacts): RoundStep =>
+  take(step, f.rules, {
+    state: declineRequestsAt(
+      clockOf(step),
+      f.rules,
+      kindsAnsweredNow(factsOf(step, f)),
+      f.now,
+    ),
+    changes: [],
+  });
+
+/** The floor is its owner's alone again, or the next queued asker's. */
+const endInterjection = (step: RoundStep, f: StepFacts): RoundStep =>
+  take(step, f.rules, endInterjectionAt(clockOf(step), f.rules, f.now));
 
 /** Whether every segment has closed: the debate is over and only its result is left. */
 export const debateIsOver = (step: RoundStep, rules: RoundRules): boolean =>
@@ -252,7 +267,7 @@ export function closePlayedRound(step: RoundStep, f: StepFacts): RoundStep {
     );
   closed = withCheckpoint(closed, {
     prep: { phase: 'idle' },
-    point_of_information: { phase: 'none' },
+    interjection: { phase: 'none' },
   });
   const lastPlayed = clockOf(closed).rows.at(-1)?.endedAtMs;
   return lastPlayed === undefined || lastPlayed === null
@@ -299,8 +314,8 @@ const forfeit = (step: RoundStep, f: StepFacts): RoundStep => {
  * and the Room holds its member no longer. The clock runs on, and attendance
  * decides each of its speeches on who is present, abandoning the Round only
  * once no speaking seat is. What the seat held goes with it (INTX-4, INTX-12):
- * its offer sits down, a point it was giving ends, it speaks in the live
- * segment no more, and prep its side can no longer end ends now.
+ * its request sits down, an interjection it was giving ends, it speaks in the
+ * live segment no more, and prep its side can no longer end ends now.
  */
 const leave = (step: RoundStep, f: StepFacts): RoundStep => {
   const seat = seatOf(step, f.actorId);
@@ -309,25 +324,27 @@ const leave = (step: RoundStep, f: StepFacts): RoundStep => {
   const absent = [...(checkpoint.absent_participant_ids ?? []), seat.id];
   let next = withCheckpoint(step, { absent_participant_ids: absent });
   const open = rows.find((row) => row.endedAtMs === null);
-  const point = checkpoint.point_of_information;
+  const interjection = checkpoint.interjection;
   if (open !== undefined) {
     const speak = f.rules.segments[open.sequence]?.speak;
     const speakerLeft =
       speak?.rights === 'one' && sameSeat(speak.seat, seat.seat);
-    const holding =
-      point.phase === 'speaking' && point.holder_participant_id === seat.id;
-    // A point ends with its holder or its speaker; an offer sits down with its offerer.
-    const after =
-      holding || speakerLeft
-        ? ({ phase: 'none' } as const)
-        : withdrawOffer(point, seat.id);
-    next = withCheckpoint(next, { point_of_information: after });
+    // An interjection ends with its holder or its floor's owner; a request sits
+    // down with its asker, and no cooldown follows a seat that is gone.
+    next = take(
+      next,
+      f.rules,
+      speakerLeft
+        ? clearInterjectionAt(clockOf(next), f.rules, f.now)
+        : dropSeatAt(clockOf(next), f.rules, seat.id, f.now),
+    );
+    const after = clockOf(next).checkpoint.interjection;
     // Who speaks changes only if the seat leaving was speaking.
     const wasSpeaking = speakingParticipants(
       f.rules,
       step.state.cast,
       open.sequence,
-      point.phase === 'speaking' ? point.holder_participant_id : null,
+      recordHolderOf(interjection),
       checkpoint.absent_participant_ids ?? [],
     ).includes(seat.id);
     if (wasSpeaking)
@@ -335,7 +352,7 @@ const leave = (step: RoundStep, f: StepFacts): RoundStep => {
         next,
         open.sequence,
         f.now,
-        after.phase === 'speaking' ? after.holder_participant_id : null,
+        recordHolderOf(after),
         absent,
       );
   }
@@ -357,6 +374,16 @@ const leave = (step: RoundStep, f: StepFacts): RoundStep => {
   return release(next, seat.actorId);
 };
 
+/** What legality reads of this step, for this actor, now. */
+const factsOf = (step: RoundStep, f: StepFacts): RoundCommandFacts => ({
+  rules: f.rules,
+  state: clockOf(step),
+  participants: step.state.cast,
+  seat: seatOf(step, f.actorId),
+  nowMs: f.now,
+  botInterjections: step.state.botInterjections,
+});
+
 const raise = (refusal: RoundCommandRefusal): never =>
   refusal.kind === 'conflict'
     ? refuse('CONFLICT', refusal.message)
@@ -368,16 +395,7 @@ export const applyRoundCommand = (
   f: StepFacts,
   command: RoundCommand,
 ): RoundStep => {
-  const refusal = roundCommandRefusal(
-    {
-      rules: f.rules,
-      state: clockOf(step),
-      participants: step.state.cast,
-      seat: seatOf(step, f.actorId),
-      nowMs: f.now,
-    },
-    command,
-  );
+  const refusal = roundCommandRefusal(factsOf(step, f), command);
   if (refusal !== null) raise(refusal);
   switch (command.type) {
     case 'start_prep':
@@ -388,16 +406,16 @@ export const applyRoundCommand = (
       return startSpeech(step, f);
     case 'yield':
       return yieldSegment(step, f);
-    case 'offer_poi':
-      return offerPointOfInformation(step, f);
-    case 'withdraw_poi':
-      return withdrawPointOfInformation(step, f);
-    case 'accept_poi':
-      return acceptPointOfInformation(step, f, command.offererParticipantId);
-    case 'decline_poi':
-      return declinePointsOfInformation(step);
-    case 'end_poi':
-      return endPointOfInformation(step, f);
+    case 'request_floor':
+      return requestFloor(step, f, command.kind);
+    case 'withdraw_request':
+      return withdrawRequest(step, f);
+    case 'grant_floor':
+      return grantFloor(step, f, command.requesterParticipantId);
+    case 'decline_requests':
+      return declineRequests(step, f);
+    case 'end_interjection':
+      return endInterjection(step, f);
     case 'forfeit':
       return forfeit(step, f);
     case 'leave':

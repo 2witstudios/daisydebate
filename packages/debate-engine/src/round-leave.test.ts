@@ -133,6 +133,7 @@ for (const shape of shapes)
         participants: shape.participants,
         seat,
         nowMs: instantMs(roundAt(1_000)),
+        botInterjections: false,
         state: normalizeRoundClock({
           round: {
             status: 'active',

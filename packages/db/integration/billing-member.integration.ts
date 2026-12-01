@@ -92,6 +92,7 @@ test('a spent free bot debate leaves billing without any counter', async () =>
       actual: Object.keys(view).sort(),
       expected: [
         'amountMinor',
+        'endedAt',
         'evidence',
         'granted',
         'hasCustomer',

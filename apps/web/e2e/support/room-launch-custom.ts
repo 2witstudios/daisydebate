@@ -60,7 +60,7 @@ export const launchCustomSelection = {
       resolutionDraw: null,
       inRoundPrep: null,
       interaction: {
-        pointsOfInformation: null,
+        interjections: [],
         yield: null,
       },
     },

@@ -20,7 +20,7 @@ const proofConfig = {
   resolutionDraw: { enabled: false },
   inRoundPrep: { enabled: true, budgetMsPerSide: 120_000 },
   speechTiming: { countdownMs: 10_000, segmentDurationOverrides: {} },
-  pointsOfInformation: null,
+  interjections: [],
   yielding: null,
 } as const;
 
@@ -36,6 +36,7 @@ const foundationFormat = {
 
 const storedRound: RoundHydration = {
   opening: null,
+  control: { lapses: [] },
   id: 'd5e8f2a4c6b1k3m7n9p2r4t6',
   competitionType: 'casual' as const,
   formatId: 'foundation',
@@ -43,6 +44,7 @@ const storedRound: RoundHydration = {
   resolution: 'A representative resolution',
   status: 'opening',
   currentStage: null,
+  botInterjections: false,
   launchedAt: '2026-10-10T12:00:00.000Z',
   startedAt: null,
   completedAt: null,
@@ -53,7 +55,8 @@ const storedRound: RoundHydration = {
     version: 2,
     prep_consumed_ms: { affirmative: 0, negative: 0 },
     prep: { phase: 'idle' },
-    point_of_information: { phase: 'none' },
+    interjection: { phase: 'none' },
+    request_cooldowns: [],
     incident: { phase: 'none' },
     start_gate: null,
     clock_stops: [],

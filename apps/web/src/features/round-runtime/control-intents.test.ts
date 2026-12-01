@@ -2,6 +2,9 @@ import { instantMs } from '@daisy/clock';
 import { assert, setupRitewayBun, test } from 'riteway/bun';
 import type { RoundView } from '@daisy/protocol/round-view';
 import { roundControlIntents } from './control-intents';
+import { commandIdOf, roundCommandIds } from './command-ids';
+import { interjectionDefaults } from '@daisy/protocol/interjection';
+import { isLiveDebater } from '../../ui/debate-room/live-round';
 import {
   view,
   aff,
@@ -184,6 +187,75 @@ test('controls act only once the persisted Round reaches the phase the clock sho
   });
 });
 
+test('the moderator answers each raised hand, telling anonymous judges apart by when they asked (INTJ-10)', () => {
+  const active = ran(1);
+  const moderator = {
+    id: 'm4n6p8r2t4v6x8z1k3b5c7d9',
+    actorId: 'q4n6p8r2t4v6x8z1k3b5c7d9',
+    kind: 'human',
+    label: 'Morgan Moderator',
+    seat: { kind: 'moderator', slot: 0 },
+  } as const;
+  const [first, second] = ['a', 'b'].map((c) => `${c}4n6p8r2t4v6x8z1k3b5c7d9`);
+  const hands = {
+    ...active,
+    rules: {
+      ...active.rules,
+      seats: { ...active.rules.seats, judges: 2, moderators: 1 as const },
+      interaction: {
+        ...active.rules.interaction,
+        interjections: [interjectionDefaults.hand],
+      },
+    },
+    participants: [
+      ...active.participants.filter((p) => p.seat.kind !== 'judge'),
+      moderator,
+      { seat: { kind: 'judge', slot: 0 }, kind: 'human', anonymous: true },
+      { seat: { kind: 'judge', slot: 1 }, kind: 'human', anonymous: true },
+    ],
+    checkpoint: {
+      ...active.checkpoint!,
+      interjection: {
+        phase: 'requested',
+        requests: [
+          {
+            participant_id: second!,
+            kind: 'hand',
+            requested_at: at(startOf(0) + 12_000),
+          },
+          {
+            participant_id: first!,
+            kind: 'hand',
+            requested_at: at(startOf(0) + 30_400),
+          },
+        ],
+      },
+    },
+  } as unknown as RoundView;
+  assert({
+    given:
+      'a moderator in the round room while two judges this viewer may not know raise their hands',
+    should:
+      'be admitted to the room and offered a distinct, stable Give floor for each judge, in the order they asked, and one Decline',
+    actual: {
+      room: isLiveDebater(hands, moderator.actorId),
+      controls: roundControlIntents(
+        hands,
+        moderator.actorId,
+        instantMs(at(startOf(0) + 31_000)),
+      ).map((c) => [c.type, c.label]),
+    },
+    expected: {
+      room: true,
+      controls: [
+        ['grant_floor', 'Give floor to the judge who asked at 0:12'],
+        ['grant_floor', 'Give floor to the judge who asked at 0:30'],
+        ['decline_requests', 'Decline'],
+      ],
+    },
+  });
+});
+
 test('a pressed control says what it is doing while its command is on its way (FAST-6)', () => {
   const pending = (
     round: RoundView,
@@ -224,5 +296,121 @@ test('a pressed control says what it is doing while its command is on its way (F
       instantMs(at(startOf(0) + 1000)),
     ).every((c) => c.pending.endsWith('…')),
     expected: true,
+  });
+});
+
+test('a judge offered a bench question and a raised hand gets two distinct controls with their own command ids (INTJ-3)', () => {
+  const active = ran(1);
+  const judgeSeat = {
+    id: 'j4n6p8r2t4v6x8z1k3b5c7d9',
+    actorId: 'k4n6p8r2t4v6x8z1k3b5c7d9',
+    kind: 'human',
+    label: 'Riley Judge',
+    seat: { kind: 'judge', slot: 0 },
+  } as const;
+  const both = {
+    ...active,
+    rules: {
+      ...active.rules,
+      seats: { ...active.rules.seats, judges: 1, moderators: 1 as const },
+      interaction: {
+        ...active.rules.interaction,
+        interjections: [interjectionDefaults.bench, interjectionDefaults.hand],
+      },
+    },
+    participants: [
+      ...active.participants.filter((p) => p.seat.kind !== 'judge'),
+      {
+        id: 'm4n6p8r2t4v6x8z1k3b5c7d9',
+        actorId: 'q4n6p8r2t4v6x8z1k3b5c7d9',
+        kind: 'human',
+        label: 'Morgan Moderator',
+        seat: { kind: 'moderator', slot: 0 },
+      },
+      judgeSeat,
+    ],
+  } as unknown as RoundView;
+  const asks = roundControlIntents(
+    both,
+    judgeSeat.actorId,
+    instantMs(at(startOf(0) + 1_000)),
+  ).filter((c) => c.type === 'request_floor');
+  const ids = roundCommandIds(
+    (() => {
+      let n = 0;
+      return () => `id${(n += 1)}`;
+    })(),
+  );
+  assert({
+    given: 'a judge in a format that takes both a bench and raised hands',
+    should: 'offer Ask and Raise hand under distinct keys and command ids',
+    actual: {
+      labels: asks.map((c) => c.label),
+      keys: new Set(asks.map((c) => c.key)).size,
+      ids: new Set(asks.map((c) => commandIdOf(ids, c.command))).size,
+    },
+    expected: { labels: ['Ask', 'Raise hand'], keys: 2, ids: 2 },
+  });
+});
+
+test('two anonymous judges who ask within one second are still told apart (INTJ-10)', () => {
+  const active = ran(1);
+  const moderator = {
+    id: 'm4n6p8r2t4v6x8z1k3b5c7d9',
+    actorId: 'q4n6p8r2t4v6x8z1k3b5c7d9',
+    kind: 'human',
+    label: 'Morgan Moderator',
+    seat: { kind: 'moderator', slot: 0 },
+  } as const;
+  const [first, second] = ['a', 'b'].map((c) => `${c}4n6p8r2t4v6x8z1k3b5c7d9`);
+  const hands = {
+    ...active,
+    rules: {
+      ...active.rules,
+      seats: { ...active.rules.seats, judges: 2, moderators: 1 as const },
+      interaction: {
+        ...active.rules.interaction,
+        interjections: [interjectionDefaults.hand],
+      },
+    },
+    participants: [
+      ...active.participants.filter((p) => p.seat.kind !== 'judge'),
+      moderator,
+      { seat: { kind: 'judge', slot: 0 }, kind: 'human', anonymous: true },
+      { seat: { kind: 'judge', slot: 1 }, kind: 'human', anonymous: true },
+    ],
+    checkpoint: {
+      ...active.checkpoint!,
+      interjection: {
+        phase: 'requested',
+        requests: [
+          {
+            participant_id: first!,
+            kind: 'hand',
+            requested_at: at(startOf(0) + 12_100),
+          },
+          {
+            participant_id: second!,
+            kind: 'hand',
+            requested_at: at(startOf(0) + 12_800),
+          },
+        ],
+      },
+    },
+  } as unknown as RoundView;
+  assert({
+    given: 'two judges this viewer may not know raising hands 0.7 s apart',
+    should: 'give each Give floor a distinct name, in the order they asked',
+    actual: roundControlIntents(
+      hands,
+      moderator.actorId,
+      instantMs(at(startOf(0) + 13_000)),
+    )
+      .filter((c) => c.type === 'grant_floor')
+      .map((c) => c.label),
+    expected: [
+      'Give floor to the judge who asked at 0:12 (first)',
+      'Give floor to the judge who asked at 0:12 (second)',
+    ],
   });
 });

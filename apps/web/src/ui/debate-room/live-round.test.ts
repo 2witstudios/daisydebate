@@ -116,6 +116,7 @@ describe('liveRoundOf before the start', () => {
         phase: 'waiting',
         liveIndex: -1,
         clock: {
+          kind: 'preview',
           label: `${first.key} · ${first.label}`,
           remainingMs: first.durationMs,
         },
@@ -169,6 +170,7 @@ describe('liveRoundOf during the round', () => {
         'waiting',
         0,
         {
+          kind: 'countdown',
           label: 'Starts in',
           remainingMs: countdown - 4_000,
           note: 'Your microphone goes live just before your clock starts.',
@@ -294,6 +296,7 @@ describe('liveRoundOf during the round', () => {
         true,
         0,
         {
+          kind: 'speech',
           label: `${rules[0]!.key} · ${rules[0]!.label}`,
           remainingMs: rules[0]!.durationMs - 60_000,
         },
@@ -347,7 +350,12 @@ describe('liveRoundOf during the round', () => {
       should:
         'put them in prep on the time left, with no speech lit and the mic closed',
       actual: [room?.phase, room?.liveIndex, room?.clock, room?.micLive],
-      expected: ['prep', -1, { label: 'Prep', remainingMs: 1_000_000 }, false],
+      expected: [
+        'prep',
+        -1,
+        { kind: 'prep', label: 'Prep', remainingMs: 1_000_000 },
+        false,
+      ],
     });
   });
 
@@ -381,6 +389,7 @@ describe('liveRoundOf during the round', () => {
       expected: [
         'prep',
         {
+          kind: 'prep',
           label: 'Your prep',
           remainingMs: 220_000,
           note: 'Your microphone goes live when this prep ends.',
@@ -415,7 +424,7 @@ describe('liveRoundOf during the round', () => {
       expected: [
         'judging',
         rules.length,
-        { label: 'Judging window', remainingMs: 29 * 60_000 },
+        { kind: 'judging', label: 'Judging window', remainingMs: 29 * 60_000 },
         false,
       ],
     });
@@ -538,6 +547,7 @@ describe('the post-round call', () => {
         'judging',
         rules.length,
         {
+          kind: 'call',
           label: 'Call ends',
           remainingMs: postRoundCallPolicy.maxMs - 60_000,
           note: 'Round over · Not recorded',

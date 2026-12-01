@@ -13,12 +13,9 @@ import { createAppError } from '@daisy/errors';
 import { idSchema } from '@daisy/protocol/primitives';
 import {
   judgeCommandCatalogue,
-  judgeCommandSchema,
+  judgeCommandEnvelopeSchema,
 } from '@daisy/protocol/lobby/entry-command';
-import {
-  lobbyCommandEnvelope,
-  type LobbyCommandAnswer,
-} from '@daisy/protocol/lobby/command';
+import type { LobbyCommandAnswer } from '@daisy/protocol/lobby/command';
 import {
   decideJudge,
   judgeAuthorityContext,
@@ -38,7 +35,6 @@ type Dependencies = {
   readonly newId: () => string;
   readonly minorsReleased: (userId: string) => Promise<boolean>;
 };
-const judgeCommandEnvelopeSchema = lobbyCommandEnvelope(judgeCommandSchema);
 const isRegistration = (command: {
   readonly type: string;
 }): command is JudgeRegistrationCommand =>
@@ -162,7 +158,14 @@ export const judgeRegistrationCommand =
           now: () => now,
           transaction: (work) =>
             dependencies.store.judgeRegistrationCommand(
-              { senderUserId: principal.userId, lobbyId, command, newId, now },
+              {
+                senderUserId: principal.userId,
+                lobbyId,
+                command,
+                newId,
+                now,
+                notificationIds: dependencies.newId,
+              },
               (session) =>
                 work({
                   stored: session.stored,

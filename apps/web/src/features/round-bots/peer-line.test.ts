@@ -35,17 +35,12 @@ function waiting(
       outcomes.push(`${operation}:${fields.durationMs}:${fields.roundId}`),
   });
   return {
-    wait: (
-      signal = new AbortController().signal,
-      brief = false,
-      sinceMs?: number,
-    ) =>
+    wait: (signal = new AbortController().signal, sinceMs?: number) =>
       clock.run(
         wait(
           {
             peer: 'peer',
             spokeUntilMs: 100_000,
-            brief,
             ...(sinceMs === undefined ? {} : { sinceMs }),
           },
           signal,
@@ -94,25 +89,25 @@ test('a cross-examination answer waits for the peer’s line, up to a cap', asyn
   });
 });
 
-test('a brief turn is waited for less: it may be only a sound', async () => {
+test('a brief turn is waited for as long as any: its word may land late', async () => {
   const sound = waiting(Infinity);
-  const word = waiting(900);
+  const word = waiting(3200);
   assert({
     given:
-      'a brief turn with no words in the transcript, and one whose word lands after 900 ms',
+      'a brief turn with no words in the transcript, and one whose word lands after 3.2 s',
     should:
-      'call the first unheard after two and a half seconds, and hear the second',
+      'call the first unheard after four seconds, and hear the second rather than take it for a sound',
     actual: [
-      await sound.wait(undefined, true),
+      await sound.wait(),
       sound.outcomes,
-      await word.wait(undefined, true),
+      await word.wait(),
       word.outcomes,
     ],
     expected: [
       'unheard',
-      ['line.cap:2500:round'],
+      ['line.cap:4000:round'],
       'heard',
-      ['line.line:900:round'],
+      ['line.line:3200:round'],
     ],
   });
 });
@@ -126,9 +121,9 @@ test('a sound capture heard through and wrote no line for is unheard at once', a
     should:
       'call the first unheard as soon as capture says so, without waiting out the cap, and hear the second',
     actual: [
-      await cough.wait(undefined, true),
+      await cough.wait(),
       cough.outcomes,
-      await late.wait(undefined, true),
+      await late.wait(),
       late.outcomes,
     ],
     expected: [
@@ -143,7 +138,7 @@ test('a sound capture heard through and wrote no line for is unheard at once', a
     given:
       'a brief sound that closes a run of them begun at an earlier instant',
     should: 'read for words from the first of the run on',
-    actual: [await run.wait(undefined, true, 98_000), run.reads[0]],
+    actual: [await run.wait(undefined, 98_000), run.reads[0]],
     expected: ['heard', 'peer@100000 since 98000'],
   });
   const turn = waiting(Infinity, 'reads', 1200);
@@ -182,7 +177,7 @@ test('a failing read is asked again; a dropped turn or a failing trace fails not
     given: 'a trace that throws',
     should: 'still resolve the wait',
     actual: await wait(
-      { peer: 'peer', spokeUntilMs: 1, brief: false },
+      { peer: 'peer', spokeUntilMs: 1 },
       new AbortController().signal,
     ).then(
       (outcome) => outcome,

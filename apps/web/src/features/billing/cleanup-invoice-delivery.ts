@@ -10,6 +10,8 @@ import { readCleanupInvoiceIdentity } from './cleanup-invoice-identity';
 import type { CleanupDeliveryRequest } from './cleanup-delivery-request';
 import type { createInvoicePassReader } from './invoice-pass-reader';
 import type { CleanupVendorPort } from './cleanup-vendor';
+import { uncollectedInvoiceStep } from './uncollected-invoice';
+import { invoiceStepError } from './invoice-step-error';
 type Store = Pick<
   ReturnType<BillingStore['billingCleanup']>,
   | 'inspect'
@@ -23,11 +25,16 @@ type Store = Pick<
 >;
 type Resources = {
   readonly store: Store;
-  readonly port: Pick<CleanupVendorPort, 'invoice'>;
+  readonly port: Pick<
+    CleanupVendorPort,
+    'invoice' | 'finalizeInvoice' | 'voidInvoice'
+  >;
   readonly readPass: ReturnType<typeof createInvoicePassReader>;
   readonly mode: 'test' | 'live';
   readonly nextId: () => string;
   readonly running: () => boolean;
+  /** Reports a finalize or void Stripe answered with an error (ISSUE-1588). */
+  readonly failed: (error: unknown) => void;
 };
 type Current = Extract<
   Awaited<ReturnType<Store['inspect']>>,
@@ -182,6 +189,16 @@ async function startCurrent(
     return input.running() ? failure(input, request) : ('idle' as const);
   }
   if (!input.running()) return 'idle' as const;
+  const owned = readCleanupInvoiceIdentity(
+    { mode: route.mode, customerId: route.customerId },
+    raw,
+  );
+  if (!owned || owned.invoiceId !== invoiceId) return failure(input, request);
+  const ended = await endUncollected(input, invoiceId, raw);
+  if (ended === null)
+    return input.running() ? failure(input, request) : ('idle' as const);
+  if (!input.running()) return 'idle' as const;
+  raw = ended;
   const read = readCleanupInvoiceIdentity(
     { mode: route.mode, customerId: route.customerId },
     raw,
@@ -189,6 +206,55 @@ async function startCurrent(
   if (!read || read.invoiceId !== invoiceId) return failure(input, request);
   return startOwnedInvoice(input, request, current, read, raw);
 }
+/**
+ * Ends an owned invoice that moved no money before its pass reads it
+ * (ISSUE-1588): a draft is finalized without collection, then voided; an
+ * open or uncollectible one is voided. Every error is reported. Stripe
+ * declining the step (HTTP 400: a payment applied or in flight, no longer a
+ * draft or open) leaves the invoice to its pass, whose money facts decide as
+ * before; any other error (a timeout, a rate limit, a server or permission
+ * error) records a failure, so the lane retries with backoff. Answers the
+ * invoice as it now reads, or null for that failure. A pass that ends owed
+ * restarts the cleanup, which reads each invoice again here, so a refused
+ * void is tried again on the next round.
+ */
+async function endUncollected(
+  input: Resources,
+  invoiceId: string,
+  raw: unknown,
+): Promise<unknown> {
+  let current = raw;
+  // A draft takes two steps (finalize, then void); nothing takes more.
+  for (let step = 0; step < 2; step += 1) {
+    const next = uncollectedInvoiceStep(current);
+    if (next === null || !input.running()) return current;
+    const outcome = await (
+      next === 'finalize'
+        ? input.port.finalizeInvoice(invoiceId)
+        : input.port.voidInvoice(invoiceId)
+    ).then(
+      () => 'done' as const,
+      (error: unknown) => {
+        input.failed(error);
+        return invoiceStepError(error) === 'stripe-refused'
+          ? ('refused' as const)
+          : null;
+      },
+    );
+    if (outcome === null) return null;
+    try {
+      current = await input.port.invoice(invoiceId);
+    } catch {
+      return null;
+    }
+    // A refusal ends the attempt unless the invoice now asks for another
+    // step (a draft another delivery already finalized, say).
+    if (outcome === 'refused' && uncollectedInvoiceStep(current) === next)
+      return current;
+  }
+  return current;
+}
+
 async function startOwnedInvoice(
   input: Resources,
   request: CleanupDeliveryRequest,
