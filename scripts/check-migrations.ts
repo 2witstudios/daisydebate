@@ -93,7 +93,7 @@ export type SanctionedBaseline = {
  * missing from the branch, and only while the branch holds `to` as a new
  * folder with the same `migration.sql` blob; inert once `from` leaves the base.
  */
-export type SanctionedRestamp = {
+type SanctionedRestamp = {
   readonly from: string;
   readonly to: string;
   readonly adr: string;
@@ -296,7 +296,7 @@ const sanctionProblem = (
  * `from` of a sanction the branch carries out (`from` gone, `to` new with
  * the same SQL blob). A matching sanction that is not live is reported.
  */
-const restampedHistory = (
+export const restampedHistory = (
   base: readonly Migration[],
   head: readonly Migration[],
   restamps: readonly SanctionedRestamp[],
@@ -554,14 +554,13 @@ export async function runMigrationCheck(
   };
 }
 
-export const readSanctionedRestamps = async (): Promise<
-  readonly SanctionedRestamp[]
-> => {
-  const file = Bun.file(resolve(root, restampsPath));
-  if (!(await file.exists())) return [];
-  const parsed = (await file.json()) as { restamps?: unknown };
-  if (!Array.isArray(parsed.restamps)) return [];
-  return parsed.restamps.filter(
+/** The restamps a parsed `policy/migration-restamps.json` holds; malformed entries excuse nothing. */
+export const parseSanctionedRestamps = (
+  parsed: unknown,
+): readonly SanctionedRestamp[] => {
+  const restamps = (parsed as { restamps?: unknown } | null)?.restamps;
+  if (!Array.isArray(restamps)) return [];
+  return restamps.filter(
     (entry): entry is SanctionedRestamp =>
       typeof entry === 'object' &&
       entry !== null &&
@@ -569,6 +568,15 @@ export const readSanctionedRestamps = async (): Promise<
       typeof (entry as SanctionedRestamp).to === 'string' &&
       typeof (entry as SanctionedRestamp).adr === 'string',
   );
+};
+
+const readSanctionedRestamps = async (): Promise<
+  readonly SanctionedRestamp[]
+> => {
+  const file = Bun.file(resolve(root, restampsPath));
+  return (await file.exists())
+    ? parseSanctionedRestamps(await file.json())
+    : [];
 };
 
 /** A seeded proof names the migration it applies (ISSUE-788). */
