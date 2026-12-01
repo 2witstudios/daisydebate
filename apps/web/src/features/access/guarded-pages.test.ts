@@ -92,6 +92,9 @@ mock.module(join(import.meta.dir, '../media-releases/page-reads.ts'), () => ({
   requestMediaReleaseSettings: async () => null,
   requestGuardianRelease: async () => null,
 }));
+mock.module(join(import.meta.dir, '../assistant/page-reads.ts'), () => ({
+  assistantAvailableTo: async () => false,
+}));
 mock.module(join(import.meta.dir, '../documents/page-reads.ts'), () => ({
   requestMemberDrive: () => null,
 }));
