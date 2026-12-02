@@ -11,6 +11,8 @@ the debate marks (§7) and the fair-play rule (§8). Extends
 [ADR 0028](0028-tailwind-v4.md) and [ADR 0045](0045-daisy-brand-system.md)
 for two narrow styling cases. Amended by [ADR 0113](0113-document-without-page-layout.md), which replaces point 7 with a document without page layout.
 
+Amended by [ADR 0979](0979-the-assistant.md): the AI chat panel has a server, belongs to the Assistant, and proposals name stored lines.
+
 ## Context
 
 A debater mid-round needs to see both debaters, the clock, and a place to

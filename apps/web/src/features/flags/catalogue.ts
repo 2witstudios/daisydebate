@@ -97,6 +97,17 @@ export const flagCatalogue = [
     safeDefault: false,
     dependencies: ['bot-debates'],
   },
+  {
+    // The Assistant: the AI chat panel in Prep and in a Round, and its turn
+    // route. Off, the panel says it is coming soon and the route is absent.
+    key: 'prep-assistant',
+    kind: 'release',
+    owner: 'Assistant (@2witstudios)',
+    taskCode: 'ASST-12',
+    expiresOn: '2027-03-31',
+    safeDefault: false,
+    dependencies: [],
+  },
 ] as const satisfies readonly FlagDefinition[];
 
 export type ReleaseFlagKey = Extract<

@@ -196,7 +196,11 @@ export function DocumentPane({
         <DocumentEditor
           key={active.document.id}
           document={active.document}
-          access="Only you"
+          access={
+            active.document.source
+              ? `Saved from ${active.document.source.site}, read only`
+              : 'Only you'
+          }
           page={pages[active.document.id] ?? null}
           onPage={(tone) =>
             dispatch({

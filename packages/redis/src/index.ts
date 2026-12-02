@@ -11,6 +11,7 @@ import {
 import { createRoomReadinessOperations } from './room-readiness';
 import { createPresenceOperations } from './presence';
 import { createTicketOperations } from './ticket';
+import { createAssistantConversationOperations } from './assistant-conversation';
 import { createOperatorNonceOperations } from './operator-nonce';
 import { createObservationCacheOperations } from './observation-cache';
 import { redisKey } from './redis-key';
@@ -239,6 +240,11 @@ export function createRedis({
     ...createTicketOperations({ client, namespace, reportFailure }),
     ...createOperatorNonceOperations({ client, namespace, reportFailure }),
     ...createObservationCacheOperations({ client, namespace, reportFailure }),
+    ...createAssistantConversationOperations({
+      client,
+      namespace,
+      reportFailure,
+    }),
     close() {
       client.close();
     },

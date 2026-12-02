@@ -1,6 +1,6 @@
 # Privacy policy
 
-Version `draft-0.9`. Rendered from `apps/web/src/features/legal/documents.ts`, which the app serves; edit that, then run `bun run apps/web/scripts/legal-docs.ts`. A **[COUNSEL: …]** mark is a question for counsel and an **[OWNER: …]** mark a fact only the owner holds. Neither is served, and the counsel brief lists every one.
+Version `draft-0.10`. Rendered from `apps/web/src/features/legal/documents.ts`, which the app serves; edit that, then run `bun run apps/web/scripts/legal-docs.ts`. A **[COUNSEL: …]** mark is a question for counsel and an **[OWNER: …]** mark a fact only the owner holds. Neither is served, and the counsel brief lists every one.
 
 What Daisy Debate keeps about you, why, who sees it, for how long, and how to see it, correct it or have it deleted.
 
@@ -70,7 +70,9 @@ Other people in a round see what they need to take part: your username, your sid
 
 If you are under 18, a parent or guardian linked to you, and staff of your club or school, can see the rounds you debate in whatever their visibility: live as the timing, transcript and floor chat without video, and the recording afterwards. They cannot read your messages.
 
-Service providers process data for us and may not use it for their own purposes: [OWNER: The legal entity that is the controller, its address, and the region of each provider (PRIV-H).] Fly.io hosts the service and holds its data, Tigris stores video, audience state and profile photos, Resend sends email, OpenRouter and our transcription provider turn speech into text and run AI judging and analysis, Stripe takes payments, Sentry receives error reports, PostHog runs optional analytics, and beehiiv runs the newsletter. These providers are based in the United States, so your data is processed there. [COUNSEL: Name the transfer safeguard relied on for each provider (EU-US Data Privacy Framework or standard contractual clauses), and whether an EU or UK representative or a data protection officer is required.]
+Service providers process data for us and may not use it for their own purposes: [OWNER: The legal entity that is the controller, its address, and the region of each provider (PRIV-H).] Fly.io hosts the service and holds its data, Tigris stores video, audience state and profile photos, Resend sends email, OpenRouter and our transcription provider turn speech into text and run AI judging, analysis and the Assistant, Brave Search runs the Assistant’s web searches, Stripe takes payments, Sentry receives error reports, PostHog runs optional analytics, and beehiiv runs the newsletter. These providers are based in the United States, so your data is processed there. [COUNSEL: Name the transfer safeguard relied on for each provider (EU-US Data Privacy Framework or standard contractual clauses), and whether an EU or UK representative or a data protection officer is required.]
+
+When you use the Assistant in Prep or in a Round, what you write to it, and the parts of your own documents, saved pages and the Round’s transcript that it reads to answer you, are sent to OpenRouter, which routes them only to model providers that retain nothing. The transcript is sent by side and seat, never by name. When it searches the web, only the search words go to Brave Search. A conversation is kept for 24 hours after your last message so you can continue it, and deleted at once when you start a new one. Pages it saves for you are kept in your drive like your other documents, until you delete them.
 
 ## Payments
 

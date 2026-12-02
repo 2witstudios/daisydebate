@@ -4,7 +4,11 @@ import { z } from 'zod';
 import { readPcmSpeech, requireSpeechNotCancelled } from './pcm';
 import { requireProviderNotCancelled } from './cancellation';
 import { readTranscription } from './transcription-response';
-import { readCompletionStream } from './completion-stream';
+import {
+  readCompletionStream,
+  readToolCompletionStream,
+  type ToolCall,
+} from './completion-stream';
 import { finishOf } from './completion-finish';
 
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -37,6 +41,59 @@ export type CompletionRequest = {
   readonly reasoning?: 'none' | 'low' | 'medium' | 'high';
   /** This call's own time bound, in place of the client's default (a judging stage's). */
   readonly timeoutMs?: number;
+};
+
+/** A tool offered to the model: its input is described as a JSON Schema object. */
+type ToolDefinition = {
+  readonly name: string;
+  readonly description: string;
+  readonly inputSchema: Readonly<Record<string, unknown>>;
+};
+
+/**
+ * One message of a conversation that uses tools: what `ChatMessage` holds,
+ * plus an assistant message that asked for tools and each tool's result.
+ */
+export type ToolChatMessage =
+  | ChatMessage
+  | {
+      readonly role: 'assistant';
+      readonly content: string;
+      readonly toolCalls: readonly ToolCall[];
+    }
+  | {
+      readonly role: 'tool';
+      readonly toolCallId: string;
+      readonly content: string;
+    };
+
+export type ToolCompletionRequest = Omit<
+  CompletionRequest,
+  'messages' | 'json' | 'outputSchema'
+> & {
+  readonly messages: readonly ToolChatMessage[];
+  readonly tools: readonly ToolDefinition[];
+};
+
+/** A conversation message as the vendor's wire spells it. */
+const wireMessage = (message: ToolChatMessage) => {
+  if (message.role === 'tool')
+    return {
+      role: 'tool',
+      tool_call_id: message.toolCallId,
+      content: message.content,
+    };
+  if (message.role !== 'assistant' || !('toolCalls' in message))
+    return { role: message.role, content: message.content };
+  return {
+    role: 'assistant',
+    content: message.content === '' ? null : message.content,
+    tool_calls: message.toolCalls.map((call) => ({
+      id: call.id,
+      type: 'function',
+      function: { name: call.name, arguments: JSON.stringify(call.input) },
+    })),
+  };
 };
 
 const BASE = 'https://openrouter.ai/api/v1';
@@ -220,13 +277,22 @@ export function createOpenRouter({
       );
     }
   };
-  const chatBody = (request: CompletionRequest) => ({
+  /** What every chat request sends, whatever it asks the model for. */
+  const chatBase = (
+    request: Omit<CompletionRequest, 'messages' | 'json' | 'outputSchema'>,
+  ) => ({
     model: request.model,
-    messages: request.messages,
     max_tokens: request.maxTokens,
     ...(request.temperature !== undefined
       ? { temperature: request.temperature }
       : {}),
+    ...(request.reasoning
+      ? { reasoning: { effort: request.reasoning, exclude: true } }
+      : {}),
+  });
+  const chatBody = (request: CompletionRequest) => ({
+    ...chatBase(request),
+    messages: request.messages,
     ...(request.json ? { response_format: { type: 'json_object' } } : {}),
     ...(request.outputSchema
       ? {
@@ -239,9 +305,6 @@ export function createOpenRouter({
             },
           },
         }
-      : {}),
-    ...(request.reasoning
-      ? { reasoning: { effort: request.reasoning, exclude: true } }
       : {}),
     provider: request.outputSchema
       ? { ...DATA_POLICY, require_parameters: true }
@@ -289,6 +352,45 @@ export function createOpenRouter({
           reading(
             path,
             () => readCompletionStream(response.body, onText, request.signal),
+            request.signal,
+          ),
+        { streamed: true, limitMs: request.timeoutMs },
+      );
+    },
+    /**
+     * A streamed answer from a model offered `tools`: text is handed to
+     * `onText` as it arrives, and the result carries the tool calls the model
+     * asked for, each whole. Only an endpoint that supports tools serves it. A
+     * stream cut mid-call fails as uncertain; a partial call is never returned.
+     */
+    async completeWithTools(
+      request: ToolCompletionRequest,
+      onText: (text: string) => void,
+    ) {
+      const path = '/chat/completions';
+      return post(
+        path,
+        {
+          ...chatBase(request),
+          messages: request.messages.map(wireMessage),
+          tools: request.tools.map((tool) => ({
+            type: 'function',
+            function: {
+              name: tool.name,
+              description: tool.description,
+              parameters: tool.inputSchema,
+            },
+          })),
+          provider: { ...DATA_POLICY, require_parameters: true },
+          stream: true,
+          usage: { include: true },
+        },
+        request.signal,
+        (response) =>
+          reading(
+            path,
+            () =>
+              readToolCompletionStream(response.body, onText, request.signal),
             request.signal,
           ),
         { streamed: true, limitMs: request.timeoutMs },

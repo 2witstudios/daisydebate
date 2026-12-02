@@ -97,6 +97,10 @@ kill_timeout = 35
   ROUND_JUDGING_POLICY = '{"scanBatch":16,"scanMs":250,"leaseMs":15000,"renewMs":3000,"callTimeoutMs":120000,"model":"openai/gpt-6.1-terra"}'
   # Round analysis (DEC-247) has its own policy and provider budget.
   ROUND_ANALYSIS_POLICY = '{"concurrency":1,"scanBatch":8,"scanMs":5000,"leaseMs":30000,"callTimeoutMs":60000,"model":"anthropic/claude-sonnet-5.5"}'
+  # The Assistant (ADR 0979) answers only while its release flag
+  # prep-assistant is open. No web requests until Brave Search is approved
+  # and its key is set; raise externalCalls for Prep then.
+  ASSISTANT_POLICY = '{"prep":{"model":"anthropic/claude-sonnet-5.5","reasoning":"low","maxSteps":24,"maxCallsPerStep":8,"externalCalls":0,"deadlineMs":300000,"maxOutputTokens":8000,"contextChars":400000},"round":{"model":"anthropic/claude-sonnet-5.5","reasoning":"none","maxSteps":6,"maxCallsPerStep":4,"externalCalls":0,"deadlineMs":45000,"maxOutputTokens":1500,"contextChars":200000},"conversationTtlSeconds":86400,"turnsPerDay":300}'
   # Watch (ADR 0099, ADR 0107): staging captures, and a Round offers its
   # official feed from the public bucket's read origin, which every feed URL
   # names. These lines are staging's alone: this file is the staging app, and

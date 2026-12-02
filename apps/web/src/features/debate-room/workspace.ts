@@ -22,8 +22,3 @@ export type Channel = {
   readonly id: string;
   readonly title: string;
 };
-
-export type Agent = {
-  readonly id: string;
-  readonly title: string;
-};

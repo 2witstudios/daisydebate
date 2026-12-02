@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { OPENROUTER_E2E_PLACEHOLDER } from '@daisy/ai-voice/testing';
+import { ASSISTANT_E2E_MODEL } from './e2e/support/assistant-fixture-fetch';
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -311,6 +312,32 @@ export default defineConfig({
         // provider credential. Provider calls still use the inert stub.
         AI_ROUND_BUSY_CAP: '4',
         // Requested analysis exercises its actual worker with only its provider edge controlled.
+        // The Assistant's real route, runner and tools, with only the model
+        // answered locally (e2e/support/assistant-fixture-fetch.ts).
+        ASSISTANT_POLICY: JSON.stringify({
+          prep: {
+            model: ASSISTANT_E2E_MODEL,
+            reasoning: 'low',
+            maxSteps: 8,
+            maxCallsPerStep: 4,
+            externalCalls: 0,
+            deadlineMs: 30_000,
+            maxOutputTokens: 2_000,
+            contextChars: 200_000,
+          },
+          round: {
+            model: ASSISTANT_E2E_MODEL,
+            reasoning: 'low',
+            maxSteps: 4,
+            maxCallsPerStep: 4,
+            externalCalls: 0,
+            deadlineMs: 20_000,
+            maxOutputTokens: 1_000,
+            contextChars: 100_000,
+          },
+          conversationTtlSeconds: 600,
+          turnsPerDay: 1_000,
+        }),
         ROUND_ANALYSIS_POLICY: JSON.stringify({
           concurrency: 1,
           scanBatch: 4,

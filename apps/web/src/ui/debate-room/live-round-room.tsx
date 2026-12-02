@@ -20,6 +20,8 @@ import { isCallDebater, liveRoundOf, postRoundCallRoundOf } from './live-round';
 import { MediaPageLink } from '../round-media/media-page-link';
 import { buttonClass } from '../components/button/button-class';
 import { DebateRoom } from './room';
+import { AssistantPanel } from '../assistant/assistant-panel';
+import type { DocumentDesk } from '../documents/document-desk';
 import { useDocumentSaving } from '../documents/use-document-saving';
 import { BoundedDocuments } from '../documents/bounded-documents';
 import { ManagerWorkspace } from '../documents/document-manager';
@@ -56,6 +58,7 @@ export function LiveRoundRoom({
   view: seed,
   actorId,
   principalId,
+  assistant = false,
   renderedAtMs,
   leave,
   leaveAction,
@@ -81,6 +84,8 @@ export function LiveRoundRoom({
   readonly renderedAtMs: number;
   readonly actorId: string;
   readonly principalId: string;
+  /** Whether the Assistant answers this member. */
+  readonly assistant?: boolean;
   readonly leave: LeaveLinks;
   /** Posts the forfeit that leaving a live Round is (ADR 0070). */
   readonly leaveAction: FormAction<RoundFormState>;
@@ -240,6 +245,16 @@ export function LiveRoundRoom({
             <DebateRoom
               key={`${view.id}:${principalId}`}
               transcript={transcript}
+              {...(assistant
+                ? {
+                    assistant: (desk: DocumentDesk) => (
+                      <AssistantPanel
+                        place={{ kind: 'round', roundId: view.id }}
+                        desk={desk}
+                      />
+                    ),
+                  }
+                : {})}
               floor={floor}
               notices={
                 <>

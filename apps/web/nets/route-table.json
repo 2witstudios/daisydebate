@@ -52,6 +52,18 @@
     "config": {}
   },
   {
+    "path": "/api/assistant/conversation",
+    "methods": ["GET"],
+    "runtime": "nodejs",
+    "config": {}
+  },
+  {
+    "path": "/api/assistant/turns",
+    "methods": ["POST"],
+    "runtime": "nodejs",
+    "config": {}
+  },
+  {
     "path": "/api/auth/[...all]",
     "methods": ["DELETE", "GET", "PATCH", "POST", "PUT"],
     "runtime": "nodejs",

@@ -39,9 +39,32 @@ export type DriveTree = { readonly contents: FolderContents };
 /** A row as the server lists it. */
 export type DriveEntryView =
   | { readonly kind: 'folder'; readonly id: string; readonly name: string }
-  | { readonly kind: 'document'; readonly id: string; readonly title: string };
+  | {
+      readonly kind: 'document';
+      readonly id: string;
+      readonly title: string;
+      /** A saved page, which is read and never edited. */
+      readonly saved?: true;
+    };
 
 export const emptyDrive: DriveTree = { contents: { state: 'unread' } };
+
+/**
+ * Every folder whose contents this browser has read, the drive's top first
+ * as null, then each read folder inside a read one: the folders a change
+ * made elsewhere could leave stale on screen.
+ */
+export function readFolders(tree: DriveTree): readonly (string | null)[] {
+  const inside = (contents: FolderContents): readonly string[] =>
+    contents.state === 'read'
+      ? contents.entries.flatMap((node) =>
+          node.kind === 'folder' && node.contents.state === 'read'
+            ? [node.id, ...inside(node.contents)]
+            : [],
+        )
+      : [];
+  return tree.contents.state === 'read' ? [null, ...inside(tree.contents)] : [];
+}
 
 const nodeOf = (entry: DriveEntryView): DriveNode =>
   entry.kind === 'folder'

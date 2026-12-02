@@ -34,6 +34,7 @@ test('leaving rename by blur preserves the newly focused editor', async () => {
         folders: [],
         recent: [],
         loadFolders: () => {},
+        refresh: () => {},
         open: () => {},
         createDocument: () => {},
         createFolder: () => {},

@@ -255,43 +255,5 @@ export function sampleRound(
       { id: 'general', title: 'general' },
     ],
     messages,
-    agents: [
-      { id: 'assistant', title: 'Assistant' },
-      { id: 'drill', title: 'Drill partner' },
-    ],
-    agentThreads: {
-      assistant: [
-        {
-          id: 'a1',
-          from: 'you',
-          text: 'Tighten my NR plan. N3 doesn’t need 30 seconds.',
-        },
-        {
-          id: 'a2',
-          from: 'agent',
-          text: 'Agreed: N3 is new in the 1AR, so name it and move on.',
-          edit: {
-            documentId: 'doc-nr',
-            removed: ['0:30 N3 hospital exemption New in 1AR'],
-            added: [
-              '0:15 N3 hospital exemption, call it out and move on',
-              '0:15 extra time on N2 weighing',
-            ],
-          },
-        },
-      ],
-      drill: [
-        { id: 'c1', from: 'you', text: 'Drill me on Kenya answers.' },
-        {
-          id: 'c2',
-          from: 'agent',
-          text: 'Aff says Kenya cut bag use. Your answer in under 15 seconds?',
-        },
-      ],
-    },
-    agentPrompts: {
-      assistant: ['What did they drop?', 'Tighten my NR plan'],
-      drill: ['Drill me', 'Review my last round'],
-    },
   };
 }

@@ -14,6 +14,7 @@ describe('secret configuration keys', () => {
       expected: [
         'ATTENDANCE_PUBLIC_PROBE',
         'BETTER_AUTH_SECRET',
+        'BRAVE_SEARCH_API_KEY',
         'DATABASE_URL',
         'LIVEKIT_API_KEY',
         'LIVEKIT_API_SECRET',

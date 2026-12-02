@@ -25,6 +25,8 @@ type EditableDocument = {
   readonly title: string;
   readonly html: string;
   readonly textFromServer?: true;
+  /** Present on a saved page: a capture that is read and never typed into. */
+  readonly source?: { readonly site: string };
 };
 
 type Props = {
@@ -56,6 +58,8 @@ export function DocumentEditor({
       injectCSS: false,
       extensions: documentExtensions,
       content: document.html,
+      // A saved page is a capture: no save would accept a change to it.
+      editable: document.source === undefined,
       editorProps: {
         attributes: editorAttributes(document.title),
       },

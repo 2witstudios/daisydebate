@@ -331,7 +331,7 @@ export const conceptCouplingIssue = (
  */
 const DOCUMENT_MANAGER = /^apps\/web\/src\/(features|ui)\/documents\//;
 const OUTSIDE_THE_MANAGER =
-  /^apps\/web\/src\/(app\/|(features|ui)\/(debate-room|rooms|prep|round[^/]*)\/)/;
+  /^apps\/web\/src\/(app\/|(features|ui)\/(assistant|debate-room|rooms|prep|round[^/]*)\/)/;
 export const documentManagerIssue = (
   specifier: string,
   importer: string,
@@ -344,6 +344,57 @@ export const documentManagerIssue = (
   return OUTSIDE_THE_MANAGER.test(target)
     ? `${importer}: the document manager imports ${specifier} (ADR 0111)`
     : null;
+};
+
+/**
+ * The Assistant's parts (ADR 0979) meet only through their contracts, so each
+ * can change alone. Checked here so the shape cannot erode quietly:
+ *
+ * - The turn and the gate decide; they know the tool contract and the model
+ *   port, never a tool, a skill, a profile, a prompt, a vendor or the web.
+ * - A tool wraps one operation; it never reaches the loop, the stream, the
+ *   registry, a profile or a skill.
+ * - Nothing outside the feature reaches inside it, except the panel's client
+ *   state, its page read and its composition.
+ * - The Assistant is not the bots, the judge or Round analysis: it imports
+ *   none of them.
+ */
+const ASSISTANT = 'apps/web/src/features/assistant/';
+const DECIDERS = /^(turn|gate)\//;
+const DECIDERS_MAY_NOT =
+  /^(tools\/(reading|writing|clipboard|web)\/|tools\/registry|skills\/|profiles\/|prompt\/|web\/|round\/|model\/openrouter-model|composition|turn-handlers|turn-stream)/;
+const TOOLS = /^tools\/(reading|writing|clipboard|web)\//;
+const TOOLS_MAY_NOT =
+  /^(turn\/|gate\/|tools\/registry|skills\/|profiles\/|composition|turn-handlers|turn-stream|model\/|panel\/)/;
+const ASSISTANT_PUBLIC = /^(panel\/|page-reads|composition)/;
+const NOT_THE_ASSISTANT =
+  /^apps\/web\/src\/features\/(round-bots|round-judging|round-ballots|round-analysis)(\/|$)/;
+export const assistantPartsIssue = (
+  specifier: string,
+  importer: string,
+): string | null => {
+  if (!specifier.startsWith('.') || /\.test(-support)?\.tsx?$/.test(importer))
+    return null;
+  const target = posix.normalize(
+    posix.join(posix.dirname(importer), specifier),
+  );
+  const inside = (path: string) =>
+    path.startsWith(ASSISTANT) ? path.slice(ASSISTANT.length) : null;
+  const [from, to] = [inside(importer), inside(target)];
+  if (from !== null && NOT_THE_ASSISTANT.test(target))
+    return `${importer}: the Assistant imports ${specifier}, another AI feature (ADR 0979)`;
+  if (from === null)
+    return to !== null &&
+      !ASSISTANT_PUBLIC.test(to) &&
+      !/^apps\/web\/(integration|e2e)\//.test(importer)
+      ? `${importer}: imports the Assistant's ${to}; only its panel state, page read and composition are public (ADR 0979)`
+      : null;
+  if (to === null) return null;
+  if (DECIDERS.test(from) && DECIDERS_MAY_NOT.test(to))
+    return `${importer}: the turn and the gate import ${specifier}; they know no tool, skill, profile, prompt or vendor (ADR 0979)`;
+  if (TOOLS.test(from) && TOOLS_MAY_NOT.test(to))
+    return `${importer}: a tool imports ${specifier}; it knows nothing of the loop, the registry, a profile or a skill (ADR 0979)`;
+  return null;
 };
 
 /**

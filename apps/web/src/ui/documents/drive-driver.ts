@@ -405,6 +405,22 @@ export function createDriveDriver(ports: {
       readRecent();
     },
     /**
+     * Something outside this manager changed the drive: each folder the
+     * page shows is listed again from its first page, and Recent with it.
+     */
+    relist: (folderIds: readonly (string | null)[]) => {
+      for (const folderId of folderIds)
+        void listFolder(folderId, null, true).catch((error: unknown) =>
+          readFailed(
+            error,
+            folderId,
+            'Your drive did not load. Reload the page.',
+            true,
+          ),
+        );
+      readRecent();
+    },
+    /**
      * The frame's save settled, or Recent began or stopped being listed; a
      * seeded Recent skips the first.
      */

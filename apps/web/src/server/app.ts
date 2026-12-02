@@ -388,6 +388,12 @@ export function createApp({
           }),
     ),
     redis,
+    /**
+     * The process's injected outbound `fetch`, for a feature that composes
+     * its own vendor adapter: tests and the browser suites replace it, so no
+     * adapter reaches the network on its own.
+     */
+    fetch,
     /** AUTH-7.7's bounded-cardinality in-process counters (`/api/ops/metrics`). */
     metrics,
     /** The alert state this process keeps without Redis (ISSUE-191). */

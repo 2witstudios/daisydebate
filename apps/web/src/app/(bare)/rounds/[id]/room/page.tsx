@@ -31,6 +31,7 @@ import {
   isCallDebater,
   isLiveDebater,
 } from '../../../../../ui/debate-room/live-round';
+import { assistantAvailableTo } from '../../../../../features/assistant/page-reads';
 import { LiveRoundRoom } from '../../../../../ui/debate-room/live-round-room';
 import { temporarilyRefused } from '../../../../../features/resource-sync/temporary-read';
 import { reconnectingRoundPage } from '../../../../../ui/debate-room/round-reconnecting';
@@ -154,9 +155,10 @@ export default async function RoundRoomPage({
   if (principal === null) redirect(`/rounds/${id}`);
   const { actorId, userId: principalId } = principal;
   // Independent reads; the transcript's own audience policy decides it.
-  const [result, text] = await Promise.all([
+  const [result, text, assistant] = await Promise.all([
     readPersistedRound(id),
     readPersistedTranscript(id),
+    assistantAvailableTo(identity),
   ]);
   if (result.kind === 'missing') notFound();
   if (temporarilyRefused(result)) return reconnectingRoundPage();
@@ -211,6 +213,7 @@ export default async function RoundRoomPage({
         view={result.round}
         actorId={actorId}
         principalId={principalId}
+        assistant={assistant}
         renderedAtMs={nowMs(systemClock)}
         read={readPersistedRound.bind(null, id)}
         socketUrl={result.socketUrl}

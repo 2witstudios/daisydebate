@@ -6,7 +6,7 @@ import { useFocusOnChange } from '../edge/use-focus';
 import { useMediaChange } from '../edge/use-dom-events';
 import { Announcement } from '../components/announcement/announcement';
 import { Button } from '../components/button/button';
-import { useCallback, useReducer, useRef } from 'react';
+import { useCallback, useReducer, useRef, type ReactNode } from 'react';
 import {
   initialManagerState,
   reduceManager,
@@ -26,7 +26,9 @@ import { cn } from '../cn';
 import { Icon } from '../components/icon/icon';
 import { CommandPalette, type PaletteChoice } from './command-palette';
 import { DocumentPane } from './document-pane';
+import type { DocumentDesk } from './document-desk';
 import type { DocumentSync } from './document-sync';
+import { useDocumentDesk } from './use-document-desk';
 import { driveApi, type FolderRow, type RecentDocument } from './drive-api';
 import { FileTree } from './file-tree';
 import { RecoveredDrafts } from './recovered-drafts';
@@ -57,12 +59,18 @@ export function DocumentManager({
   initial = null,
   notice: pageNotice = null,
   openId = null,
+  aside,
 }: {
   readonly principalId: string;
   /** A document a link asked to open. */
   readonly openId?: string | null;
   readonly initial?: InitialDrive | null;
   readonly notice?: string | null;
+  /**
+   * Something a page puts beside the documents, given the desk over what is
+   * open. The manager draws its column and knows nothing of what fills it.
+   */
+  readonly aside?: (desk: DocumentDesk) => ReactNode;
 }) {
   const saving = useDocumentSaving(principalId);
   return (
@@ -72,6 +80,7 @@ export function DocumentManager({
       initial={initial}
       pageNotice={pageNotice}
       openId={openId}
+      {...(aside ? { aside } : {})}
     />
   );
 }
@@ -84,8 +93,10 @@ export function ManagerWorkspace({
   initial = null,
   pageNotice = null,
   openId = null,
+  aside,
 }: {
   readonly openId?: string | null;
+  readonly aside?: (desk: DocumentDesk) => ReactNode;
   readonly sync: DocumentSync;
   readonly notice: string | null;
   readonly save: SaveState;
@@ -109,6 +120,14 @@ export function ManagerWorkspace({
     listRoot: initial === null,
     showRecent: true,
     save,
+  });
+  const desk = useDocumentDesk({
+    opened: state.opened,
+    openTabs: state.tabs.open,
+    dispatch,
+    sync,
+    drive: state.drive,
+    refresh: drive.refresh,
   });
   usePaletteShortcut(dispatch);
   const workspace = useRef<HTMLElement>(null);
@@ -265,6 +284,14 @@ export function ManagerWorkspace({
             }
           />
         </div>
+        {aside ? (
+          <aside
+            aria-label="Assistant"
+            className="flex w-drive shrink-0 flex-col border-l border-border bg-surface max-compact:hidden"
+          >
+            {aside(desk)}
+          </aside>
+        ) : null}
       </div>
       <CommandPalette
         mode={state.palette}

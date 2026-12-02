@@ -38,9 +38,7 @@ describe('DebateRoom controls', () => {
     ];
     const speech = disabled(render('own-speech', 'casual'), 'End speech');
     const cx = render('cross-ex', 'casual').textContent();
-    const chat = renderAccessible(
-      h(Composer, { label: 'Message # round', tone: 'chat' }),
-    );
+    const chat = renderAccessible(h(Composer, { label: 'Message # round' }));
     assert({
       given: 'prep, the debater’s own speech and cross-examination',
       should:

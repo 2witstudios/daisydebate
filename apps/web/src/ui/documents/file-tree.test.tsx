@@ -15,6 +15,7 @@ const drive: DriveActions = {
   folders: [{ id: 'folder-a', name: 'Cases', parentFolderId: null }],
   recent: [{ id: 'doc-b', title: 'Last night' }],
   loadFolders: () => {},
+  refresh: () => {},
   open: () => {},
   createDocument: () => {},
   createFolder: () => {},

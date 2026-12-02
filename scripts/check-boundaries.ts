@@ -36,6 +36,7 @@ import {
   reservedWordIssue,
   deepImportIssue,
   documentManagerIssue,
+  assistantPartsIssue,
   stageSurfaceIssue,
   operatorApiIssue,
   runnerOnlyIssue,
@@ -223,6 +224,8 @@ for (const workspace of workspaces) {
       if (coupling) issues.push(`${relative(root, file)}: ${coupling}`);
       const manager = documentManagerIssue(specifier, relative(root, file));
       if (manager) issues.push(manager);
+      const assistant = assistantPartsIssue(specifier, relative(root, file));
+      if (assistant) issues.push(assistant);
       const stage = stageSurfaceIssue(specifier, relative(root, file));
       if (stage) issues.push(stage);
       if (specifier.startsWith('.')) {

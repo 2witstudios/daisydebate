@@ -10,6 +10,7 @@ export {
   isUnhealableProviderRefusal,
   type ChatMessage,
   type OpenRouter,
+  type ToolChatMessage,
 } from './openrouter';
 export { aiJudgeFor, type AiJudge } from './ai-judge';
 export { parseRoundAnalysis, roundAnalysisMessages } from './round-analysis';

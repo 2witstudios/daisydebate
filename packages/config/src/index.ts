@@ -41,9 +41,11 @@ import { roomFields } from './room-policy';
 import { messagingFields } from './messaging-policy';
 import { contactsFields } from './contacts-policy';
 import { roundAnalysisFields } from './round-analysis-policy';
+import { assistantFields } from './assistant-policy';
 export type { RoundBotWorkerPolicy } from './bot-worker-policy';
 export type { RoundJudgingPolicy } from './judging-policy';
 export type { RoundAnalysisPolicy } from './round-analysis-policy';
+export type { AssistantPlacePolicy, AssistantPolicy } from './assistant-policy';
 export type { MessagingPolicyOverride } from './messaging-policy';
 export type { ContactsPolicyOverride } from './contacts-policy';
 export { mediaEndpointsOf } from './media-endpoint';
@@ -109,6 +111,7 @@ const serverFields = {
   ...signUpFields,
   ...competitiveFields,
   ...roundAnalysisFields,
+  ...assistantFields,
   ...roomFields,
   ...messagingFields,
   ...contactsFields,

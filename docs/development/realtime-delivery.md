@@ -61,6 +61,11 @@ JIT off globally before them, guarded to the browser so the server keeps JIT
 entry). A browser e2e that watches CSP violations proves each such entry. Logs and diagnostics expose fixed phase/error classifications,
 never ticket contents, cookies or raw exceptions.
 
+One response is streamed: an Assistant turn answers `POST /api/assistant/turns`
+with one JSON event per line as the turn produces them
+([ADR 0979](../decisions/0979-the-assistant.md)). It is that request's own answer,
+not a signal to other viewers, so it does not go through the socket.
+
 ## Verification
 
 `bun test:integration` discovers the realtime service suites through the canonical

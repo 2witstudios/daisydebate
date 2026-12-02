@@ -6,6 +6,8 @@ Amends [ADR 0054](0054-debate-room-workspace.md) §1, §3, §5, §7 and §8 and
 [ADR 0058](0058-one-round-model.md) §9. Overturns DEC-108, DEC-155, DEC-159, DEC-160,
 DEC-173, DEC-175, DEC-176 (its marks) and DEC-177.
 
+Amended by [ADR 0979](0979-the-assistant.md): AI chat is the Assistant, with a working composer.
+
 ## Decision
 
 **Layout.** The round bar, video tiles, clock and round actions are one

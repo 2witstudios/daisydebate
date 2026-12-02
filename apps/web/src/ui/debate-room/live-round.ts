@@ -535,9 +535,6 @@ export function postRoundCallRoundOf(
     prepCalled: null,
     channels: [],
     messages: [],
-    agents: [{ id: 'assistant', title: 'Assistant' }],
-    agentThreads: {},
-    agentPrompts: {},
   };
 }
 
@@ -570,8 +567,5 @@ export function liveRoundOf(
     ...clocks,
     channels: [],
     messages: [],
-    agents: [{ id: 'assistant', title: 'Assistant' }],
-    agentThreads: {},
-    agentPrompts: {},
   };
 }

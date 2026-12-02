@@ -1,7 +1,7 @@
 import { assert, describe, setupRitewayBun, test } from 'riteway/bun';
 import {
   breakLines,
-  insertAtAnchor,
+  insertLines,
   isHtmlDocument,
   linesOf,
   numberedLines,
@@ -143,31 +143,43 @@ describe('replaceLines', () => {
   });
 });
 
-describe('insertAtAnchor', () => {
-  test('after a heading', () => {
-    const edit = insertAtAnchor('<h2>NC</h2><ul><li><p>a</p></li></ul>', {
-      anchor: '</h2>',
-      content: '<p>note</p>',
-      position: 'after',
-    });
+describe('insertLines', () => {
+  const html = '<h2>NC</h2><ul><li><p>a</p></li></ul>';
+
+  test('after a line', () => {
+    const edit = insertLines(html, { afterLine: 3, content: '<p>note</p>' });
     assert({
-      given: 'content inserted after the line holding the anchor',
+      given: 'content inserted after the heading closes',
       should: 'place it there, broken into lines',
       actual: edit.ok ? linesOf(edit.html).slice(3, 6) : [],
       expected: ['<p>', 'note', '</p>'],
     });
   });
 
-  test('missing anchor', () => {
+  test('at the top', () => {
+    const edit = insertLines(html, { afterLine: 0, content: '<p>first</p>' });
     assert({
-      given: 'an anchor that is not in the document',
-      should: 'refuse the edit',
-      actual: insertAtAnchor('<p>a</p>', {
-        anchor: 'zzz',
-        content: 'x',
-        position: 'after',
-      }).ok,
-      expected: false,
+      given: 'content inserted after line 0',
+      should: 'open the document with it',
+      actual: edit.ok ? linesOf(edit.html).slice(0, 4) : [],
+      expected: ['<p>', 'first', '</p>', '<h2>'],
+    });
+  });
+
+  test('refusals', () => {
+    assert({
+      given: 'a line past the end, no content, and a stale line count',
+      should: 'refuse each and leave the document alone',
+      actual: [
+        insertLines(html, { afterLine: 99, content: 'x' }),
+        insertLines(html, { afterLine: 1, content: '' }),
+        insertLines(html, {
+          afterLine: 1,
+          content: 'x',
+          expectedTotalLines: 2,
+        }),
+      ].map((edit) => (edit.ok ? 'ok' : edit.reason)),
+      expected: ['range', 'range', 'stale'],
     });
   });
 });
@@ -224,36 +236,6 @@ describe('breakLines and attributes', () => {
       should: 'keep the whole tag on one line',
       actual: linesOf(html)[0],
       expected: '<ol type="a>b</p>c">',
-    });
-  });
-});
-
-describe('insertAtAnchor staleness', () => {
-  test('a stale line count', () => {
-    assert({
-      given: 'an anchor edit addressed to a different line count',
-      should: 'refuse it as stale and report the current count',
-      actual: insertAtAnchor('<h2>NC</h2><p>a</p>', {
-        anchor: '</h2>',
-        content: '<p>b</p>',
-        position: 'after',
-        expectedTotalLines: 9,
-      }),
-      expected: { ok: false, reason: 'stale', totalLines: 6 },
-    });
-  });
-
-  test('a current line count', () => {
-    assert({
-      given: 'an anchor edit addressed to the current line count',
-      should: 'apply it',
-      actual: insertAtAnchor('<h2>NC</h2><p>a</p>', {
-        anchor: '</h2>',
-        content: '<p>b</p>',
-        position: 'after',
-        expectedTotalLines: 6,
-      }).ok,
-      expected: true,
     });
   });
 });

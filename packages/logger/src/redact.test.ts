@@ -121,6 +121,8 @@ describe('structured logging: field allowlist (ADR 0019)', () => {
       path: '/sign-in/magic-link',
       clientIdHash: 'a'.repeat(64),
       durationMs: 12,
+      steps: 3,
+      toolCalls: 2,
       status: 429,
       silentClips: 2,
       audibleClips: 1,

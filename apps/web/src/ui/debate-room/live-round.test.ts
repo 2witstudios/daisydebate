@@ -126,22 +126,6 @@ describe('liveRoundOf before the start', () => {
     });
   });
 
-  test('ranked and casual', () => {
-    assert({
-      given: 'the same round, ranked and then casual',
-      should: 'offer the same assistant in both',
-      actual: [
-        liveRoundOf(
-          { ...view, competitionType: 'ranked' },
-          aff.actorId,
-          origin,
-        )?.agents.map((a) => a.title),
-        room?.agents.map((a) => a.title),
-      ],
-      expected: [['Assistant'], ['Assistant']],
-    });
-  });
-
   test('outside the room', () => {
     assert({
       given: 'the judge, and a round with no opponent seated',

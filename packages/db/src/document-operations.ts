@@ -3,6 +3,7 @@ import { createAppError } from '@daisy/errors';
 import { lockAuthorizationActors } from './authorization';
 import { instrumented, type DatabaseEventSink } from './instrumented';
 import { documentFolders } from './schema/document-folders';
+import type { DocumentSource } from '@daisy/protocol/document-source';
 import { documents } from './schema/documents';
 import { inTransaction, type Tx, type TxSource } from './tx';
 import { postgresInt8, query as queryRows } from './raw-rows';
@@ -23,6 +24,8 @@ export type DocumentRecord = {
   readonly title: string;
   readonly html: string;
   readonly revision: number;
+  /** Set on a saved page, null on a document its owner writes. */
+  readonly source: DocumentSource | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 };
@@ -41,6 +44,8 @@ export type DriveEntry =
       readonly id: string;
       readonly title: string;
       readonly folderId: string | null;
+      /** A saved page, which is read and never edited. */
+      readonly saved: boolean;
       readonly updatedAt: Date;
     };
 
@@ -55,13 +60,22 @@ export type DocumentSearchHit = {
   readonly id: string;
   readonly title: string;
   readonly folderId: string | null;
+  readonly saved: boolean;
   readonly snippet: string;
 };
 
 type DocumentSave =
   | { readonly status: 'saved'; readonly revision: number }
   | { readonly status: 'conflict'; readonly revision: number }
+  /** A saved page: a capture is never rewritten. */
+  | { readonly status: 'read-only' }
   | { readonly status: 'missing' };
+
+/** A page saved now, or the copy this owner already held of that address. */
+export type SavedPage = {
+  readonly record: DocumentRecord;
+  readonly alreadySaved: boolean;
+};
 
 /** Who may change a drive, decided by the caller over the freshly locked account. */
 export type DriveAdmission = (
@@ -94,22 +108,28 @@ const documentColumns = {
   title: documents.title,
   html: documents.html,
   revision: documents.revision,
+  source: documents.source,
   createdAt: documents.createdAt,
   updatedAt: documents.updatedAt,
 };
 
 const now = () => sql`statement_timestamp()`;
 
-/** A swapped row saved; otherwise a present document conflicts, an absent one is missing. */
+/**
+ * A swapped row saved; otherwise a present saved page is read-only, any other
+ * present document conflicts, and an absent one is missing.
+ */
 export const documentSaveOutcome = (
   updated: readonly { readonly revision: number }[],
-  current: { readonly revision: number } | undefined,
-): DocumentSave =>
-  updated.length === 1
-    ? { status: 'saved', revision: updated[0]!.revision }
-    : current
-      ? { status: 'conflict', revision: current.revision }
-      : { status: 'missing' };
+  current: { readonly revision: number; readonly saved?: boolean } | undefined,
+): DocumentSave => {
+  if (updated.length === 1)
+    return { status: 'saved', revision: updated[0]!.revision };
+  if (!current) return { status: 'missing' };
+  return current.saved
+    ? { status: 'read-only' }
+    : { status: 'conflict', revision: current.revision };
+};
 
 /** The fence every drive change takes first, so moves run one at a time per member. */
 const fenced = async (tx: Tx, ownerActorId: string, admits: DriveAdmission) => {
@@ -225,16 +245,17 @@ export const documentOperations = ({
           kind: z.enum(['folder', 'document']),
           id: z.string(),
           label: z.string(),
+          saved: z.boolean(),
           updated_at: z.union([z.string(), z.date()]),
         }),
         sql`
         select * from (
-          select 0 as rank, 'folder' as kind, id, name as label, updated_at
+          select 0 as rank, 'folder' as kind, id, name as label, false as saved, updated_at
           from document_folders
           where owner_actor_id = ${ownerActorId}
             and parent_folder_id is not distinct from ${folderId}
           union all
-          select 1, 'document', id, title, updated_at
+          select 1, 'document', id, title, source is not null, updated_at
           from documents
           where owner_actor_id = ${ownerActorId}
             and folder_id is not distinct from ${folderId}
@@ -256,6 +277,7 @@ export const documentOperations = ({
               id: row.id,
               title: row.label,
               folderId,
+              saved: row.saved,
               updatedAt: new Date(row.updated_at),
             },
       );
@@ -335,11 +357,12 @@ export const documentOperations = ({
           id: z.string(),
           title: z.string(),
           folderId: z.string().nullable(),
+          saved: z.boolean(),
           snippet: z.string(),
         }),
         sql`
         with hits as (
-          select id, title, folder_id, html,
+          select id, title, folder_id, html, source is not null as saved,
             ts_rank(search, to_tsquery('simple', ${input.query})) as score,
             updated_at
           from documents
@@ -348,7 +371,7 @@ export const documentOperations = ({
           order by score desc, updated_at desc, id
           limit ${DOCUMENT_SEARCH_PAGE} offset ${input.offset}
         )
-        select id, title, folder_id as "folderId",
+        select id, title, folder_id as "folderId", saved,
           ts_headline('simple', left(html, ${SNIPPET_SOURCE_CHARS}), to_tsquery('simple', ${input.query}),
             'StartSel="", StopSel="", MaxFragments=1, MaxWords=24, MinWords=8') as snippet
         from hits
@@ -405,6 +428,57 @@ export const documentOperations = ({
     );
   },
 
+  /**
+   * Stores a fetched page as a document its owner cannot edit. One owner holds
+   * an address once: saving it again returns the copy already held.
+   */
+  async savePage(input: {
+    readonly id: string;
+    readonly ownerActorId: string;
+    readonly folderId: string | null;
+    readonly title: string;
+    readonly html: string;
+    readonly source: DocumentSource;
+    readonly admits: DriveAdmission;
+  }): Promise<SavedPage> {
+    return instrumented(eventSink, 'savePage', () =>
+      inTransaction(database, async (tx) => {
+        const { ownerActorId, folderId } = input;
+        await fenced(tx, ownerActorId, input.admits);
+        const [held] = await tx
+          .select(documentColumns)
+          .from(documents)
+          .where(
+            and(
+              eq(documents.ownerActorId, ownerActorId),
+              sql`${documents.source} ->> 'url' = ${input.source.url}`,
+            ),
+          )
+          .limit(1);
+        if (held) return { record: held, alreadySaved: true };
+        await ownFolder(tx, ownerActorId, folderId);
+        const count = await countOf(
+          tx,
+          sql`select count(*) as count from documents where owner_actor_id = ${ownerActorId}`,
+        );
+        if (count >= DRIVE_LIMITS.documents) throw driveFull();
+        const [row] = await tx
+          .insert(documents)
+          .values({
+            id: input.id,
+            ownerActorId,
+            folderId,
+            title: input.title,
+            html: input.html,
+            source: input.source,
+          })
+          .returning(documentColumns);
+        if (!row) throw new Error('Saved page insert returned no row');
+        return { record: row, alreadySaved: false };
+      }),
+    );
+  },
+
   async saveDocument(input: {
     readonly id: string;
     readonly ownerActorId: string;
@@ -424,12 +498,13 @@ export const documentOperations = ({
             eq(documents.id, input.id),
             eq(documents.ownerActorId, input.ownerActorId),
             eq(documents.revision, input.expectedRevision),
+            isNull(documents.source),
           ),
         )
         .returning({ revision: documents.revision });
       if (updated.length === 1) return documentSaveOutcome(updated, undefined);
       const [row] = await database
-        .select({ revision: documents.revision })
+        .select({ revision: documents.revision, source: documents.source })
         .from(documents)
         .where(
           and(
@@ -438,7 +513,10 @@ export const documentOperations = ({
           ),
         )
         .limit(1);
-      return documentSaveOutcome(updated, row);
+      return documentSaveOutcome(
+        updated,
+        row && { revision: row.revision, saved: row.source !== null },
+      );
     });
   },
 

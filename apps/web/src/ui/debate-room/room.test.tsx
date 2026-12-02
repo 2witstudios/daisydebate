@@ -46,14 +46,14 @@ describe('DebateRoom', () => {
     const ranked = render('prep', 'ranked');
     const rankedTabs = ranked.names('tab');
     const rankedFacts = [
-      ranked.has('textbox', 'Ask Assistant'),
+      ranked.textContent().includes('The Assistant is coming soon'),
       ranked.within('banner').textContent().startsWith('Ranked'),
     ];
     const casualTabs = render('prep', 'casual').names('tab');
     assert({
       given: 'a ranked Round and a casual one',
       should:
-        'offer both the same tabs and the AI panel, and mark only the rank',
+        'offer both the same tabs, with the Assistant’s place held where its page gives none, and mark only the rank',
       actual: [
         rankedTabs,
         rankedTabs.join() === casualTabs.join(),
@@ -65,6 +65,34 @@ describe('DebateRoom', () => {
         true,
         true,
       ],
+    });
+  });
+
+  test('the Assistant’s panel', () => {
+    const handed: string[] = [];
+    const view = renderAccessible(
+      h(DebateRoom, {
+        round: sampleRound('prep', 'ranked'),
+        assistant: (desk) => {
+          handed.push(
+            [desk.openIds, desk.settle, desk.apply, desk.driveChanged]
+              .map((member) => typeof member)
+              .join(),
+          );
+          return h('p', null, 'The Assistant is here.');
+        },
+      }),
+    );
+    assert({
+      given: 'a Round whose page hands the room an Assistant panel',
+      should:
+        'mount it in the sidebar in place of the coming-soon note, handing it a whole document desk',
+      actual: [
+        view.textContent().includes('The Assistant is here.'),
+        view.textContent().includes('The Assistant is coming soon'),
+        handed,
+      ],
+      expected: [true, false, ['function,function,function,function']],
     });
   });
 

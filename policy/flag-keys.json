@@ -77,6 +77,13 @@
       "kind": "release",
       "owner": "Bot debaters (@2witstudios)",
       "taskCode": "BOTI-6"
+    },
+    {
+      "key": "prep-assistant",
+      "retired": false,
+      "kind": "release",
+      "owner": "Assistant (@2witstudios)",
+      "taskCode": "ASST-12"
     }
   ]
 }

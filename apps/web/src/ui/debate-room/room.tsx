@@ -1,5 +1,7 @@
 'use client';
 
+import type { DocumentDesk } from '../documents/document-desk';
+import { useDocumentDesk } from '../documents/use-document-desk';
 import { useFocusOnChange } from '../edge/use-focus';
 import { Announcement } from '../components/announcement/announcement';
 import type { FloorChatProps } from '../round-floor/floor-chat';
@@ -116,6 +118,12 @@ type RoomProps = {
   readonly media?: ReactNode;
   readonly publication?: LocalPublication;
   readonly transcript?: ReactNode;
+  /**
+   * The Assistant's panel for this Round, given the desk over the member's
+   * open documents. The room mounts what its page hands it and knows nothing
+   * of the Assistant.
+   */
+  readonly assistant?: (desk: DocumentDesk) => ReactNode;
   /** Page-level notices; they live inside the frame so it always fits. */
   readonly notices?: ReactNode;
   readonly actions?: ReactNode;
@@ -145,6 +153,14 @@ export function DebateRoom({ round, sync, ...props }: RoomProps) {
     sync,
     opened: state.opened,
     dispatch,
+  });
+  const desk = useDocumentDesk({
+    opened: state.opened,
+    openTabs: state.tabs.open,
+    dispatch,
+    sync,
+    drive: state.drive,
+    refresh: drive.refresh,
   });
   const hydrated = useHydrated();
   const [floorUnread, setFloorUnread] = useState(0);
@@ -225,6 +241,7 @@ export function DebateRoom({ round, sync, ...props }: RoomProps) {
           state={state}
           dispatch={dispatch}
           transcript={props.transcript}
+          assistant={props.assistant?.(desk)}
           floor={props.floor}
           floorActive={!phoneLayout || phonePanel === 'channels'}
           floorUnread={props.floor ? floorUnread : undefined}

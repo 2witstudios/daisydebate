@@ -134,33 +134,37 @@ export function replaceLines(
 }
 
 /**
- * Inserts `content` before or after the first line containing `anchor`;
- * `expectedTotalLines`, when given, refuses an edit to a changed document.
+ * Inserts `content` after line `afterLine` (1-based; 0 is the top of the
+ * document). `expectedTotalLines`, when given, refuses an edit addressed to a
+ * document that changed since it was read.
  */
-export function insertAtAnchor(
+export function insertLines(
   html: string,
   edit: {
-    readonly anchor: string;
+    readonly afterLine: number;
     readonly content: string;
-    readonly position: 'before' | 'after';
     readonly expectedTotalLines?: number;
   },
 ): LineEdit {
   const lines = linesOf(html);
+  const total = lines.length;
   if (
     edit.expectedTotalLines !== undefined &&
-    edit.expectedTotalLines !== lines.length
+    edit.expectedTotalLines !== total
   )
-    return { ok: false, reason: 'stale', totalLines: lines.length };
-  const at = lines.findIndex((line) => line.includes(edit.anchor));
-  if (edit.anchor === '' || at === -1)
-    return { ok: false, reason: 'range', totalLines: lines.length };
-  const index = edit.position === 'before' ? at : at + 1;
+    return { ok: false, reason: 'stale', totalLines: total };
+  if (
+    !Number.isInteger(edit.afterLine) ||
+    edit.afterLine < 0 ||
+    edit.afterLine > total ||
+    edit.content === ''
+  )
+    return { ok: false, reason: 'range', totalLines: total };
   const stored = breakLines(
     [
-      ...lines.slice(0, index),
+      ...lines.slice(0, edit.afterLine),
       ...edit.content.split('\n'),
-      ...lines.slice(index),
+      ...lines.slice(edit.afterLine),
     ].join('\n'),
   );
   return { ok: true, html: stored, totalLines: linesOf(stored).length };

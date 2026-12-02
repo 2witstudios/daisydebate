@@ -2,6 +2,7 @@ import {
   adminSurfaceIssue,
   conceptCouplingIssue,
   documentManagerIssue,
+  assistantPartsIssue,
   featureUiIssue,
   reservedWordIssue,
   runnerOnlyIssue,
@@ -495,6 +496,125 @@ describe('the stage surface renders no visitor features (ADR 0123)', () => {
         ),
       ],
       expected: [null, null, null, null],
+    });
+  });
+});
+
+describe('the Assistant’s parts', () => {
+  const A = 'apps/web/src/features/assistant';
+  const issue = (specifier: string, importer: string) =>
+    assistantPartsIssue(specifier, importer) !== null;
+
+  test('the turn and the gate know no tool, skill, profile, prompt or vendor', () => {
+    assert({
+      given:
+        'the turn runner importing a tool, the registry, a skill, the prompt and the vendor model, and the gate importing the web',
+      should: 'name each',
+      actual: [
+        issue('../tools/reading/read', `${A}/turn/run-turn.ts`),
+        issue('../tools/registry', `${A}/turn/run-turn.ts`),
+        issue('../skills/research', `${A}/turn/advance-turn.ts`),
+        issue('../prompt/system-prompt', `${A}/turn/run-turn.ts`),
+        issue('../model/openrouter-model', `${A}/turn/run-turn.ts`),
+        issue('../web/guarded-fetch', `${A}/gate/gate.ts`),
+      ],
+      expected: [true, true, true, true, true, true],
+    });
+  });
+
+  test('what the turn may import', () => {
+    assert({
+      given:
+        'the turn runner importing the tool contract, the ports, the model port, the gate and the conversation',
+      should: 'pass',
+      actual: [
+        issue('../tools/tool', `${A}/turn/run-turn.ts`),
+        issue('../tools/ports', `${A}/turn/run-turn.ts`),
+        issue('../model/model', `${A}/turn/run-turn.ts`),
+        issue('../gate/gate', `${A}/turn/run-turn.ts`),
+        issue('../conversation/compaction', `${A}/turn/run-turn.ts`),
+      ],
+      expected: [false, false, false, false, false],
+    });
+  });
+
+  test('a tool knows nothing of the loop', () => {
+    assert({
+      given:
+        'a tool importing the turn, the registry, a profile and the vendor model; and its own contract, a reader and a documents operation',
+      should: 'name the first four and pass the rest',
+      actual: [
+        issue('../../turn/run-turn', `${A}/tools/writing/rename.ts`),
+        issue('../registry', `${A}/tools/writing/rename.ts`),
+        issue('../../profiles/profile', `${A}/tools/web/web-fetch.ts`),
+        issue('../../model/model', `${A}/tools/reading/read.ts`),
+        issue('../tool', `${A}/tools/writing/rename.ts`),
+        issue('../../resources/read-resource', `${A}/tools/reading/read.ts`),
+        issue(
+          '../../../documents/document-lines',
+          `${A}/tools/writing/replace-lines.ts`,
+        ),
+      ],
+      expected: [true, true, true, true, false, false, false],
+    });
+  });
+
+  test('what is public', () => {
+    assert({
+      given:
+        'the panel importing the Assistant’s client state and its turn runner, a page importing its page read, a route its composition, and an integration suite its handlers',
+      should: 'name only the import of the turn runner',
+      actual: [
+        issue(
+          '../../features/assistant/panel/panel-state',
+          'apps/web/src/ui/assistant/assistant-driver.ts',
+        ),
+        issue(
+          '../../features/assistant/turn/run-turn',
+          'apps/web/src/ui/assistant/assistant-driver.ts',
+        ),
+        issue(
+          '../../../features/assistant/page-reads',
+          'apps/web/src/app/(shell)/prep/page.tsx',
+        ),
+        issue(
+          '../../../../features/assistant/composition',
+          'apps/web/src/app/api/assistant/turns/route.ts',
+        ),
+        issue(
+          '../src/features/assistant/turn-handlers',
+          'apps/web/integration/assistant-turn.integration.ts',
+        ),
+      ],
+      expected: [false, true, false, false, false],
+    });
+  });
+
+  test('not the bots, the judge or Round analysis', () => {
+    assert({
+      given:
+        'the Assistant importing round bots, judging and Round analysis, and the round runtime’s published reads',
+      should: 'name the first three and pass the last',
+      actual: [
+        issue('../round-bots/generation', `${A}/composition.ts`),
+        issue('../../round-judging/prompt', `${A}/prompt/system-prompt.ts`),
+        issue('../round-analysis/operations', `${A}/composition.ts`),
+        issue('../round-runtime/composition', `${A}/composition.ts`),
+      ],
+      expected: [true, true, true, false],
+    });
+  });
+
+  test('the document manager does not know it', () => {
+    assert({
+      given: 'the document manager importing the Assistant',
+      should: 'name it',
+      actual:
+        documentManagerIssue(
+          '../assistant/assistant-panel',
+          'apps/web/src/ui/documents/document-manager.tsx',
+        ) !== null,
+      expected: true,
     });
   });
 });

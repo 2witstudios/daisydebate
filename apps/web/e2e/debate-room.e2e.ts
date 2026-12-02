@@ -191,9 +191,13 @@ test('the round room: no app shell, Files closes, the sidebar switches, Leave as
       .evaluate((node) => Reflect.get(window, '__floorMedia') === node),
   ).toBe(true);
   await page.getByRole('tab', { name: 'AI chat', exact: true }).click();
+  // The suite runs with release flags closed, so the Assistant's place is
+  // held (ADR 0979); e2e/assistant.e2e.ts opens it.
   await expect(
-    page.getByRole('textbox', { name: 'Ask Assistant' }),
-  ).toBeDisabled();
+    page
+      .getByRole('complementary', { name: 'Round sidebar' })
+      .getByText('The Assistant is coming soon.'),
+  ).toBeVisible();
   await page.getByRole('tab', { name: 'Transcript', exact: true }).click();
   await page
     .getByRole('complementary', { name: 'Your files' })

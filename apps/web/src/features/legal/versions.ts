@@ -1,3 +1,3 @@
 /** Single source for the clickwrap and the legal pages; bump on a material change. */
 export const TERMS_VERSION = 'draft-0.7';
-export const PRIVACY_VERSION = 'draft-0.9';
+export const PRIVACY_VERSION = 'draft-0.10';

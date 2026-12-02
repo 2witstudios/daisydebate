@@ -183,11 +183,16 @@ describe('competitive schema child tables', () => {
           namedKeys: [],
         },
         documents: {
-          checks: ['documents_revision_positive', 'documents_title_length'],
+          checks: [
+            'documents_revision_positive',
+            'documents_source_is_object',
+            'documents_title_length',
+          ],
           indexes: [
             'documents_listing_idx',
             'documents_owner_edited_idx',
             'documents_search_idx',
+            'unique documents_saved_page_idx',
           ],
           uniques: [],
           namedKeys: ['documents_folder_fk'],
