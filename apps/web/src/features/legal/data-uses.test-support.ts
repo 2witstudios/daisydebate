@@ -190,7 +190,11 @@ export const dataClassUses: Readonly<Record<string, DataUse>> = {
     said('how-long', 'Prep material'),
   ),
   'Assistant conversations': disclosed(
-    said('who-sees-it', 'kept for 24 hours after your last message', 'deleted at once when you start a new one'),
+    said(
+      'who-sees-it',
+      'kept for 24 hours after your last message',
+      'deleted at once when you start a new one',
+    ),
   ),
   'Document draft recovery': disclosed(
     said('watching', 'unsaved prep edits for up to seven days'),
