@@ -189,8 +189,8 @@ export const dataClassUses: Readonly<Record<string, DataUse>> = {
     said('what-we-keep', 'prep library'),
     said('how-long', 'Prep material'),
   ),
-  'Assistant conversations': notDisclosed(
-    'The Assistant answers no one until its release flag opens (ADR 0979). The privacy notice names these conversations, and what goes to the model provider, before it does: a notice change for the owner (ASST-26).',
+  'Assistant conversations': disclosed(
+    said('who-sees-it', 'kept for 24 hours after your last message', 'deleted at once when you start a new one'),
   ),
   'Document draft recovery': disclosed(
     said('watching', 'unsaved prep edits for up to seven days'),
@@ -303,8 +303,8 @@ export const processorUses: Readonly<Record<string, DataUse>> = {
     'The operators’ private network; member traffic and data never pass through it.',
   ),
   Tigris: disclosed(said('who-sees-it', 'Tigris stores video')),
-  'Brave Search API': notDisclosed(
-    'No search key is set, so no query goes anywhere (ADR 0979). Setting one is a notice change for the owner (ASST-26).',
+  'Brave Search API': disclosed(
+    said('who-sees-it', 'only the search words go to Brave Search'),
   ),
   'Profile photo check (vendor not chosen)': notDisclosed(
     'No vendor is chosen, so no photo goes anywhere; an operator checks each one (PROF-12). Naming one is a notice change.',
